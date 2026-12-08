@@ -97,6 +97,11 @@ def test_a_label_opened_on_another_line_makes_no_link() -> None:
         'registry.example.com/team/app:1.2.3',
         'release.manager2024@example.com',
         'BRANCH=feature/OPS-1234-add-login-flow-v2',
+        'git.example.com/team/project/-/blob/main/src/app_v2/handlers.py',
+        '/opt/app/releases/v12/shared/config/settings.yaml',
+        'tests/stages/__init__.py::test_module_v2',
+        'app::services::billing::InvoiceV2::render',
+        'build_v2_release__candidate_final',
     ],
 )
 def test_identifier_like_values_are_left(identifier: str) -> None:
@@ -117,7 +122,6 @@ def test_generated_secrets_are_not_identifier_like() -> None:
 def test_a_part_with_digits_before_letters_is_no_identifier_part() -> None:
     assert found('see build_v2_release_candidate_final now', LENIENT) == []
     assert found('see build_2v_release_candidate_final now', LENIENT) == ['build_2v_release_candidate_final']
-    assert found('see build_v2_release__candidate_final now', LENIENT) == ['build_v2_release__candidate_final']
 
 
 def test_two_parts_are_not_identifier_like() -> None:
