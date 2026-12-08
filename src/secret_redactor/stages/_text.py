@@ -660,7 +660,7 @@ class TextView:
         return None
 
     def parameter_boundary(self, start: int, end: int) -> int | None:
-        """Return the first `;` or `&` in a range that starts the next `name=value` parameter.
+        """Return the first `;`, `&` or Redis `,` in a range that starts the next parameter (`parameter_boundaries`).
 
         Args:
             start: The range's start.
