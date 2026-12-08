@@ -77,9 +77,10 @@ _NAMED_HEADER = re.compile(
     _HEADER_START + '(?P<name>' + '|'.join(re.escape(name) for name in CREDENTIAL_HEADERS) + ')' + _HEADER_SEPARATOR,
     re.ASCII | re.IGNORECASE,
 )
-_CONNECTION_PASSWORD = re.compile(r'(?:(?<=;)|(?<![^\s`"\']))(?:user password|password|pwd)=', re.IGNORECASE)
-"""A connection-string password parameter: after `;` (ODBC, ADO, JDBC) or a token start (libpq)."""
+_CONNECTION_PASSWORD = re.compile(r'(?:user password|password|pwd)=', re.ASCII | re.IGNORECASE)
+"""A connection-string password parameter name; it counts after `;` (ODBC, ADO, JDBC) or at a token start (libpq)."""
 
+_SEMICOLON = re.compile(';')
 _CURL = re.compile(r'(?<![A-Za-z0-9_-])curl(?![A-Za-z0-9_-])', re.ASCII)
 _CURL_USER_FLAG = re.compile(r'(?<![A-Za-z0-9_-])(?:--user[ \t]+|-u[ \t]*)(?=[^\s-])', re.ASCII)
 _BOT_SEGMENT = re.compile(r'bot[0-9]+:', re.ASCII)
@@ -188,9 +189,15 @@ def _header_value(view: TextView, match: re.Match[str], kind: Kind) -> Iterator[
 
 
 def _connection_positions(view: TextView) -> Iterator[CredentialPosition]:
-    for match in _CONNECTION_PASSWORD.finditer(view.text):
+    text = view.text
+    anchors = [start for start, _ in view.tokens if not view.touches_placeholder(start, start)]
+    anchors += [match.end() for match in _SEMICOLON.finditer(text)]
+    for anchor in anchors:
+        match = _CONNECTION_PASSWORD.match(text, anchor)
+        if match is None or view.overlaps_placeholder(*match.span()):
+            continue
         start, end = view.value_at(match.end(), parameters=True)
-        if start < end and not view.overlaps_placeholder(*match.span()):
+        if start < end:
             yield CredentialPosition(start, end, Kind.PASSWORD, CredentialSource.CONNECTION_STRING)
 
 

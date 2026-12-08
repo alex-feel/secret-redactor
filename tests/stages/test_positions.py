@@ -177,6 +177,19 @@ def test_connection_string_name_must_stand_alone() -> None:
     assert found('mypassword=x old_pwd=y db.password=z') == []
 
 
+def test_connection_string_password_after_any_whitespace_is_found() -> None:
+    text = 'host=db\u00a0password=Xy7!pw xuser password=Q1w2'
+
+    assert found(text) == [
+        ('Xy7!pw', Kind.PASSWORD, CredentialSource.CONNECTION_STRING),
+        ('Q1w2', Kind.PASSWORD, CredentialSource.CONNECTION_STRING),
+    ]
+
+
+def test_connection_string_names_are_ascii_only() -> None:
+    assert found('Server=db;pa\u017f\u017fword=x') == []
+
+
 def test_connection_string_with_spaces_around_the_equals_sign_is_no_position() -> None:
     assert found('Password = Xy7!pw') == []
 
