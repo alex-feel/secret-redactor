@@ -19,7 +19,7 @@ redactor = Redactor(
 )
 ```
 
-Listing steps means union: a character is replaced when any top-level step finds it. The list order matters in one place only, the kind of a region (see below).
+Listing steps means union: a character is replaced when any top-level step finds it, so the list order never changes which characters you get back replaced. The order decides two other things: the kind of a region when two steps name different specific kinds (see below), and the order in which the stages run and appear in each finding's `stages`.
 
 Each distinct stage object runs once per call, however many times it appears in the tree, whether as a step or as the `by=` of a combinator. Stages run in the order they are first used, depth first and left to right.
 
