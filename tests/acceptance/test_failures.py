@@ -1,0 +1,75 @@
+"""Acceptance test that a failing stage fails the whole call and returns nothing."""
+
+import asyncio
+from collections.abc import Callable
+from collections.abc import Coroutine
+from typing import Any
+
+import pytest
+
+from secret_redactor import Kind
+from secret_redactor import Redactor
+from secret_redactor import Span
+from secret_redactor import StageError
+from tests.helpers import FakeStage
+
+TEXT = 'the password is hunter-two-9x'
+
+
+def failing_stages() -> list[FakeStage]:
+    return [
+        FakeStage('raising', error=RuntimeError('model crashed')),
+        FakeStage('out-of-range', spans=[Span(5, 500, Kind.PASSWORD)]),
+        FakeStage('empty-span', spans=[Span(4, 4, Kind.PASSWORD)]),
+    ]
+
+
+def sync_calls(redactor: Redactor) -> list[Callable[[str], object]]:
+    return [redactor.redact, redactor.find, redactor.redact_with_findings]
+
+
+def async_calls(redactor: Redactor) -> list[Callable[[str], Coroutine[Any, Any, object]]]:
+    return [redactor.aredact, redactor.afind, redactor.aredact_with_findings]
+
+
+async def test_failed_stage_fails_the_call() -> None:
+    for broken in failing_stages():
+        healthy = FakeStage('healthy', values={'hunter-two-9x': Kind.PASSWORD})
+        redactor = Redactor([healthy, broken])
+        for call in sync_calls(redactor):
+            with pytest.raises(StageError) as raised:
+                call(TEXT)
+            assert raised.value.stage == broken.name
+            assert 'hunter' not in str(raised.value)
+        for acall in async_calls(redactor):
+            with pytest.raises(StageError) as araised:
+                await acall(TEXT)
+            assert araised.value.stage == broken.name
+
+
+def test_raising_stage_error_names_the_original_as_its_cause() -> None:
+    original = RuntimeError('model crashed on hunter-two-9x')
+    redactor = Redactor([FakeStage('raising', error=original)])
+
+    with pytest.raises(StageError) as raised:
+        redactor.redact(TEXT)
+
+    assert raised.value.__cause__ is original
+    assert 'RuntimeError' in str(raised.value)
+    assert 'hunter' not in str(raised.value)
+
+
+def test_interrupts_pass_through_untouched() -> None:
+    redactor = Redactor([FakeStage('interrupted', error=KeyboardInterrupt())])
+
+    with pytest.raises(KeyboardInterrupt):
+        redactor.redact(TEXT)
+
+
+async def test_cancelled_call_returns_nothing() -> None:
+    redactor = Redactor([FakeStage('rules', values={'hunter-two-9x': Kind.PASSWORD})])
+    task = asyncio.create_task(redactor.aredact(TEXT))
+    task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await task

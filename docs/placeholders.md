@@ -1,0 +1,66 @@
+# Placeholders
+
+Each secret the redactor removes is replaced with a placeholder that names its kind and a number, such as `[redacted password 1]` or `[redacted token 2]`. A reader of the redacted text can still tell the secrets apart and see which ones are the same.
+
+## The form
+
+The form is a setting of `Redactor`. The default is `DEFAULT_PLACEHOLDER`, whose template is `[redacted {kind} {n}]`. To use another one, build a `PlaceholderFormat` and pass it:
+
+```python
+from secret_redactor import PlaceholderFormat, Redactor
+
+form = PlaceholderFormat('<<{kind} #{n}>>')
+redactor = Redactor(steps, placeholder=form)
+```
+
+A template must follow these rules, or building the form raises `ConfigurationError`:
+
+- `{kind}` and `{n}` each occur exactly once, in either order;
+- the text before the first field, between the two fields and after the last field is non-empty;
+- the template holds no other `{` or `}`.
+
+Building the form also writes a placeholder for every built-in kind with several numbers and checks that each reads back as the same kind and number. Rendering replaces the two fields literally and never goes through `str.format`.
+
+The redactor recognizes only placeholders of its own form. A stage that recognizes placeholders, as the built-in rule stages do, exposes the form it uses as a `placeholder` attribute, and the redactor refuses a stage whose form differs from its own.
+
+## Kind words
+
+The built-in kinds are the members of `Kind`: `password`, `token`, `api key`, `private key`, and the fallback `secret`. A stage of your own may return any other kind word made of one or more lowercase ASCII words separated by single spaces, such as `acme key`. A kind holds no digits, so the kind and the number of a placeholder never run together. A stage that returns any other kind fails the call with `StageError`.
+
+## Numbering
+
+Numbers count per kind and per text, in order of each value's first occurrence, starting at 1:
+
+```text
+pw-two-2 tk-one-1 pw-one-1 pw-two-2
+[redacted password 1] [redacted token 1] [redacted password 2] [redacted password 1]
+```
+
+When the text already holds placeholders of the redactor's form, the numbering of each kind continues after the highest number of that kind present, and never fills gaps. A text holding `[redacted password 2]` gets `[redacted password 3]` for its next password and `[redacted token 1]` for its first token. This holds for custom kind words too: `[redacted acme key 2]` in the text makes the next one `[redacted acme key 3]`.
+
+The library keeps no record across calls and never maps a value to a placeholder from an earlier text.
+
+## The same value, the same placeholder
+
+A value is the exact text a region covers. Every occurrence of one value gets the same placeholder, and two different values never share one. A finding that covers only part of a value found whole elsewhere is a different text, so it gets a number of its own.
+
+## Copies of a found value
+
+When a stage finds a value at one place, the other occurrences of that exact text are replaced with the same placeholder, even where no stage flagged them, so a secret pasted twice never survives once. A finding for such a copy reports empty `stages`.
+
+Two kinds of occurrence stay as plain text:
+
+- an occurrence glued to a letter or digit on either side, because it is part of a longer word or number;
+- any occurrence of a value shorter than `min_repeat_length` characters.
+
+`min_repeat_length` is a setting of `Redactor` with the default 4. Shorter strings recur as ordinary words and numbers, and a found one-character password must not blank every such character in the text. Set it lower or higher when your texts call for it; values below 1 are refused.
+
+## Placeholders are never reported
+
+No finding ever covers a character of a placeholder already in the text, whatever a stage returns: the redactor cuts every span against the placeholders before and after the steps combine. The built-in rule stages also treat placeholders as hard delimiters, so they never read a word inside one as a naming word or a value.
+
+## A second pass
+
+Redacting a redacted text again changes nothing for a pipeline of rule stages. Every earlier replacement is a protected placeholder, neither found again nor renumbered, the rules never read inside a placeholder, and no free copy of a found value is left behind. This holds by construction for rule stages.
+
+A model stage reads context, and replacing a value changes the context around it, so for pipelines with a model the guarantee is measured rather than built in. The benchmark reports the number of texts a second pass changes for every shipped configuration.
