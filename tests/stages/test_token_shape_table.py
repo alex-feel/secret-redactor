@@ -256,12 +256,17 @@ def test_declared_prefixes_cover_every_literal_start_of_the_pattern(shape: Token
     if starts is None:
         assert shape.id == 'slack-webhook-url'
         return
-    for start in starts:
-        assert start
-        assert any(start.startswith(prefix) or prefix.startswith(start) for prefix in shape.prefixes)
+    assert all(starts)
+    assert covered(starts, shape.prefixes)
+
+
+def covered(starts: list[str], prefixes: tuple[str, ...]) -> bool:
+    return all(any(start.startswith(prefix) or prefix.startswith(start) for prefix in prefixes) for start in starts)
 
 
 def test_the_prefix_cover_check_catches_a_missing_alternative() -> None:
     starts = leading_starts(r'(?:ghu|ghs)_[0-9a-zA-Z]{36}')
+    assert starts is not None
     assert starts == ['ghu_', 'ghs_']
-    assert not all(start.startswith('ghu_') for start in ['ghu_', 'ghs_'])
+    assert covered(starts, ('ghu_', 'ghs_'))
+    assert not covered(starts, ('ghu_',))
