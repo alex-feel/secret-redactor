@@ -80,6 +80,14 @@ class TestLinkTargets:
 
     def test_a_reference_definition_target_is_marked(self) -> None:
         assert marked('[guide]: docs/setup.md') == [('docs/setup.md', 'link target')]
+        assert marked('[guide]: docs/setup.md "The setup guide"\n[top]: #intro') == [
+            ('docs/setup.md', 'link target'),
+            ('#intro', 'link target'),
+        ]
+
+    def test_a_chat_line_that_looks_like_a_reference_definition_is_not_marked(self) -> None:
+        assert marked('[alice]: Xk9mQ2vR7pLs is the new one') == []
+        assert marked('[alice]: Xk9mQ2vR7pLs') == []
 
     def test_an_absolute_target_is_marked_as_url_parts_only(self) -> None:
         kinds = {kind for _, kind in marked('[site](https://example.com/docs)')}
@@ -102,16 +110,21 @@ class TestUrlParts:
 
         assert marked(f'open {url} now') == [(url, 'url part')]
 
-    def test_only_the_password_of_a_url_is_left_unmarked(self) -> None:
+    def test_only_the_userinfo_of_a_url_is_left_unmarked(self) -> None:
         rng = random.Random(2)
         placed = synth.make_credential_url(rng, synth.make_password(rng, 20))
+        user_start = placed.text.index('://') + 3
 
-        assert unmarked_runs(placed.text) == [placed.text[placed.start : placed.end]]
+        assert unmarked_runs(placed.text) == [
+            placed.text[user_start : placed.start - 1],
+            placed.text[placed.start : placed.end],
+        ]
 
-    def test_a_user_without_a_password_is_never_marked(self) -> None:
+    def test_a_token_passed_as_the_user_is_never_marked(self) -> None:
         secret = hex_value(3)
 
         assert unmarked_runs(f'https://{secret}@git.example.com/team/repo.git') == [secret]
+        assert unmarked_runs(f'https://{secret}:x-oauth-basic@git.example.com/team/repo.git') == [secret, 'x-oauth-basic']
 
     def test_a_credential_query_value_is_never_marked(self) -> None:
         secret = hex_value(4, 32)

@@ -57,8 +57,14 @@ _WHOLE_VALUES = ((HEX_ID, HEX), (DIGEST, DIGEST_KIND), (UUID, UUID_KIND), (PACKA
 _OPENERS = '<{'
 """The brackets a piece may open with besides `[` and `(`, which the Markdown split already sets aside."""
 
-_REFERENCE_DEFINITION = re.compile(r'^[ \t]{0,3}\[[^\]\n]+\]:[ \t]+(?P<target>[^\s`"\']+)', re.MULTILINE)
-"""A Markdown reference definition, `[label]: target`, at the start of a line."""
+_REFERENCE_DEFINITION = re.compile(
+    r'^[ \t]{0,3}\[[^\]\n]+\]:[ \t]+(?P<target>[^\s`"\']+)'
+    r'(?:[ \t]+(?:"[^"\n]*"|\'[^\'\n]*\'|\([^)\n]*\)))?[ \t]*\r?$',
+    re.MULTILINE,
+)
+"""A Markdown reference definition, `[label]: target` with an optional title, as a whole line."""
+_PATH_MARKS = './#'
+"""A reference-definition target holds one of these, as a path, a file name or an anchor does."""
 
 _BACKTICKED = re.compile(r'`(?P<name>[^`\s]+)`')
 _HEADER_FLAG = re.compile(
@@ -98,8 +104,8 @@ class Allowlist:
       scheme, such as `docs/setup.md` or `#installation`;
     - `url part`: every URL with its separators, its scheme, host, port, path segments, parameter
       names and the values of query and fragment parameters whose name names no credential; the
-      password, a user without a password, the values of connection parameters such as
-      `;user=app`, and the values of credential-named parameters are never marked;
+      user and password, the values of connection parameters such as `;user=app`, and the values
+      of credential-named parameters are never marked;
     - `hex id`: a token of 32, 40 or 64 hexadecimal digits, set apart only by brackets around it and
       one trailing sentence mark, such as a commit id;
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest, with the image name and `@`, or the option
@@ -201,14 +207,11 @@ class Allowlist:
     def _url_holes(self, text: str, url: Url) -> Iterator[Interval]:
         """Yield the parts of a URL that are never marked, whatever the exclusions say.
 
-        They are the password, the user when no password follows it (a token is often passed as the
-        user alone), the values of connection parameters, and the values of query and fragment
-        parameters whose name names a credential.
+        They are the userinfo, because a token is often passed as the user, alone or before a fixed
+        word as the password; the values of connection parameters; and the values of query and
+        fragment parameters whose name names a credential.
         """
-        if url.password is not None:
-            yield url.password
-        elif url.user is not None:
-            yield url.user
+        yield from (part for part in (url.user, url.password) if part is not None)
         yield from (parameter.value for parameter in url.parameters if parameter.value is not None)
         for parameter in (*url.query, *url.fragment_parameters):
             if parameter.value is not None and self._names_credential(text[parameter.name[0] : parameter.name[1]]):
@@ -221,7 +224,9 @@ class Allowlist:
 def _link_targets(view: TextView) -> Iterator[Interval]:
     """Yield the targets of Markdown links and reference definitions that name no URL scheme.
 
-    A target ends at its closing `)` or at the first whitespace, which starts its title.
+    A link target ends at its closing `)` or at the first whitespace, which starts its title. A
+    reference definition counts only as a whole line whose target holds `.`, `/` or `#`, because a
+    chat line such as `[name]: ...` names a person, not a link.
     """
     text = view.text
     for middle, close in link_targets(view).items():
@@ -229,7 +234,9 @@ def _link_targets(view: TextView) -> Iterator[Interval]:
         end = view.token_end(start)
         yield from _relative(text, start, min(end, close))
     for match in _REFERENCE_DEFINITION.finditer(text):
-        yield from _relative(text, *match.span('target'))
+        start, end = match.span('target')
+        if any(text.find(mark, start, end) >= 0 for mark in _PATH_MARKS):
+            yield from _relative(text, start, end)
 
 
 def _relative(text: str, start: int, end: int) -> Iterator[Interval]:

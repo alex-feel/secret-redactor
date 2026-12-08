@@ -19,16 +19,17 @@ def test_allowlist_vetoes_harmless_shapes_and_keeps_every_credential() -> None:
     package = synth.make_package_url(rng)
     placed = synth.make_credential_url(rng, synth.make_password(rng, 20))
     database = placed.text
-    password = database[placed.start : placed.end]
+    userinfo = database[database.index('://') + 3 : placed.end]
+    user, password = userinfo.split(':', 1)
     text = f'Fixed in {commit}. Get {package}\nToken for the mirror: `{named}`\nConnect with {database}'
     model = FakeStage('model', values={commit: Kind.SECRET, named: Kind.SECRET, package: Kind.SECRET, database: Kind.SECRET})
 
     redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
 
-    assert [text[finding.start : finding.end] for finding in redaction.findings] == [named, password]
+    assert [text[finding.start : finding.end] for finding in redaction.findings] == [named, user, password]
     assert redaction.text == (
         f'Fixed in {commit}. Get {package}\nToken for the mirror: `[redacted secret 1]`\n'
-        f'Connect with {database.replace(password, "[redacted secret 2]")}'
+        f'Connect with {database.replace(userinfo, "[redacted secret 2]:[redacted secret 3]")}'
     )
 
 

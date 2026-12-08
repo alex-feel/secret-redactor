@@ -16,12 +16,16 @@ from secret_redactor import veto
 from secret_redactor import widen
 from secret_redactor.stages import Allowlist
 from secret_redactor.stages import builtin_token_shapes
+from secret_redactor.stages import default_rules
 from tests.helpers import FakeStage
 from tests.helpers import check_redaction
 from tests.stages import russian
+from tests.stages.chat_texts import chat_texts
 
 SHAPES = builtin_token_shapes()
 TELEGRAM = next(shape for shape in SHAPES if shape.id == 'telegram-bot-token')
+GLUED = next(shape for shape in SHAPES if shape.id == 'github-pat')
+"""A shape that matches as the last segment of a URL path, where only its match keeps it unmarked."""
 WORDS = ('staging', 'build', 'release', 'nightly', 'mirror')
 VALUE_ALPHABET = synth.ALNUM + '!#$%*+-=^_~'
 """The characters of a generated value: no quote, backtick, `;` or `&`, so every recognizer reads the value whole."""
@@ -76,7 +80,7 @@ def protected_segment(seed: int) -> Segment:
         The line, with the offsets of its value.
     """
     rng = random.Random(seed)
-    choice = rng.randrange(len(PROTECTED_TEMPLATES) + 4)
+    choice = rng.randrange(len(PROTECTED_TEMPLATES) + 5)
     if choice < len(PROTECTED_TEMPLATES):
         value = make_value(rng)
         template = PROTECTED_TEMPLATES[choice]
@@ -94,6 +98,10 @@ def protected_segment(seed: int) -> Segment:
         value = synth.make_token(TELEGRAM, rng)
         head = 'https://api.example.org/bot'
         return Segment(f'{head}{value}/getMe', ((len(head), len(head) + len(value)),))
+    if choice == 3:
+        value = synth.make_token(GLUED, rng)
+        head = f'https://{rng.choice(WORDS)}.example.com/hooks/'
+        return Segment(head + value, ((len(head), len(head) + len(value)),))
     value = synth.make_token(rng.choice(SHAPES), rng)
     return Segment(f'use {value} now', ((4, 4 + len(value)),))
 
@@ -193,3 +201,15 @@ def test_two_vetoed_models_that_flag_the_same_values_do_not_protect_each_other(d
     redactor = Redactor([veto(first, by=ALLOWLIST), veto(widen(second), by=ALLOWLIST)])
 
     assert_veto_keeps_protected_and_removes_harmless(redactor, drawn)
+
+
+RULES = default_rules()
+
+
+@settings(max_examples=150, deadline=None)
+@given(text=chat_texts())
+def test_the_allowlist_marks_no_character_a_rule_reports(text: str) -> None:
+    reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
+    marked = {offset for span in ALLOWLIST.detect(text) for offset in range(span.start, span.end)}
+
+    assert marked.isdisjoint(reported)

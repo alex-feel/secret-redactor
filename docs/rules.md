@@ -350,7 +350,7 @@ redactor = Redactor([veto(widen(model), by=Allowlist()), *default_rules()])
 
 **What it marks.**
 
-- `link target`: the target of a Markdown link or of a reference definition (`[label]: target`) that names no URL scheme, such as `docs/setup.md` or `#installation`. A `#` word outside link syntax is no anchor, because a generated password can start with `#`.
+- `link target`: the target of a Markdown link or of a reference definition (`[label]: target`) that names no URL scheme, such as `docs/setup.md` or `#installation`. A reference definition counts only as a whole line, with an optional title, whose target holds `.`, `/` or `#`, so a chat line such as `[name]: ...` stays unmarked. A `#` word outside link syntax is no anchor, because a generated password can start with `#`.
 - `url part`: a URL with its separators: the scheme, host, port, every path segment, the parameter names, and the values of query and fragment parameters whose name names no credential, such as the `#sha256=` digest of a package-index link. A long random path segment, as in a signed download link, is marked too, so links stay usable. A model finding over a whole URL shrinks to the parts listed under the next heading.
 - `hex id`: a token of 32, 40 or 64 hexadecimal digits, such as a commit id or a checksum. Only brackets around it and one trailing sentence mark may set it apart. Hex digits inside a longer token are no id, so a secret with inner punctuation never turns half harmless.
 - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@` or the option and `=` before it, as in `app@sha256:...` and `--hash=sha256:...`.
@@ -367,9 +367,9 @@ redactor = Redactor([veto(widen(model), by=Allowlist()), *default_rules()])
 - the value the `Keywords` rule reports after a naming word or a pair word, with any words between the naming word and a quoted value or a value after a separator, as in ``Token for the mirror: `...` ``;
 - the value of every assignment outside a URL, whatever its name: `NAME=...`, `export NAME=...`, `NAME: ...`, `NAME := ...` and `"name": "..."`.
 
-It finds these with the same recognizers and the same value end the rule stages use, so it marks no part of a value a rule reports. Inside a URL it also leaves three more parts unmarked: a user with no password after it, because people often pass a token as the user alone; the values of connection parameters such as `;user=app`; and the value of a query or fragment parameter whose name holds an identifier word of the naming words, such as `db_password`. A credential position or an assignment in a token that a placeholder borders stays unmarked too, though the rules no longer report it there. A naming word in such a token anchors nothing for `Keywords`, so its value is no exclusion.
+It finds these with the same recognizers and the same value end the rule stages use, so it marks no part of a value a rule reports. Inside a URL it also leaves three more parts unmarked: the user, because people often pass a token as the user, alone or before a fixed word as the password; the values of connection parameters such as `;user=app`; and the value of a query or fragment parameter whose name holds an identifier word of the naming words, such as `db_password`. A credential position or an assignment in a token that a placeholder borders stays unmarked too, though the rules no longer report it there. A naming word in such a token anchors nothing for `Keywords`, so its value is no exclusion.
 
-The assignment exclusion has a cost: the allowlist never marks a harmless value assigned to a name, such as a commit id after `Commit:`, so a model finding there stands.
+The assignment exclusion has a cost: the allowlist never marks a harmless value assigned to a name, such as a commit id after `Commit:`, so a model finding there stands, and the same holds for the user name of a URL.
 
 **Settings.**
 
