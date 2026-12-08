@@ -3,6 +3,7 @@
 import hashlib
 import http.client
 import socket
+import urllib.error
 from collections.abc import Callable
 from pathlib import Path
 
@@ -143,7 +144,10 @@ def test_a_missing_file_on_the_server_raises_from_the_http_error(tmp_path: Path,
             fetch_model(tmp_path)
 
     assert '404' in str(raised.value)
-    assert isinstance(raised.value.__cause__, OSError)
+    cause = raised.value.__cause__
+    assert isinstance(cause, urllib.error.HTTPError)
+    assert cause.fp is not None
+    assert cause.fp.closed
     assert not (tmp_path / 'onnx' / 'weights.onnx').exists()
     assert leftovers(tmp_path) == []
 
