@@ -19,11 +19,12 @@ from tests.helpers import FakeStage
 from tests.helpers import check_redaction
 
 
-def pattern_stage(name: str, pattern: str, kind: str, *, veto_only: bool = False) -> FakeStage:
+def pattern_stage(name: str, pattern: str, kind: str, *, veto_only: bool = False, first_only: bool = False) -> FakeStage:
     compiled = re.compile(pattern)
 
     def find(text: str) -> list[Span]:
-        return [Span(m.start(), m.end(), kind) for m in compiled.finditer(text) if m.start() < m.end()]
+        spans = [Span(m.start(), m.end(), kind) for m in compiled.finditer(text) if m.start() < m.end()]
+        return spans[:1] if first_only else spans
 
     return FakeStage(name, find=find, veto_only=veto_only)
 
@@ -34,6 +35,7 @@ FINDERS = (
     pattern_stage('pairs', r'[a-z]+=[^ ]+', Kind.PASSWORD),
     pattern_stage('everything', r'(?s).+', Kind.SECRET),
     pattern_stage('custom', r'x[a-z0-9]+', 'acme key'),
+    pattern_stage('first-word', r'[a-z]{4,}', Kind.PASSWORD, first_only=True),
 )
 VETOERS = (
     pattern_stage('allow-hex', r'[0-9a-f]{4,}', Kind.SECRET, veto_only=True),
@@ -42,7 +44,10 @@ VETOERS = (
 EXISTING = st.builds(
     lambda kind, n: f'[redacted {kind} {n}]', st.sampled_from(['password', 'token', 'acme key']), st.integers(1, 9)
 )
-TEXTS = st.lists(st.one_of(st.text('abcfxyz 0179=:/.@-', min_size=1, max_size=10), EXISTING), max_size=8).map(''.join)
+WORDS = st.sampled_from(['abcd', 'xabcd', 'abcd7', 'cafe', 'f00d'])
+"""Short words that recur, so the texts hold copies of found values, glued and free."""
+
+TEXTS = st.lists(st.one_of(st.text('abcfxyz 0179=:/.@-', min_size=1, max_size=10), EXISTING, WORDS), max_size=8).map(' '.join)
 
 
 class PipelineMachine(RuleBasedStateMachine):
