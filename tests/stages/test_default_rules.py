@@ -54,6 +54,9 @@ def test_default_rules_carry_the_placeholder_form_they_are_given() -> None:
             'Server=db.example.com;User Id=app;Password=[redacted password 1];',
         ),
         ('Server=db.example.com;Password=changeme;', 'Server=db.example.com;Password=changeme;'),
+        ('Password=Xy7&pw;rd;', 'Password=[redacted password 1];'),
+        ('host=db.example.com password=Xy7&pw;rd;', 'host=db.example.com password=[redacted password 1];'),
+        ('Password=changeme;', 'Password=changeme;'),
     ],
 )
 def test_the_default_rules_keep_the_semicolon_that_ends_a_connection_string(text: str, redacted: str) -> None:

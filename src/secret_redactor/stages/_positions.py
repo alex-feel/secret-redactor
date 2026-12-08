@@ -314,9 +314,11 @@ def assigned_value(view: TextView, name_start: int, start: int) -> Interval:
     """Return the value assigned to a name, by the shared value end or the connection-string one.
 
     The name is a parameter of a connection string when it follows a `;`, as every parameter after
-    the first does, or when a `;` that starts the next `name=value` parameter lies in the value the
-    shared value end gives, as after the first parameter. Its value then takes the connection-string
-    value end (`connection_value`).
+    the first does, when a `;` that starts the next `name=value` parameter lies in the value the
+    shared value end gives, as after the first parameter, or when it is a connection-string password
+    parameter (`password=`, `pwd=`), which the connection-string recognizer reads as one wherever it
+    stands, alone or in the space-separated libpq form. Its value then takes the connection-string
+    value end (`connection_value`), so every rule ends the value where that recognizer does.
 
     Args:
         view: The scanned text.
@@ -329,7 +331,11 @@ def assigned_value(view: TextView, name_start: int, start: int) -> Interval:
     text = view.text
     value = view.value_at(start)
     boundary = view.parameter_boundary(*value)
-    if (name_start > 0 and text[name_start - 1] == ';') or (boundary is not None and text[boundary] == ';'):
+    if (
+        (name_start > 0 and text[name_start - 1] == ';')
+        or (boundary is not None and text[boundary] == ';')
+        or _CONNECTION_PASSWORD.match(text, name_start, start) is not None
+    ):
         return connection_value(view, start)
     return value
 

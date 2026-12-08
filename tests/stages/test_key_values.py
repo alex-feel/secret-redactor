@@ -114,14 +114,25 @@ def test_values_failing_the_value_shape_test_are_not_reported(value: str) -> Non
         'Server=db.example.com;Password=Xy7&pw;rd;Encrypt=true',
         'Password=Xy7&pw;rd;Server=db.example.com;',
         'conn = "Server=db.example.com;Password=Xy7&pw;rd;"',
+        'Password=Xy7&pw;rd;',
+        'Pwd=Xy7&pw;rd; next',
+        'host=db.example.com user=app password=Xy7&pw;rd;',
     ],
 )
 def test_a_connection_string_parameter_ends_where_the_next_one_starts_or_the_string_ends(text: str) -> None:
     assert found(text) == [('Xy7&pw;rd', Kind.PASSWORD)]
 
 
-def test_an_inert_connection_string_value_before_a_final_semicolon_stays_inert() -> None:
-    assert found('Server=db.example.com;Password=changeme;') == []
+@pytest.mark.parametrize(
+    'text',
+    [
+        'Server=db.example.com;Password=changeme;',
+        'Password=changeme;',
+        'host=db.example.com password=changeme;',
+    ],
+)
+def test_an_inert_connection_string_value_before_a_final_semicolon_stays_inert(text: str) -> None:
+    assert found(text) == []
 
 
 def test_names_inside_urls_are_left_to_the_url_rules() -> None:

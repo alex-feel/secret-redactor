@@ -182,9 +182,24 @@ def test_a_token_that_is_no_candidate_does_not_end_the_search(text: str, kind: K
     assert found(text) == [(VALUE, kind)]
 
 
-def test_a_connection_string_value_ends_before_the_final_semicolon() -> None:
-    assert found('Server=db.example.com;Password=Xy7&pw;rd;') == [('Xy7&pw;rd', Kind.PASSWORD)]
-    assert found('Server=db.example.com;Password=changeme;') == []
+@pytest.mark.parametrize(
+    'text',
+    [
+        'Server=db.example.com;Password=Xy7&pw;rd;',
+        'Password=Xy7&pw;rd;',
+        'host=db.example.com user=app password=Xy7&pw;rd;',
+    ],
+)
+def test_a_connection_string_value_ends_before_the_final_semicolon(text: str) -> None:
+    assert found(text) == [('Xy7&pw;rd', Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize(
+    'text',
+    ['Server=db.example.com;Password=changeme;', 'Password=changeme;', 'host=db.example.com password=changeme;'],
+)
+def test_an_inert_connection_string_value_before_the_final_semicolon_stays_inert(text: str) -> None:
+    assert found(text) == []
 
 
 def test_a_value_glued_to_link_syntax_is_judged_before_it() -> None:
