@@ -91,12 +91,12 @@ def test_a_label_opened_on_another_line_makes_no_link() -> None:
     'identifier',
     [
         'Quarterly_Report_Final_v2.1.pdf',
-        'feature/JIRA-1234-add-login-flow-v2',
+        'feature/OPS-1234-add-login-flow-v2',
         'src/secret_redactor/stages/entropy_v2.py',
         'MAX_RETRY_COUNT_V2_FOR_THE_SERVICE',
         'registry.example.com/team/app:1.2.3',
         'release.manager2024@example.com',
-        'BRANCH=feature/JIRA-1234-add-login-flow-v2',
+        'BRANCH=feature/OPS-1234-add-login-flow-v2',
     ],
 )
 def test_identifier_like_values_are_left(identifier: str) -> None:

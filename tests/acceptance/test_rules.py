@@ -143,6 +143,8 @@ def linked_texts(rng: random.Random) -> list[str]:
         target = f'notes/{synth.random_string(rng, synth.ALNUM, 12)}.md#version-2-{synth.random_string(rng, synth.ALNUM, 24)}'
         link = f'[{value} release notes]({target})'
         texts += [link, f'password: {link}', f'(see {link})', f'!{link}']
+    first, second = synth.make_password(rng, 20), synth.make_password(rng, 20)
+    texts.append(f'[{first}[{second} release notes]({target}) ([]label release notes]({target[::-1]})')
     return texts
 
 
