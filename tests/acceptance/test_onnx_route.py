@@ -74,6 +74,24 @@ def generated_cases(rng: random.Random) -> list[synth.Placed]:
     return cases
 
 
+def edge_cases(rng: random.Random) -> list[synth.Placed]:
+    """Make short texts where the span edges of the two routes can part.
+
+    Each holds one generated password glued to the word before or after it, followed by an emoji with a
+    skin-tone modifier, or followed by a letter with a combining mark.
+
+    Returns:
+        The texts with the place of the password in each.
+    """
+    cases = []
+    for _ in range(3):
+        cases.append(placed('the staging password is', synth.make_password(rng), ' rotate it'))
+        cases.append(placed('the staging password is ', synth.make_password(rng), 'rotate it now'))
+        cases.append(placed('the staging password is ', synth.make_password(rng), '\U0001f44d\U0001f3fd thanks'))
+        cases.append(placed('the staging password is ', synth.make_password(rng), 'e\u0301 thanks'))
+    return cases
+
+
 def placed(head: str, secret: str, tail: str) -> synth.Placed:
     return synth.Placed(head + secret + tail, len(head), len(head) + len(secret))
 
@@ -124,7 +142,8 @@ def test_edge_differences_lists_each_span_only_one_route_reports() -> None:
 def test_onnx_route_finds_the_default_models_secrets(model_dir: Path) -> None:
     from secret_redactor.stages.onnx import OnnxTokenClassifier
 
-    cases = generated_cases(random.Random(SEED))
+    rng = random.Random(SEED)
+    cases = generated_cases(rng) + edge_cases(rng)
     texts = [case.text for case in cases]
     with NewmeanStage(model_dir) as default_route, OnnxTokenClassifier.newmean(model_dir) as onnx_route:
         default_spans = [default_route.detect(text) for text in texts]
