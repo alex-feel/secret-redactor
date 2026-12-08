@@ -6,8 +6,8 @@ offsets, plus whether redacting the redacted text changed it. The metrics are de
 - The *covered fraction* of a secret is the number of its characters inside the union of the predicted
   spans, divided by its length.
 - A case with at least one secret is a *positive* case. It is *caught* when every secret's covered
-  fraction is at least the caught fraction (a setting, 0.8 by default, the bar commonly used for
-  partial-match scoring), *fully masked* when every secret's covered fraction is 1, *partial* when it
+  fraction is at least the caught fraction (a setting, 0.8 by default, kept so the figures compare
+  with common practice), *fully masked* when every secret's covered fraction is 1, *partial* when it
   is not caught but some secret is covered above 0, and *missed* otherwise. A fully masked case is also
   caught.
 - A case with no secret is a *negative* case. It is *flagged* when any predicted span exists, counted
