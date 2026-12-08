@@ -76,8 +76,10 @@ class TransformersTokenClassifier:
             labels: Maps a model label, the tag without its `B-` or `I-` prefix, to the kind its spans
                 get, such as `{'PASSWORD': Kind.PASSWORD}`. Labels left out are dropped.
             window: The most tokens the model reads at once, the framing tokens included. When
-                omitted, the smaller of the tokenizer's `model_max_length` and the configuration's
-                `max_position_embeddings` applies.
+                omitted, the smaller of the tokenizer's `model_max_length` and the number of positions
+                the model can address applies: the configuration's `max_position_embeddings`, less the
+                positions up to the padding index for a model that numbers its tokens after it, as
+                RoBERTa-family models do.
             stride: The number of tokens consecutive windows share. When omitted, a quarter of the
                 window applies, rounded down.
             device: The PyTorch device the model runs on, such as `cpu` or `cuda`.
@@ -102,7 +104,7 @@ class TransformersTokenClassifier:
                 'the directory needs a tokenizer.json'
             )
         model = _load_model(directory)
-        size = window if window is not None else _default_window(tokenizer, model.config)
+        size = window if window is not None else _default_window(tokenizer, model)
         self._decoder = TokenClassificationDecoder(
             _tags(model.config),
             labels,
@@ -210,10 +212,20 @@ def _tags(config: PretrainedConfig) -> list[str]:
     return [by_index[index] for index in range(len(by_index))]
 
 
-def _default_window(tokenizer: PreTrainedTokenizerBase, config: PretrainedConfig) -> int:
+def _default_window(tokenizer: PreTrainedTokenizerBase, model: PreTrainedModel) -> int:
     limit: int = tokenizer.model_max_length
-    positions = getattr(config, 'max_position_embeddings', None)
-    return min(limit, positions) if isinstance(positions, int) else limit
+    positions = getattr(model.config, 'max_position_embeddings', None)
+    return min(limit, positions - _reserved_positions(model)) if isinstance(positions, int) else limit
+
+
+def _reserved_positions(model: PreTrainedModel) -> int:
+    # Models of the RoBERTa family number a window's tokens from padding_idx + 1, so the rows up to
+    # padding_idx of their position embeddings are never reached by a token. Each of them builds its
+    # position embedding table with that padding_idx, while BERT-style models, whose positions start
+    # at 0, build it with none.
+    embeddings = getattr(model.base_model, 'embeddings', None)
+    padding = getattr(getattr(embeddings, 'position_embeddings', None), 'padding_idx', None)
+    return padding + 1 if isinstance(padding, int) else 0
 
 
 def _special_ids(tokenizer: PreTrainedTokenizerBase) -> SpecialIds:

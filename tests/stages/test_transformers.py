@@ -1,4 +1,4 @@
-"""Tests of the transformers token-classification stage, over tiny BERT models built in tmp_path.
+"""Tests of the transformers token-classification stage, over tiny BERT and RoBERTa models built in tmp_path.
 
 The packages of the `transformers` extra are imported only inside the tests, so the core test run,
 which installs no extra, still collects this module and deselects it by its marker.
@@ -27,6 +27,7 @@ from secret_redactor.errors import ModelFilesError
 from secret_redactor.errors import RedactorClosedError
 from tests.transformers_model import vocabulary
 from tests.transformers_model import write_random_model
+from tests.transformers_model import write_roberta_model
 from tests.transformers_model import write_tagging_model
 
 if TYPE_CHECKING:
@@ -94,13 +95,19 @@ class Output:
 
 @pytest.fixture
 def forwards(monkeypatch: pytest.MonkeyPatch) -> Iterator[Forwards]:
-    import torch
     from transformers import BertForTokenClassification
+    from transformers import RobertaForTokenClassification
 
     seen = Forwards()
-    original = BertForTokenClassification.forward
+    monkeypatch.setattr(BertForTokenClassification, 'forward', _recording(seen, BertForTokenClassification.forward))
+    monkeypatch.setattr(RobertaForTokenClassification, 'forward', _recording(seen, RobertaForTokenClassification.forward))
+    yield seen
 
-    def forward(self: BertForTokenClassification, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> object:
+
+def _recording(seen: Forwards, original: Callable[..., object]) -> Callable[..., object]:
+    import torch
+
+    def forward(self: torch.nn.Module, input_ids: torch.Tensor, attention_mask: torch.Tensor) -> object:
         with seen.lock:
             seen.running += 1
             seen.most_at_once = max(seen.most_at_once, seen.running)
@@ -120,8 +127,7 @@ def forwards(monkeypatch: pytest.MonkeyPatch) -> Iterator[Forwards]:
             with seen.lock:
                 seen.running -= 1
 
-    monkeypatch.setattr(BertForTokenClassification, 'forward', forward)
-    yield seen
+    return forward
 
 
 def test_detect_maps_labels_to_kinds_with_offsets_into_the_text(tmp_path: Path) -> None:
@@ -211,6 +217,37 @@ def test_the_window_defaults_to_the_tokenizers_length_limit_when_it_is_smaller(f
     # 30 tokens in windows of 8 that share 10 // 4 = 2 tokens start at 0, 6, 12, 18 and 24.
     assert forwards.widths == [10]
     assert len(forwards.rows) == 5
+
+
+def test_the_window_of_a_model_numbering_positions_after_its_padding_index_defaults_to_the_positions_it_can_address(
+    forwards: Forwards, tmp_path: Path
+) -> None:
+    # The padding id is 1, so positions start at 2 and 20 position embeddings address 18 tokens.
+    stage = classifier()(write_roberta_model(tmp_path, ['the'], positions=20), LABELS)
+
+    stage.detect(' '.join(['the'] * 40))
+
+    # 40 tokens in windows of 16 that share 18 // 4 = 4 tokens start at 0, 12 and 24.
+    assert forwards.widths == [18]
+    assert len(forwards.rows) == 3
+
+
+def test_a_text_longer_than_one_window_runs_through_a_model_numbering_positions_after_its_padding_index(
+    tmp_path: Path,
+) -> None:
+    stage = classifier()(write_roberta_model(tmp_path, ['the', 'key'], positions=20), LABELS)
+
+    spans = stage.detect(' '.join(['the', 'key'] * 30))
+
+    assert all(isinstance(span, Span) for span in spans)
+
+
+def test_a_tokenizer_limit_below_the_addressable_positions_sets_the_window(forwards: Forwards, tmp_path: Path) -> None:
+    stage = classifier()(write_roberta_model(tmp_path, ['the'], positions=20, model_max_length=12), LABELS)
+
+    stage.detect(' '.join(['the'] * 40))
+
+    assert forwards.widths == [12]
 
 
 def test_given_window_and_stride_override_the_defaults(forwards: Forwards, tmp_path: Path) -> None:

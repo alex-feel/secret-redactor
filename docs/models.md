@@ -171,7 +171,7 @@ with TransformersTokenClassifier('models/second-model', labels) as model:
 
 The other settings:
 
-- `window` is the most tokens the model reads at once, the opening and closing tokens included. When you leave it out, the stage takes the smaller of the tokenizer's `model_max_length` and the configuration's `max_position_embeddings`. Some models count extra slots in `max_position_embeddings`, so when the tokenizer sets no `model_max_length`, pass the length the model was trained on.
+- `window` is the most tokens the model reads at once, the opening and closing tokens included. When you leave it out, the stage takes the smaller of the tokenizer's `model_max_length` and the number of positions the model can address. For a BERT-style model that number is the configuration's `max_position_embeddings`. A RoBERTa-family model numbers its tokens from one past its padding index and never uses the positions up to it, so the stage subtracts them: such a model with 514 position embeddings and padding index 1 reads 512 tokens at once.
 - `stride` is the number of tokens consecutive windows share, a quarter of the window by default, rounded down.
 - `device` is the PyTorch device the model runs on, `cpu` by default. A device PyTorch cannot use, such as an unknown device type or `cuda` with the CPU-only wheels described below, raises `ConfigurationError` with the PyTorch error as its cause.
 - `name` is the stage name, `transformers` by default.
