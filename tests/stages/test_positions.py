@@ -303,6 +303,11 @@ def test_a_placeholder_where_the_value_was_yields_no_position(text: str) -> None
     assert found(text) == []
 
 
+def test_a_connection_password_name_glued_to_a_placeholder_is_no_anchor() -> None:
+    assert found(f'{PLACEHOLDER}password=Xy7!pw') == []
+    assert found(f'{PLACEHOLDER} password=Xy7!pw') == [('Xy7!pw', Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
+
+
 TRICKY_FORM = PlaceholderFormat('<<"x:// curl -u x:{kind} password={n} Authorization: Bearer y>>')
 """A placeholder form whose literals hold a URL separator, a quote, a curl user flag and header and parameter names."""
 
