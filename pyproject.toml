@@ -40,6 +40,8 @@ dev = [
   'pyright>=1.1.414',
   'ty>=1.2',
   'pre-commit>=4.7',
+  'pyyaml>=6.0.4',
+  'types-pyyaml>=6.0.12.20261206',
 ]
 
 [tool.hatch.build.targets.wheel]
