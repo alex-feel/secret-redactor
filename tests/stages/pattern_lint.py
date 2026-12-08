@@ -12,6 +12,7 @@ from dataclasses import dataclass
 _COUNT = re.compile(r'\{(\d+)(?:(,)(\d*))?\}')
 _GROUP_PREFIX = re.compile(r'\(\?(?:[:=!]|<[=!]|[a-zA-Z-]+:|P<\w+>)')
 _POSIX_CLASS = re.compile(r'\[:[a-z]+:\]')
+_SOURCE_TERMINATOR = re.compile(r"""\(\?[:=]\[(?:\\x60|`)'"\\s;\]\|\\\\\[nr\]\|(?:\$|\\[zZ])\)$""")
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,8 +88,10 @@ def conversion_violations(pattern: str) -> set[int]:
     """Report which source-text conversion rules a pattern breaks.
 
     Rule 1: a `(?i)` stands anywhere but at the start. Rule 2: `\\z`, or `$` outside a class. Rule 3: a
-    POSIX class. Rule 4: `\\b` outside a class. Rules 5 to 7 concern matching and compiling, which the
-    tests check by running the patterns.
+    POSIX class. Rule 4: `\\b` outside a class. Rule 5: the pattern still ends in the terminator group
+    of its source, as a consuming group or as a lookahead. That the character after a token stays out
+    of the match, and rules 6 and 7, concern matching and compiling, which the tests check by running
+    the patterns.
 
     Args:
         pattern: The pattern to check.
@@ -97,6 +100,8 @@ def conversion_violations(pattern: str) -> set[int]:
         The numbers of the broken rules.
     """
     broken: set[int] = set()
+    if _SOURCE_TERMINATOR.search(pattern):
+        broken.add(5)
     for token in tokenize(pattern):
         if token.kind == 'flags' and token.start > 0:
             broken.add(1)

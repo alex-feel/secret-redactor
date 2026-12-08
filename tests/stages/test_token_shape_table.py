@@ -59,7 +59,34 @@ def test_conversion_check_catches_a_pattern_that_breaks_a_rule(pattern: str, rul
     assert conversion_violations(pattern) == {rule}
 
 
-@pytest.mark.parametrize('pattern', [r'(?i)abc', r'ab(?i:cd)', r'abc\Z', r'ab[$]', r'ab\$', r'[\b]x', r'a[0-9A-Za-z]'])
+@pytest.mark.parametrize(
+    ('pattern', 'rules'),
+    [
+        (r"""abc(?:[\x60'"\s;]|\\[nr]|$)""", {2, 5}),
+        (r"""abc(?:[\x60'"\s;]|\\[nr]|\z)""", {2, 5}),
+        (r"""abc(?=[\x60'"\s;]|\\[nr]|\Z)""", {5}),
+        (r"""abc(?=[`'"\s;]|\\[nr]|\Z)""", {5}),
+    ],
+)
+def test_conversion_check_catches_the_terminator_of_the_source(pattern: str, rules: set[int]) -> None:
+    assert conversion_violations(pattern) == rules
+
+
+@pytest.mark.parametrize(
+    'pattern',
+    [
+        r'(?i)abc',
+        r'ab(?i:cd)',
+        r'abc\Z',
+        r'ab[$]',
+        r'ab\$',
+        r'[\b]x',
+        r'a[0-9A-Za-z]',
+        r'abc(?![A-Za-z0-9_+/=-])',
+        r'abc(?=[^a-zA-Z0-9+/]|\Z)',
+        r"""abc(?=\Z|[\\'"\x60\s<),])""",
+    ],
+)
 def test_conversion_check_accepts_the_converted_forms(pattern: str) -> None:
     assert conversion_violations(pattern) == set()
 

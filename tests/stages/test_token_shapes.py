@@ -22,6 +22,9 @@ from secret_redactor.stages import builtin_token_shapes
 SHAPES = builtin_token_shapes()
 SHAPE_IDS = [shape.id for shape in SHAPES]
 BOUNDARY_GUARD = '(?<![A-Za-z0-9_])'
+ALPHABET_END = '(?![A-Za-z0-9_+/=-])'
+ALPHABET_ENDED = [shape for shape in SHAPES if shape.pattern.endswith(ALPHABET_END)]
+OUTSIDE_AZURE = [shape for shape in SHAPES if shape.id != 'azure-ad-client-secret']
 CYRILLIC_WORD = '\u043f\u0430\u0440\u043e\u043b\u044c'
 """The Russian word for 'password', written with escapes so the source holds only ASCII."""
 
@@ -120,11 +123,72 @@ def test_the_azure_shape_needs_a_delimiter_before_it_as_in_its_source() -> None:
     assert spans_of(TokenShapes([shape]), f'secret={token} ok') == [(token, shape.kind)]
 
 
-@pytest.mark.parametrize('shape_id', ['aws-access-token', 'mailgun-private-api-token', 'telegram-bot-token'])
-def test_a_boundary_guarded_token_glued_before_cyrillic_text_is_found(shape_id: str) -> None:
-    shape = shape_named(shape_id)
+@pytest.mark.parametrize('shape', OUTSIDE_AZURE, ids=lambda shape: shape.id)
+def test_a_token_glued_before_cyrillic_text_is_found(shape: TokenShape) -> None:
     token = token_for(shape)
     assert spans_of(TokenShapes([shape]), f'ok {token}{CYRILLIC_WORD}') == [(token, shape.kind)]
+
+
+@pytest.mark.parametrize('shape', OUTSIDE_AZURE, ids=lambda shape: shape.id)
+@pytest.mark.parametrize('after', [',', '.', ')', '&', ':', '<', '*', '!', '?', ']', '|'])
+def test_a_token_is_found_whole_right_before_punctuation(shape: TokenShape, after: str) -> None:
+    token = token_for(shape, 'punctuation')
+    assert spans_of(TokenShapes([shape]), f'use {token}{after} then go on') == [(token, shape.kind)]
+
+
+def test_a_token_is_found_as_a_query_value_before_the_next_parameter() -> None:
+    shape = shape_named('gcp-api-key')
+    token = token_for(shape)
+    text = f'https://api.example.com/v1/items?key={token}&page=2'
+    assert spans_of(TokenShapes([shape]), text) == [(token, Kind.API_KEY)]
+
+
+def test_the_shapes_that_end_at_the_token_alphabet_are_the_reviewed_ones() -> None:
+    assert sorted(shape.id for shape in ALPHABET_ENDED) == [
+        'anthropic-admin-api-key',
+        'anthropic-api-key',
+        'databricks-api-token',
+        'digitalocean-access-token',
+        'digitalocean-pat',
+        'gcp-api-key',
+        'heroku-api-key-v2',
+        'huggingface-access-token',
+        'huggingface-organization-api-token',
+        'jwt',
+        'notion-api-token',
+        'npm-access-token',
+        'openai-api-key',
+        'sendgrid-api-token',
+        'sentry-user-token',
+        'square-access-token',
+        'stripe-access-token',
+        'vault-batch-token',
+        'vault-service-token',
+    ]
+
+
+@pytest.mark.parametrize('shape_id', ['anthropic-api-key', 'gcp-api-key', 'jwt', 'square-access-token', 'stripe-access-token'])
+@pytest.mark.parametrize('after', ['a', '7', '_', '-', '+', '/', '='])
+def test_a_match_never_stops_in_front_of_a_character_of_the_token_alphabet(shape_id: str, after: str) -> None:
+    shape = shape_named(shape_id)
+    assert shape in ALPHABET_ENDED
+    token = token_for(shape, 'continued')
+    text = f'use {token}{after}'
+    token_end = len('use ') + len(token)
+    assert all(span.end != token_end for span in TokenShapes([shape]).detect(text))
+
+
+def test_a_token_like_stretch_inside_a_base64_run_is_not_found() -> None:
+    shape = shape_named('gcp-api-key')
+    token = token_for(shape)
+    assert TokenShapes([shape]).detect(f'data: QUJD/{token}+RUZH/R0hJ== end') == []
+
+
+@pytest.mark.parametrize('after', [',', ')', '<', ' '])
+def test_the_azure_shape_ends_at_a_delimiter_as_in_its_source(after: str) -> None:
+    shape = shape_named('azure-ad-client-secret')
+    token = token_for(shape)
+    assert spans_of(TokenShapes([shape]), f'secret={token}{after}') == [(token, shape.kind)]
 
 
 @pytest.mark.parametrize('shape', SHAPES, ids=SHAPE_IDS)

@@ -19,8 +19,14 @@ mechanically to every adapted pattern:
 4. `\\b` before a literal prefix becomes `(?<![A-Za-z0-9_])`, and `\\b` after a body becomes
    `(?![A-Za-z0-9_])`, so a letter of another script next to a token counts as a boundary. A pattern
    without `\\b` gets no guard and matches wherever its prefix stands, as in gitleaks.
-5. A trailing group that only matches the character after the token becomes a lookahead, so that
-   character never enters the match.
+5. A trailing group that only matches the character after the token never enters the match. The
+   terminator most gitleaks rules end in lets a token end only at whitespace, a quote, a backtick or a
+   semicolon, which suits source files and not sentences, so it becomes the guard `(?![A-Za-z0-9_+/=-])`:
+   a token ends wherever letters, digits, `_`, `-`, `+`, `/` and `=` end, and a comma, a period, a
+   bracket or an ampersand right after it does not hide it. `+`, `/` and `=` belong to the set because
+   they continue a base64 run, where a stretch that looks like a token is none. A closing group that a
+   rule writes for itself (`sentry-org-token`, `azure-ad-client-secret`) becomes a lookahead and keeps
+   its characters.
 6. The per-rule entropy threshold is not carried over: the shape itself is the evidence.
 7. Every pattern compiles under `re.ASCII` with warnings turned into errors.
 
@@ -131,90 +137,90 @@ _BUILTIN_TOKEN_SHAPES = (
     ),
     _shape(
         'stripe-access-token',
-        r"""(?<![A-Za-z0-9_])((?:sk|rk)_(?:test|live|prod)_[a-zA-Z0-9]{10,99})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])((?:sk|rk)_(?:test|live|prod)_[a-zA-Z0-9]{10,99})(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('sk_', 'rk_'),
     ),
     _shape(
         'openai-api-key',
-        r"""(?<![A-Za-z0-9_])(sk-(?:proj|svcacct|admin)-(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})T3BlbkFJ"""
-        r"""(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})(?![A-Za-z0-9_])|sk-[a-zA-Z0-9]{20}T3BlbkFJ[a-zA-Z0-9]{20})"""
-        r"""(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])(sk-(?:proj|svcacct|admin)-(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})T3BlbkFJ'
+        r'(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})(?![A-Za-z0-9_])|sk-[a-zA-Z0-9]{20}T3BlbkFJ[a-zA-Z0-9]{20})'
+        r'(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('sk-',),
     ),
     _shape(
         'anthropic-api-key',
-        r"""(?<![A-Za-z0-9_])(sk-ant-api03-[a-zA-Z0-9_\-]{93}AA)(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])(sk-ant-api03-[a-zA-Z0-9_\-]{93}AA)(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('sk-ant-api03-',),
     ),
     _shape(
         'anthropic-admin-api-key',
-        r"""(?<![A-Za-z0-9_])(sk-ant-admin01-[a-zA-Z0-9_\-]{93}AA)(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])(sk-ant-admin01-[a-zA-Z0-9_\-]{93}AA)(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('sk-ant-admin01-',),
     ),
     _shape(
         'gcp-api-key',
-        r"""(?<![A-Za-z0-9_])(AIza[\w-]{35})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])(AIza[\w-]{35})(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('AIza',),
     ),
     _shape(
         'npm-access-token',
-        r"""(?i)(?<![A-Za-z0-9_])(npm_[a-z0-9]{36})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?i)(?<![A-Za-z0-9_])(npm_[a-z0-9]{36})(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('npm_',),
     ),
     _shape('pypi-upload-token', r'pypi-AgEIcHlwaS5vcmc[\w-]{50,1000}', prefixes=('pypi-AgEIcHlwaS5vcmc',)),
     _shape(
         'sendgrid-api-token',
-        r"""(?<![A-Za-z0-9_])(SG\.(?i:[a-z0-9=_\-\.]{66}))(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])(SG\.(?i:[a-z0-9=_\-\.]{66}))(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('SG.',),
     ),
     _shape('twilio-api-key', r'SK[0-9a-fA-F]{32}', prefixes=('SK',)),
     _shape(
         'huggingface-access-token',
-        r"""(?<![A-Za-z0-9_])(hf_(?i:[a-z]{34}))(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])(hf_(?i:[a-z]{34}))(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('hf_',),
     ),
     _shape(
         'huggingface-organization-api-token',
-        r"""(?<![A-Za-z0-9_])(api_org_(?i:[a-z]{34}))(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])(api_org_(?i:[a-z]{34}))(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('api_org_',),
     ),
     _shape(
         'digitalocean-pat',
-        r"""(?<![A-Za-z0-9_])(dop_v1_[a-f0-9]{64})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])(dop_v1_[a-f0-9]{64})(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('dop_v1_',),
     ),
     _shape(
         'digitalocean-access-token',
-        r"""(?<![A-Za-z0-9_])(doo_v1_[a-f0-9]{64})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])(doo_v1_[a-f0-9]{64})(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('doo_v1_',),
     ),
     _shape(
         'databricks-api-token',
-        r"""(?<![A-Za-z0-9_])(dapi[a-f0-9]{32}(?:-\d)?)(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])(dapi[a-f0-9]{32}(?:-\d)?)(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('dapi',),
     ),
     _shape(
         'notion-api-token',
-        r"""(?<![A-Za-z0-9_])(ntn_[0-9]{11}[A-Za-z0-9]{32}[A-Za-z0-9]{3})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])(ntn_[0-9]{11}[A-Za-z0-9]{32}[A-Za-z0-9]{3})(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('ntn_',),
     ),
     _shape('linear-api-key', r'lin_api_(?i:[a-z0-9]{40})', prefixes=('lin_api_',)),
     _shape(
         'sentry-user-token',
-        r"""(?<![A-Za-z0-9_])(sntryu_[a-f0-9]{64})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])(sntryu_[a-f0-9]{64})(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('sntryu_',),
     ),
@@ -228,13 +234,13 @@ _BUILTIN_TOKEN_SHAPES = (
     _shape('shopify-shared-secret', r'shpss_[a-fA-F0-9]{32}', prefixes=('shpss_',)),
     _shape(
         'square-access-token',
-        r"""(?<![A-Za-z0-9_])((?:EAAA|sq0atp-)[\w-]{22,60})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])((?:EAAA|sq0atp-)[\w-]{22,60})(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('EAAA', 'sq0atp-'),
     ),
     _shape(
         'heroku-api-key-v2',
-        r"""(?<![A-Za-z0-9_])((HRKU-AA[0-9a-zA-Z_-]{58}))(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])((HRKU-AA[0-9a-zA-Z_-]{58}))(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('HRKU-AA',),
     ),
@@ -245,13 +251,13 @@ _BUILTIN_TOKEN_SHAPES = (
     ),
     _shape(
         'vault-service-token',
-        r"""(?<![A-Za-z0-9_])((?:hvs\.[\w-]{90,120}))(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])((?:hvs\.[\w-]{90,120}))(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('hvs.',),
     ),
     _shape(
         'vault-batch-token',
-        r"""(?<![A-Za-z0-9_])(hvb\.[\w-]{138,300})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])(hvb\.[\w-]{138,300})(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('hvb.',),
     ),
@@ -259,8 +265,8 @@ _BUILTIN_TOKEN_SHAPES = (
     _shape('1password-service-account-token', r'ops_eyJ[a-zA-Z0-9+/]{250,}={0,3}', prefixes=('ops_eyJ',)),
     _shape(
         'jwt',
-        r"""(?<![A-Za-z0-9_])(ey[a-zA-Z0-9]{17,}\.ey[a-zA-Z0-9\/\\_-]{17,}\.(?:[a-zA-Z0-9\/\\_-]{10,}={0,2})?)"""
-        r"""(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        r'(?<![A-Za-z0-9_])(ey[a-zA-Z0-9]{17,}\.ey[a-zA-Z0-9\/\\_-]{17,}\.(?:[a-zA-Z0-9\/\\_-]{10,}={0,2})?)'
+        r'(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('ey',),
     ),
