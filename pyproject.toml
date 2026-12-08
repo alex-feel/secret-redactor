@@ -1,0 +1,145 @@
+[build-system]
+requires = ['hatchling>=1.27']
+build-backend = 'hatchling.build'
+
+[project]
+name = 'secret-redactor'
+version = '0.1.0'
+description = 'Removes secrets, and only secrets, from text people wrote, with pluggable model and rule stages.'
+readme = 'README.md'
+license = 'MIT'
+license-files = ['LICENSE', 'THIRD_PARTY_NOTICES.md']
+requires-python = '>=3.12'
+authors = [{ name = 'Aleksandr Filippov' }]
+classifiers = [
+  'Programming Language :: Python :: 3.12',
+  'Programming Language :: Python :: 3.13',
+  'Programming Language :: Python :: 3.14',
+  'Programming Language :: Python :: 3.15',
+  'Typing :: Typed',
+  'Operating System :: OS Independent',
+]
+dependencies = ['newmean-pii==1.7.2']
+
+[project.optional-dependencies]
+onnx = ['onnxruntime>=1.32.0', 'tokenizers>=0.23.3', 'numpy>=2.0']
+transformers = ['transformers>=5.27.0', 'torch>=2.15.0', 'tokenizers>=0.23.3', 'numpy>=2.0']
+
+[project.urls]
+Repository = 'https://github.com/alex-feel/secret-redactor'
+
+[dependency-groups]
+dev = [
+  'pytest>=9.2',
+  'pytest-asyncio>=1.5',
+  'pytest-cov>=7.1',
+  'pytest-xdist>=3.8',
+  'hypothesis>=6.170',
+  'ruff>=0.17.6',
+  'mypy>=2.4',
+  'pyright>=1.1.414',
+  'ty>=1.2',
+  'pre-commit>=4.7',
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ['src/secret_redactor']
+
+[[tool.uv.index]]
+name = 'pytorch-cpu'
+url = 'https://download.pytorch.org/whl/cpu'
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = 'pytorch-cpu' }]
+
+[tool.ruff]
+line-length = 127
+target-version = 'py312'
+extend-exclude = ['.claude', '.serena']
+
+[tool.ruff.format]
+quote-style = 'single'
+
+[tool.ruff.lint]
+preview = true
+explicit-preview-rules = true
+select = [
+  'E',
+  'W',
+  'F',
+  'I',
+  'Q',
+  'SIM',
+  'N',
+  'ARG',
+  'B',
+  'UP',
+  'ANN',
+  'RUF',
+  'PERF',
+  'DOC102',
+  'DOC201',
+  'DOC202',
+  'DOC402',
+  'DOC403',
+  'DOC501',
+  'DOC502',
+]
+
+[tool.ruff.lint.flake8-quotes]
+inline-quotes = 'single'
+multiline-quotes = 'double'
+docstring-quotes = 'double'
+
+[tool.ruff.lint.isort]
+force-single-line = true
+known-first-party = ['secret_redactor', 'benchmark']
+
+[tool.ruff.lint.pydocstyle]
+convention = 'google'
+
+[tool.mypy]
+files = ['.']
+python_version = '3.12'
+strict = true
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ['onnxruntime', 'onnxruntime.*']
+ignore_missing_imports = true
+
+[tool.pyright]
+pythonVersion = '3.12'
+
+[tool.ty.environment]
+python-version = '3.12'
+
+[tool.ty.src]
+exclude = ['.claude/', '.serena/']
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.pytest]
+testpaths = ['tests']
+addopts = ['--import-mode=importlib', '--strict-markers', '--strict-config']
+pythonpath = ['.']
+asyncio_mode = 'auto'
+asyncio_default_fixture_loop_scope = 'function'
+filterwarnings = ['error']
+markers = [
+  'model: needs the pinned model files in the directory named by SECRET_REDACTOR_TEST_MODEL_DIR',
+  'onnx: needs the onnx extra installed',
+  'transformers: needs the transformers extra installed',
+  'network: reaches the Hugging Face Hub over the network',
+  'benchmark: checks that the benchmark reproduces its committed results table',
+]
+
+[tool.coverage.run]
+branch = true
+source = ['secret_redactor']
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
