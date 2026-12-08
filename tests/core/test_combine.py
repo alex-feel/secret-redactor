@@ -100,6 +100,13 @@ class TestVeto:
 
         assert regions([veto(first, by=allow), veto(second, by=allow)], text) == []
 
+    def test_veto_removes_every_marked_character_beside_a_placeholder(self) -> None:
+        text = '000000:[redacted password 1]'
+        model = FakeStage('model', spans=[Span(0, 1, Kind.PASSWORD)])
+        allow = FakeStage('allow', spans=[Span(6, 8, Kind.SECRET)])
+
+        assert regions([veto(widen(model), by=allow)], text) == [('000000', 'password', ('model',))]
+
 
 class TestConfirm:
     def test_confirm_keeps_findings_that_share_a_character_and_drops_the_rest(self) -> None:
@@ -115,6 +122,13 @@ class TestConfirm:
         base = FakeStage('base', spans=[Span(4, 8, Kind.SECRET)])
 
         assert regions([confirm(second, by=base)], text) == []
+
+    def test_a_marked_character_beside_a_placeholder_confirms(self) -> None:
+        text = 'aaaa:[redacted password 1]'
+        second = FakeStage('second', spans=[Span(0, 5, Kind.PASSWORD)])
+        base = FakeStage('base', spans=[Span(4, 6, Kind.SECRET)])
+
+        assert regions([confirm(second, by=base)], text) == [('aaaa:', 'password', ('second',))]
 
     def test_confirmation_nests_inside_a_veto(self) -> None:
         text = 'keep-me-1 drop-me-22'

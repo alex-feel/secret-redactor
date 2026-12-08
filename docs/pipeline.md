@@ -39,7 +39,7 @@ Every stage receives the exact text the caller passed, never text another stage 
 
 ## Placeholders already in the text
 
-Before any step is evaluated, the redactor finds the placeholders of its own form already in the text. Their characters are protected. Every span a stage returns is cut against them, and a piece the cut leaves over that holds no letter and no digit is dropped. A span a stage returned that touches no placeholder is kept whole, whatever it holds. The same cut runs once more on the united findings of all steps. So no finding ever covers part of a placeholder, whatever a stage returns.
+Before any step is evaluated, the redactor finds the placeholders of its own form already in the text. Their characters are protected. Every span a stage returns as a finding is cut against them, and a piece the cut leaves over that holds no letter and no digit is dropped. A span a stage returned that touches no placeholder is kept whole, whatever it holds. The same cut runs once more on the united findings of all steps. So no finding ever covers part of a placeholder, whatever a stage returns. The spans of a `by` stage only mark characters, so a veto and a confirmation use them as the stage returned them.
 
 ## `veto(step, by=stage)`
 

@@ -6,9 +6,10 @@ agrees with, and `widen` grows the findings of a step to the token components th
 steps means union.
 
 One call protects the placeholders already in the text, runs each distinct stage once, clips every
-span against the placeholders, evaluates the steps, clips again, merges overlapping and touching
+finding against the placeholders, evaluates the steps, clips again, merges overlapping and touching
 findings into regions, resolves one kind for each found value, and adds every free copy of a found
-value as a region of its own.
+value as a region of its own. The spans of a `by=` stage only mark characters, so they are used as
+the stage returned them.
 """
 
 import re
@@ -93,30 +94,38 @@ def _components(text: str, placeholder: PlaceholderFormat) -> list[Interval]:
 
 
 class _Call:
-    """The state of one call: the text, the protected placeholders and the clipped spans of each stage."""
+    """The state of one call: the text, the protected placeholders and the spans each stage returned."""
 
-    __slots__ = ('_components', '_placeholder', '_regions', '_spans', 'protected', 'text')
+    __slots__ = ('_components', '_marked', '_placeholder', '_returned', '_spans', 'protected', 'text')
 
     def __init__(
-        self, text: str, protected: list[Interval], spans: dict[int, list[_Piece]], placeholder: PlaceholderFormat
+        self, text: str, protected: list[Interval], returned: dict[int, list[_Piece]], placeholder: PlaceholderFormat
     ) -> None:
         self.text = text
         self.protected = protected
-        self._spans = spans
+        self._returned = returned
         self._placeholder = placeholder
-        self._regions: dict[int, list[Interval]] = {}
+        self._spans: dict[int, list[_Piece]] = {}
+        self._marked: dict[int, list[Interval]] = {}
         self._components: tuple[list[Interval], list[int]] | None = None
 
     def pieces(self, stage: Stage) -> list[_Piece]:
-        """Return the clipped spans of a stage as pieces."""
-        return self._spans[id(stage)]
-
-    def regions(self, stage: Stage) -> list[Interval]:
-        """Return the characters of a stage's clipped spans, in normal form."""
+        """Return the spans of a stage as findings, clipped against the placeholders."""
         key = id(stage)
-        if key not in self._regions:
-            self._regions[key] = union((piece.start, piece.end) for piece in self._spans[key])
-        return self._regions[key]
+        if key not in self._spans:
+            self._spans[key] = [
+                piece._replace(start=start, end=end)
+                for piece in self._returned[key]
+                for start, end in _cut(self.text, (piece.start, piece.end), self.protected)
+            ]
+        return self._spans[key]
+
+    def marked(self, stage: Stage) -> list[Interval]:
+        """Return every character of the spans a stage returned, in normal form."""
+        key = id(stage)
+        if key not in self._marked:
+            self._marked[key] = union((piece.start, piece.end) for piece in self._returned[key])
+        return self._marked[key]
 
     def components(self) -> tuple[list[Interval], list[int]]:
         """Return the token components of the text and their end offsets, computed once per call."""
@@ -168,11 +177,11 @@ class _Veto(Combined):
         yield self.by, _Role.VETO
 
     def _apply(self, pieces: list[_Piece], call: _Call) -> list[_Piece]:
-        regions = call.regions(self.by)
+        marked = call.marked(self.by)
         return [
             piece._replace(start=start, end=end)
             for piece in pieces
-            for start, end in _cut(call.text, (piece.start, piece.end), regions)
+            for start, end in _cut(call.text, (piece.start, piece.end), marked)
         ]
 
 
@@ -191,8 +200,8 @@ class _Confirm(Combined):
         yield self.by, _Role.CONFIRM
 
     def _apply(self, pieces: list[_Piece], call: _Call) -> list[_Piece]:
-        regions = call.regions(self.by)
-        return [piece for piece in pieces if intersect((piece.start, piece.end), regions)]
+        marked = call.marked(self.by)
+        return [piece for piece in pieces if intersect((piece.start, piece.end), marked)]
 
 
 class _Widen(Combined):
@@ -437,8 +446,8 @@ class Pipeline:
         numbers: dict[str, int] = {}
         for _, _, kind, number in existing:
             numbers[kind] = max(numbers.get(kind, 0), number)
-        spans = {id(stage): self._run(index, stage, text, protected) for index, stage in enumerate(self.stages)}
-        call = _Call(text, protected, spans, self._placeholder)
+        returned = {id(stage): self._run(index, stage, text) for index, stage in enumerate(self.stages)}
+        call = _Call(text, protected, returned, self._placeholder)
         found = [
             _Found(start, end, piece.kind, piece.stage, step_index)
             for step_index, step in enumerate(self.steps)
@@ -449,7 +458,7 @@ class Pipeline:
         regions += self._copies(text, protected, regions)
         return Combination(tuple(sorted(regions, key=lambda region: region.start)), numbers)
 
-    def _run(self, index: int, stage: Stage, text: str, protected: list[Interval]) -> list[_Piece]:
+    def _run(self, index: int, stage: Stage, text: str) -> list[_Piece]:
         try:
             spans = list(stage.detect(text))
         except Exception as error:
@@ -459,8 +468,7 @@ class Pipeline:
             problem = _span_problem(span, len(text))
             if problem is not None:
                 raise StageError(stage.name, problem)
-            kind = str.__str__(span.kind)
-            pieces.extend(_Piece(start, end, kind, index) for start, end in _cut(text, (span.start, span.end), protected))
+            pieces.append(_Piece(span.start, span.end, str.__str__(span.kind), index))
         return pieces
 
     def _merge(self, text: str, found: list[_Found]) -> list[Region]:
