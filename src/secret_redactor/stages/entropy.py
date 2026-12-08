@@ -190,17 +190,17 @@ def _opener_is_punctuation(text: str, start: int, end: int) -> bool:
 
 
 def _holds_link(text: str, start: int, end: int) -> bool:
-    """Tell whether a token holds a Markdown link: `[label](target)`, the label free of brackets, the target closed.
+    """Tell whether a token holds a Markdown link: `[label](target)` with the label opened and the target closed.
 
-    The target may hold balanced parentheses, as `split_markdown` reads it.
+    The label may hold brackets of its own, as in `[[label]](target)` or `items[keys[0]](argument)`,
+    and the target balanced parentheses, as `split_markdown` reads it.
 
     Returns:
-        Whether some `](` in the token has a `[` opening its label and a `)` closing its target.
+        Whether some `](` in the token has a `[` before it and a `)` closing its target.
     """
     middle = text.find('](', start, end)
     while middle >= 0:
-        opener = text.rfind('[', start, middle)
-        if opener >= 0 and text.find(']', opener + 1, middle) < 0 and _target_closes(text, middle + 2, end):
+        if text.rfind('[', start, middle) >= 0 and _target_closes(text, middle + 2, end):
             return True
         middle = text.find('](', middle + 2, end)
     return False

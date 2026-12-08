@@ -94,6 +94,8 @@ def test_a_value_holding_link_syntax_is_scored_whole_when_no_piece_passes(middle
         '[step-3](guide/install-3.md#port-8080),',
         '([PR#1234](../changes/1234-fix.md))',
         '[v1.2.3](CHANGELOG.md#v123-2026-01-15)[CVE-2026-1234](advisories/x.md)',
+        '[[RFC-7231]](specs/rfc7231.html#s-6.5)',
+        'handlers[event_types[0]](payload_v2,ctx)',
     ],
 )
 def test_relative_markdown_links_with_short_parts_are_left(link: str) -> None:
