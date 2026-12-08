@@ -432,6 +432,18 @@ def test_token_components(text: str, expected: list[str]) -> None:
 
 
 @pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('PASSWORD=Xy=7q#abc', ['PASSWORD', 'Xy=7q#abc']),
+        ('config=a=Xy7#mQ2', ['config', 'a=Xy7#mQ2']),
+        ('KEY=abc==', ['KEY', 'abc==']),
+    ],
+)
+def test_a_value_holding_an_equals_sign_stays_one_component(text: str, expected: list[str]) -> None:
+    assert components(text) == expected
+
+
+@pytest.mark.parametrize(
     'text',
     [
         'jdbc:sqlserver://db:1433;user=app;password=Xy7;w&x;encrypt=true',

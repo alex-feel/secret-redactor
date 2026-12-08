@@ -7,7 +7,7 @@ connection-string password, the password of a `curl -u` argument, the token segm
 value in one of the forms people write configuration in. The rule stages report what these
 recognizers find, and the allowlist never vetoes a character of them, so both sides see the same
 positions. `token_components` splits every token into the components a widened finding may grow
-to, so a grown finding never swallows a name.
+to, so a grown finding never swallows the name its value belongs to.
 
 Every recognizer treats placeholders as hard delimiters: it never anchors inside one, and no value
 it reports reaches into one.
@@ -282,8 +282,10 @@ def token_components(view: TextView) -> list[Interval]:
     and fragment parameters. Other text splits at an assignment with an identifier-like name (`split_assignment`)
     into name and value, a value splits further where a `;` or `&` starts the next `name=value`
     parameter, and the argument of `curl -u` splits into user and password. The separators between
-    components belong to none, so growing a finding to the components it touches never swallows a
-    name.
+    components belong to none, so growing a finding to the components it touches never swallows
+    the name of the assignment or parameter it belongs to. A value is split at no further `=`:
+    a password may hold one, and a finding on part of such a value has to grow to all of it, so in
+    `a=b=c` the components are `a` and `b=c`.
 
     Args:
         view: The scanned text.
