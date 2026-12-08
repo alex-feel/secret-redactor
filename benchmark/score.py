@@ -32,11 +32,11 @@ from dataclasses import fields
 from typing import Self
 
 from benchmark.generate import Case
+from secret_redactor import DEFAULT_PLACEHOLDER
+from secret_redactor import PlaceholderFormat
 from secret_redactor._intervals import Interval
 from secret_redactor._intervals import intersect
 from secret_redactor._intervals import union
-from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
-from secret_redactor._placeholders import PlaceholderFormat
 
 DEFAULT_CAUGHT_FRACTION = 0.8
 """The covered fraction every secret of a case must reach for the case to count as caught."""

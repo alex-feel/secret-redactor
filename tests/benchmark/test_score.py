@@ -10,7 +10,7 @@ from benchmark.score import covered_fraction
 from benchmark.score import placeholders_reported
 from benchmark.score import score
 from benchmark.score import score_case
-from secret_redactor._placeholders import PlaceholderFormat
+from secret_redactor import PlaceholderFormat
 
 TEXT = 'key 0123456789 end'
 SECRET = (4, 14)

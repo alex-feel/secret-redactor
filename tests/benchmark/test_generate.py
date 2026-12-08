@@ -19,8 +19,8 @@ from benchmark import vocab_en
 from benchmark import vocab_ru
 from benchmark.generate import Case
 from benchmark.generate import Piece
-from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
-from secret_redactor._types import Kind
+from secret_redactor import DEFAULT_PLACEHOLDER
+from secret_redactor import Kind
 from secret_redactor.stages import PrivateKeys
 from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import builtin_token_shapes

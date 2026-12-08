@@ -29,8 +29,8 @@ from types import ModuleType
 from benchmark import synth
 from benchmark import vocab_en
 from benchmark import vocab_ru
-from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
-from secret_redactor._types import Kind
+from secret_redactor import DEFAULT_PLACEHOLDER
+from secret_redactor import Kind
 from secret_redactor.stages import TokenShape
 from secret_redactor.stages import builtin_token_shapes
 
