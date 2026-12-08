@@ -9,7 +9,9 @@ on the size asked for or on the process, and a smaller set is always the start o
 A case writes one or more sentences from `vocab_en` or `vocab_ru`. A `mixed` case writes the
 sentence of its category in one of the two languages, chosen at random, and an ordinary chat sentence
 in the other, in random order. Every secret comes from the seeded makers of `benchmark.synth`, and its
-offsets are recorded as the template is filled, so the labels are exact by construction.
+offsets are recorded as the template is filled, so the labels are exact by construction. The
+provider-token cases take the built-in token shapes in turn, one per round of categories, so a set of
+`len(CATEGORIES)` times the number of shapes cases holds a token of every shape.
 """
 
 import base64
@@ -27,6 +29,7 @@ from benchmark import vocab_en
 from benchmark import vocab_ru
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._types import Kind
+from secret_redactor.stages import TokenShape
 from secret_redactor.stages import builtin_token_shapes
 
 DEFAULT_SEED = 20261208
@@ -195,6 +198,13 @@ def _token(rng: random.Random) -> Piece:
     return _secret(synth.make_token(shape, rng), shape.kind)
 
 
+def _token_of(shape: TokenShape) -> Maker:
+    def make(rng: random.Random) -> Piece:
+        return _secret(synth.make_token(shape, rng), shape.kind)
+
+    return make
+
+
 def _human_password(rng: random.Random) -> Piece:
     return _secret(synth.make_human_password(rng), Kind.PASSWORD)
 
@@ -344,7 +354,7 @@ _GROUP_VALUES: dict[str, dict[str, Maker]] = {
     'unnamed-password': {'secret': _password(8, 24)},
     'login-password': {'secret': _password(8, 24)},
     'human-password': {'secret': _human_password},
-    'provider-token': {'secret': _token},
+    'provider-token': {},
     'query-token': {'url': _query_url},
     'url-userinfo': {'url': _credential_url},
     'connection-string': {'conn': _connection_string},
@@ -366,30 +376,41 @@ _GROUP_VALUES: dict[str, dict[str, Maker]] = {
     },
 }
 
-VALUE_FIELDS: dict[str, frozenset[str]] = {
-    group: frozenset(_COMMON) | frozenset(makers) for group, makers in _GROUP_VALUES.items()
-}
+
+def _makers(group: str, index: int) -> dict[str, Maker]:
+    """Return the value makers of a template group for the case at an index.
+
+    A provider-token case takes its token shape from the built-in shapes in turn, one per round of
+    categories, so every shape gets cases.
+    """
+    makers = {**_COMMON, **_GROUP_VALUES[group]}
+    if group == 'provider-token':
+        makers['secret'] = _token_of(_SHAPES[index // len(CATEGORIES) % len(_SHAPES)])
+    return makers
+
+
+VALUE_FIELDS: dict[str, frozenset[str]] = {group: frozenset(_makers(group, 0)) for group in TEMPLATE_GROUPS}
 """The fields `generate` fills in each template group, besides the word fields of the vocabulary."""
 
 
-def _sentence(rng: random.Random, vocabulary: ModuleType, group: str) -> Piece:
+def _sentence(rng: random.Random, vocabulary: ModuleType, group: str, index: int) -> Piece:
     template: str = rng.choice(vocabulary.TEMPLATES[group])
     words: dict[str, tuple[str, ...]] = vocabulary.WORDS
-    makers = {**_COMMON, **_GROUP_VALUES[group]}
+    makers = _makers(group, index)
     values: dict[str, Value] = {}
     for name in dict.fromkeys(_FIELD.findall(template)):
         values[name] = rng.choice(words[name]) if name in words else makers[name](rng)
     return fill(template, values)
 
 
-def _long_message(rng: random.Random, vocabularies: Sequence[ModuleType]) -> Piece:
+def _long_message(rng: random.Random, vocabularies: Sequence[ModuleType], index: int) -> Piece:
     sentences: list[Piece] = []
     length = 0
     while length < LONG_MESSAGE_LENGTH:
-        sentence = _sentence(rng, rng.choice(vocabularies), 'chat')
+        sentence = _sentence(rng, rng.choice(vocabularies), 'chat', index)
         sentences.append(sentence)
         length += len(sentence.text) + 1
-    sentences.append(_sentence(rng, vocabularies[0], 'long-message'))
+    sentences.append(_sentence(rng, vocabularies[0], 'long-message', index))
     return join(sentences, ' ')
 
 
@@ -403,11 +424,11 @@ def _case(seed: int, index: int) -> Case:
     else:
         vocabularies = [_VOCABULARIES[language]]
     if category == 'long-message':
-        piece = _long_message(rng, vocabularies)
+        piece = _long_message(rng, vocabularies, index)
     else:
-        piece = _sentence(rng, vocabularies[0], category)
+        piece = _sentence(rng, vocabularies[0], category, index)
         if language == 'mixed':
-            other = _sentence(rng, vocabularies[1], 'chat')
+            other = _sentence(rng, vocabularies[1], 'chat', index)
             piece = join((piece, other) if rng.random() < 0.5 else (other, piece), rng.choice((' ', '\n')))
     return Case(f'{category}-{language}-{index:05d}', language, category, piece.text, list(piece.secrets))
 

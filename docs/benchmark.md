@@ -1,6 +1,6 @@
 # Benchmark
 
-The `benchmark/` directory at the repository root measures how well a pipeline finds secrets in chat and tracker text, and how much harmless text it flags. It is part of the repository, not of the installed package, and it uses only the standard library and `secret_redactor`. No generated case is committed: the generator builds every case at run time from a seed, so the same seed always gives the same cases.
+The `benchmark/` directory at the repository root measures how well a pipeline finds secrets in chat and tracker text, and how much harmless text it flags. It is part of the repository, not of the installed package, and it uses only the standard library and `secret_redactor`. No generated case is committed: the generator builds every case at run time from a seed, so the same seed gives the same cases on the same Python version. Python keeps its `random` sequences stable only for `random()` under a given seed, so the methods that build the cases may change between versions; the results table names the Python version it was produced on.
 
 ## The generated cases
 
@@ -14,7 +14,7 @@ The `benchmark/` directory at the repository root measures how well a pipeline f
 | `text` | the text a pipeline receives |
 | `secrets` | the labelled secrets as `(start, end, kind)`, with code-point offsets into `text`; empty for a negative case |
 
-The cases take the categories in turn, and the language changes after each full round of categories, so a set holds every category in every language once it has at least three rounds of cases. Each case seeds its own random generator from the seed and its index. A smaller set is therefore the start of a larger one with the same seed, and the cases do not depend on the Python version's hash seed or on the order you generate them in.
+The cases take the categories in turn, and the language changes after each full round of categories, so a set holds every category in every language once it has at least three rounds of cases. Each case seeds its own random generator from the seed and its index. A smaller set is therefore the start of a larger one with the same seed, and the cases do not depend on the process's hash seed or on the order you generate them in. The provider-token cases take the built-in token shapes in turn, one shape per round of categories, so the default set holds a token of every shape.
 
 The sentences come from `benchmark/vocab_en.py` and `benchmark/vocab_ru.py`. Both modules were written for this benchmark: ordinary chat and tracker sentences on generic topics such as releases, builds, latency and versions. A `ru` case writes Russian sentences and an `en` case English ones. A `mixed` case writes the sentence of its category in one of the two languages, picked at random, and adds an ordinary chat sentence in the other, before or after it. Service names, hosts, commands and other technical values stay in Latin script in Russian sentences, as they do in real chats.
 
@@ -56,7 +56,7 @@ The label covers the secret value only: never the naming word, the header name, 
 `benchmark/score.py` scores what a configuration predicts against the labels. A prediction for a case is its predicted spans, as start and end offsets into the text, plus whether a second redaction of the redacted text changed it.
 
 - The covered fraction of a secret is the number of its characters inside the union of the predicted spans, divided by its length.
-- A positive case is caught when every secret's covered fraction is at least the caught fraction, 0.8 by default. This is the partial-match bar common in published detector comparisons, so the figures stay comparable. The case is fully masked when every secret's covered fraction is 1, and a fully masked case also counts as caught. It is partial when it is not caught but some secret is covered above 0, and missed otherwise.
+- A positive case is caught when every secret's covered fraction is at least the caught fraction, 0.8 by default. The bar is a setting, kept at that default so the figures compare with common practice. The case is fully masked when every secret's covered fraction is 1, and a fully masked case also counts as caught. It is partial when it is not caught but some secret is covered above 0, and missed otherwise.
 - A negative case is flagged when it gets any predicted span. Three spans in one case still count as one flagged case.
 - Leak % is the share of secret characters outside every predicted span. Over-masking % is the share of characters outside secrets that a predicted span covers. Both sum characters over the cases before dividing, and both read 0 when nothing could be counted.
 - Second-pass changes counts the cases where redacting the redacted text changed it. For rule stages the library guarantees no change by construction; for model stages this column is the measurement.

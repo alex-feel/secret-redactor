@@ -28,7 +28,7 @@ from secret_redactor.stages import builtin_token_shapes
 ROOT = Path(__file__).resolve().parents[2]
 CYRILLIC = re.compile('[\u0400-\u04ff]')
 LATIN_WORD = re.compile('[A-Za-z]{3,}')
-SHAPE_PATTERNS = [(re.compile(shape.pattern, re.ASCII), shape.group) for shape in builtin_token_shapes()]
+SHAPE_PATTERNS = [(re.compile(shape.pattern, re.ASCII), shape.group, shape.kind) for shape in builtin_token_shapes()]
 
 
 @pytest.fixture(scope='module')
@@ -131,11 +131,30 @@ def test_secret_spans_are_sorted_disjoint_and_trimmed(cases: list[Case]) -> None
 
 def test_token_spans_are_whole_provider_tokens(cases: list[Case]) -> None:
     for case in of(cases, 'provider-token'):
-        for value in secret_texts(case):
+        for start, end, label in case.secrets:
+            value = case.text[start:end]
             assert any(
-                (match := pattern.search(value)) is not None and match.group(group) == value
-                for pattern, group in SHAPE_PATTERNS
+                (match := pattern.search(value)) is not None and match.group(group) == value and kind == label
+                for pattern, group, kind in SHAPE_PATTERNS
             ), case.id
+
+
+def test_every_built_in_shape_has_a_token_case(cases: list[Case]) -> None:
+    found = set()
+    for value in (value for case in of(cases, 'provider-token') for value in secret_texts(case)):
+        for shape in builtin_token_shapes():
+            match = re.compile(shape.pattern, re.ASCII).search(value)
+            if match is not None and match.group(shape.group) == value:
+                found.add(shape.id)
+    assert found == {shape.id for shape in builtin_token_shapes()}
+
+
+def test_labels_hold_no_whitespace_and_plain_kind_strings(cases: list[Case]) -> None:
+    for case in cases:
+        for start, end, kind in case.secrets:
+            assert type(kind) is str
+            if case.category != 'private-key':
+                assert not re.search(r'\s', case.text[start:end]), case.id
 
 
 def test_tokens_stand_before_sentence_punctuation(cases: list[Case]) -> None:
