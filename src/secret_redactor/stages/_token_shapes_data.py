@@ -62,6 +62,7 @@ STRUCTURAL_SHAPES = frozenset({'azure-ad-client-secret', 'telegram-bot-token'})
 
 KIND_OVERRIDES: dict[str, str] = {
     'age-secret-key': Kind.PRIVATE_KEY,
+    'heroku-api-key-v2': Kind.API_KEY,
     'mailgun-private-api-token': Kind.API_KEY,
 }
 """The shapes whose kind differs from the one their id suggests."""
