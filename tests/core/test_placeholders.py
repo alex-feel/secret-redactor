@@ -85,6 +85,8 @@ def test_an_invalid_template_is_rejected(template: str) -> None:
     [
         ('[redacted {kind}]', r'\{n\} exactly once'),
         ('[redacted {n}]', r'\{kind\} exactly once'),
+        ('[{kind} {kind} {n}]', r'\{kind\} exactly once'),
+        ('[{kind} {n} {n}]', r'\{n\} exactly once'),
         ('{kind} {n}]', 'before'),
         ('[{kind}{n}]', 'between'),
         ('[{kind} {n}', 'after'),
@@ -149,6 +151,16 @@ def test_finditer_finds_nothing_in_text_without_placeholders() -> None:
 )
 def test_finditer_ignores_text_that_is_not_a_placeholder_of_its_form(text: str) -> None:
     assert list(DEFAULT_PLACEHOLDER.finditer(text)) == []
+
+
+@pytest.mark.parametrize('template', ['.*{kind}|{n}>', '<{kind}.*{n}>', '<{kind}|{n}.*'])
+def test_finditer_matches_regular_expression_syntax_in_literals_literally(template: str) -> None:
+    form = PlaceholderFormat(template)
+    placeholder = form.render(Kind.TOKEN, 1)
+    lookalike = placeholder.replace('.*', 'xyz')
+
+    assert list(form.finditer(lookalike)) == []
+    assert list(form.finditer(placeholder)) == [(0, len(placeholder), 'token', 1)]
 
 
 def test_finditer_recognizes_only_its_own_form() -> None:
