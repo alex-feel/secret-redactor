@@ -37,6 +37,11 @@ repos:
         language: system
         pass_filenames: false
         types_or: [python, pyi, toml]
+      - id: no-token-literals
+        name: no-token-literals
+        entry: uv run --frozen --all-extras --group dev python tools/check_token_literals.py
+        language: system
+        types: [text]
 
   - repo: https://github.com/DavidAnson/markdownlint-cli2
     rev: v0.24.2

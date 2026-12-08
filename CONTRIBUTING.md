@@ -26,7 +26,7 @@ git add -A
 uv run pre-commit run --all-files
 ```
 
-Stage your files first: pre-commit only sees files that git tracks. The first pass may fix formatting and import order on its own. Stage those fixes and run the gate again until a pass changes nothing and reports nothing. The gate runs file hygiene checks (TOML, YAML and JSON syntax, exactly one newline at the end of each file, trailing whitespace), Ruff, mypy, pyright, ty, markdownlint and a lock-file check; the commit-message check runs when you commit. A warning counts as a failure, and the code carries no comment that silences a checker.
+Stage your files first: pre-commit only sees files that git tracks. The first pass may fix formatting and import order on its own. Stage those fixes and run the gate again until a pass changes nothing and reports nothing. The gate runs file hygiene checks (TOML, YAML and JSON syntax, exactly one newline at the end of each file, trailing whitespace), Ruff, mypy, pyright, ty, a check for token-shaped strings, markdownlint and a lock-file check; the commit-message check runs when you commit. A warning counts as a failure, and the code carries no comment that silences a checker.
 
 The type checkers find their files by discovery from the repository root, so a new top-level directory is checked without a configuration change. Their hooks run with every extra installed, so the modules that import an optional dependency are checked against it on any machine.
 
@@ -64,4 +64,4 @@ The suite holds no skipped or expected-failure tests: a failing test is fixed, n
 
 The repository never contains a real secret or a string shaped like a real provider token, not even a fake one. Tests build such strings at run time with the seeded makers in `benchmark/synth.py`, which assemble every token from the prefix its shape declares and a random body. Documentation examples write `...` in place of every secret value and use the reserved hosts `example.com`, `example.net` and `example.org`.
 
-`tools/check_token_literals.py FILE...` runs the package's own token-shape and private-key stages over the given files and prints where it finds something, never the found text; the test suite runs it over every tracked file.
+`tools/check_token_literals.py FILE...` runs the package's own token-shape and private-key stages over the given files and prints where it finds something, never the found text. The gate runs it over the staged files as the `no-token-literals` hook, and the test suite runs it over every tracked file.
