@@ -96,9 +96,12 @@ def url_value_end(text: str, piece_start: int, url_start: int, end: int) -> int:
 
     A URL that is the value of a parameter, with a name and `=` right before its scheme, as in
     `Endpoint=sb://ns.example.net/;SharedAccessKey=...`, ends at the first `;` that starts the next
-    parameter before its query or fragment, and a `;` that closes the connection string is no part
-    of it either; the parameters after it are read as parameters. Any other URL, such as a JDBC URL
-    that opens its piece and owns the `;` parameters after its host, runs to the end of the piece.
+    parameter after its userinfo and before its query or fragment, and a `;` that closes the
+    connection string is no part of it either; the parameters after it are read as parameters. The
+    userinfo ends where `userinfo_limit` lets it, so a password holding `;name=`, as in
+    `DATABASE_URL=postgres://app:pa;x=1@db.example.com`, stays in the URL. Any other URL, such as a
+    JDBC URL that opens its piece and owns the `;` parameters after its host, runs to the end of the
+    piece.
 
     Args:
         text: The text holding the URL.
@@ -111,9 +114,12 @@ def url_value_end(text: str, piece_start: int, url_start: int, end: int) -> int:
     """
     if url_start - 1 <= piece_start or text[url_start - 1] != '=' or not _is_name_character(text[url_start - 2]):
         return end
+    authority_start = text.find('://', url_start, end) + 3
+    authority_end = min((found for mark in '/?#' if (found := text.find(mark, authority_start, end)) >= 0), default=end)
+    at = text.rfind('@', authority_start, userinfo_limit(text, authority_start, authority_end))
     marks = (text.find(mark, url_start, end) for mark in '?#')
     query = min((found for found in marks if found >= 0), default=end)
-    boundary = _SEMICOLON_PARAMETER.search(text, url_start, query)
+    boundary = _SEMICOLON_PARAMETER.search(text, max(url_start, at + 1), query)
     return boundary.start() if boundary is not None else closing_semicolon_end(text, url_start, end)
 
 

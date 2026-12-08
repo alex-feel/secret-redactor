@@ -96,6 +96,33 @@ def test_a_url_that_is_a_parameter_value_ends_where_the_next_parameter_starts() 
     assert urls(text) == ['sb://ns.example.net/']
 
 
+@pytest.mark.parametrize(
+    'text',
+    [
+        'DATABASE_URL=postgres://app:Xy7;Ab=c9Q2@db.example.com/orders',
+        'DATABASE_URL=postgres://app:Xy7;Ab=c9Q2@db.example.com',
+        'DATABASE_URL=postgres://:Xy7;Ab=c9Q2@db.example.com:5432/orders;',
+    ],
+)
+def test_a_userinfo_password_holding_a_parameter_start_stays_in_the_url(text: str) -> None:
+    url = text[len('DATABASE_URL=') :].removesuffix(';')
+
+    assert urls(text) == [url]
+    assert [text[p.start : p.end] for p in credential_positions(TextView(text))] == ['Xy7;Ab=c9Q2']
+
+
+def test_a_parameter_value_url_still_ends_at_the_next_parameter_after_its_userinfo() -> None:
+    text = 'Endpoint=sb://user:Xy7;Ab=c9Q2@ns.example.net;SharedAccessKey=abc'
+
+    assert url_value_end(text, 0, 9, len(text)) == text.index(';Shared')
+
+
+def test_an_at_sign_in_a_parameter_after_a_host_is_no_userinfo_of_an_assigned_url() -> None:
+    text = 'JDBC_URL=jdbc:sqlserver://db.example.com:1433;user=app;password=Xy7@c9Q2kL;'
+
+    assert url_value_end(text, 0, 9, len(text)) == text.index(';user')
+
+
 def test_every_url_of_a_connection_string_is_read() -> None:
     text = 'AccountName=acct;BlobEndpoint=https://acct.blob.example.net/;QueueEndpoint=https://acct.queue.example.net/;'
 
