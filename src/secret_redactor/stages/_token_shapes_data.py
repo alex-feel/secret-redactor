@@ -1,0 +1,277 @@
+"""The built-in table of provider token shapes.
+
+Source: the rules of the file `config/gitleaks.toml` of gitleaks (https://github.com/gitleaks/gitleaks)
+at tag v8.30.1, Copyright (c) 2019 Zachary Rice, distributed under the MIT License, whose text
+`THIRD_PARTY_NOTICES.md` carries. Every shape below keeps the gitleaks rule id it adapts, except the two
+shapes rewritten to stand without a nearby naming word, which carry new ids.
+
+The gitleaks patterns are written for Go's RE2. They were brought to Python `re` by these rules, applied
+mechanically to every adapted pattern:
+
+1. A `(?i)` in the middle of a pattern becomes a scoped `(?i:...)` over the rest of its enclosing group;
+   a leading `(?i)` stays.
+2. `\\z`, and `$` as the end of the text, become `\\Z`.
+3. POSIX classes become explicit ASCII sets, so `[[:alnum:]]` becomes `[0-9A-Za-z]`.
+4. `\\b` before a literal prefix becomes `(?<![A-Za-z0-9_])`, and `\\b` after a body becomes
+   `(?![A-Za-z0-9_])`, so a letter of another script next to a token counts as a boundary. A pattern
+   without `\\b` gets no guard and matches wherever its prefix stands, as in gitleaks.
+5. A trailing group that only matches the character after the token becomes a lookahead, so that
+   character never enters the match.
+6. The per-rule entropy threshold is not carried over: the shape itself is the evidence.
+7. Every pattern compiles under `re.ASCII` with warnings turned into errors.
+
+The vault service token keeps only its `hvs.` branch, because the legacy `s.` branch is 24 letters and
+digits with no distinctive prefix.
+
+The kind of a shape is `api key` when its id ends in `-api-key`, `-key` or `-access-key` and `token`
+otherwise, except for the shapes in `KIND_OVERRIDES`.
+"""
+
+from dataclasses import dataclass
+
+from secret_redactor._types import Kind
+
+
+@dataclass(frozen=True, slots=True)
+class TokenShape:
+    """The shape of one kind of provider token.
+
+    Attributes:
+        id: The gitleaks rule id the shape adapts, or a new id for a rewritten shape.
+        pattern: The pattern in Python `re` syntax, compiled with `re.ASCII`.
+        kind: The kind of the secret, such as `token` or `api key`.
+        group: The capture group holding the secret; 0 for the whole match.
+        prefixes: The literal strings a match can begin with, each at least two characters long; letter
+            case is ignored when the pattern starts with `(?i)`. Empty only for a structural shape, whose
+            matches begin with no fixed text.
+    """
+
+    id: str
+    pattern: str
+    kind: str
+    group: int = 0
+    prefixes: tuple[str, ...] = ()
+
+
+STRUCTURAL_SHAPES = frozenset({'azure-ad-client-secret', 'telegram-bot-token'})
+"""The shapes that declare no prefix, because their matches begin with no fixed text."""
+
+KIND_OVERRIDES: dict[str, str] = {
+    'age-secret-key': Kind.PRIVATE_KEY,
+    'mailgun-private-api-token': Kind.API_KEY,
+}
+"""The shapes whose kind differs from the one their id suggests."""
+
+
+def shape_kind(shape_id: str) -> str:
+    """Return the kind of a built-in shape from its id.
+
+    Args:
+        shape_id: The id of the shape.
+
+    Returns:
+        The kind from `KIND_OVERRIDES`, else `api key` for an id ending in `-api-key`, `-key` or
+        `-access-key`, else `token`.
+    """
+    if shape_id in KIND_OVERRIDES:
+        return KIND_OVERRIDES[shape_id]
+    if shape_id.endswith(('-api-key', '-key', '-access-key')):
+        return Kind.API_KEY
+    return Kind.TOKEN
+
+
+def _shape(shape_id: str, pattern: str, *, group: int = 0, prefixes: tuple[str, ...] = ()) -> TokenShape:
+    return TokenShape(shape_id, pattern, shape_kind(shape_id), group, prefixes)
+
+
+_BUILTIN_TOKEN_SHAPES = (
+    _shape(
+        'aws-access-token',
+        r'(?<![A-Za-z0-9_])((?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16})(?![A-Za-z0-9_])',
+        group=1,
+        prefixes=('A3T', 'AKIA', 'ASIA', 'ABIA', 'ACCA'),
+    ),
+    _shape('github-pat', r'ghp_[0-9a-zA-Z]{36}', prefixes=('ghp_',)),
+    _shape('github-oauth', r'gho_[0-9a-zA-Z]{36}', prefixes=('gho_',)),
+    _shape('github-app-token', r'(?:ghu|ghs)_[0-9a-zA-Z]{36}', prefixes=('ghu_', 'ghs_')),
+    _shape('github-refresh-token', r'ghr_[0-9a-zA-Z]{36}', prefixes=('ghr_',)),
+    _shape('github-fine-grained-pat', r'github_pat_\w{82}', prefixes=('github_pat_',)),
+    _shape('gitlab-pat', r'glpat-[\w-]{20}', prefixes=('glpat-',)),
+    _shape(
+        'gitlab-pat-routable',
+        r'(?<![A-Za-z0-9_])glpat-[0-9a-zA-Z_-]{27,300}\.[0-9a-z]{2}[0-9a-z]{7}(?![A-Za-z0-9_])',
+        prefixes=('glpat-',),
+    ),
+    _shape('gitlab-ptt', r'glptt-[0-9a-f]{40}', prefixes=('glptt-',)),
+    _shape('gitlab-rrt', r'GR1348941[\w-]{20}', prefixes=('GR1348941',)),
+    _shape('gitlab-deploy-token', r'gldt-[0-9a-zA-Z_\-]{20}', prefixes=('gldt-',)),
+    _shape('gitlab-cicd-job-token', r'glcbt-[0-9a-zA-Z]{1,5}_[0-9a-zA-Z_-]{20}', prefixes=('glcbt-',)),
+    _shape('gitlab-runner-authentication-token', r'glrt-[0-9a-zA-Z_\-]{20}', prefixes=('glrt-',)),
+    _shape(
+        'gitlab-runner-authentication-token-routable',
+        r'(?<![A-Za-z0-9_])glrt-t\d_[0-9a-zA-Z_\-]{27,300}\.[0-9a-z]{2}[0-9a-z]{7}(?![A-Za-z0-9_])',
+        prefixes=('glrt-',),
+    ),
+    _shape('gitlab-feed-token', r'glft-[0-9a-zA-Z_\-]{20}', prefixes=('glft-',)),
+    _shape('gitlab-incoming-mail-token', r'glimt-[0-9a-zA-Z_\-]{25}', prefixes=('glimt-',)),
+    _shape('gitlab-scim-token', r'glsoat-[0-9a-zA-Z_\-]{20}', prefixes=('glsoat-',)),
+    _shape('gitlab-kubernetes-agent-token', r'glagent-[0-9a-zA-Z_\-]{50}', prefixes=('glagent-',)),
+    _shape('slack-bot-token', r'xoxb-[0-9]{10,13}-[0-9]{10,13}[a-zA-Z0-9-]*', prefixes=('xoxb-',)),
+    _shape('slack-user-token', r'xox[pe](?:-[0-9]{10,13}){3}-[a-zA-Z0-9-]{28,34}', prefixes=('xoxp-', 'xoxe-')),
+    _shape('slack-app-token', r'(?i)xapp-\d-[A-Z0-9]+-\d+-[a-z0-9]+', prefixes=('xapp-',)),
+    _shape(
+        'slack-webhook-url',
+        r'(?:https?://)?hooks.slack.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{43,56}',
+        prefixes=('https://hooks.slack.com/', 'http://hooks.slack.com/', 'hooks.slack.com/'),
+    ),
+    _shape(
+        'stripe-access-token',
+        r"""(?<![A-Za-z0-9_])((?:sk|rk)_(?:test|live|prod)_[a-zA-Z0-9]{10,99})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('sk_', 'rk_'),
+    ),
+    _shape(
+        'openai-api-key',
+        r"""(?<![A-Za-z0-9_])(sk-(?:proj|svcacct|admin)-(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})T3BlbkFJ"""
+        r"""(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})(?![A-Za-z0-9_])|sk-[a-zA-Z0-9]{20}T3BlbkFJ[a-zA-Z0-9]{20})"""
+        r"""(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('sk-',),
+    ),
+    _shape(
+        'anthropic-api-key',
+        r"""(?<![A-Za-z0-9_])(sk-ant-api03-[a-zA-Z0-9_\-]{93}AA)(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('sk-ant-api03-',),
+    ),
+    _shape(
+        'anthropic-admin-api-key',
+        r"""(?<![A-Za-z0-9_])(sk-ant-admin01-[a-zA-Z0-9_\-]{93}AA)(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('sk-ant-admin01-',),
+    ),
+    _shape(
+        'gcp-api-key',
+        r"""(?<![A-Za-z0-9_])(AIza[\w-]{35})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('AIza',),
+    ),
+    _shape(
+        'npm-access-token',
+        r"""(?i)(?<![A-Za-z0-9_])(npm_[a-z0-9]{36})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('npm_',),
+    ),
+    _shape('pypi-upload-token', r'pypi-AgEIcHlwaS5vcmc[\w-]{50,1000}', prefixes=('pypi-AgEIcHlwaS5vcmc',)),
+    _shape(
+        'sendgrid-api-token',
+        r"""(?<![A-Za-z0-9_])(SG\.(?i:[a-z0-9=_\-\.]{66}))(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('SG.',),
+    ),
+    _shape('twilio-api-key', r'SK[0-9a-fA-F]{32}', prefixes=('SK',)),
+    _shape(
+        'huggingface-access-token',
+        r"""(?<![A-Za-z0-9_])(hf_(?i:[a-z]{34}))(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('hf_',),
+    ),
+    _shape(
+        'huggingface-organization-api-token',
+        r"""(?<![A-Za-z0-9_])(api_org_(?i:[a-z]{34}))(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('api_org_',),
+    ),
+    _shape(
+        'digitalocean-pat',
+        r"""(?<![A-Za-z0-9_])(dop_v1_[a-f0-9]{64})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('dop_v1_',),
+    ),
+    _shape(
+        'digitalocean-access-token',
+        r"""(?<![A-Za-z0-9_])(doo_v1_[a-f0-9]{64})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('doo_v1_',),
+    ),
+    _shape(
+        'databricks-api-token',
+        r"""(?<![A-Za-z0-9_])(dapi[a-f0-9]{32}(?:-\d)?)(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('dapi',),
+    ),
+    _shape(
+        'notion-api-token',
+        r"""(?<![A-Za-z0-9_])(ntn_[0-9]{11}[A-Za-z0-9]{32}[A-Za-z0-9]{3})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('ntn_',),
+    ),
+    _shape('linear-api-key', r'lin_api_(?i:[a-z0-9]{40})', prefixes=('lin_api_',)),
+    _shape(
+        'sentry-user-token',
+        r"""(?<![A-Za-z0-9_])(sntryu_[a-f0-9]{64})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('sntryu_',),
+    ),
+    _shape(
+        'sentry-org-token',
+        r'(?<![A-Za-z0-9_])sntrys_eyJpYXQiO[a-zA-Z0-9+/]{10,200}(?:LCJyZWdpb25fdXJs|InJlZ2lvbl91cmwi|cmVnaW9uX3VybCI6)'
+        r'[a-zA-Z0-9+/]{10,200}={0,2}_[a-zA-Z0-9+/]{43}(?=[^a-zA-Z0-9+/]|\Z)',
+        prefixes=('sntrys_eyJpYXQiO',),
+    ),
+    _shape('shopify-access-token', r'shpat_[a-fA-F0-9]{32}', prefixes=('shpat_',)),
+    _shape('shopify-shared-secret', r'shpss_[a-fA-F0-9]{32}', prefixes=('shpss_',)),
+    _shape(
+        'square-access-token',
+        r"""(?<![A-Za-z0-9_])((?:EAAA|sq0atp-)[\w-]{22,60})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('EAAA', 'sq0atp-'),
+    ),
+    _shape(
+        'heroku-api-key-v2',
+        r"""(?<![A-Za-z0-9_])((HRKU-AA[0-9a-zA-Z_-]{58}))(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('HRKU-AA',),
+    ),
+    _shape(
+        'azure-ad-client-secret',
+        r"""(?:^|[\\'"\x60\s>=:(,)])([a-zA-Z0-9_~.]{3}\dQ~[a-zA-Z0-9_~.-]{31,34})(?=\Z|[\\'"\x60\s<),])""",
+        group=1,
+    ),
+    _shape(
+        'vault-service-token',
+        r"""(?<![A-Za-z0-9_])((?:hvs\.[\w-]{90,120}))(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('hvs.',),
+    ),
+    _shape(
+        'vault-batch-token',
+        r"""(?<![A-Za-z0-9_])(hvb\.[\w-]{138,300})(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('hvb.',),
+    ),
+    _shape('age-secret-key', r'AGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58}', prefixes=('AGE-SECRET-KEY-1',)),
+    _shape('1password-service-account-token', r'ops_eyJ[a-zA-Z0-9+/]{250,}={0,3}', prefixes=('ops_eyJ',)),
+    _shape(
+        'jwt',
+        r"""(?<![A-Za-z0-9_])(ey[a-zA-Z0-9]{17,}\.ey[a-zA-Z0-9\/\\_-]{17,}\.(?:[a-zA-Z0-9\/\\_-]{10,}={0,2})?)"""
+        r"""(?=[\x60'"\s;]|\\[nr]|\Z)""",
+        group=1,
+        prefixes=('ey',),
+    ),
+    _shape('telegram-bot-token', r'(?<![0-9])[0-9]{5,16}:A[A-Za-z0-9_-]{34}(?![A-Za-z0-9_-])'),
+    _shape(
+        'mailgun-private-api-token',
+        r'(?<![A-Za-z0-9_])key-[a-f0-9]{32}(?![A-Za-z0-9_])',
+        prefixes=('key-',),
+    ),
+)
+
+
+def builtin_token_shapes() -> tuple[TokenShape, ...]:
+    """Return the built-in provider token shapes.
+
+    Returns:
+        The shapes, in table order.
+    """
+    return _BUILTIN_TOKEN_SHAPES
