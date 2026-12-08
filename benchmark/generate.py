@@ -8,10 +8,12 @@ on the size asked for or on the process, and a smaller set is always the start o
 
 A case writes one or more sentences from `vocab_en` or `vocab_ru`. A `mixed` case writes the
 sentence of its category in one of the two languages, chosen at random, and an ordinary chat sentence
-in the other, in random order. Every secret comes from the seeded makers of `benchmark.synth`, and its
-offsets are recorded as the template is filled, so the labels are exact by construction. The
-provider-token cases take the built-in token shapes in turn, one per round of categories, so a set of
-`len(CATEGORIES)` times the number of shapes cases holds a token of every shape.
+in the other, in random order, except a `long-message` case, whose chat sentences each take one of the
+two languages at random and whose last sentence, the one holding the secret, takes the first. Every
+secret comes from the seeded makers of `benchmark.synth`, and its offsets are recorded as the
+template is filled, so the labels are exact by construction. The provider-token cases take the
+built-in token shapes in turn, one per round of categories, so a set of `len(CATEGORIES)` times the
+number of shapes cases holds a token of every shape.
 """
 
 import base64
