@@ -45,6 +45,8 @@ TAG_BY_WORD = {'Zq7xK2': 'B-SECRET', 'Ann': 'B-PERSON', 'Lee': 'I-PERSON'}
 VOCAB = {token: index for index, token in enumerate((*SPECIALS, *WORDS))}
 LABELS = {'SECRET': Kind.SECRET, 'PERSON': 'person'}
 TEXT = 'the password is Zq7xK2 for Ann Lee ok'
+PADDED_LENGTH = 12
+"""The fixed length the test tokenizer's own padding setting asks for, which the stage must ignore."""
 
 
 @dataclass(frozen=True)
@@ -115,7 +117,7 @@ def write_tokenizer(path: Path, *, template: bool, padding: bool, truncation: in
             single='<cls> $A <sep>', special_tokens=[('<cls>', VOCAB['<cls>']), ('<sep>', VOCAB['<sep>'])]
         )
     if padding:
-        tokenizer.enable_padding(pad_id=VOCAB['<fill>'], pad_token='<fill>')
+        tokenizer.enable_padding(pad_id=VOCAB['<fill>'], pad_token='<fill>', length=PADDED_LENGTH)
     if truncation is not None:
         tokenizer.enable_truncation(truncation)
     tokenizer.save(str(path))
@@ -159,6 +161,16 @@ def test_detect_maps_labels_to_kinds_with_offsets_into_the_text(fake_session: ty
     assert sorted(feed) == ['attention_mask', 'input_ids']
     assert feed['input_ids'].dtype.name == 'int64'
     assert feed['attention_mask'].dtype.name == 'int64'
+
+
+def test_padding_set_in_the_tokenizer_file_adds_no_tokens(fake_session: type[FakeSession], tmp_path: Path) -> None:
+    stage = classifier()(write_model_dir(tmp_path), LABELS)
+
+    stage.detect(TEXT)
+
+    words = [VOCAB[word] for word in TEXT.split()]
+    assert len(words) < PADDED_LENGTH
+    assert window_rows(fake_session.built[0]) == [[VOCAB['<cls>'], *words, VOCAB['<sep>']]]
 
 
 def test_labels_left_out_of_the_mapping_are_dropped(fake_session: type[FakeSession], tmp_path: Path) -> None:
