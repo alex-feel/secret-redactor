@@ -142,7 +142,7 @@ def test_an_outside_tag_ends_a_span_before_a_same_label_neighbor_across_text() -
 
 
 def test_zero_width_tokens_are_skipped() -> None:
-    text = 'aa bb'
+    text = 'aa-bb'
     ids = [0, 1, 2]
     offsets = [(0, 2), (2, 2), (3, 5)]
     run = FakeRun(tagged(['B-SECRET', 'O', 'I-SECRET']))
@@ -243,11 +243,11 @@ def test_each_token_takes_the_tag_of_the_window_where_it_sits_farthest_from_the_
     offsets = [(index * 2, index * 2 + 1) for index in range(count)]
 
     def tag_of(start: int, token: int) -> str:
-        return 'B-SECRET' if start == 4 and token in {4, 9} else 'O'
+        return 'B-SECRET' if start == 4 and token in {4, 5, 9} else 'O'
 
     spans = decoder(window=8, stride=2).decode('a ' * count, ids, offsets, FakeRun(tag_of))
 
-    assert spans == [Span(18, 19, Kind.SECRET)]
+    assert spans == [Span(10, 11, Kind.SECRET), Span(18, 19, Kind.SECRET)]
 
 
 def test_a_tie_in_edge_distance_goes_to_the_first_window() -> None:

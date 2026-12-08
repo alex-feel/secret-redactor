@@ -313,23 +313,31 @@ def test_files_matching_their_pins_load(fake_session: type[FakeSession], tmp_pat
     assert len(fake_session.built) == 1
 
 
-@pytest.mark.parametrize('change', ['size', 'digest', 'missing'])
+@pytest.mark.parametrize('change', ['larger', 'smaller', 'digest', 'missing'])
 def test_a_file_not_matching_its_pin_is_a_model_files_error(
     fake_session: type[FakeSession], tmp_path: Path, change: str
 ) -> None:
     directory = write_model_dir(tmp_path)
     size, digest = pin(directory, 'tokenizer.json')
     pins = {
-        'size': (size + 1, digest),
+        'larger': (size + 1, digest),
+        'smaller': (size - 1, digest),
         'digest': (size, hashlib.sha256(b'other').hexdigest()),
         'missing': (size, digest),
+    }
+    messages = {
+        'larger': f'tokenizer.json is {size} bytes, not the pinned {size + 1}',
+        'smaller': f'tokenizer.json is {size} bytes, not the pinned {size - 1}',
+        'digest': 'tokenizer.json does not match its pinned SHA-256',
+        'missing': 'the model directory holds no tokenizer.json',
     }
     if change == 'missing':
         (directory / 'tokenizer.json').unlink()
 
-    with pytest.raises(ModelFilesError, match=r'tokenizer\.json'):
+    with pytest.raises(ModelFilesError) as raised:
         classifier()(directory, LABELS, verify={'tokenizer.json': pins[change]})
 
+    assert str(raised.value) == messages[change]
     assert fake_session.built == []
 
 
@@ -343,12 +351,28 @@ def test_a_missing_model_file_is_a_model_files_error(fake_session: type[FakeSess
         classifier()(directory, LABELS)
 
 
-def test_a_config_without_labels_is_a_model_files_error(fake_session: type[FakeSession], tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ('config', 'message'),
+    [
+        ({'window': 256}, 'config.json holds no id2label'),
+        ({'id2label': {}}, 'config.json holds no id2label'),
+        (
+            {'id2label': {'0': 'O', '2': 'B-SECRET'}},
+            'the id2label of config.json does not number its tags from 0 without gaps',
+        ),
+        ({'id2label': {'0': 'O'}, 'window': '256'}, 'the window of config.json is not a whole number'),
+    ],
+)
+def test_a_config_the_stage_cannot_use_is_a_model_files_error(
+    fake_session: type[FakeSession], tmp_path: Path, config: dict[str, object], message: str
+) -> None:
     del fake_session
-    directory = write_model_dir(tmp_path, config={'window': 256})
+    directory = write_model_dir(tmp_path, config=config)
 
-    with pytest.raises(ModelFilesError, match='id2label'):
+    with pytest.raises(ModelFilesError) as raised:
         classifier()(directory, LABELS)
+
+    assert str(raised.value) == message
 
 
 @pytest.mark.parametrize('missing', ['input_ids', 'attention_mask'])
@@ -387,6 +411,8 @@ def test_close_is_idempotent_and_later_calls_fail(fake_session: type[FakeSession
 
     with pytest.raises(RedactorClosedError, match='second-model'):
         stage.detect(TEXT)
+    with pytest.raises(RedactorClosedError):
+        stage.detect('')
     assert fake_session.built[0].feeds == []
 
 
