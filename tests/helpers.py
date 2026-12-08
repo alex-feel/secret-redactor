@@ -1,0 +1,166 @@
+"""Configurable stand-ins for stages, so pipeline tests need no rule or model, and the invariants every redaction keeps."""
+
+import re
+import threading
+from collections.abc import Callable
+from collections.abc import Iterable
+from collections.abc import Mapping
+from collections.abc import Sequence
+
+from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
+from secret_redactor._placeholders import PlaceholderFormat
+from secret_redactor._types import Redaction
+from secret_redactor._types import Span
+
+
+def check_redaction(text: str, redaction: Redaction, *, min_repeat_length: int = 4) -> None:
+    """Assert the invariants every redaction keeps, whatever its stages returned.
+
+    The findings lie inside the text, are sorted and never overlap, and replacing each one with its
+    placeholder gives the redacted text. No finding overlaps a placeholder already in the text. Each
+    kind's new numbers run from one past the highest existing number, in order of first occurrence.
+    Two findings share a placeholder exactly when they replace the same text. Every occurrence of a
+    found value of at least `min_repeat_length` characters that no letter or digit touches overlaps a
+    finding or an existing placeholder, and a copy, a finding no stage made, is such an occurrence of
+    a value some stage found.
+
+    Args:
+        text: The input text.
+        redaction: What the redactor returned for it.
+        min_repeat_length: The redactor's setting.
+    """
+    findings = redaction.findings
+    position = 0
+    parts: list[str] = []
+    for finding in findings:
+        assert position <= finding.start < finding.end <= len(text)
+        parts.extend((text[position : finding.start], finding.placeholder))
+        position = finding.end
+    parts.append(text[position:])
+    assert ''.join(parts) == redaction.text
+    existing = list(DEFAULT_PLACEHOLDER.finditer(text))
+    taken = [(f.start, f.end) for f in findings] + [(start, end) for start, end, _, _ in existing]
+    for finding in findings:
+        assert all(finding.end <= start or finding.start >= end for start, end, _, _ in existing)
+    highest: dict[str, int] = {}
+    for _, _, kind, number in existing:
+        highest[kind] = max(highest.get(kind, 0), number)
+    placeholders: dict[str, str] = {}
+    values: dict[str, str] = {}
+    for finding in findings:
+        value = text[finding.start : finding.end]
+        assert placeholders.setdefault(value, finding.placeholder) == finding.placeholder
+        assert values.setdefault(finding.placeholder, value) == value
+    numbers: dict[str, list[int]] = {}
+    for placeholder in placeholders.values():
+        [(_, _, kind, number)] = DEFAULT_PLACEHOLDER.finditer(placeholder)
+        numbers.setdefault(kind, []).append(number)
+    for kind, run in numbers.items():
+        first = highest.get(kind, 0) + 1
+        assert run == list(range(first, first + len(run)))
+    for value in placeholders:
+        if len(value) < min_repeat_length:
+            continue
+        at = text.find(value)
+        while at >= 0:
+            end = at + len(value)
+            glued = (at > 0 and text[at - 1].isalnum()) or (end < len(text) and text[end].isalnum())
+            assert glued or any(start < end and at < stop for start, stop in taken)
+            at = text.find(value, at + 1)
+    found_values = {text[f.start : f.end] for f in findings if f.stages}
+    for copy in (f for f in findings if not f.stages):
+        assert text[copy.start : copy.end] in found_values
+        assert copy.end - copy.start >= min_repeat_length
+        assert not (copy.start > 0 and text[copy.start - 1].isalnum())
+        assert not (copy.end < len(text) and text[copy.end].isalnum())
+
+
+class FakeStage:
+    """A stage whose findings the test sets.
+
+    It reports every occurrence of each configured value with the value's kind, every fixed span, and
+    whatever the optional function returns, in that order. It records each text it is given and how
+    often it was closed.
+
+    Attributes:
+        name: The stage name.
+        veto_only: Whether the stage may serve only as the `by=` of a veto.
+        calls: The texts `detect` was called with, in call order.
+        close_count: How many times `close` was called.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        values: Mapping[str, str] | None = None,
+        spans: Sequence[Span] = (),
+        find: Callable[[str], Iterable[Span]] | None = None,
+        error: BaseException | None = None,
+        veto_only: bool = False,
+    ) -> None:
+        """Configure the stage.
+
+        Args:
+            name: The stage name.
+            values: Exact strings to report wherever they occur, each with its kind.
+            spans: Spans to report as given, whatever the text.
+            find: A function whose spans are reported too.
+            error: An exception `detect` raises instead of returning.
+            veto_only: The value of the `veto_only` attribute.
+        """
+        self.name = name
+        self.veto_only = veto_only
+        self.calls: list[str] = []
+        self.close_count = 0
+        self._values = dict(values or {})
+        self._spans = tuple(spans)
+        self._find = find
+        self._error = error
+        self._lock = threading.Lock()
+
+    def detect(self, text: str, /) -> list[Span]:
+        """Report the configured findings.
+
+        Args:
+            text: The text to search.
+
+        Returns:
+            The configured spans; the configured error is raised instead when one is set.
+        """
+        with self._lock:
+            self.calls.append(text)
+        if self._error is not None:
+            raise self._error
+        found = [
+            Span(match.start(), match.end(), kind)
+            for value, kind in self._values.items()
+            for match in re.finditer(re.escape(value), text)
+        ]
+        found.extend(self._spans)
+        if self._find is not None:
+            found.extend(self._find(text))
+        return found
+
+    def close(self) -> None:
+        """Count the call."""
+        self.close_count += 1
+
+
+class FormattedFakeStage(FakeStage):
+    """A fake stage that declares the placeholder form it recognizes, as the built-in rule stages do.
+
+    Attributes:
+        placeholder: The placeholder form the stage recognizes.
+    """
+
+    def __init__(self, name: str, placeholder: PlaceholderFormat, *, values: Mapping[str, str] | None = None) -> None:
+        """Configure the stage.
+
+        Args:
+            name: The stage name.
+            placeholder: The placeholder form the stage recognizes.
+            values: Exact strings to report wherever they occur, each with its kind.
+        """
+        super().__init__(name, values=values)
+        self.placeholder = placeholder

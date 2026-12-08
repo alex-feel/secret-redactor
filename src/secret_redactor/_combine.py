@@ -1,0 +1,513 @@
+"""How the findings of a pipeline's steps combine into the regions a redactor replaces.
+
+A pipeline is a list of steps. A step is a stage, or a combinator over a step: `veto` cuts the
+regions of a stage out of a step's findings, `confirm` keeps the findings of a step that a stage
+agrees with, and `widen` grows the findings of a step to the token components they touch. Listing
+steps means union.
+
+One call protects the placeholders already in the text, runs each distinct stage once, clips every
+finding against the placeholders, evaluates the steps, clips again, merges overlapping and touching
+findings into regions, resolves one kind for each found value, and adds every free copy of a found
+value as a region of its own. The spans of a `by=` stage only mark characters, so they are used as
+the stage returned them.
+"""
+
+import re
+from abc import ABC
+from abc import abstractmethod
+from bisect import bisect_left
+from bisect import bisect_right
+from collections.abc import Iterator
+from collections.abc import Mapping
+from collections.abc import Sequence
+from dataclasses import dataclass
+from enum import Enum
+from typing import NamedTuple
+
+from secret_redactor._intervals import Interval
+from secret_redactor._intervals import intersect
+from secret_redactor._intervals import subtract
+from secret_redactor._intervals import union
+from secret_redactor._placeholders import PlaceholderFormat
+from secret_redactor._stage import Stage
+from secret_redactor._types import KIND_GRAMMAR
+from secret_redactor._types import Kind
+from secret_redactor._types import Span
+from secret_redactor.errors import ConfigurationError
+from secret_redactor.errors import StageError
+from secret_redactor.stages._positions import token_components
+from secret_redactor.stages._text import TextView
+
+type Step = Stage | Combined
+"""A pipeline step: a stage, or what `veto`, `confirm` or `widen` returns."""
+
+_KIND = re.compile(KIND_GRAMMAR, re.ASCII)
+
+
+class _Role(Enum):
+    """How a stage serves in a step tree."""
+
+    FINDING = 'finding'
+    VETO = 'veto'
+    CONFIRM = 'confirm'
+
+
+class _Piece(NamedTuple):
+    """A finding while the steps are evaluated: offsets, kind, and the run index of its stage."""
+
+    start: int
+    end: int
+    kind: str
+    stage: int
+
+
+class _Found(NamedTuple):
+    """A finding of a top-level step, with the index of that step."""
+
+    start: int
+    end: int
+    kind: str
+    stage: int
+    step: int
+
+
+def _has_alnum(text: str, start: int, end: int) -> bool:
+    return any(character.isalnum() for character in text[start:end])
+
+
+def _cut(text: str, interval: Interval, removed: Sequence[Interval]) -> list[Interval]:
+    """Cut a set of characters out of an interval.
+
+    Returns:
+        The interval whole when `removed` does not touch it, whatever it holds; otherwise the pieces
+        left over that hold a letter or a digit.
+    """
+    pieces = subtract(interval, removed)
+    if pieces == [interval]:
+        return pieces
+    return [(start, end) for start, end in pieces if _has_alnum(text, start, end)]
+
+
+def _components(text: str, placeholder: PlaceholderFormat) -> list[Interval]:
+    """Return the token components that `widen` grows findings to."""
+    return token_components(TextView(text, placeholder))
+
+
+class _Call:
+    """The state of one call: the text, the protected placeholders and the spans each stage returned."""
+
+    __slots__ = ('_components', '_marked', '_placeholder', '_returned', '_spans', 'protected', 'text')
+
+    def __init__(
+        self, text: str, protected: list[Interval], returned: dict[int, list[_Piece]], placeholder: PlaceholderFormat
+    ) -> None:
+        self.text = text
+        self.protected = protected
+        self._returned = returned
+        self._placeholder = placeholder
+        self._spans: dict[int, list[_Piece]] = {}
+        self._marked: dict[int, list[Interval]] = {}
+        self._components: tuple[list[Interval], list[int]] | None = None
+
+    def pieces(self, stage: Stage) -> list[_Piece]:
+        """Return the spans of a stage as findings, clipped against the placeholders."""
+        key = id(stage)
+        if key not in self._spans:
+            self._spans[key] = [
+                piece._replace(start=start, end=end)
+                for piece in self._returned[key]
+                for start, end in _cut(self.text, (piece.start, piece.end), self.protected)
+            ]
+        return self._spans[key]
+
+    def marked(self, stage: Stage) -> list[Interval]:
+        """Return every character of the spans a stage returned, in normal form."""
+        key = id(stage)
+        if key not in self._marked:
+            self._marked[key] = union((piece.start, piece.end) for piece in self._returned[key])
+        return self._marked[key]
+
+    def components(self) -> tuple[list[Interval], list[int]]:
+        """Return the token components of the text and their end offsets, computed once per call."""
+        if self._components is None:
+            found = _components(self.text, self._placeholder)
+            self._components = (found, [end for _, end in found])
+        return self._components
+
+
+class Combined(ABC):
+    """A step built from another step by `veto`, `confirm` or `widen`.
+
+    Attributes:
+        step: The step whose findings this one changes.
+    """
+
+    __slots__ = ('step',)
+
+    def __init__(self, step: Step) -> None:
+        """Wrap a step.
+
+        Args:
+            step: The step whose findings this one changes.
+        """
+        self.step = step
+
+    def _parts(self) -> Iterator[tuple[object, _Role]]:
+        yield self.step, _Role.FINDING
+
+    def _evaluate(self, call: _Call) -> list[_Piece]:
+        return self._apply(_evaluate(self.step, call), call)
+
+    @abstractmethod
+    def _apply(self, pieces: list[_Piece], call: _Call) -> list[_Piece]: ...
+
+
+class _Veto(Combined):
+    __slots__ = ('by',)
+
+    def __init__(self, step: Step, by: Stage) -> None:
+        super().__init__(step)
+        self.by = by
+
+    def __repr__(self) -> str:
+        return f'veto({self.step!r}, by={self.by!r})'
+
+    def _parts(self) -> Iterator[tuple[object, _Role]]:
+        yield from super()._parts()
+        yield self.by, _Role.VETO
+
+    def _apply(self, pieces: list[_Piece], call: _Call) -> list[_Piece]:
+        marked = call.marked(self.by)
+        return [
+            piece._replace(start=start, end=end)
+            for piece in pieces
+            for start, end in _cut(call.text, (piece.start, piece.end), marked)
+        ]
+
+
+class _Confirm(Combined):
+    __slots__ = ('by',)
+
+    def __init__(self, step: Step, by: Stage) -> None:
+        super().__init__(step)
+        self.by = by
+
+    def __repr__(self) -> str:
+        return f'confirm({self.step!r}, by={self.by!r})'
+
+    def _parts(self) -> Iterator[tuple[object, _Role]]:
+        yield from super()._parts()
+        yield self.by, _Role.CONFIRM
+
+    def _apply(self, pieces: list[_Piece], call: _Call) -> list[_Piece]:
+        marked = call.marked(self.by)
+        return [piece for piece in pieces if intersect((piece.start, piece.end), marked)]
+
+
+class _Widen(Combined):
+    __slots__ = ()
+
+    def __repr__(self) -> str:
+        return f'widen({self.step!r})'
+
+    def _apply(self, pieces: list[_Piece], call: _Call) -> list[_Piece]:
+        components, ends = call.components()
+        grown: list[_Piece] = []
+        for piece in pieces:
+            start, end = piece.start, piece.end
+            index = bisect_right(ends, piece.start)
+            while index < len(components) and components[index][0] < piece.end:
+                start = min(start, components[index][0])
+                end = max(end, components[index][1])
+                index += 1
+            grown.append(piece._replace(start=start, end=end))
+        return grown
+
+
+def veto(step: Step, *, by: Stage) -> Combined:
+    """Cut the regions a stage finds out of the findings of a step.
+
+    The characters of every span `by` returns are removed from each finding of `step`; a piece left
+    over that holds no letter and no digit is dropped. The kinds of `by`'s spans are ignored, and the
+    veto touches no finding of any other step.
+
+    Args:
+        step: The step whose findings are cut.
+        by: The stage whose spans mark the characters to cut out.
+
+    Returns:
+        The vetoed step.
+    """
+    return _Veto(step, by)
+
+
+def confirm(step: Step, *, by: Stage) -> Combined:
+    """Keep only the findings of a step that a stage agrees with.
+
+    A finding of `step` is kept, with its own extent and kind, when some span of `by` shares at least
+    one character with it. The spans of `by` become findings only where `by` is also a step of its own.
+
+    Args:
+        step: The step whose findings need confirmation.
+        by: The stage whose spans confirm them.
+
+    Returns:
+        The confirmed step.
+    """
+    return _Confirm(step, by)
+
+
+def widen(step: Step) -> Combined:
+    """Grow each finding of a step to the token components it touches.
+
+    A token is a run of characters other than whitespace, backticks and quotes. A URL splits into its
+    parts, Markdown link syntax into label and target, and an assignment into name and value, so a
+    finding grows to the whole value it covers part of and never swallows the name the value belongs
+    to. A placeholder ends every token, so a finding never grows into one.
+
+    Args:
+        step: The step whose findings grow.
+
+    Returns:
+        The widened step.
+    """
+    return _Widen(step)
+
+
+def _evaluate(step: Step, call: _Call) -> list[_Piece]:
+    if isinstance(step, Combined):
+        return step._evaluate(call)
+    return call.pieces(step)
+
+
+def _span_problem(span: object, length: int) -> str | None:
+    """Check a span a stage returned.
+
+    Returns:
+        What makes the span invalid, never quoting the text, or `None` for a valid span.
+    """
+    if not isinstance(span, Span):
+        return f'it returned a {type(span).__name__} where a Span belongs'
+    offsets = (span.start, span.end)
+    if any(not isinstance(offset, int) or isinstance(offset, bool) for offset in offsets):
+        return 'it returned a span whose offsets are not integers'
+    if not 0 <= span.start < span.end <= length:
+        return f'it returned the span {span.start}..{span.end}, empty or outside a text of {length} characters'
+    if not isinstance(span.kind, str) or _KIND.fullmatch(span.kind) is None:
+        return 'it returned a kind that is not one or more lowercase ASCII words separated by single spaces'
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class Region:
+    """A region of the input text to replace.
+
+    Attributes:
+        start: The offset of the first character.
+        end: The offset just past the last character.
+        kind: The kind of the value the region holds.
+        stages: The names of the stages that found it, in pipeline order; empty for a copy.
+    """
+
+    start: int
+    end: int
+    kind: str
+    stages: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Combination:
+    """What one call found.
+
+    Attributes:
+        regions: The regions to replace, sorted by start and never overlapping.
+        numbers: The highest number of each kind among the placeholders already in the text.
+    """
+
+    regions: tuple[Region, ...]
+    numbers: Mapping[str, int]
+
+
+class _Occupied:
+    """A growing set of disjoint intervals that answers whether an interval overlaps any of them."""
+
+    __slots__ = ('_ends', '_starts')
+
+    def __init__(self, intervals: list[Interval]) -> None:
+        ordered = sorted(intervals)
+        self._starts = [start for start, _ in ordered]
+        self._ends = [end for _, end in ordered]
+
+    def overlaps(self, start: int, end: int) -> bool:
+        index = bisect_left(self._starts, end) - 1
+        return index >= 0 and self._ends[index] > start
+
+    def add(self, start: int, end: int) -> None:
+        index = bisect_left(self._starts, start)
+        self._starts.insert(index, start)
+        self._ends.insert(index, end)
+
+
+def _glued(text: str, start: int, end: int) -> bool:
+    """Tell whether a letter or digit touches either side of an interval.
+
+    Returns:
+        Whether the character before `start` or the character at `end` is a letter or a digit.
+    """
+    return (start > 0 and text[start - 1].isalnum()) or (end < len(text) and text[end].isalnum())
+
+
+def _precedence(found: _Found) -> tuple[bool, int, int, int, int, str]:
+    """Order findings by how strongly they decide a kind.
+
+    A specific kind beats `secret`; then the earliest top-level step wins, then the longest finding,
+    then the leftmost. The stage run order and the kind word break the last ties, so the result never
+    depends on the order a stage returned its spans in.
+
+    Returns:
+        The sort key; the smallest key decides the kind.
+    """
+    return (found.kind == Kind.SECRET, found.step, found.start - found.end, found.start, found.stage, found.kind)
+
+
+class Pipeline:
+    """A validated list of steps, with the stages it runs in first-use order.
+
+    Attributes:
+        steps: The top-level steps.
+        stages: Each distinct stage object once, in first-use order over the step tree, depth first
+            and left to right.
+    """
+
+    __slots__ = ('_min_repeat_length', '_placeholder', 'stages', 'steps')
+
+    def __init__(self, steps: Sequence[Step], *, placeholder: PlaceholderFormat, min_repeat_length: int) -> None:
+        """Validate a step list.
+
+        Args:
+            steps: The top-level steps.
+            placeholder: The placeholder form of the redactor.
+            min_repeat_length: The shortest value whose free copies are replaced too.
+
+        Raises:
+            ConfigurationError: When the list is empty, a step is neither a stage nor a combined step, a
+                `by=` is not a stage, two different stages share a name, one stage both finds and vetoes,
+                a veto-only stage finds, a stage recognizes another placeholder form, or
+                `min_repeat_length` is below 1.
+        """
+        if min_repeat_length < 1:
+            raise ConfigurationError('min_repeat_length must be 1 or more')
+        if not steps:
+            raise ConfigurationError('a redactor needs at least one step')
+        self.steps: tuple[Step, ...] = tuple(steps)
+        self._placeholder = placeholder
+        self._min_repeat_length = min_repeat_length
+        roles: dict[int, set[_Role]] = {}
+        stages: dict[int, Stage] = {}
+        names: dict[str, Stage] = {}
+        pending: list[tuple[object, _Role]] = [(step, _Role.FINDING) for step in reversed(self.steps)]
+        while pending:
+            item, role = pending.pop()
+            if isinstance(item, Combined):
+                if role is not _Role.FINDING:
+                    raise ConfigurationError('the by= of a veto or a confirm must be a stage, not a combined step')
+                pending.extend(reversed(list(item._parts())))
+                continue
+            stage = self._check_stage(item, names)
+            stages.setdefault(id(stage), stage)
+            roles.setdefault(id(stage), set()).add(role)
+            if role is _Role.FINDING and getattr(stage, 'veto_only', False):
+                raise ConfigurationError(f'the stage {stage.name!r} can only veto, so it cannot be a finding step')
+            if {_Role.FINDING, _Role.VETO} <= roles[id(stage)]:
+                raise ConfigurationError(f'the stage {stage.name!r} cannot both find secrets and veto them')
+        self.stages: tuple[Stage, ...] = tuple(stages.values())
+
+    def _check_stage(self, item: object, names: dict[str, Stage]) -> Stage:
+        if not isinstance(item, Stage) or not isinstance(item.name, str):
+            raise ConfigurationError(f'a step must be a stage or a combined step, not a {type(item).__name__}')
+        known = names.setdefault(item.name, item)
+        if known is not item:
+            raise ConfigurationError(f'two different stages share the name {item.name!r}')
+        if getattr(item, 'placeholder', self._placeholder) != self._placeholder:
+            raise ConfigurationError(f'the stage {item.name!r} recognizes a placeholder form other than the redactor uses')
+        return item
+
+    def combine(self, text: str) -> Combination:
+        """Find the regions of a text to replace.
+
+        Args:
+            text: The input text.
+
+        Returns:
+            The regions and the highest existing placeholder number of each kind.
+        """
+        existing = list(self._placeholder.finditer(text))
+        protected = union((start, end) for start, end, _, _ in existing)
+        numbers: dict[str, int] = {}
+        for _, _, kind, number in existing:
+            numbers[kind] = max(numbers.get(kind, 0), number)
+        returned = {id(stage): self._run(index, stage, text) for index, stage in enumerate(self.stages)}
+        call = _Call(text, protected, returned, self._placeholder)
+        found = [
+            _Found(start, end, piece.kind, piece.stage, step_index)
+            for step_index, step in enumerate(self.steps)
+            for piece in _evaluate(step, call)
+            for start, end in _cut(text, (piece.start, piece.end), protected)
+        ]
+        regions = self._merge(text, found)
+        regions += self._copies(text, protected, regions)
+        return Combination(tuple(sorted(regions, key=lambda region: region.start)), numbers)
+
+    def _run(self, index: int, stage: Stage, text: str) -> list[_Piece]:
+        try:
+            spans = list(stage.detect(text))
+        except Exception as error:
+            raise StageError(stage.name, f'it raised {type(error).__name__}') from error
+        pieces: list[_Piece] = []
+        for span in spans:
+            problem = _span_problem(span, len(text))
+            if problem is not None:
+                raise StageError(stage.name, problem)
+            pieces.append(_Piece(span.start, span.end, str.__str__(span.kind), index))
+        return pieces
+
+    def _merge(self, text: str, found: list[_Found]) -> list[Region]:
+        groups: list[list[_Found]] = []
+        group_end = -1
+        for item in sorted(found, key=lambda item: (item.start, item.end)):
+            if groups and item.start <= group_end:
+                groups[-1].append(item)
+                group_end = max(group_end, item.end)
+            else:
+                groups.append([item])
+                group_end = item.end
+        by_value: dict[str, list[list[_Found]]] = {}
+        for group in groups:
+            by_value.setdefault(text[group[0].start : max(item.end for item in group)], []).append(group)
+        regions: list[Region] = []
+        for value_groups in by_value.values():
+            kind = min((item for group in value_groups for item in group), key=_precedence).kind
+            for group in value_groups:
+                stages = tuple(self.stages[index].name for index in sorted({item.stage for item in group}))
+                regions.append(Region(group[0].start, max(item.end for item in group), kind, stages))
+        return regions
+
+    def _copies(self, text: str, protected: list[Interval], regions: list[Region]) -> list[Region]:
+        occupied = _Occupied([*protected, *((region.start, region.end) for region in regions)])
+        values: dict[str, Region] = {}
+        for region in sorted(regions, key=lambda region: region.start):
+            values.setdefault(text[region.start : region.end], region)
+        copies: list[Region] = []
+        for value, first in sorted(values.items(), key=lambda item: (-len(item[0]), item[1].start)):
+            if len(value) < self._min_repeat_length:
+                continue
+            at = text.find(value)
+            while at >= 0:
+                end = at + len(value)
+                if occupied.overlaps(at, end) or _glued(text, at, end):
+                    at = text.find(value, at + 1)
+                    continue
+                occupied.add(at, end)
+                copies.append(Region(at, end, first.kind, ()))
+                at = text.find(value, end)
+        return copies

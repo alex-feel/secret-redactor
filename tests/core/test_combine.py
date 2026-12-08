@@ -1,0 +1,466 @@
+"""Tests of how the findings of a pipeline's steps combine into regions."""
+
+from collections.abc import Callable
+from collections.abc import Iterator
+from collections.abc import Sequence
+from typing import Any
+from typing import cast
+
+import pytest
+
+from secret_redactor import _combine
+from secret_redactor._combine import Pipeline
+from secret_redactor._combine import Step
+from secret_redactor._combine import confirm
+from secret_redactor._combine import veto
+from secret_redactor._combine import widen
+from secret_redactor._intervals import Interval
+from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
+from secret_redactor._placeholders import PlaceholderFormat
+from secret_redactor._types import Kind
+from secret_redactor._types import Span
+from secret_redactor.errors import ConfigurationError
+from secret_redactor.errors import StageError
+from tests.helpers import FakeStage
+from tests.helpers import FormattedFakeStage
+
+
+class DisplayedKind(str):
+    """A kind word whose `str()` differs from its value, as in an enumeration that mixes `str` into `Enum`."""
+
+    __slots__ = ()
+
+    def __str__(self) -> str:
+        return 'Kinds.API_KEY'
+
+
+def regions(steps: list[Step], text: str, *, min_repeat_length: int = 4) -> list[tuple[str, str, tuple[str, ...]]]:
+    pipeline = Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=min_repeat_length)
+    return [(text[r.start : r.end], r.kind, r.stages) for r in pipeline.combine(text).regions]
+
+
+def at(text: str, part: str, kind: str = Kind.SECRET, *, occurrence: int = 0) -> Span:
+    start = -1
+    for _ in range(occurrence + 1):
+        start = text.index(part, start + 1)
+    return Span(start, start + len(part), kind)
+
+
+class TestClip:
+    def test_a_span_over_a_placeholder_keeps_its_pieces_with_letters_or_digits(self) -> None:
+        text = 'ab [redacted token 1] , cd'
+        stage = FakeStage('s', spans=[Span(0, len(text), Kind.TOKEN)])
+
+        assert regions([stage], text) == [('ab ', 'token', ('s',)), (' , cd', 'token', ('s',))]
+
+    def test_a_cut_piece_without_letters_or_digits_is_dropped(self) -> None:
+        text = 'ab [redacted token 1] ,; '
+        stage = FakeStage('s', spans=[Span(0, len(text), Kind.TOKEN)])
+
+        assert regions([stage], text) == [('ab ', 'token', ('s',))]
+
+    def test_a_whole_span_without_letters_or_digits_is_kept(self) -> None:
+        assert regions([FakeStage('s', spans=[Span(2, 5, Kind.SECRET)])], 'a !?% b') == [('!?%', 'secret', ('s',))]
+
+    def test_a_span_inside_a_placeholder_vanishes(self) -> None:
+        text = 'x [redacted password 2] y'
+        stage = FakeStage('s', spans=[at(text, 'password')])
+
+        assert regions([stage], text) == []
+
+
+class TestVeto:
+    def test_veto_cuts_the_vetoed_regions_and_drops_bare_residue(self) -> None:
+        text = 'id=3f2a9c1d8e7b, more'
+        model = FakeStage('model', spans=[Span(0, 16, Kind.SECRET)])
+        allow = FakeStage('allow', spans=[at(text, '3f2a9c1d8e7b')])
+
+        assert regions([veto(model, by=allow)], text) == [('id=', 'secret', ('model',))]
+
+    def test_veto_touches_no_finding_of_another_step(self) -> None:
+        text = 'value 3f2a9c1d8e7b end'
+        model = FakeStage('model', spans=[at(text, '3f2a9c1d8e7b')])
+        rule = FakeStage('rule', spans=[at(text, '3f2a9c1d8e7b', Kind.TOKEN)])
+        allow = FakeStage('allow', spans=[at(text, '3f2a9c1d8e7b')])
+
+        assert regions([veto(model, by=allow), rule], text) == [('3f2a9c1d8e7b', 'token', ('rule',))]
+
+    def test_an_untouched_finding_without_letters_or_digits_survives_a_veto(self) -> None:
+        text = 'a !?% b c'
+        model = FakeStage('model', spans=[Span(2, 5, Kind.SECRET)])
+        allow = FakeStage('allow', spans=[Span(8, 9, Kind.SECRET)])
+
+        assert regions([veto(model, by=allow)], text) == [('!?%', 'secret', ('model',))]
+
+    def test_two_vetoed_steps_do_not_protect_each_other(self) -> None:
+        text = 'commit 3f2a9c1d8e7b'
+        first = FakeStage('first', spans=[at(text, '3f2a9c1d8e7b')])
+        second = FakeStage('second', spans=[at(text, '3f2a9c1d8e7b')])
+        allow = FakeStage('allow', spans=[at(text, '3f2a9c1d8e7b')])
+
+        assert regions([veto(first, by=allow), veto(second, by=allow)], text) == []
+
+    def test_veto_removes_every_marked_character_beside_a_placeholder(self) -> None:
+        text = '000000:[redacted password 1]'
+        model = FakeStage('model', spans=[Span(0, 1, Kind.PASSWORD)])
+        allow = FakeStage('allow', spans=[Span(6, 8, Kind.SECRET)])
+
+        assert regions([veto(widen(model), by=allow)], text) == [('000000', 'password', ('model',))]
+
+
+class TestConfirm:
+    def test_confirm_keeps_findings_that_share_a_character_and_drops_the_rest(self) -> None:
+        text = 'aaaa bbbb cccc'
+        second = FakeStage('second', spans=[at(text, 'aaaa', Kind.PASSWORD), at(text, 'cccc', Kind.PASSWORD)])
+        base = FakeStage('base', spans=[Span(3, 7, Kind.SECRET)])
+
+        assert regions([confirm(second, by=base)], text) == [('aaaa', 'password', ('second',))]
+
+    def test_touching_without_sharing_a_character_does_not_confirm(self) -> None:
+        text = 'aaaabbbb'
+        second = FakeStage('second', spans=[Span(0, 4, Kind.PASSWORD)])
+        base = FakeStage('base', spans=[Span(4, 8, Kind.SECRET)])
+
+        assert regions([confirm(second, by=base)], text) == []
+
+    def test_a_marked_character_beside_a_placeholder_confirms(self) -> None:
+        text = 'aaaa:[redacted password 1]'
+        second = FakeStage('second', spans=[Span(0, 5, Kind.PASSWORD)])
+        base = FakeStage('base', spans=[Span(4, 6, Kind.SECRET)])
+
+        assert regions([confirm(second, by=base)], text) == [('aaaa:', 'password', ('second',))]
+
+    def test_confirmation_nests_inside_a_veto(self) -> None:
+        text = 'keep-me-1 drop-me-22'
+        second = FakeStage('second', spans=[at(text, 'keep-me-1'), at(text, 'drop-me-22')])
+        base = FakeStage('base', spans=[Span(0, len(text), Kind.SECRET)])
+        allow = FakeStage('allow', spans=[at(text, 'drop-me-22')])
+
+        assert regions([veto(confirm(second, by=base), by=allow)], text) == [('keep-me-1', 'secret', ('second',))]
+
+
+class TestWiden:
+    def test_a_finding_on_part_of_a_component_grows_to_the_component(self) -> None:
+        text = 'the password is p@ss.w0rd! now'
+        model = FakeStage('model', spans=[at(text, 'ss.w0r')])
+
+        assert regions([widen(model)], text) == [('p@ss.w0rd!', 'secret', ('model',))]
+
+    def test_a_finding_on_part_of_a_value_grows_to_the_value_and_not_the_name(self) -> None:
+        text = 'export TOKEN=ab=cd/ef'
+        model = FakeStage('model', spans=[at(text, 'cd')])
+
+        assert regions([widen(model)], text) == [('ab=cd/ef', 'secret', ('model',))]
+
+    def test_a_finding_over_a_whole_url_comes_back_unchanged(self) -> None:
+        text = 'see https://user:pw-12@db.example.com/app?x=1 now'
+        url = 'https://user:pw-12@db.example.com/app?x=1'
+        model = FakeStage('model', spans=[at(text, url)])
+
+        assert regions([widen(model)], text) == [(url, 'secret', ('model',))]
+
+    def test_a_finding_in_a_url_password_grows_only_to_the_password(self) -> None:
+        text = 'see https://user:pw-12@db.example.com/app'
+        model = FakeStage('model', spans=[at(text, 'w-1')])
+
+        assert regions([widen(model)], text) == [('pw-12', 'secret', ('model',))]
+
+    def test_a_finding_in_a_markdown_link_target_grows_only_to_the_target(self) -> None:
+        text = 'see [label](target-value) now'
+        model = FakeStage('model', spans=[at(text, 'get-val')])
+
+        assert regions([widen(model)], text) == [('target-value', 'secret', ('model',))]
+
+    def test_a_finding_in_a_markdown_link_label_grows_only_to_the_label(self) -> None:
+        text = 'see [pass-word-9](https://example.com/docs) now'
+        model = FakeStage('model', spans=[at(text, 'word')])
+
+        assert regions([widen(model)], text) == [('pass-word-9', 'secret', ('model',))]
+
+    def test_a_finding_in_a_url_inside_a_markdown_link_grows_only_to_its_component(self) -> None:
+        text = 'see [docs](https://example.com/p?k=ab-12) now'
+        model = FakeStage('model', spans=[at(text, 'b-1')])
+
+        assert regions([widen(model)], text) == [('ab-12', 'secret', ('model',))]
+
+    def test_growth_stops_at_a_placeholder(self) -> None:
+        text = 'abc[redacted token 1]def'
+        model = FakeStage('model', spans=[at(text, 'b')])
+
+        assert regions([widen(model)], text) == [('abc', 'secret', ('model',))]
+
+    def test_a_finding_on_whitespace_only_stays_as_it_is(self) -> None:
+        text = 'ab   cd'
+        model = FakeStage('model', spans=[Span(3, 4, Kind.SECRET)])
+
+        assert regions([widen(model)], text) == [(' ', 'secret', ('model',))]
+
+    def test_a_finding_on_a_separator_alone_grows_into_neither_neighbor(self) -> None:
+        text = 'NAME=VALUE'
+        model = FakeStage('model', spans=[at(text, '=')])
+
+        assert regions([widen(model)], text) == [('=', 'secret', ('model',))]
+
+    def test_grown_findings_are_clipped_against_placeholders_once_more(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        text = 'ab[redacted token 1]cd'
+
+        def crossing(text: str, _placeholder: PlaceholderFormat) -> list[Interval]:
+            return [(0, len(text))]
+
+        monkeypatch.setattr(_combine, '_components', crossing)
+        model = FakeStage('model', spans=[at(text, 'a')])
+
+        assert regions([widen(model)], text) == [('ab', 'secret', ('model',)), ('cd', 'secret', ('model',))]
+
+
+class TestKinds:
+    def test_a_specific_kind_beats_secret_whatever_the_order(self) -> None:
+        text = 'value hunter-two-9'
+        model = FakeStage('model', spans=[at(text, 'hunter-two-9')])
+        rule = FakeStage('rule', spans=[at(text, 'two', Kind.PASSWORD)])
+
+        assert regions([model, rule], text) == [('hunter-two-9', 'password', ('model', 'rule'))]
+
+    def test_the_earliest_step_wins_between_specific_kinds(self) -> None:
+        text = 'value hunter-two-9'
+        first = FakeStage('first', spans=[at(text, 'two', Kind.TOKEN)])
+        second = FakeStage('second', spans=[at(text, 'hunter-two-9', Kind.PASSWORD)])
+
+        assert regions([first, second], text)[0][1] == 'token'
+
+    def test_within_one_step_the_longest_finding_wins_then_the_leftmost(self) -> None:
+        text = 'value hunter-two-9'
+        longest = FakeStage('s', spans=[at(text, 'two-9', Kind.TOKEN), at(text, 'hunter-two', Kind.PASSWORD)])
+        leftmost = FakeStage('s', spans=[at(text, 'two-', Kind.TOKEN), at(text, 'hunt', Kind.API_KEY)])
+
+        assert regions([longest], text)[0][1] == 'password'
+        assert regions([leftmost], text)[0][1] == 'api key'
+
+    def test_identical_spans_of_different_kinds_resolve_the_same_in_any_order(self) -> None:
+        text = 'value hunter-two-9'
+        forward = FakeStage('s', spans=[at(text, 'hunter-two-9', Kind.TOKEN), at(text, 'hunter-two-9', Kind.API_KEY)])
+        backward = FakeStage('s', spans=[at(text, 'hunter-two-9', Kind.API_KEY), at(text, 'hunter-two-9', Kind.TOKEN)])
+
+        assert regions([forward], text) == regions([backward], text) == [('hunter-two-9', 'api key', ('s',))]
+
+    def test_one_value_found_in_two_places_takes_one_kind_from_all_its_findings(self) -> None:
+        text = 'a hunter-two-9 b hunter-two-9'
+        first = FakeStage('first', spans=[at(text, 'hunter-two-9', Kind.SECRET)])
+        second = FakeStage('second', spans=[at(text, 'hunter-two-9', Kind.PASSWORD, occurrence=1)])
+        third = FakeStage('third', spans=[at(text, 'hunter-two-9', Kind.TOKEN, occurrence=1)])
+
+        assert regions([first, second, third], text) == [
+            ('hunter-two-9', 'password', ('first',)),
+            ('hunter-two-9', 'password', ('second', 'third')),
+        ]
+
+    def test_a_kind_from_a_str_subclass_is_read_as_its_value(self) -> None:
+        stage = FakeStage('s', spans=[Span(0, 3, DisplayedKind('api key'))])
+
+        found = Pipeline([stage], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4).combine('abc def').regions
+
+        assert [(r.kind, type(r.kind)) for r in found] == [('api key', str)]
+
+    def test_touching_findings_merge_into_one_region(self) -> None:
+        text = 'abcdef'
+        first = FakeStage('first', spans=[Span(0, 3, Kind.SECRET)])
+        second = FakeStage('second', spans=[Span(3, 6, Kind.SECRET)])
+
+        assert regions([second, first], text) == [('abcdef', 'secret', ('second', 'first'))]
+
+    def test_a_region_lists_its_stages_in_run_order(self) -> None:
+        text = 'value hunter-two-9'
+        stages: list[Step] = [
+            FakeStage(f's{index}', spans=[at(text, 'hunter')] if index in {1, 8} else []) for index in range(9)
+        ]
+
+        assert regions(stages, text) == [('hunter', 'secret', ('s1', 's8'))]
+        assert regions(stages[::-1], text) == [('hunter', 'secret', ('s8', 's1'))]
+
+
+class TestCopies:
+    def test_a_free_copy_is_a_region_with_the_value_kind_and_no_stages(self) -> None:
+        text = 'x hunter-two-9 y (hunter-two-9) z'
+        stage = FakeStage('s', spans=[at(text, 'hunter-two-9', Kind.PASSWORD, occurrence=1)])
+
+        assert regions([stage], text) == [('hunter-two-9', 'password', ()), ('hunter-two-9', 'password', ('s',))]
+
+    def test_a_glued_copy_and_a_copy_in_a_placeholder_stay(self) -> None:
+        text = 'pw abcd then xabcd abcdx 2abcd _abcd [redacted abcd 1] abcd'
+        stage = FakeStage('s', spans=[at(text, 'abcd', Kind.PASSWORD)])
+
+        found = Pipeline([stage], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4).combine(text).regions
+
+        underscore = text.index('_abcd') + 1
+        assert [(r.start, r.end) for r in found] == [(3, 7), (underscore, underscore + 4), (len(text) - 4, len(text))]
+
+    def test_a_copy_glued_to_the_first_character_of_the_text_stays(self) -> None:
+        text = 'xabcd pw abcd'
+        stage = FakeStage('s', spans=[at(text, 'abcd', Kind.PASSWORD, occurrence=1)])
+
+        assert regions([stage], text) == [('abcd', 'password', ('s',))]
+
+    def test_a_copy_right_after_a_placeholder_is_taken(self) -> None:
+        text = 'pw abcd, [redacted token 1]abcd and abcd!abcd'
+        stage = FakeStage('s', spans=[at(text, 'abcd', Kind.PASSWORD, occurrence=2)])
+
+        assert regions([stage], text) == [
+            ('abcd', 'password', ()),
+            ('abcd', 'password', ()),
+            ('abcd', 'password', ('s',)),
+            ('abcd', 'password', ()),
+        ]
+
+    def test_a_copy_overlapping_a_found_region_is_left_out(self) -> None:
+        text = 'aaaa-aaaa found'
+        stage = FakeStage('s', spans=[Span(2, 7, Kind.PASSWORD)])
+
+        assert regions([stage], text) == [('aa-aa', 'password', ('s',))]
+
+    def test_longer_values_take_their_copies_first(self) -> None:
+        text = 'k1 long-value-77 k2 value-77 again: long-value-77 and value-77'
+        stage = FakeStage(
+            's', spans=[at(text, 'long-value-77', Kind.TOKEN), at(text, 'value-77', Kind.PASSWORD, occurrence=1)]
+        )
+
+        assert regions([stage], text) == [
+            ('long-value-77', 'token', ('s',)),
+            ('value-77', 'password', ('s',)),
+            ('long-value-77', 'token', ()),
+            ('value-77', 'password', ()),
+        ]
+
+    def test_overlapping_occurrences_yield_non_overlapping_copies(self) -> None:
+        text = 'aaa: x aaaaaaa'
+        stage = FakeStage('s', spans=[Span(0, 3, Kind.PASSWORD)])
+
+        assert regions([stage], text, min_repeat_length=3) == [('aaa', 'password', ('s',))]
+
+    def test_copies_of_a_value_shorter_than_the_setting_stay(self) -> None:
+        text = 'pin 123 and 123'
+        stage = FakeStage('s', spans=[Span(4, 7, Kind.PASSWORD)])
+
+        assert regions([stage], text) == [('123', 'password', ('s',))]
+        assert regions([stage], text, min_repeat_length=3) == [('123', 'password', ('s',)), ('123', 'password', ())]
+
+
+class TestRuns:
+    def test_a_stage_used_in_several_places_runs_once_per_call(self) -> None:
+        base = FakeStage('base', values={'abc': Kind.SECRET})
+        second = FakeStage('second', values={'abc': Kind.PASSWORD})
+        pipeline = Pipeline(
+            [veto(widen(base), by=FakeStage('allow')), confirm(second, by=base), base],
+            placeholder=DEFAULT_PLACEHOLDER,
+            min_repeat_length=4,
+        )
+
+        pipeline.combine('x abc')
+
+        assert base.calls == ['x abc']
+        assert [stage.name for stage in pipeline.stages] == ['base', 'allow', 'second']
+
+    def test_a_lazily_failing_stage_fails_the_call(self) -> None:
+        def lazy(text: str) -> Iterator[Span]:
+            yield Span(0, 1, Kind.SECRET)
+            raise ValueError(text)
+
+        with pytest.raises(StageError, match="stage 'lazy' failed: it raised ValueError") as raised:
+            regions([FakeStage('lazy', find=lazy)], 'some text')
+        assert isinstance(raised.value.__cause__, ValueError)
+
+    @pytest.mark.parametrize(
+        'span',
+        [
+            (0, 1, 'secret'),
+            Span(True, 2, Kind.SECRET),
+            Span(cast(Any, 0.0), 2, Kind.SECRET),
+            Span(2, 2, Kind.SECRET),
+            Span(3, 2, Kind.SECRET),
+            Span(-1, 2, Kind.SECRET),
+            Span(0, 10, Kind.SECRET),
+            Span(0, 2, 'Password'),
+            Span(0, 2, 'api  key'),
+            Span(0, 2, 'key2'),
+            Span(0, 2, cast(Any, 7)),
+        ],
+    )
+    def test_an_invalid_span_fails_the_call_without_quoting_the_text(self, span: object) -> None:
+        stage = FakeStage('bad', find=lambda _text: cast(Any, [span]))
+
+        with pytest.raises(StageError) as raised:
+            regions([stage], 'secret!!')
+
+        assert raised.value.stage == 'bad'
+        assert raised.value.__cause__ is None
+        assert 'secret!!' not in str(raised.value)
+
+
+class TestConfiguration:
+    def test_an_empty_pipeline_is_rejected(self) -> None:
+        with pytest.raises(ConfigurationError, match='at least one step'):
+            Pipeline([], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    @pytest.mark.parametrize('value', [0, -3])
+    def test_min_repeat_length_below_one_is_rejected(self, value: int) -> None:
+        with pytest.raises(ConfigurationError, match='min_repeat_length'):
+            Pipeline([FakeStage('s')], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=value)
+
+    def test_the_same_stage_object_may_appear_in_several_places(self) -> None:
+        stage = FakeStage('s')
+
+        steps: list[Step] = [stage, widen(stage), confirm(FakeStage('t'), by=stage)]
+
+        Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    @pytest.mark.parametrize(
+        ('build', 'message'),
+        [
+            (lambda: [cast(Any, 'not a stage')], 'must be a stage or a combined step'),
+            (lambda: [widen(cast(Any, 'not a stage'))], 'must be a stage or a combined step'),
+            (lambda: [FakeStage('s'), FakeStage('s')], 'share the name'),
+            (lambda: [veto(FakeStage('m'), by=cast(Any, widen(FakeStage('a'))))], 'must be a stage, not a combined step'),
+            (lambda: [confirm(FakeStage('m'), by=cast(Any, 'x'))], 'must be a stage or a combined step'),
+            (lambda: [FakeStage('allow', veto_only=True)], 'can only veto'),
+            (lambda: [widen(FakeStage('allow', veto_only=True))], 'can only veto'),
+            (lambda: [FormattedFakeStage('rule', PlaceholderFormat('<{kind} #{n}>'))], 'placeholder form'),
+            (lambda: [veto(FakeStage('m'), by=FormattedFakeStage('a', PlaceholderFormat('<{kind} #{n}>')))], 'placeholder'),
+        ],
+    )
+    def test_a_malformed_pipeline_is_rejected(self, build: Callable[[], Sequence[Step]], message: str) -> None:
+        with pytest.raises(ConfigurationError, match=message):
+            Pipeline(build(), placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    def test_a_stage_that_finds_cannot_also_veto(self) -> None:
+        stage = FakeStage('s')
+
+        with pytest.raises(ConfigurationError, match='both find secrets and veto'):
+            Pipeline([stage, veto(FakeStage('m'), by=stage)], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+        with pytest.raises(ConfigurationError, match='both find secrets and veto'):
+            Pipeline([veto(FakeStage('m'), by=stage), stage], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    def test_a_veto_only_stage_may_confirm_and_veto(self) -> None:
+        allow = FakeStage('allow', veto_only=True)
+
+        steps: list[Step] = [veto(FakeStage('m'), by=allow), confirm(FakeStage('n'), by=allow)]
+
+        Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    def test_a_stage_with_the_same_placeholder_form_is_accepted(self) -> None:
+        form = PlaceholderFormat('<{kind} #{n}>')
+
+        Pipeline([FormattedFakeStage('rule', form)], placeholder=form, min_repeat_length=4)
+
+    def test_combined_steps_describe_themselves(self) -> None:
+        class Named:
+            name = 'n'
+
+            def detect(self, _text: str, /) -> list[Span]:
+                return []
+
+            def __repr__(self) -> str:
+                return 'N'
+
+        stage = Named()
+
+        assert repr(veto(widen(stage), by=stage)) == 'veto(widen(N), by=N)'
+        assert repr(confirm(stage, by=stage)) == 'confirm(N, by=N)'
