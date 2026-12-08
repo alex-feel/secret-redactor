@@ -209,7 +209,7 @@ def _curl_positions(view: TextView) -> Iterator[CredentialPosition]:
     for match in _CURL_USER_FLAG.finditer(text):
         flag = match.start()
         index = bisect_right(curls, flag) - 1
-        if index < 0 or curls[index] < view.line_start(flag) or view.overlaps_placeholder(*match.span()):
+        if index < 0 or curls[index] < view.command_start(flag) or view.overlaps_placeholder(*match.span()):
             continue
         start, end = view.value_at(match.end())
         colon = text.find(':', start, end)
@@ -224,7 +224,8 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     in `CREDENTIAL_PARAMETERS` (a value holding `&` or `;` stays whole unless what follows starts
     the next `name=value`); connection-string `password=`, `pwd=` and `user password=` values after
     `;` or at the start of a token, by the same parameter value end; the password after the first
-    `:` of the argument of `curl -u` or `curl --user`, with `curl` earlier on the same line; the
+    `:` of the argument of `curl -u` or `curl --user`, with `curl` earlier in the same command,
+    which continues onto the next line after a line ending in `\\`; the
     `<id>:<token>` part of a `/bot<id>:<token>` URL path segment; and the values of `Authorization:
     Bearer|Token|Basic` and of the headers in `CREDENTIAL_HEADERS`, bare, inside `-H "..."` or
     JSON-like, each running to a quote, backtick or whitespace.

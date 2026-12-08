@@ -221,9 +221,19 @@ def test_curl_user_without_a_password_is_no_position() -> None:
     assert found('curl -u alice https://example.com') == []
 
 
-def test_user_flag_needs_curl_on_the_same_line() -> None:
+@pytest.mark.parametrize('line_break', ['\n', '\r\n'])
+def test_user_flag_on_a_continuation_line_belongs_to_the_curl(line_break: str) -> None:
+    text = f'curl -X POST https://example.com/api \\{line_break}  -H "Accept: text/plain" \\{line_break}  -u alice:Xy7!pw'
+
+    assert found(text) == [('Xy7!pw', Kind.PASSWORD, CredentialSource.CURL_USER)]
+    assert components(text)[-2:] == ['alice', 'Xy7!pw']
+
+
+def test_user_flag_needs_curl_earlier_in_the_same_command() -> None:
     assert found('mysql -u root:Xy7 db') == []
     assert found('curl https://example.com\nsu -u alice:Xy7') == []
+    assert found('curl https://example.com \\ \nsu -u alice:Xy7') == []
+    assert found('curl https://example.com\\\n\nsu -u alice:Xy7') == []
     assert found('curling -u alice:Xy7') == []
 
 
@@ -430,6 +440,8 @@ MEGABYTE = 1 << 20
         '?token=a&',
         ';pwd=a',
         'curl -u a:b ',
+        'curl -u a:b \\\n',
+        '\\\n-u a:b ',
         '-u ',
         'Authorization: Bearer a ',
         'k="a ',

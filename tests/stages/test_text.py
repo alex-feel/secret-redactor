@@ -95,11 +95,22 @@ def test_token_end_stops_at_a_delimiter_or_a_placeholder() -> None:
     assert view.token_end(len(text)) == len(text)
 
 
-def test_line_start() -> None:
+def test_command_start_is_the_line_start_without_continuations() -> None:
     text = 'one\ntwo\n\nthree'
     view = TextView(text)
 
-    assert [view.line_start(offset) for offset in (0, 2, 3, 4, 6, 8, 9, 12, len(text))] == [0, 0, 0, 4, 4, 8, 9, 9, 9]
+    assert [view.command_start(offset) for offset in (0, 2, 3, 4, 6, 8, 9, 12, len(text))] == [0, 0, 0, 4, 4, 8, 9, 9, 9]
+
+
+def test_command_start_follows_backslash_continuations() -> None:
+    text = 'a \\\nb \\\r\nc\nd \\ \ne\\'
+    view = TextView(text)
+
+    assert view.command_start(text.index('c')) == 0
+    assert view.command_start(text.index('d')) == text.index('d')
+    assert view.command_start(text.index('e')) == text.index('e')
+    assert view.command_start(len(text)) == text.index('e')
+    assert TextView('\\\nx').command_start(2) == 0
 
 
 # Placeholder lookups

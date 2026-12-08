@@ -424,6 +424,11 @@ def _positions_of(text: str, character: str) -> list[int]:
     return positions
 
 
+def _continues(text: str, newline: int) -> bool:
+    before = newline - 1 if newline > 0 and text[newline - 1] == '\r' else newline
+    return before > 0 and text[before - 1] == '\\'
+
+
 class TextView:
     """One text prepared for the rule scans.
 
@@ -441,6 +446,7 @@ class TextView:
 
     __slots__ = (
         '_boundaries',
+        '_command_breaks',
         '_newlines',
         '_placeholder_ends',
         '_placeholder_starts',
@@ -466,6 +472,7 @@ class TextView:
         self._placeholder_ends = [end for _, end in self.placeholders]
         self._stops = [match.start() for match in re.finditer(r'[\s`"\']', text)]
         self._newlines = _positions_of(text, '\n')
+        self._command_breaks = [newline for newline in self._newlines if not _continues(text, newline)]
         self._quotes = {quote: _positions_of(text, quote) for quote in _QUOTES}
         self._boundaries = [match.start() for match in _PARAMETER_BOUNDARY.finditer(text)]
         self.tokens: tuple[Interval, ...] = tuple(self._scan_tokens())
@@ -523,17 +530,21 @@ class TextView:
         stop = self._stops[index] if index < len(self._stops) else len(self.text)
         return min(stop, self._next_placeholder_start(offset))
 
-    def line_start(self, offset: int) -> int:
-        """Return where the line holding an offset starts.
+    def command_start(self, offset: int) -> int:
+        """Return where the shell command holding an offset starts.
+
+        A command is a line together with the lines it continues onto: a line that ends in `\\`
+        right before its `\\n` or `\\r\\n` continues onto the next one, as in a pasted multi-line
+        shell command.
 
         Args:
             offset: Any offset into the text, or its length.
 
         Returns:
-            The offset just past the last line break before `offset`, or 0.
+            The offset just past the last line break before `offset` that ends a command, or 0.
         """
-        index = bisect_left(self._newlines, offset)
-        return self._newlines[index - 1] + 1 if index > 0 else 0
+        index = bisect_left(self._command_breaks, offset)
+        return self._command_breaks[index - 1] + 1 if index > 0 else 0
 
     def touches_placeholder(self, start: int, end: int) -> bool:
         """Tell whether an interval overlaps or directly borders a placeholder.
