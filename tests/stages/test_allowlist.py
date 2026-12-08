@@ -88,6 +88,7 @@ class TestLinkTargets:
     def test_a_chat_line_that_looks_like_a_reference_definition_is_not_marked(self) -> None:
         assert marked('[alice]: Xk9mQ2vR7pLs is the new one') == []
         assert marked('[alice]: Xk9mQ2vR7pLs') == []
+        assert marked('[alice]: Xk9.mQ2/vR7#pLs is the new one') == []
 
     def test_an_absolute_target_is_marked_as_url_parts_only(self) -> None:
         kinds = {kind for _, kind in marked('[site](https://example.com/docs)')}
