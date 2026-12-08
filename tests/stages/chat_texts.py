@@ -1,0 +1,226 @@
+"""A Hypothesis strategy for chat-like texts that mix prose, configuration, commands, secrets and placeholders."""
+
+import random
+
+from hypothesis import strategies as st
+
+from benchmark import synth
+from secret_redactor import DEFAULT_PLACEHOLDER
+from secret_redactor import Stage
+from secret_redactor.stages import builtin_token_shapes
+from tests.stages import russian
+
+SHAPES = builtin_token_shapes()
+GLUED_SHAPE = next(shape for shape in SHAPES if shape.id == 'github-pat')
+"""A shape with no guard after it, so a token of it is found while glued to the text that follows."""
+
+WORDS = (
+    'the',
+    'for',
+    'staging',
+    'database',
+    'is',
+    'to',
+    'now',
+    'set',
+    'reset',
+    'and',
+    'please',
+    'rotate',
+    'it',
+    'password',
+    'passwords',
+    'token',
+    'api key',
+    'secret',
+    'key',
+    'access token',
+    'creds',
+    'login',
+    'equals',
+    'admin',
+    'deploy',
+    'curl -u',
+    'curl --user',
+    '-H',
+    'Authorization: Bearer',
+    'Authorization: Basic',
+    'X-Api-Key:',
+    'export',
+    'DB_PASSWORD=',
+    'API_KEY=',
+    'apiKey:',
+    '"password":',
+    'client_secret',
+    'password=',
+    ';pwd=',
+    'Server=db.example.com;',
+    'https://',
+    '@',
+    '/',
+    '/bot',
+    '?token=',
+    '[link](',
+    ')',
+    'LONG_SETTING_NAME=10',
+    'v1.2.3',
+    '10:30',
+    'Password=changeme;',
+    'Server=db.example.com;User Id=app;Password=',
+    'Quarterly_Report_Final_v2.1.pdf',
+    'feature/add-login-flow-v2-final-build',
+    'src/secret_redactor/stages/entropy_v2.py',
+    'MAX_RETRY_COUNT_V2_FOR_THE_PUBLIC_SERVICE',
+    '[the release notes](notes.md#version-2-stable-channel-build)',
+    '![the diagram](images/architecture-v2-final-build-03.png)',
+    '[the notes](notes.md#version-2-stable-channel "Release 2")',
+    '(see [the notes](notes.md#version-2-stable-channel-build))',
+    '[',
+    '](notes.md#version-2-stable-channel-build)',
+    '[token docs](guide.md?mode=preview-v2)',
+    '(OPS-1234)',
+    '[OPS-1234]',
+    '**Token value.**',
+    'token [optional',
+    'changed,',
+    russian.PASSWORD,
+    russian.PASSWORD_INSTRUMENTAL,
+    russian.TOKEN,
+    russian.KEY,
+    russian.ACCESS_KEY,
+    russian.CONNECTIONS,
+    russian.LOGIN,
+    russian.THIS_IS,
+    russian.ON,
+    russian.ADMINISTRATOR,
+)
+
+SEPARATORS = (' ', ' ', ' ', '\n', ', ', ': ', '=', ' - ', ' — ', '`', '"', "'", '. ', ':', ' / ')
+
+GLUED_ANCHORS = (
+    'Authorization: Bearer ',
+    '"Authorization": "Bearer ',
+    'X-Api-Key: ',
+    'curl -u admin:',
+    'curl --user admin:',
+    '-u admin:',
+    ';Password=',
+    'Password=',
+    'DB_PASSWORD=',
+    'password: ',
+    'creds admin:',
+    'postgres://app:',
+)
+"""Anchors a text may hold glued behind a provider token, so the token's placeholder borders them."""
+
+PLACEHOLDERS = st.builds(
+    lambda kind, number: f'[redacted {kind} {number}]',
+    st.sampled_from(['password', 'token', 'api key', 'secret', 'private key']),
+    st.integers(1, 9),
+)
+
+
+def make_secret(seed: int) -> str:
+    """Make one secret-shaped string or harmless look-alike from a seed.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        A generated password, token, credential URL, hex id or harmless URL.
+    """
+    rng = random.Random(seed)
+    choice = rng.randrange(9)
+    if choice == 0:
+        return synth.make_password(rng, rng.randint(8, 40))
+    if choice == 1:
+        return synth.make_human_password(rng)
+    if choice == 2:
+        return synth.make_token(rng.choice(SHAPES), rng)
+    if choice == 3:
+        return synth.make_credential_url(rng, synth.make_password(rng, 12)).text
+    if choice == 4:
+        return synth.make_query_url(rng, rng.choice(['token', 'api_key', 'sig', 'page']), synth.make_password(rng, 20)).text
+    if choice == 5:
+        return synth.make_hex(rng, rng.choice([7, 32, 40, 64]))
+    if choice == 6:
+        return synth.make_package_url(rng)
+    if choice == 7:
+        return synth.make_signed_url(rng)
+    return synth.random_string(rng, synth.ALNUM, rng.randint(6, 48))
+
+
+def make_glued(seed: int) -> str:
+    """Make a provider token glued in front of an anchor and its value, as in `<token>Authorization: Bearer <value>`.
+
+    The token's shape has no guard after it, so it is found while glued, and its placeholder then
+    borders the anchor.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        The token, the anchor and a generated value.
+    """
+    rng = random.Random(seed)
+    token = synth.make_token(GLUED_SHAPE, rng)
+    value = synth.make_password(rng, 14, alphabet=synth.ALNUM + '!#$%*+-=^_~')
+    suffix = '@db.example.com' if rng.random() < 0.3 else ''
+    return f'{token}{rng.choice(GLUED_ANCHORS)}{value}{suffix}'
+
+
+def make_link(seed: int) -> str:
+    """Make a Markdown link whose label of several words opens with a generated value and whose target is long.
+
+    A rule that replaces the value together with the `[` that opens the label must not make the
+    target readable as a value on a second pass.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        The link, sometimes after a naming word.
+    """
+    rng = random.Random(seed)
+    value = synth.make_password(rng, rng.choice([12, 31, 40]))
+    page = synth.random_string(rng, synth.ALNUM, 12)
+    anchor = synth.random_string(rng, synth.ALNUM, 24)
+    target = f'notes/{page}.md#version-{rng.randint(2, 9)}-{anchor}'
+    opener = rng.choice(['', 'password: ', 'the password ', '!', '('])
+    return f'{opener}[{value} release notes]({target})'
+
+
+FRAGMENTS = st.one_of(
+    st.sampled_from(WORDS),
+    st.integers(0, 2**32).map(make_secret),
+    st.integers(0, 2**32).map(make_glued),
+    st.integers(0, 2**32).map(make_link),
+    PLACEHOLDERS,
+    st.text(synth.ALNUM + '._-:=/!?,;()<>', min_size=1, max_size=10),
+)
+
+
+def assert_no_span_touches_a_placeholder(stage: Stage, text: str) -> None:
+    """Assert that a rule stage reports nothing that overlaps or borders a placeholder in a text.
+
+    Args:
+        stage: The stage.
+        text: The text.
+    """
+    placeholders = [(start, end) for start, end, _, _ in DEFAULT_PLACEHOLDER.finditer(text)]
+    for span in stage.detect(text):
+        assert all(span.end < start or span.start > end for start, end in placeholders), (span, text)
+
+
+@st.composite
+def chat_texts(draw: st.DrawFn) -> str:
+    """Draw a chat-like text: fragments joined by spaces, line breaks, separators and quotes.
+
+    Returns:
+        The text.
+    """
+    fragments = draw(st.lists(FRAGMENTS, min_size=1, max_size=14))
+    parts = [fragments[0]]
+    for fragment in fragments[1:]:
+        parts.extend((draw(st.sampled_from(SEPARATORS)), fragment))
+    return ''.join(parts)

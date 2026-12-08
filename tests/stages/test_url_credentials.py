@@ -1,0 +1,185 @@
+"""Tests of the stage that finds credentials by their position in URLs, connection strings and curl arguments."""
+
+import random
+
+import pytest
+from hypothesis import given
+from hypothesis import settings
+
+from benchmark import synth
+from secret_redactor import ConfigurationError
+from secret_redactor import Kind
+from secret_redactor import PlaceholderFormat
+from secret_redactor import Span
+from secret_redactor.stages import UrlCredentials
+from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
+from tests.stages.chat_texts import chat_texts
+
+
+def found(text: str, stage: UrlCredentials | None = None) -> list[tuple[str, str]]:
+    spans = (stage or UrlCredentials()).detect(text)
+    return [(text[span.start : span.end], span.kind) for span in spans]
+
+
+def test_userinfo_password_is_found_whatever_it_looks_like() -> None:
+    assert found('connect to postgres://app:a@db.example.com/main') == [('a', Kind.PASSWORD)]
+    assert found('redis://:letmein@cache.example.net:6379') == [('letmein', Kind.PASSWORD)]
+
+
+def test_generated_credential_urls_give_their_password() -> None:
+    rng = random.Random(6)
+    for _ in range(50):
+        placed = synth.make_credential_url(rng, synth.make_password(rng, rng.randint(6, 30)))
+        text = f'use {placed.text} please'
+
+        assert UrlCredentials().detect(text) == [Span(placed.start + 4, placed.end + 4, Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize(
+    ('name', 'kind'),
+    [
+        ('password', Kind.PASSWORD),
+        ('access_token', Kind.TOKEN),
+        ('Api-Key', Kind.API_KEY),
+        ('client_secret', Kind.SECRET),
+        ('sig', Kind.SECRET),
+    ],
+)
+def test_credential_query_values_take_the_kind_their_name_names(name: str, kind: Kind) -> None:
+    rng = random.Random(name)
+    placed = synth.make_query_url(rng, name, synth.make_password(rng, 20))
+
+    assert UrlCredentials().detect(placed.text) == [Span(placed.start, placed.end, kind)]
+
+
+def test_other_query_values_and_url_parts_are_left_alone() -> None:
+    assert found('https://example.com/a/b?page=2&sort=name#top') == []
+
+
+def test_a_query_value_holding_an_ampersand_is_found_whole() -> None:
+    assert found('https://example.com/cb?token=ab&cd;ef&next=1') == [('ab&cd;ef', Kind.TOKEN)]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'Driver={SQL Server};Server=db.example.com;Uid=app;Pwd=Xy7&pw;rd',
+        'Server=db.example.com;User Id=app;Password=Xy7&pw;rd;Encrypt=true',
+        'host=db.example.com user=app password=Xy7&pw;rd dbname=main',
+        'jdbc:sqlserver://db.example.com:1433;user=app;password=Xy7&pw;rd',
+    ],
+)
+def test_connection_string_passwords_are_found_whole(text: str) -> None:
+    assert found(text) == [('Xy7&pw;rd', Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'Server=db.example.com;User Id=app;Password=Xy7&pw;rd;',
+        'Server=db.example.com;User Id=app;Password=Xy7&pw;rd;\nnext line',
+        'conn = "Server=db.example.com;Password=Xy7&pw;rd;"',
+        'host=db.example.com user=app password=Xy7&pw;rd;',
+    ],
+)
+def test_a_semicolon_that_ends_a_connection_string_is_no_part_of_the_password(text: str) -> None:
+    assert found(text) == [('Xy7&pw;rd', Kind.PASSWORD)]
+
+
+def test_an_inert_value_before_a_final_semicolon_stays_inert() -> None:
+    assert found('Server=db.example.com;Password=changeme;') == []
+    assert found('Server=db.example.com;Password=${DB_PASSWORD};') == []
+
+
+def test_a_semicolon_inside_a_password_stays_in_it() -> None:
+    assert found('Server=db;Password=Xy7;pw;rd; Encrypt=true') == [('Xy7;pw;rd', Kind.PASSWORD)]
+    assert found('Server=db;Password=Xy7;pw;rd;x') == [('Xy7;pw;rd;x', Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        '[redacted token 1]curl -u admin:Pw-12345 https://example.com',
+        'curl [redacted token 1]-u admin:Pw-12345',
+        'curl x[redacted token 1]--user admin:Pw-12345',
+        '[redacted token 1];Password=Pw-12345',
+        '[redacted token 1]a;Pwd=Pw-12345',
+        '[redacted token 1]postgres://app:Pw-12345@db.example.com',
+        'x[redacted token 1]https://example.com/cb?token=Pw-12345',
+    ],
+)
+def test_an_anchor_in_a_token_a_placeholder_borders_anchors_nothing(text: str) -> None:
+    assert found(text) == []
+
+
+def test_anchors_set_apart_from_a_placeholder_still_anchor() -> None:
+    text = '[redacted token 1] curl -u admin:Pw-12345 && psql "host=db password=Pw-67890"'
+
+    assert found(text) == [('Pw-12345', Kind.PASSWORD), ('Pw-67890', Kind.PASSWORD)]
+
+
+def test_curl_user_passwords_are_found_after_the_first_colon() -> None:
+    assert found('curl -u admin:pa:ss https://example.com') == [('pa:ss', Kind.PASSWORD)]
+    assert found('curl --user deploy:Pw-12 -X GET https://example.com') == [('Pw-12', Kind.PASSWORD)]
+
+
+def test_a_bot_token_path_segment_is_a_token() -> None:
+    rng = random.Random(3)
+    identifier = synth.random_string(rng, synth.DIGITS, 10)
+    body = synth.random_string(rng, synth.WORD_DASH, 35)
+    text = f'GET https://api.example.org/bot{identifier}:{body}/getMe'
+
+    assert found(text) == [(f'{identifier}:{body}', Kind.TOKEN)]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'postgres://app:${DB_PASSWORD}@db.example.com/main',
+        'postgres://app:***@db.example.com/main',
+        'https://example.com/?token=$TOKEN',
+        'Server=db;Password=changeme;Encrypt=true',
+        'curl -u admin:xxxx https://example.com',
+    ],
+)
+def test_inert_values_are_not_reported(text: str) -> None:
+    assert found(text) == []
+
+
+def test_min_length_drops_shorter_values() -> None:
+    stage = UrlCredentials(min_length=4)
+
+    assert found('postgres://app:abc@db.example.com https://example.com/?token=abcd', stage) == [('abcd', Kind.TOKEN)]
+
+
+def test_min_length_below_one_is_a_configuration_error() -> None:
+    with pytest.raises(ConfigurationError):
+        UrlCredentials(min_length=0)
+
+
+def test_a_value_bordering_a_placeholder_is_not_reported() -> None:
+    assert found('Server=db;Password=[redacted password 1]x;') == []
+    assert found('Server=db;Password=abc[redacted password 1];Encrypt=true') == []
+
+
+def test_the_rest_of_a_url_cut_by_a_placeholder_yields_nothing() -> None:
+    text = 'postgres://app:[redacted password 1]@db.example.com/next=redis://cache:Pw-12345@cache.example.net'
+
+    assert found(text) == []
+
+
+def test_a_url_after_a_placeholder_and_a_space_is_read_whole() -> None:
+    assert found('[redacted password 1] postgres://app:Pw-1@db.example.com') == [('Pw-1', Kind.PASSWORD)]
+
+
+def test_the_stage_recognizes_its_own_placeholder_form() -> None:
+    stage = UrlCredentials(placeholder=PlaceholderFormat('<<{kind}#{n}>>'))
+
+    assert found('Server=db;Password=<<password#1>>x;', stage) == []
+    assert found('Server=db;Password=[redacted password 1]x;', stage) == [('[redacted', Kind.PASSWORD)]
+
+
+@settings(max_examples=200, deadline=None)
+@given(chat_texts())
+def test_no_span_touches_a_placeholder(text: str) -> None:
+    assert_no_span_touches_a_placeholder(UrlCredentials(), text)

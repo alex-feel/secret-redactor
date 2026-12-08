@@ -1,0 +1,33 @@
+# Russian naming words: the words people write right before a secret.
+#
+# Russian inflects nouns by case and number, and a form matches only as a whole word, so every form
+# is listed explicitly: `ключ` never matches inside `подключения`. The bare word `ключ` takes the
+# fallback kind `secret`, as `key` does in English. The tables mean what they mean in `en.toml`;
+# setting names are written in Latin letters, so this file lists no identifier words.
+
+[kinds]
+password = [
+  'пароль', 'пароля', 'паролю', 'паролем', 'пароле',
+  'пароли', 'паролей', 'паролям', 'паролями', 'паролях',
+]
+token = [
+  'токен', 'токена', 'токену', 'токеном', 'токене',
+  'токены', 'токенов', 'токенам', 'токенами', 'токенах',
+  'токен доступа', 'токена доступа', 'токеном доступа',
+]
+'api key' = [
+  'ключ доступа', 'ключа доступа', 'ключу доступа', 'ключом доступа', 'ключе доступа',
+  'ключи доступа', 'ключей доступа',
+]
+secret = [
+  'секрет', 'секрета', 'секрету', 'секретом', 'секрете',
+  'секреты', 'секретов', 'секретам', 'секретами', 'секретах',
+  'ключ', 'ключа', 'ключу', 'ключом', 'ключе',
+  'ключи', 'ключей', 'ключам', 'ключами', 'ключах',
+]
+
+[pairs]
+words = ['логин', 'креды', 'учётка', 'учетка']
+
+[connectors]
+words = ['это', 'теперь', 'на', 'для', '—']

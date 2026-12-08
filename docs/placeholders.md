@@ -61,6 +61,8 @@ No finding ever covers a character of a placeholder already in the text, whateve
 
 ## A second pass
 
-Redacting a redacted text again changes nothing for a pipeline of rule stages. Every earlier replacement is a protected placeholder, neither found again nor renumbered, the rules never read inside a placeholder, and no free copy of a found value is left behind. This holds by construction for rule stages.
+Redacting a redacted text again changes nothing for a pipeline of rule stages. Every earlier replacement is a protected placeholder, neither found again nor renumbered, the rules never read inside a placeholder, the search for a value after a name stops at the first placeholder, and no free copy of a found value is left behind. Nothing anchors in a token that a placeholder borders, for every kind of anchor: a naming word, a pair word, an assignment name, a URL, a connection-string parameter, a header name and a command flag there find nothing. Replacing a secret inside a token leaves the rest of that token glued to the placeholder, and the rest no longer reads as what the whole token was, so a rule anchored there would find on the second pass what it did not find on the first. This holds by construction for rule stages.
+
+The cost: in a text that already holds a placeholder, a new secret glued into the same token as the placeholder, as in `[redacted token 1]Authorization: Bearer ...`, is not found by the rules. A model stage may still find it.
 
 A model stage reads context, and replacing a value changes the context around it, so for pipelines with a model the guarantee is measured rather than built in. The benchmark reports the number of texts a second pass changes for every shipped configuration.

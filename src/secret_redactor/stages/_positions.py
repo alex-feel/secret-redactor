@@ -10,7 +10,8 @@ positions. `token_components` splits every token into the components a widened f
 to, so a grown finding never swallows the name its value belongs to.
 
 Every recognizer treats placeholders as hard delimiters: it never anchors inside one, and no value
-it reports reaches into one.
+it reports reaches into one. A credential position names the offsets it anchored at, so the rule
+stages can apply the rule that nothing anchors in a token a placeholder borders.
 """
 
 import re
@@ -19,6 +20,7 @@ from bisect import bisect_right
 from collections.abc import Iterator
 from collections.abc import Mapping
 from dataclasses import dataclass
+from dataclasses import field
 from enum import StrEnum
 from types import MappingProxyType
 
@@ -81,6 +83,8 @@ _CONNECTION_PASSWORD = re.compile(r'(?:user password|password|pwd)=', re.ASCII |
 """A connection-string password parameter name; it counts after `;` (ODBC, ADO, JDBC) or at a token start (libpq)."""
 
 _SEMICOLON = re.compile(';')
+_TOKEN_STOPS = '`"\''
+"""The characters besides whitespace that end a token: backticks and quotes."""
 _CURL = re.compile(r'(?<![A-Za-z0-9_-])curl(?![A-Za-z0-9_-])', re.ASCII)
 _CURL_USER_FLAG = re.compile(r'(?<![A-Za-z0-9_-])(?:--user[ \t]+|-u[ \t]*)(?=[^\s-])', re.ASCII)
 _BOT_SEGMENT = re.compile(r'bot[0-9]+:', re.ASCII)
@@ -123,12 +127,17 @@ class CredentialPosition:
         end: The offset just past the value.
         kind: The kind the position names.
         source: The recognizer that found it.
+        anchors: The offsets the recognizer anchored at: the start of the URL, of the header name and of
+            the quote before it, of the connection-string parameter name, or of `curl` and of its flag.
+            A rule stage reports no position with an anchor in a token that a placeholder borders.
+            Positions are compared without their anchors, so one value two anchors reach is one position.
     """
 
     start: int
     end: int
     kind: Kind
     source: CredentialSource
+    anchors: tuple[int, ...] = field(compare=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,20 +165,42 @@ def credential_parameter_kind(name: str) -> Kind | None:
     return CREDENTIAL_PARAMETERS.get(name.lower().replace('-', '').replace('_', ''))
 
 
+def connection_value(view: TextView, start: int) -> Interval:
+    """Return the value of a connection-string parameter that starts at an offset.
+
+    The value follows the shared value end for parameters: a `;` or `&` ends it only where the next
+    `name=value` parameter starts. A `;` that ends the token, before whitespace, a quote, a backtick or
+    the end of the text, closes the last parameter and is no part of the value, because connection
+    strings usually end in `;` and a value that holds one at its end is quoted there.
+
+    Args:
+        view: The scanned text.
+        start: The offset where the value starts.
+
+    Returns:
+        The value's interval, empty when no value starts at `start`.
+    """
+    text = view.text
+    start, end = view.value_at(start, parameters=True)
+    if start < end and text[end - 1] == ';' and (end == len(text) or text[end] in _TOKEN_STOPS or text[end].isspace()):
+        end -= 1
+    return start, end
+
+
 def _url_positions(view: TextView, url: Url) -> Iterator[CredentialPosition]:
     text = view.text
     if url.password is not None:
-        yield CredentialPosition(*url.password, Kind.PASSWORD, CredentialSource.USERINFO)
+        yield CredentialPosition(*url.password, Kind.PASSWORD, CredentialSource.USERINFO, (url.start,))
     for parameter in (*url.query, *url.fragment_parameters):
         if parameter.value is None:
             continue
         kind = credential_parameter_kind(text[parameter.name[0] : parameter.name[1]])
         if kind is not None:
-            yield CredentialPosition(*parameter.value, kind, CredentialSource.QUERY)
+            yield CredentialPosition(*parameter.value, kind, CredentialSource.QUERY, (url.start,))
     for start, end in url.path:
         match = _BOT_SEGMENT.match(text, start, end)
         if match is not None and match.end() < end:
-            yield CredentialPosition(start + 3, end, Kind.TOKEN, CredentialSource.BOT_PATH)
+            yield CredentialPosition(start + 3, end, Kind.TOKEN, CredentialSource.BOT_PATH, (url.start,))
 
 
 def _header_positions(view: TextView) -> Iterator[CredentialPosition]:
@@ -185,7 +216,8 @@ def _header_value(view: TextView, match: re.Match[str], kind: Kind) -> Iterator[
     start = match.end()
     end = view.token_end(start)
     if start < end and not view.overlaps_placeholder(match.start(), start):
-        yield CredentialPosition(start, end, kind, CredentialSource.HEADER)
+        anchors = tuple(sorted({match.start(), match.end('quote')}))
+        yield CredentialPosition(start, end, kind, CredentialSource.HEADER, anchors)
 
 
 def _connection_positions(view: TextView) -> Iterator[CredentialPosition]:
@@ -196,9 +228,9 @@ def _connection_positions(view: TextView) -> Iterator[CredentialPosition]:
         match = _CONNECTION_PASSWORD.match(text, anchor)
         if match is None or view.overlaps_placeholder(*match.span()):
             continue
-        start, end = view.value_at(match.end(), parameters=True)
+        start, end = connection_value(view, match.end())
         if start < end:
-            yield CredentialPosition(start, end, Kind.PASSWORD, CredentialSource.CONNECTION_STRING)
+            yield CredentialPosition(start, end, Kind.PASSWORD, CredentialSource.CONNECTION_STRING, (anchor,))
 
 
 def _curl_positions(view: TextView) -> Iterator[CredentialPosition]:
@@ -214,7 +246,7 @@ def _curl_positions(view: TextView) -> Iterator[CredentialPosition]:
         start, end = view.value_at(match.end())
         colon = text.find(':', start, end)
         if 0 <= colon < end - 1:
-            yield CredentialPosition(colon + 1, end, Kind.PASSWORD, CredentialSource.CURL_USER)
+            yield CredentialPosition(colon + 1, end, Kind.PASSWORD, CredentialSource.CURL_USER, (curls[index], flag))
 
 
 def credential_positions(view: TextView) -> list[CredentialPosition]:
@@ -223,12 +255,14 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     The positions are URL userinfo passwords; URL query and fragment values whose parameter name is
     in `CREDENTIAL_PARAMETERS` (a value holding `&` or `;` stays whole unless what follows starts
     the next `name=value`); connection-string `password=`, `pwd=` and `user password=` values after
-    `;` or at the start of a token, by the same parameter value end; the password after the first
-    `:` of the argument of `curl -u` or `curl --user`, with `curl` earlier in the same command,
-    which continues onto the next line after a line ending in `\\`; the
+    `;` or at the start of a token, by the connection-string value end (`connection_value`); the
+    password after the first `:` of the argument of `curl -u` or `curl --user`, with `curl` earlier
+    in the same command, which continues onto the next line after a line ending in `\\`; the
     `<id>:<token>` part of a `/bot<id>:<token>` URL path segment; and the values of `Authorization:
     Bearer|Token|Basic` and of the headers in `CREDENTIAL_HEADERS`, bare, inside `-H "..."` or
-    JSON-like, each running to a quote, backtick or whitespace.
+    JSON-like, each running to a quote, backtick or whitespace. Each position carries the offsets
+    its recognizer anchored at, so a rule stage can leave out the positions anchored in a token that
+    a placeholder borders, while the allowlist and the widening of findings still see them all.
 
     Args:
         view: The scanned text.
@@ -252,8 +286,10 @@ def assignments(view: TextView) -> list[Assignment]:
     with a space or tab after the colon, `NAME := VALUE` with or without spaces, and JSON-like
     `"name": value` or `'name': value`. The name matches `[A-Za-z_][A-Za-z0-9_.-]*` and is not
     glued to a preceding name character. The value follows the shared value end and may itself be
-    a URL. An assignment whose name lies inside a URL, as a query parameter does, is left to the
-    URL. In `a=b=c` both `a` and `b` are assignments.
+    a URL; a parameter of a connection string takes the connection-string value end
+    (`connection_value`), so `;Password=...;` gives the password without the final `;`. An
+    assignment whose name lies inside a URL, as a query parameter does, is left to the URL. In
+    `a=b=c` both `a` and `b` are assignments.
 
     Args:
         view: The scanned text.
@@ -268,10 +304,40 @@ def assignments(view: TextView) -> list[Assignment]:
             name = match.span('name')
             if view.overlaps_placeholder(match.start(), match.end()) or view.url_containing(name[0]) is not None:
                 continue
-            value = view.value_at(match.end())
+            value = assigned_value(view, name[0], match.end())
             if value[0] < value[1]:
                 found.append(Assignment(name, value))
     return sorted(found, key=lambda item: item.name)
+
+
+def assigned_value(view: TextView, name_start: int, start: int) -> Interval:
+    """Return the value assigned to a name, by the shared value end or the connection-string one.
+
+    The name is a parameter of a connection string when it follows a `;`, as every parameter after
+    the first does, when a `;` that starts the next `name=value` parameter lies in the value the
+    shared value end gives, as after the first parameter, or when it is a connection-string password
+    parameter (`password=`, `pwd=`), which the connection-string recognizer reads as one wherever it
+    stands, alone or in the space-separated libpq form. Its value then takes the connection-string
+    value end (`connection_value`), so every rule ends the value where that recognizer does.
+
+    Args:
+        view: The scanned text.
+        name_start: The offset of the name's first character.
+        start: The offset where the value starts.
+
+    Returns:
+        The value's interval, empty when no value starts at `start`.
+    """
+    text = view.text
+    value = view.value_at(start)
+    boundary = view.parameter_boundary(*value)
+    if (
+        (name_start > 0 and text[name_start - 1] == ';')
+        or (boundary is not None and text[boundary] == ';')
+        or _CONNECTION_PASSWORD.match(text, name_start, start) is not None
+    ):
+        return connection_value(view, start)
+    return value
 
 
 def token_components(view: TextView) -> list[Interval]:

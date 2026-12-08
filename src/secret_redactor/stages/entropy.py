@@ -1,0 +1,167 @@
+"""The stage that finds long random-looking values by their Shannon entropy."""
+
+import re
+
+from secret_redactor._intervals import Interval
+from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
+from secret_redactor._placeholders import PlaceholderFormat
+from secret_redactor._types import Kind
+from secret_redactor._types import Span
+from secret_redactor.errors import ConfigurationError
+from secret_redactor.stages._candidates import Candidate
+from secret_redactor.stages._candidates import scored_form
+from secret_redactor.stages._candidates import token_candidates
+from secret_redactor.stages._harmless import is_harmless
+from secret_redactor.stages._text import TextView
+from secret_redactor.stages._text import is_inert
+from secret_redactor.stages._text import shannon_entropy
+from secret_redactor.stages._text import trailing_mark_end
+
+__all__ = ['Entropy']
+
+_HEX_DIGITS = frozenset('0123456789abcdefABCDEF')
+_PART_SEPARATORS = re.compile(r'[-_./:@]+')
+_IDENTIFIER_PART = re.compile(r'[^\W\d_]+\d*|\d+')
+"""A part of an identifier-like value: letters, letters followed by digits, or digits."""
+
+
+def _identifier_like(value: str) -> bool:
+    """Tell whether a value is made of at least three parts joined by `_`, `-`, `.`, `/`, `:` or `@`.
+
+    Every part must be letters, digits, or letters followed by digits, as in a file name with a
+    version, a branch name, a source path, an image reference or a constant name with a digit. One
+    join may hold several separators, as in `a/-/b`, `a::b` or `a__b`, and separators at either end
+    of the value, as in an absolute path, start or end no part.
+
+    Returns:
+        Whether the value reads as an identifier.
+    """
+    parts = [part for part in _PART_SEPARATORS.split(value) if part]
+    return len(parts) >= 3 and all(_IDENTIFIER_PART.fullmatch(part) for part in parts)
+
+
+class Entropy:
+    """Finds long values whose characters are spread like a random string's.
+
+    The candidates are the tokens, split at Markdown link syntax as `token_candidates` reads it: the
+    end of a link label is a piece of its own, a link target is never scored, and a piece that holds
+    a URL is no candidate, because each URL component is judged by its position. A token that holds
+    `](` with no link around it is scored whole when none of its pieces passes, so a password with
+    `](` inside is found. A piece that opens with an identifier-like name and `=`, `:` or `:=` is
+    scored twice: its value first, and when the value passes it is the finding, so a name is never
+    masked with a long value; otherwise the whole piece, which is the finding when it passes. The
+    whole piece is not scored when the value, without one trailing mark, is excluded by its shape
+    (listed below), so `COMMIT=<commit id>` stays as it is, nor when that value stays below
+    `min_bits_per_char`, which makes the piece read as an ordinary assignment such as
+    `LONG_SETTING_NAME=10`.
+
+    A form is scored without one trailing sentence mark or unbalanced closer, unless that leaves it
+    shorter than `min_length`, and with a leading `[` or `(` only when that bracket is part of the
+    value (`scored_form`). A form passes when it has at least `min_length` characters, holds both a
+    letter and a digit, is not made only of hexadecimal digits, is no digest, uuid or package file
+    name, is not identifier-like (at least three parts joined by one or more of `_`, `-`, `.`, `/`,
+    `:` and `@`, each made of letters, digits, or letters followed by digits), is no inert value, touches no
+    placeholder, and its Shannon entropy is at least `min_bits_per_char` bits per character.
+
+    Attributes:
+        name: The stage name, `entropy`.
+        placeholder: The placeholder form whose placeholders are hard delimiters.
+        min_length: The shortest value scored.
+        min_bits_per_char: The lowest entropy, in bits per character, of a value reported.
+    """
+
+    name = 'entropy'
+
+    def __init__(
+        self,
+        *,
+        min_length: int = 32,
+        min_bits_per_char: float = 4.0,
+        placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
+    ) -> None:
+        """Set the stage up.
+
+        Args:
+            min_length: The shortest value scored. Thirty-two characters is the length of the
+                shortest common generated keys and tokens, and below it ordinary long words,
+                identifiers and file names reach high entropy too often.
+            min_bits_per_char: The lowest entropy reported, in bits per character. A random string of
+                32 or more characters drawn from letters, digits and punctuation scores well above 4,
+                while text, identifiers and hexadecimal ids score below it.
+            placeholder: The placeholder form the redactor uses.
+
+        Raises:
+            ConfigurationError: When `min_length` is below 1 or `min_bits_per_char` is below 0.
+        """
+        if min_length < 1:
+            raise ConfigurationError('min_length must be at least 1')
+        if min_bits_per_char < 0:
+            raise ConfigurationError('min_bits_per_char must be at least 0')
+        self.min_length = min_length
+        self.min_bits_per_char = min_bits_per_char
+        self.placeholder = placeholder
+
+    def detect(self, text: str, /) -> list[Span]:
+        """Find the high-entropy values in a text.
+
+        Args:
+            text: The text to search.
+
+        Returns:
+            One span per value found, sorted by start.
+        """
+        view = TextView(text, self.placeholder)
+        spans: list[Span] = []
+        for token in token_candidates(view):
+            found = [found for candidate in token.pieces if (found := self._scored(view, token.token, candidate))]
+            if not found and token.whole is not None:
+                whole = self._scored(view, token.token, token.whole)
+                found = [] if whole is None else [whole]
+            spans.extend(Span(*interval, Kind.SECRET) for interval in found)
+        return spans
+
+    def _scored(self, view: TextView, token: Interval, candidate: Candidate) -> Interval | None:
+        """Return the finding a candidate gives: its value when that passes, else the whole piece when it passes."""
+        text = view.text
+        if candidate.value is not None:
+            value = self._passing(view, token, *candidate.value)
+            if value is not None:
+                return value
+            value_start, value_end = candidate.value
+            value_end = trailing_mark_end(text, value_start, value_end, min_length=1)
+            if (
+                _excluded(text, value_start, value_end)
+                or shannon_entropy(text[value_start:value_end]) < self.min_bits_per_char
+            ):
+                return None
+        return self._passing(view, token, *candidate.piece)
+
+    def _passing(self, view: TextView, token: Interval, start: int, end: int) -> Interval | None:
+        """Return the form of a candidate that the score is taken on, when it passes."""
+        text = view.text
+        start, end = scored_form(text, token, start, end, min_length=self.min_length)
+        if end - start < self.min_length or view.touches_placeholder(start, end):
+            return None
+        value = text[start:end]
+        if (
+            _excluded(text, start, end)
+            or not any(character.isalpha() for character in value)
+            or not any(character.isdigit() for character in value)
+        ):
+            return None
+        return (start, end) if shannon_entropy(value) >= self.min_bits_per_char else None
+
+
+def _excluded(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is excluded by its shape: hexadecimal digits only, a harmless shape, inert or identifier-like.
+
+    Returns:
+        Whether the value is excluded.
+    """
+    value = text[start:end]
+    return (
+        all(character in _HEX_DIGITS for character in value)
+        or is_inert(text, start, end)
+        or is_harmless(text, start, end)
+        or _identifier_like(value)
+    )

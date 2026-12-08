@@ -1,0 +1,306 @@
+"""Tests of the stage that finds long high-entropy values, and of the harmless shapes it leaves alone."""
+
+import random
+import uuid
+
+import pytest
+from hypothesis import given
+from hypothesis import settings
+
+from benchmark import synth
+from secret_redactor import ConfigurationError
+from secret_redactor import Kind
+from secret_redactor import PlaceholderFormat
+from secret_redactor.stages import Entropy
+from secret_redactor.stages._harmless import is_harmless
+from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
+from tests.stages.chat_texts import chat_texts
+
+RNG = random.Random(41)
+SECRET = ''.join(RNG.sample(synth.ALNUM, 24)) + synth.random_string(RNG, synth.ALNUM + '=/:+', 16)
+"""A 40-character random value with inner punctuation; its entropy is well above 4 bits per character."""
+SHORT = ''.join(RNG.sample(synth.ALNUM, 24))
+"""Twenty-four distinct characters: entropy above 4 bits per character, length below the default minimum."""
+
+
+def found(text: str, stage: Entropy | None = None) -> list[str]:
+    spans = (stage or Entropy()).detect(text)
+    assert all(span.kind == Kind.SECRET for span in spans)
+    return [text[span.start : span.end] for span in spans]
+
+
+def test_a_long_random_value_is_found() -> None:
+    assert found(f'use {SECRET} here') == [SECRET]
+
+
+@pytest.mark.parametrize('mark', ['.', ',', ';', ':', '!', '?', ')', ']', '}', '>'])
+def test_one_trailing_mark_before_whitespace_or_the_end_is_left_out(mark: str) -> None:
+    assert found(f'use {SECRET}{mark} next') == [SECRET]
+    assert found(f'use {SECRET}{mark}') == [SECRET]
+
+
+def test_a_balanced_closer_and_inner_punctuation_stay_in() -> None:
+    value = f'{SECRET[:20]}(x){SECRET[20:]}'
+
+    assert found(f'{value} and {SECRET[:30]}){SECRET[30:]}') == [value, f'{SECRET[:30]}){SECRET[30:]}']
+
+
+def test_a_mark_is_kept_when_stripping_it_would_leave_the_value_too_short() -> None:
+    value = SECRET[:31] + '!'
+
+    assert found(f'see {value} now') == [value]
+
+
+def test_markdown_link_syntax_splits_a_token_and_a_relative_target_is_never_scored() -> None:
+    assert found(f'[{SECRET}]({SECRET[::-1]})') == [SECRET]
+    assert found(f'[the {SECRET}]({SECRET[::-1]} "Title")') == [SECRET]
+    assert found(f'({SECRET})') == [SECRET]
+
+
+LENIENT = Entropy(min_length=16, min_bits_per_char=3.0)
+"""A stage that scores short, regular values too, so a value it leaves is left by definition, not by its score."""
+TARGET = 'notes.md#version-2-stable-channel-build'
+
+
+@pytest.mark.parametrize(
+    'link',
+    [
+        f'[the release notes]({TARGET})',
+        f'[the release notes]({TARGET}),',
+        f'![the release diagram]({TARGET})',
+        f'[the release notes]({TARGET} "Release 2")',
+        f'(see [the release notes]({TARGET}))',
+        f'[the notes]({TARGET}) and [the other notes](../{TARGET})',
+        f'[release notes for **v2**]({TARGET}#more-3)',
+    ],
+)
+def test_a_link_whose_label_has_several_words_leaves_its_target_alone(link: str) -> None:
+    assert found(f'read {link} first', LENIENT) == []
+
+
+def test_the_last_label_word_of_a_link_is_still_scored() -> None:
+    assert found(f'read [the notes {SECRET}]({TARGET}) first') == [SECRET]
+
+
+def test_a_label_opened_on_another_line_makes_no_link() -> None:
+    assert found(f'[the release\nnotes]({SECRET})') == [SECRET]
+    assert found(f'see a](b) [the release\nnotes]({SECRET})') == [SECRET]
+
+
+@pytest.mark.parametrize(
+    'identifier',
+    [
+        'Quarterly_Report_Final_v2.1.pdf',
+        'feature/OPS-1234-add-login-flow-v2',
+        'src/secret_redactor/stages/entropy_v2.py',
+        'MAX_RETRY_COUNT_V2_FOR_THE_SERVICE',
+        'registry.example.com/team/app:1.2.3',
+        'release.manager2024@example.com',
+        'BRANCH=feature/OPS-1234-add-login-flow-v2',
+        'git.example.com/team/project/-/blob/main/src/app_v2/handlers.py',
+        '/opt/app/releases/v12/shared/config/settings.yaml',
+        'tests/stages/__init__.py::test_module_v2',
+        'app::services::billing::InvoiceV2::render',
+        'build_v2_release__candidate_final',
+    ],
+)
+def test_identifier_like_values_are_left(identifier: str) -> None:
+    assert found(f'see {identifier} now', LENIENT) == []
+
+
+def test_generated_secrets_are_not_identifier_like() -> None:
+    rng = random.Random(77)
+    for _ in range(200):
+        for value in (
+            synth.make_password(rng, 32),
+            synth.random_string(rng, synth.ALNUM, 31) + rng.choice(synth.DIGITS),
+            synth.random_string(rng, synth.ALNUM, 12) + '-' + synth.random_string(rng, synth.ALNUM, 12) + '_9x',
+        ):
+            assert found(f'use {value} now', LENIENT) != [], value
+
+
+def test_a_part_with_digits_before_letters_is_no_identifier_part() -> None:
+    assert found('see build_v2_release_candidate_final now', LENIENT) == []
+    assert found('see build_2v_release_candidate_final now', LENIENT) == ['build_2v_release_candidate_final']
+
+
+def test_two_parts_are_not_identifier_like() -> None:
+    assert found('see releasecandidate20_finalbuildnumber7 now', LENIENT) == ['releasecandidate20_finalbuildnumber7']
+
+
+@pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
+def test_a_leading_opener_without_its_closer_belongs_to_the_value(opener: str, closer: str) -> None:
+    for value in (opener + SECRET[:31], opener + SECRET, f'{opener}{SECRET[:20]}({SECRET[20:30]}'):
+        for mark in ('.', ',', ''):
+            assert found(f'the value is {value}{mark} next') == [value], (value, mark)
+    assert found(f'the value is [{SECRET[:31]}) next') == [f'[{SECRET[:31]}']
+    assert found(f'the value is ({SECRET[:30]}] next') == [f'({SECRET[:30]}]']
+    nested = f'({SECRET[:20]}({SECRET[20:30]}}})'
+    assert found(f'the value is {nested} next') == [nested]
+    assert found(f'the value is {opener}{SECRET}{closer} next') == [SECRET]
+
+
+@pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
+def test_a_leading_opener_with_its_closer_is_kept_when_dropping_it_would_leave_the_value_too_short(
+    opener: str, closer: str
+) -> None:
+    value = f'{opener}{SECRET[:31]}{closer}'
+
+    assert found(f'the value is {value} next') == [value]
+
+
+@pytest.mark.parametrize('middle', [16, 1, 30])
+def test_a_value_holding_link_syntax_is_scored_whole_when_no_piece_passes(middle: int) -> None:
+    value = f'{SECRET[:middle]}]({SECRET[middle:30]}'
+
+    assert found(f'the value is {value}, next') == [value]
+    assert found(f'the value is [{value}, next') == [value]
+
+
+@pytest.mark.parametrize(
+    'link',
+    [
+        '[v2.14.0](docs/v2.14.0.md#notes-3)',
+        '[RFC-7231](specs/rfc7231.html#s-6.5)',
+        '[issue-4821](notes/incident-4821.md)',
+        '[step-3](guide/install-3.md#port-8080),',
+        '([PR#1234](../changes/1234-fix.md))',
+        '[v1.2.3](CHANGELOG.md#v123-2026-01-15)[CVE-2026-1234](advisories/x.md)',
+        '[[RFC-7231]](specs/rfc7231.html#s-6.5)',
+        'handlers[event_types[0]](payload_v2,ctx)',
+    ],
+)
+def test_relative_markdown_links_with_short_parts_are_left(link: str) -> None:
+    assert found(f'see {link} for details') == []
+
+
+def test_url_tokens_are_not_scored() -> None:
+    assert found(f'https://example.com/download/{SECRET}/file.pdf') == []
+    assert found(f'[the file](https://example.com/{SECRET})') == []
+
+
+def test_an_assignment_value_is_reported_without_its_name() -> None:
+    assert found(f'SETTING={SECRET}') == [SECRET]
+    assert found(f'setting: {SECRET}') == [SECRET]
+
+
+def test_a_value_with_a_separator_after_a_name_like_start_is_found_whole() -> None:
+    value = f'Ab={SECRET[:29]}'
+
+    assert found(f'the key {value}.') == [value]
+
+
+def test_a_long_name_with_a_short_random_value_is_found_whole() -> None:
+    assert found(f'SOME_SETTING_NAME={SHORT}') == [f'SOME_SETTING_NAME={SHORT}']
+
+
+def test_an_assignment_is_judged_by_its_value_without_the_trailing_mark() -> None:
+    value = f'{synth.LOWER_ALNUM[10:25]}.'
+    whole = f'ZQ9RW4KT8YP3VM7X={value}'
+
+    assert found(f'set {whole}. next') == [whole]
+
+
+def test_a_name_with_a_regular_value_reads_as_an_assignment() -> None:
+    assert found('LONG_SETTING_NAME_FOR_THE_SERVICE_LIMIT=10') == []
+    assert found('EXTREMELY_LONG_SETTING_NAME_FOR_SERVICE=aaaaaaaa1') == []
+
+
+@pytest.mark.parametrize(
+    'identifier',
+    [
+        'this_is_a_very_long_snake_case_identifier_name',
+        'this-is-a-very-long-kebab-case-identifier-name',
+        'thisIsAVeryLongCamelCaseIdentifierNameForTests',
+        'ThisIsAVeryLongPascalCaseIdentifierNameForTests',
+    ],
+)
+def test_long_identifiers_without_digits_are_left(identifier: str) -> None:
+    assert found(identifier) == []
+
+
+def test_values_without_a_letter_or_without_a_digit_are_left() -> None:
+    lenient = Entropy(min_bits_per_char=3.0)
+
+    assert found(synth.random_string(RNG, synth.DIGITS + '-:/.', 40), lenient) == []
+    assert found(synth.random_string(RNG, synth.LETTERS + '-_+', 40), lenient) == []
+    assert found(synth.random_string(RNG, synth.LETTERS + synth.DIGITS, 40), lenient) != []
+
+
+def test_the_threshold_is_reached_at_equality() -> None:
+    value = ''.join(random.Random(2).sample(synth.ALNUM, 32))
+
+    assert found(value, Entropy(min_bits_per_char=5.0)) == [value]
+
+
+def test_hexadecimal_ids_digests_uuids_and_package_files_are_left() -> None:
+    rng = random.Random(5)
+    digest = synth.make_hex(rng, 64)
+    texts = [
+        synth.make_hex(rng, 40),
+        synth.make_hex(rng, 64).upper(),
+        f'sha256:{digest}',
+        f'registry.example.com/team/app@sha256:{digest}',
+        str(uuid.UUID(int=rng.getrandbits(128))),
+        'quickcache_plus-12.4.0rc1-1-cp313-cp313-manylinux_2_17_x86_64.whl',
+        'textflow_reader-3.14.159b2.tar.gz',
+    ]
+    lenient = Entropy(min_bits_per_char=3.0)
+    for text in texts:
+        assert found(text, lenient) == [], text
+    assert found(f'{texts[0]}g', lenient) == [f'{texts[0]}g']
+
+
+def test_an_assignment_whose_value_has_a_harmless_shape_is_not_scored_whole() -> None:
+    rng = random.Random(8)
+    digest = synth.make_hex(rng, 64)
+    lenient = Entropy(min_bits_per_char=3.5)
+    texts = [
+        f'COMMIT={synth.make_hex(rng, 40)}',
+        f'COMMIT={synth.make_hex(rng, 40)}.',
+        f'DIGEST=sha256:{digest}',
+        f'IMAGE=registry.example.com/team/app@sha256:{digest}',
+        f'--hash=sha256:{digest}',
+        'TEMPLATE=${A_VERY_LONG_ENVIRONMENT_VARIABLE_NAME_2024}',
+    ]
+    for text in texts:
+        assert found(text, lenient) == [], text
+
+
+def test_harmless_shapes_must_match_the_whole_value() -> None:
+    digest = synth.make_hex(random.Random(9), 64)
+    text = f'sha256:{digest}x'
+
+    assert is_harmless(f'sha256:{digest}', 0, 71)
+    assert not is_harmless(text, 0, len(text))
+
+
+def test_inert_values_are_left() -> None:
+    assert found('${A_VERY_LONG_ENVIRONMENT_VARIABLE_NAME_2024}') == []
+
+
+def test_values_touching_a_placeholder_are_left() -> None:
+    assert found(f'{SECRET}[redacted token 1]') == []
+    assert found(f'NAME=[redacted token 1]{SECRET}') == []
+
+
+def test_thresholds_are_settings() -> None:
+    assert found(f'use {SHORT}') == []
+    assert found(f'use {SHORT}', Entropy(min_length=24)) == [SHORT]
+    assert found(f'use {SECRET}', Entropy(min_bits_per_char=6.0)) == []
+    with pytest.raises(ConfigurationError, match='min_length'):
+        Entropy(min_length=0)
+    with pytest.raises(ConfigurationError, match='min_bits_per_char'):
+        Entropy(min_bits_per_char=-1.0)
+
+
+def test_the_stage_recognizes_its_own_placeholder_form() -> None:
+    stage = Entropy(placeholder=PlaceholderFormat('<<{kind}#{n}>>'))
+
+    assert found(f'{SECRET}<<token#1>>', stage) == []
+
+
+@settings(max_examples=200, deadline=None)
+@given(chat_texts())
+def test_no_span_touches_a_placeholder(text: str) -> None:
+    assert_no_span_touches_a_placeholder(Entropy(), text)

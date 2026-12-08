@@ -1,7 +1,14 @@
 """Built-in stages that find secrets in text, for use as steps of a redaction pipeline."""
 
+from secret_redactor.stages._default_rules import default_rules as default_rules
+from secret_redactor.stages._naming_words import NamingWords as NamingWords
+from secret_redactor.stages.auth_headers import AuthHeaders as AuthHeaders
+from secret_redactor.stages.entropy import Entropy as Entropy
+from secret_redactor.stages.key_values import KeyValues as KeyValues
+from secret_redactor.stages.keywords import Keywords as Keywords
 from secret_redactor.stages.newmean import NewmeanStage as NewmeanStage
 from secret_redactor.stages.private_keys import PrivateKeys as PrivateKeys
 from secret_redactor.stages.token_shapes import TokenShape as TokenShape
 from secret_redactor.stages.token_shapes import TokenShapes as TokenShapes
 from secret_redactor.stages.token_shapes import builtin_token_shapes as builtin_token_shapes
+from secret_redactor.stages.url_credentials import UrlCredentials as UrlCredentials

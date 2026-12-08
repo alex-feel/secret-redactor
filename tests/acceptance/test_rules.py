@@ -1,0 +1,226 @@
+"""Acceptance tests of the built-in rule stages, driven through the public API."""
+
+import asyncio
+import inspect
+import math
+import random
+import re
+import threading
+from collections import Counter
+from collections.abc import Callable
+
+import pytest
+
+from benchmark import synth
+from secret_redactor import Redactor
+from secret_redactor import Span
+from secret_redactor.stages import Keywords
+from secret_redactor.stages import builtin_token_shapes
+from secret_redactor.stages import default_rules
+from tests.helpers import FakeStage
+from tests.helpers import check_redaction
+from tests.stages import russian
+
+SEED = 20261208
+"""The fixed seed of every generated secret in these tests."""
+
+DRAWS = 1000
+MARKS = ('.', ',', ';', '!', '?', ')')
+MIN_BITS_PER_CHAR = 4.0
+"""The default entropy threshold of the `Entropy` stage, which the documented definition uses."""
+
+_NAME_LIKE_START = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?::=|[=:])')
+
+
+def bits_per_char(value: str) -> float:
+    counts = Counter(value)
+    return -sum(count / len(value) * math.log2(count / len(value)) for count in counts.values())
+
+
+def reads_as_assignment(secret: str) -> bool:
+    """Tell whether a generated secret reads as an assignment by the documented definition.
+
+    Returns:
+        Whether it opens with a name-like start and `=`, `:` or `:=`, and its text after them is too
+        short or too regular to be random.
+    """
+    start = _NAME_LIKE_START.match(secret)
+    return start is not None and bits_per_char(secret[start.end() :]) < MIN_BITS_PER_CHAR
+
+
+def covered(redactor: Redactor, text: str) -> set[int]:
+    return {offset for finding in redactor.find(text) for offset in range(finding.start, finding.end)}
+
+
+def test_32_char_secret_followed_by_punctuation_is_caught() -> None:
+    rng = random.Random(SEED)
+    redactor = Redactor(default_rules())
+    assignments = 0
+    for index in range(DRAWS):
+        secret = synth.make_password(rng, 32)
+        text = f'the new value is {secret}{MARKS[index % len(MARKS)]} keep it safe'
+        start = len('the new value is ')
+        offsets = set(range(start, start + 32))
+        found = covered(redactor, text)
+        if reads_as_assignment(secret):
+            assignments += 1
+            assert not offsets & found, secret
+        else:
+            assert offsets <= found, secret
+
+    assert assignments <= DRAWS // 100, assignments
+
+
+def unquoted_value(password: str) -> str:
+    """Return what the documented definition takes of a password written unquoted before a space.
+
+    One trailing sentence mark, or a closer without its opener, is not part of an unquoted value.
+
+    Returns:
+        The password, without such a final character.
+    """
+    last = password[-1]
+    closers = {')': '(', ']': '[', '}': '{', '>': '<'}
+    if last in '.,;:!?' or (last in closers and password.count(closers[last]) < password.count(last)):
+        return password[:-1]
+    return password
+
+
+def test_named_password_caught_in_russian_and_english() -> None:
+    rng = random.Random(SEED)
+    redactor = Redactor([Keywords()])
+    passwords = [synth.make_password(rng, rng.randint(10, 18)) for _ in range(20)]
+    passwords += [synth.make_human_password(rng) for _ in range(10)]
+    for password in passwords:
+        forms = [
+            (f'Password for the staging database: `{password}`', password),
+            (f'set the admin password to {password}, then restart the service', password),
+            (f'the password: {password}', password),
+            (f'api key {password} and the rest stays', unquoted_value(password)),
+            (f'{russian.NEW} {russian.PASSWORD} {russian.TO} {russian.SERVER} `{password}`', password),
+            (f'{russian.SET} {russian.PASSWORD} {password}, ok', password),
+            (f'{russian.PASSWORD}: {password}', password),
+        ]
+        for text, value in forms:
+            redaction = redactor.redact_with_findings(text)
+
+            assert [text[f.start : f.end] for f in redaction.findings] == [value], text
+            assert value not in redaction.text, text
+
+
+def generated_texts(rng: random.Random, count: int) -> list[str]:
+    shapes = builtin_token_shapes()
+    pieces: list[Callable[[], str]] = [
+        lambda: f'the password is {synth.make_password(rng, 14)}',
+        lambda: f'password: `{synth.make_human_password(rng)}`',
+        lambda: f'export DB_PASSWORD={synth.make_password(rng, 12)}',
+        lambda: f'curl -u admin:{synth.make_password(rng, 10)} https://api.example.com/v1/items',
+        lambda: synth.make_credential_url(rng, synth.make_password(rng, 12)).text,
+        lambda: f'token {synth.make_token(rng.choice(shapes), rng)} works',
+        lambda: f'Authorization: Bearer {synth.random_string(rng, synth.ALNUM, 30)}',
+        lambda: f'value {synth.make_password(rng, 36)}.',
+        lambda: f'commit {synth.make_hex(rng, 40)} and {synth.make_package_url(rng)}',
+        lambda: f'{russian.PASSWORD} {synth.make_password(rng, 12)}, ok',
+        lambda: f'creds: admin / {synth.make_password(rng, 12)}',
+        lambda: 'nothing secret here, just words and v1.2.3',
+    ]
+    texts = []
+    for _ in range(count):
+        chosen = [rng.choice(pieces)() for _ in range(rng.randint(1, 5))]
+        texts.append(rng.choice(['\n', ' ', '; ']).join(chosen))
+    return texts
+
+
+def linked_texts(rng: random.Random) -> list[str]:
+    """Make Markdown links whose label of several words opens with a generated value and whose target is long.
+
+    Returns:
+        The links, alone, after a naming word and inside parentheses.
+    """
+    texts = []
+    for length in (31, 40):
+        value = synth.make_password(rng, length)
+        target = f'notes/{synth.random_string(rng, synth.ALNUM, 12)}.md#version-2-{synth.random_string(rng, synth.ALNUM, 24)}'
+        link = f'[{value} release notes]({target})'
+        texts += [link, f'password: {link}', f'(see {link})', f'!{link}']
+    first, second = synth.make_password(rng, 20), synth.make_password(rng, 20)
+    texts.append(f'[{first}[{second} release notes]({target}) ([]label release notes]({target[::-1]})')
+    return texts
+
+
+def glued_texts(rng: random.Random, token: str) -> list[str]:
+    """Make texts in which a provider token is glued in front of an anchor, as pasted text sometimes has it.
+
+    Returns:
+        The texts.
+    """
+    value = synth.make_password(rng, 14, alphabet=synth.ALNUM + '!#$%*+-=^_~')
+    anchors = ['Authorization: Bearer ', '"Authorization": "Bearer ', 'X-Api-Key: ', 'curl -u admin:', ';Password=']
+    return [f'{token}{anchor}{value}' for anchor in anchors]
+
+
+def test_second_pass_changes_nothing() -> None:
+    rng = random.Random(SEED)
+    redactor = Redactor(default_rules())
+    shape = next(shape for shape in builtin_token_shapes() if shape.id == 'github-fine-grained-pat')
+    long_token = synth.make_token(shape, rng)
+    texts = [
+        f'the password is {synth.make_password(rng, 14)} {synth.random_string(rng, synth.ALNUM, 12)} done',
+        f'password {long_token} `{synth.make_password(rng, 12)}`',
+        f'password for {long_token}: `{synth.make_password(rng, 12)}`',
+        *linked_texts(rng),
+        *glued_texts(rng, long_token),
+        *generated_texts(rng, 300),
+    ]
+    for text in texts:
+        once = redactor.redact(text)
+
+        assert redactor.redact(once) == once, text
+    assert redactor.redact(texts[1]).startswith('password [redacted token 1] `')
+
+
+def test_no_built_in_time_bound() -> None:
+    rng = random.Random(SEED)
+    paragraphs = generated_texts(rng, 60)
+    text = '\n'.join(paragraphs)
+    while len(text) < 1_000_000:
+        text = f'{text}\n{text}'
+    redactor = Redactor(default_rules())
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert len(text) >= 1_000_000
+    check_redaction(text, redaction)
+    assert redaction.findings[-1].end > len(text) - 10_000
+    callables: list[Callable[..., object]] = [Redactor.__init__, Redactor.redact, Redactor.aredact, Redactor.find]
+    callables += [type(stage) for stage in default_rules()]
+    for callable_ in callables:
+        names = inspect.signature(callable_).parameters
+        assert not [name for name in names if re.search('limit|timeout|max_len|max_size|max_chars|trunc', name)]
+
+
+class _Blocking:
+    """A stage that waits until the test releases it, so a caller's timeout fires while it runs."""
+
+    name = 'blocking'
+
+    def __init__(self) -> None:
+        self.started = threading.Event()
+        self.release = threading.Event()
+
+    def detect(self, _text: str, /) -> list[Span]:
+        self.started.set()
+        self.release.wait(30)
+        return []
+
+
+async def test_a_callers_timeout_cancels_aredact() -> None:
+    blocking = _Blocking()
+    redactor = Redactor([*default_rules(), blocking, FakeStage('idle')])
+    try:
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(0.2):
+                await redactor.aredact('export DB_PASSWORD=Xy7-pw-1234')
+        assert blocking.started.is_set()
+    finally:
+        blocking.release.set()
