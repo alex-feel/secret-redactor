@@ -121,14 +121,16 @@ def write_random_model(directory: Path, words: Sequence[str], *, seed: int, tags
 def write_roberta_model(
     directory: Path, words: Sequence[str], *, positions: int, model_max_length: int | None = None, tags: Sequence[str] = TAGS
 ) -> Path:
-    """Save a RoBERTa token classifier with seeded random weights over a vocabulary of whitespace-split words.
+    """Save a RoBERTa token classifier with seeded random weights and a byte-level BPE tokenizer.
 
-    The padding token has id 1, as in RoBERTa's own vocabulary, so the model numbers the positions of
-    a window's tokens from 2 and can address `positions - 2` tokens at once.
+    The tokenizer is the kind RoBERTa's own tokenizer class reads, so the directory still loads when
+    its `tokenizer_config.json` is deleted and transformers picks the tokenizer class from the model's
+    configuration. The padding token has id 1, as in RoBERTa's own vocabulary, so the model numbers
+    the positions of a window's tokens from 2 and can address `positions - 2` tokens at once.
 
     Args:
         directory: Where to save the model.
-        words: The words of the vocabulary, after the special tokens `<s>`, `<pad>`, `</s>` and `<unk>`.
+        words: The words the tokenizer reads as one token each, at the start of a text and after a space.
         positions: The configuration's `max_position_embeddings`.
         model_max_length: The tokenizer's `model_max_length`, or None to leave it out of the saved
             tokenizer configuration, so that the tokenizer names no length limit.
@@ -139,18 +141,22 @@ def write_roberta_model(
     """
     import torch
     from tokenizers import Tokenizer
-    from tokenizers.models import WordLevel
-    from tokenizers.pre_tokenizers import Whitespace
+    from tokenizers.models import BPE
+    from tokenizers.pre_tokenizers import ByteLevel
+    from tokenizers.trainers import BpeTrainer
     from transformers import RobertaConfig
     from transformers import RobertaForTokenClassification
 
-    vocab = {token: index for index, token in enumerate(dict.fromkeys(('<s>', '<pad>', '</s>', '<unk>', *words)))}
-    tokenizer = Tokenizer(WordLevel(vocab, unk_token='<unk>'))
-    tokenizer.pre_tokenizer = Whitespace()
+    tokenizer = Tokenizer(BPE(unk_token='<unk>'))
+    tokenizer.pre_tokenizer = ByteLevel(add_prefix_space=False)
+    # Training merges every pair it sees, so each word ends as one token in both of its forms: bare
+    # at the start of a text, and with the leading-space mark after a space.
+    trainer = BpeTrainer(special_tokens=['<s>', '<pad>', '</s>', '<unk>', '<mask>'], show_progress=False)
+    tokenizer.train_from_iterator([f'{word} {word}' for word in words], trainer)
+    vocab = tokenizer.get_vocab()
     directory.mkdir(parents=True, exist_ok=True)
     tokenizer.save(str(directory / 'tokenizer.json'))
     settings: dict[str, object] = {
-        'tokenizer_class': 'TokenizersBackend',
         'bos_token': '<s>',
         'cls_token': '<s>',
         'eos_token': '</s>',

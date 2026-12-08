@@ -250,6 +250,17 @@ def test_a_tokenizer_limit_below_the_addressable_positions_sets_the_window(forwa
     assert forwards.widths == [12]
 
 
+def test_a_directory_without_a_tokenizer_configuration_gets_the_addressable_positions_as_its_window(
+    forwards: Forwards, tmp_path: Path
+) -> None:
+    directory = write_roberta_model(tmp_path, ['the'], positions=20)
+    (directory / 'tokenizer_config.json').unlink()
+
+    classifier()(directory, LABELS).detect(' '.join(['the'] * 40))
+
+    assert forwards.widths == [18]
+
+
 def test_given_window_and_stride_override_the_defaults(forwards: Forwards, tmp_path: Path) -> None:
     stage = classifier()(tagging_model(tmp_path, positions=12), LABELS, window=7, stride=2)
     words = ['the', 'password', 'is', 'for', 'ok', 'now', 'Ann', 'Lee', 'Zq7xK2']
