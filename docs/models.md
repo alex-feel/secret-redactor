@@ -41,15 +41,15 @@ from secret_redactor import fetch_model
 model_dir = fetch_model('models/pii-large')
 ```
 
-Both download every file the manifest pins, from the pinned commit of the model repository on Hugging Face. They create the directory when it is missing. A file already in the directory that matches its pin stays as it is, with no download; a file that does not match is downloaded again. The command prints one line per file to standard error and exits with status 1 when a file cannot be fetched. The function prints nothing and raises `FetchError` naming the file. Downloads honor the `HTTP_PROXY` and `HTTPS_PROXY` environment variables.
+Both download every file the manifest pins, from the pinned commit of the model repository on Hugging Face. They create the directory when it is missing. They keep a file already in the directory that matches its pin, with no download, and delete and download again a file that does not match. The command prints one line per file to standard error and exits with status 1 when a file cannot be fetched. The function prints nothing and raises `FetchError` naming the file. Downloads honor the `HTTP_PROXY` and `HTTPS_PROXY` environment variables.
 
-Each file is written to a `.part` file next to its final name, hashed as it arrives, and moved into place only once its size and SHA-256 match the pin. A failed or corrupt download therefore leaves neither a `.part` file nor an unverified file under a final name, and files fetched before the failure stay in place.
+The download writes each file to a `.part` file next to its final name, hashes it as it arrives, and moves it into place only once its size and SHA-256 match the pin. A failed or corrupt download therefore leaves neither a `.part` file nor an unverified file under a final name, and files fetched before the failure stay in place.
 
 The download is the only network access in the library. `NewmeanStage` and `Redactor.default` read the files from the directory you pass and never download anything, so a machine without network access runs them once you copy the fetched directory onto it.
 
 ## The manifest
 
-`src/secret_redactor/_manifest.py` lists the model repository, the commit the model version's tag names, the model version, and six files with their sizes and SHA-256:
+`src/secret_redactor/_manifest.py` lists the model repository, the commit the model version's tag names, the model version, and the files below with their sizes and SHA-256:
 
 - `onnx/model_q4e.onnx`, the model weights;
 - `tokenizer.web.json`, the tokenizer the newmean-pii package loads;
@@ -63,7 +63,7 @@ The manifest names a commit rather than a tag, so a tag moved later cannot chang
 | Check | Files | When |
 | --- | --- | --- |
 | The newmean-pii native core checks size and SHA-256 | `onnx/model_q4e.onnx` and `tokenizer.web.json` | every time `NewmeanStage` loads the model |
-| `fetch_model` checks size and SHA-256 | all six manifest files | when it writes or keeps each file |
+| `fetch_model` checks size and SHA-256 | every file the manifest lists | when it writes or keeps each file |
 | The library's test suite compares the manifest with the package's own pins | the two files the package loads, and the model version | on every test run, with no model files present |
 
 When the package rejects a file, `NewmeanStage` raises `ModelFilesError` with the package's message, which names the file, followed by the line `run: python -m secret_redactor fetch-model <dir>`. Running that command replaces the damaged or missing file.
