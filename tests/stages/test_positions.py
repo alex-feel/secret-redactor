@@ -58,6 +58,12 @@ def test_userinfo_password_is_a_password_position() -> None:
     assert found(text) == [('Xy7!pw', Kind.PASSWORD, CredentialSource.USERINFO)]
 
 
+def test_userinfo_password_of_a_prefixed_scheme_is_found() -> None:
+    text = 'DATABASE_URL=jdbc:postgresql://app:Xy7!pw@example.com/main'
+
+    assert found(text) == [('Xy7!pw', Kind.PASSWORD, CredentialSource.USERINFO)]
+
+
 def test_userinfo_password_without_a_user_is_found() -> None:
     assert found('redis://:Xy7!pw@example.com:6379') == [('Xy7!pw', Kind.PASSWORD, CredentialSource.USERINFO)]
 

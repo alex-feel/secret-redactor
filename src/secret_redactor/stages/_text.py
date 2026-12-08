@@ -35,7 +35,8 @@ _PARAMETER_BOUNDARY = re.compile(r'[;&](?=[A-Za-z_][A-Za-z0-9_.-]*=)', re.ASCII)
 _IDENTIFIER = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*', re.ASCII)
 _SCHEME_CHARACTERS = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-')
 _LETTERS = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ')
-_URL_START = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*://', re.ASCII)
+_URL_START = re.compile(r'(?:[A-Za-z][A-Za-z0-9+.-]*:)?[A-Za-z][A-Za-z0-9+.-]*:(?:[A-Za-z][A-Za-z0-9+.-]*:)?//', re.ASCII)
+"""A URL scheme and `://`, behind at most two `:`-joined scheme prefixes such as `jdbc:` or `jdbc:jtds:`."""
 _FLAG = re.compile(r'--?[A-Za-z]+(?:-[A-Za-z]+)*(?:=|\Z)', re.ASCII)
 _PATH = re.compile(r'(?:/|\./|\.\./|~/)[A-Za-z0-9._/-]*', re.ASCII)
 _LETTER_WORDS = re.compile(r'[^\W\d_]+(?:[-_.][^\W\d_]+)*')
@@ -212,6 +213,9 @@ def split_assignment(text: str, start: int, end: int) -> tuple[Interval, Interva
 
 def starts_url(text: str, start: int, end: int) -> bool:
     """Tell whether a value opens with a URL scheme followed by `://`.
+
+    The scheme may follow up to two `:`-joined scheme prefixes, as in `jdbc:postgresql://` and
+    `jdbc:jtds:sqlserver://`, which `find_url` reads as URLs too.
 
     Args:
         text: The text holding the value.

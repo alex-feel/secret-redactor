@@ -45,6 +45,9 @@ def test_starts_url() -> None:
     assert starts_url('git+ssh://example.org', 0, 21)
     assert not starts_url('x git+ssh://example.org', 0, 23)
     assert not starts_url('1http://example.org', 0, 19)
+    assert starts_url('jdbc:postgresql://example.org', 0, 29)
+    assert starts_url('jdbc:jtds:sqlserver://example.org', 0, 34)
+    assert not starts_url('jdbc:1x://example.org', 0, 21)
 
 
 def test_parse_url_with_every_component() -> None:

@@ -294,7 +294,16 @@ def test_value_starting_like_a_path_with_other_characters_passes() -> None:
     assert view.is_value_shaped(0, len(value), min_length=1)
 
 
-@pytest.mark.parametrize('url', ['https://example.com/x', 'postgres://example.net', 'git+ssh://example.org/repo'])
+@pytest.mark.parametrize(
+    'url',
+    [
+        'https://example.com/x',
+        'postgres://example.net',
+        'git+ssh://example.org/repo',
+        'jdbc:postgresql://app:pw@example.com/main',
+        'jdbc:jtds:sqlserver://example.com:1433/main',
+    ],
+)
 def test_url_fails(url: str) -> None:
     view = TextView(url)
 
