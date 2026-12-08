@@ -207,6 +207,8 @@ CONNECTION_STRINGS = (
 def make_connection_string(seed: int) -> tuple[str, str, str]:
     """Make a connection string with a generated password or base64 key.
 
+    A password opens with a letter and a digit, so it never reads as an inert value such as `$VAR`.
+
     Args:
         seed: The seed of the generator.
 
@@ -218,7 +220,7 @@ def make_connection_string(seed: int) -> tuple[str, str, str]:
     if '{key}' in template:
         secret = synth.random_string(rng, synth.BASE64, rng.choice([43, 86])) + '='
         return template.format(key=secret), template.replace('{key}', '{secret}'), secret
-    secret = synth.make_password(rng, rng.randint(8, 40), alphabet=synth.ALNUM + '!#$%*+@^~')
+    secret = 'Q7' + synth.make_password(rng, rng.randint(6, 38), alphabet=synth.ALNUM + '!#$%*+@^~')
     return template.format(secret=secret), template, secret
 
 

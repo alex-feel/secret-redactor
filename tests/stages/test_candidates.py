@@ -87,6 +87,13 @@ def test_the_tokens_after_a_parameter_name_of_several_words_stay_in_the_connecti
     expected = ['Data', 'db', 'Persist', 'Security', 'False', 'User', 'app', 'Xy7#mQ2']
 
     assert pieces(text) == [(value, None) for value in expected] + [('next=Xy7#mQ2;b=c', 'Xy7#mQ2;b=c')]
+    continued = ['Data', 'db', 'User', 'app', 'Xy7#mQ2']
+    assert pieces('Data Source=db;User ID=app;Options=Xy7#mQ2') == [(value, None) for value in continued]
+
+
+def test_a_token_that_a_placeholder_borders_splits_at_no_assignment_or_parameter() -> None:
+    assert pieces(f'{PLACEHOLDER}Password=Xy7#mQ2') == [('Password=Xy7#mQ2', None)]
+    assert pieces(f'Host=db;Port=1;Pwd=Xy7#mQ2{PLACEHOLDER}') == [('Host=db;Port=1;Pwd=Xy7#mQ2', None)]
 
 
 def test_a_token_of_two_parameters_otherwise_reads_as_one_assignment() -> None:

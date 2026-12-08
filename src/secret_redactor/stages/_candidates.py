@@ -247,6 +247,8 @@ def _names_secret(text: str, start: int) -> bool:
 def _piece_candidates(view: TextView, start: int, end: int, *, continued: bool) -> tuple[Candidate, ...]:
     """Return the candidates of a piece: the piece itself, or the parameter values of a connection string."""
     text = view.text
+    if view.touches_placeholder(start, end):
+        return () if find_url(text, start, end) is not None else (Candidate((start, end), None),)
     boundaries = _connection_boundaries(view, start, end, continued=continued)
     if boundaries is None:
         return () if find_url(text, start, end) is not None else (_candidate(text, start, end),)
@@ -290,7 +292,8 @@ def token_candidates(view: TextView) -> Iterator[TokenCandidates]:
     separator as its value, so a rule can score the value and the whole piece separately. A piece
     that is a connection string gives the value of each of its parameters as a piece of its own,
     without the `;` that closes the connection string, and a parameter whose value is a URL gives
-    nothing.
+    nothing. A piece that a placeholder borders splits at no assignment name and no connection-string
+    parameter, as no rule anchors there, so it is a candidate whole.
 
     Args:
         view: The scanned text.

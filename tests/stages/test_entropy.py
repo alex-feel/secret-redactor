@@ -11,6 +11,7 @@ from benchmark import synth
 from secret_redactor import ConfigurationError
 from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
+from secret_redactor import Redactor
 from secret_redactor.stages import Entropy
 from secret_redactor.stages._harmless import is_harmless
 from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
@@ -313,6 +314,18 @@ def test_inert_values_are_left() -> None:
 def test_values_touching_a_placeholder_are_left() -> None:
     assert found(f'{SECRET}[redacted token 1]') == []
     assert found(f'NAME=[redacted token 1]{SECRET}') == []
+    assert found(f'[redacted token 1]Password={SECRET}') == []
+    assert found(f'x [redacted token 1]=Host=db;Port=1;Options={SECRET}') == []
+
+
+def test_a_second_pass_finds_nothing_new_beside_a_replaced_link_target() -> None:
+    redactor = Redactor([Entropy()])
+    text = f'{SHORT}{SHORT}_DB_PASSWORD=amWXX<aWOJy2pN=](notes.md#version-2-stable-channel-build)'
+
+    once = redactor.redact(text)
+
+    assert once.endswith('](' + '[redacted secret 1])')
+    assert redactor.redact(once) == once
 
 
 def test_thresholds_are_settings() -> None:
