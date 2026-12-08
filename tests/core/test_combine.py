@@ -151,6 +151,24 @@ class TestWiden:
 
         assert regions([widen(model)], text) == [('pw-12', 'secret', ('model',))]
 
+    def test_a_finding_in_a_markdown_link_target_grows_only_to_the_target(self) -> None:
+        text = 'see [label](target-value) now'
+        model = FakeStage('model', spans=[at(text, 'get-val')])
+
+        assert regions([widen(model)], text) == [('target-value', 'secret', ('model',))]
+
+    def test_a_finding_in_a_markdown_link_label_grows_only_to_the_label(self) -> None:
+        text = 'see [pass-word-9](https://example.com/docs) now'
+        model = FakeStage('model', spans=[at(text, 'word')])
+
+        assert regions([widen(model)], text) == [('pass-word-9', 'secret', ('model',))]
+
+    def test_a_finding_in_a_url_inside_a_markdown_link_grows_only_to_its_component(self) -> None:
+        text = 'see [docs](https://example.com/p?k=ab-12) now'
+        model = FakeStage('model', spans=[at(text, 'b-1')])
+
+        assert regions([widen(model)], text) == [('ab-12', 'secret', ('model',))]
+
     def test_growth_stops_at_a_placeholder(self) -> None:
         text = 'abc[redacted token 1]def'
         model = FakeStage('model', spans=[at(text, 'b')])
