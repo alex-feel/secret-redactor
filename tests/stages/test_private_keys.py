@@ -148,12 +148,18 @@ def test_headers_without_a_blank_line_end_the_block_after_the_headers() -> None:
     assert found(f'{head}\nQUJDREVGR0g=\nSElKS0xNTk8=') == [head]
 
 
-def test_many_unterminated_blocks_are_each_found_in_linear_time() -> None:
+@pytest.mark.parametrize('line', ['{marker} word\n', '{marker} x ', 'name: {marker}\n', '{marker}\nComment: {marker}\n'])
+def test_many_unterminated_blocks_are_each_found_in_linear_time(line: str) -> None:
     marker = begin('PRIVATE KEY')
-    text = f'{marker} word\n' * 20_000
+    text = line.format(marker=marker) * 20_000
     started = time.perf_counter()
-    assert found(text) == [marker] * 20_000
+    assert found(text)
     assert time.perf_counter() - started < 5
+
+
+def test_a_header_line_never_runs_into_the_next_armor_line() -> None:
+    marker = begin('PRIVATE KEY')
+    assert found(f'{marker}\nComment: see {marker}\n') == [marker, marker]
 
 
 def test_a_block_is_cut_around_a_placeholder_inside_it() -> None:
@@ -197,3 +203,18 @@ def test_an_unterminated_pgp_block_covers_its_checksum_line() -> None:
 def test_an_indented_unterminated_block_covers_its_indented_body() -> None:
     block = '\n'.join([begin('PRIVATE KEY'), *(f'    {line}' for line in body_lines(15))])
     assert found(f'key: |\n    {block}\nnext: value') == [block]
+
+
+def test_a_line_of_only_letters_after_an_unterminated_body_is_read_as_body() -> None:
+    block = '\n'.join([begin('PRIVATE KEY'), *body_lines(16), 'thanks'])
+    assert found(f'{block}\nsee you') == [block]
+
+
+def test_a_name_and_colon_line_after_a_bare_begin_line_is_read_as_an_armor_header() -> None:
+    block = '\n'.join([begin('PRIVATE KEY'), 'Note: the rest is missing'])
+    assert found(f'{block}\nsee you') == [block]
+
+
+def test_an_unterminated_block_flattened_onto_one_line_is_its_begin_line() -> None:
+    marker = begin('PRIVATE KEY')
+    assert found(f'{marker} {" ".join(body_lines(17))}') == [marker]

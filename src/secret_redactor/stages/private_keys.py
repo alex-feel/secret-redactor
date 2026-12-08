@@ -17,8 +17,13 @@ __all__ = ['PrivateKeys']
 _MARKER = re.compile(r'-----(BEGIN|END) ([A-Z0-9 ]{0,40}PRIVATE KEY(?: BLOCK)?)-----', re.ASCII)
 _BASE64_LINE = re.compile(r'[A-Za-z0-9+/]+={0,2}|=[A-Za-z0-9+/]{4}', re.ASCII)
 """A line of a block's body: base64 text with its padding, or the checksum line of OpenPGP armor."""
-_HEADER_LINE = re.compile(r'[A-Za-z][A-Za-z0-9-]*:[ \t][^\r\n]*', re.ASCII)
-"""An armor header line, such as `Version: ...` in OpenPGP armor or `Proc-Type: ...` in encrypted PEM."""
+_HEADER_LINE = re.compile(r'[A-Za-z][A-Za-z0-9-]*:[ \t](?:(?!-----)[^\r\n])*', re.ASCII)
+"""An armor header line, such as `Version: ...` in OpenPGP armor or `Proc-Type: ...` in encrypted PEM.
+
+A line holding five dashes in a row is no header, so a header run ends at the next armor line.
+"""
+_GLUED_BODY = re.compile(r'([A-Za-z0-9+/]+={0,2}|=[A-Za-z0-9+/]{4})?[ \t\r]*(\n|\Z)', re.ASCII)
+"""The rest of a BEGIN line: optionally a base64 body glued straight onto it, then only spaces."""
 _LINE_SPACE = ' \t\r'
 
 
@@ -55,18 +60,16 @@ def _unterminated_end(text: str, marker_end: int) -> int:
     BEGIN line counts. Armor header lines followed by one blank line may stand before the body, as in
     OpenPGP armor and encrypted PEM; the block then covers the headers even when no body follows.
     """
-    newline = text.find('\n', marker_end)
-    rest = text[marker_end : len(text) if newline < 0 else newline].rstrip(_LINE_SPACE)
-    stop = marker_end
-    if rest:
-        if not _BASE64_LINE.fullmatch(rest):
-            return stop
-        stop = marker_end + len(rest)
-    if newline < 0:
+    rest = _GLUED_BODY.match(text, marker_end)
+    if rest is None:
+        return marker_end
+    glued = rest.group(1) is not None
+    stop = rest.end(1) if glued else marker_end
+    if not rest.group(2):
         return stop
-    lines = _Lines(text, newline + 1)
+    lines = _Lines(text, rest.end())
     line = lines.take()
-    if not rest:
+    if not glued:
         while line is not None and _HEADER_LINE.fullmatch(line[2]):
             stop = line[1]
             line = lines.take()
