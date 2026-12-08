@@ -1,6 +1,6 @@
 # Models
 
-secret-redactor finds secrets with rule stages and with model stages. This page covers the default model stage, how you get its files, what checks them, the ONNX Runtime stage that runs the same model or one of your own, and the license terms that come with the model files.
+secret-redactor finds secrets with rule stages and with model stages. This page covers the default model stage, how you get its files, what checks them, the ONNX Runtime stage that runs the same model or one of your own, the transformers stage that runs a token-classification model on PyTorch, how both of those stages read a model's output, and the license terms that come with the model files.
 
 ## The default model stage
 
@@ -136,7 +136,7 @@ with OnnxTokenClassifier('models/second-model', labels, model_file='onnx/model.o
 The other settings:
 
 - `model_file` is the path of the ONNX file inside the directory, `model.onnx` by default.
-- `window` and `stride` set how the stage cuts long texts, as described below. When you leave them out, the stage reads `window` and `stride` from `config.json`, and falls back to 256 and 64, the values of the publisher's reference decoder.
+- `window` and `stride` set how the stage cuts long texts, as [the decoding section](#how-the-onnx-and-transformers-stages-read-a-models-output) describes. When you leave them out, the stage reads `window` and `stride` from `config.json`, and falls back to 256 and 64, the values of the publisher's reference decoder.
 - `special_tokens` names the tokens that open, close and pad each window, as `(bos, eos, pad)`. When you leave it out, the stage takes the first and last special tokens of the single-sequence template in the tokenizer's post-processor, and the padding token from the tokenizer's padding settings. When the tokenizer has no such template or no padding token, building the stage raises `ConfigurationError`, and so does a given token the tokenizer does not know. `OnnxTokenClassifier.newmean` passes `('<s>', '</s>', '<pad>')`, because the default model's `tokenizer.json` names no padding token.
 - `providers` lists the ONNX Runtime execution providers in order of preference, `('CPUExecutionProvider',)` by default.
 - `verify` maps file paths inside the directory to their size in bytes and SHA-256, and the stage checks each before it loads anything. ONNX Runtime checks nothing itself.
@@ -146,9 +146,72 @@ The stage feeds the model `input_ids` and `attention_mask` as 64-bit integers, a
 
 One stage can serve any number of threads at once. ONNX Runtime lets several threads run one inference session at the same time, the tokenizers package encodes under a read lock, and the stage changes neither after you build it. `close()` releases the session; after that, `detect` raises `RedactorClosedError`.
 
-### How the stage reads the model's output
+## The transformers stage
 
-The decoding follows the algorithm of the [reference decoder](https://github.com/newmean-ai/pii/blob/main/js/src/decode.ts) that newmean-ai publishes with its models. The code in this library is an independent implementation written from a description of that algorithm.
+The `transformers` extra adds `TransformersTokenClassifier`, a stage that runs a token-classification model through the [transformers](https://pypi.org/project/transformers/) library on [PyTorch](https://pytorch.org/). The extra installs transformers, torch, tokenizers and numpy:
+
+```text
+pip install 'secret-redactor[transformers]'
+```
+
+Import the stage from its own module. Importing `secret_redactor` or `secret_redactor.stages` never imports torch or transformers, and importing `secret_redactor.stages.transformers` without the extra raises `ImportError` with the install command.
+
+The stage loads a model from a directory that holds it the way transformers saves one: `config.json`, whose `id2label` names the model's tags in BIO form, the weights, and the tokenizer files. Give it a label mapping, as for the ONNX stage:
+
+```python
+from secret_redactor import Kind
+from secret_redactor.stages.transformers import TransformersTokenClassifier
+
+labels = {'PASSWORD': Kind.PASSWORD, 'AUTH_TOKEN': Kind.TOKEN, 'SECRET_KEY': Kind.API_KEY}
+with TransformersTokenClassifier('models/second-model', labels) as model:
+    spans = model.detect('the staging password is ..., rotate it')
+```
+
+`labels` maps each model label, the tag without its `B-` or `I-` prefix, to the kind its spans get, and the stage drops every label the mapping leaves out. A model trained to find personal data as well as secrets therefore reports only the secret labels you map. The label names above are examples; use the names in your model's `config.json`.
+
+The other settings:
+
+- `window` is the most tokens the model reads at once, the opening and closing tokens included. When you leave it out, the stage takes the smaller of the tokenizer's `model_max_length` and the number of positions the model can address. For a BERT-style model that number is the configuration's `max_position_embeddings`. A RoBERTa-family model numbers its tokens from one past its padding index and never uses the positions up to it, so the stage subtracts them: such a model with 514 position embeddings and padding index 1 reads 512 tokens at once.
+- `stride` is the number of tokens consecutive windows share, a quarter of the window by default, rounded down.
+- `device` is the PyTorch device the model runs on, `cpu` by default. A device PyTorch cannot use, such as an unknown device type or `cuda` with the CPU-only wheels described below, raises `ConfigurationError` with the PyTorch error as its cause.
+- `name` is the stage name, `transformers` by default.
+
+The stage reads only the directory you give it. It never downloads anything, so a Hugging Face Hub id such as `bert-base-cased` raises `ModelFilesError` unless a directory of that name exists. To use a model from the Hub, download it once, for example with `hf download <repo> --local-dir models/second-model`, and pass the directory.
+
+The tokenizer must be a fast tokenizer, one that the tokenizers package runs, because only a fast tokenizer reports where each token sits in the text. A directory with a `tokenizer.json`, or with vocabulary files that transformers converts to a fast tokenizer, works; a tokenizer that only has a slow implementation raises `ConfigurationError`. The windows open with the tokenizer's classification token, or its beginning-of-sequence token when it has none, close with its separator token or end-of-sequence token, and pad with its padding token; a tokenizer missing one of the three raises `ConfigurationError` naming it. The stage ignores any truncation or padding the tokenizer files set, so it never cuts a text short.
+
+Building the stage raises `ModelFilesError` when the path is not a directory, when the directory holds no tokenizer files, when the `id2label` of `config.json` does not number its tags from 0 without gaps, or when transformers cannot load the configuration, the weights or the tokenizer. In the last case the transformers error is the cause of the `ModelFilesError` and its message is quoted. Weights saved in 16-bit floating point work, because the stage converts the model's scores to 32-bit floats before it decodes them.
+
+The stage runs the model in evaluation mode under `torch.inference_mode()`, with 64-bit `input_ids` and `attention_mask`. It does not use the transformers `pipeline`: the pipeline groups tokens into words by a fallback guess when the tokenizer has no subword prefix, and it merges the chunks of a long text in its own way rather than by the edge-distance rule below.
+
+One stage can serve any number of threads at once. Tokenizing runs in parallel, because the stage encodes through the tokenizers package, which encodes under a read lock, and it changes no tokenizer setting after you build it. The model runs one call at a time under a lock, so the stage never relies on one PyTorch module running in several threads at once; PyTorch spreads each call over the machine's cores itself. `close()` releases the model; after that, `detect` raises `RedactorClosedError`.
+
+### PyTorch without the CUDA packages
+
+On Linux, the torch wheels on PyPI depend on NVIDIA's CUDA packages, a large download that a machine without an NVIDIA GPU never uses. PyTorch publishes CPU-only wheels on its own package index. With uv, point torch at that index in your project's `pyproject.toml`:
+
+```toml
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+```
+
+`explicit = true` keeps uv from taking any other package from that index. With pip, install torch from that index before the extra, so the extra finds it already in place:
+
+```text
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install 'secret-redactor[transformers]'
+```
+
+The [uv guide to PyTorch](https://docs.astral.sh/uv/guides/integration/pytorch/) covers CUDA builds and per-platform choices.
+
+## How the ONNX and transformers stages read a model's output
+
+Both stages decode the model's output the same way. The decoding follows the algorithm of the [reference decoder](https://github.com/newmean-ai/pii/blob/main/js/src/decode.ts) that newmean-ai publishes with its models. The code in this library is an independent implementation written from a description of that algorithm.
 
 1. The tokenizer encodes the text without special tokens. A text of more than `window - 2` tokens is cut into windows of `window - 2` tokens that start at 0 and advance by `window - 2 - stride` until the last `stride` tokens of the text lie inside a window, so consecutive windows share `stride` tokens. Each window gets the opening and closing token around it, and the stage sends the windows to the model in batches of up to eight, padding short windows with the padding token and an attention mask of 0.
 2. Each token takes the tag with the highest score in the window where it sits farthest from the window's edge, and the earlier window when two are equally far. The stage averages no scores.
@@ -163,6 +226,8 @@ newmean-pii publishes wheels for Linux on x86-64 and arm64, macOS on arm64 and x
 The Windows wheel runs a portable matrix kernel without the vector instructions the Linux and macOS wheels use, so long texts take markedly longer on Windows. The [newmean-pii package description](https://pypi.org/project/newmean-pii/) documents the kernels each platform runs.
 
 The `onnx` extra installs only where onnxruntime publishes a wheel, because onnxruntime publishes no source distribution. Its current release has wheels for Linux on x86-64 and arm64 with glibc, macOS on arm64, and Windows on x86-64 and arm64. It has none for Linux with musl, for macOS on x86-64, or for CPython 3.15, so the extra does not install on CPython 3.15 until onnxruntime ships a wheel there. The [onnxruntime release files](https://pypi.org/project/onnxruntime/#files) list the current wheels.
+
+The `transformers` extra installs where torch publishes a wheel; the [torch release files](https://pypi.org/project/torch/#files) and the [CPU-only index](https://download.pytorch.org/whl/cpu/torch/) list them.
 
 ## Model licenses and attribution
 
