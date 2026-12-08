@@ -1,0 +1,48 @@
+"""The command line: `python -m secret_redactor fetch-model DIR`.
+
+The command downloads the pinned files of the default model into DIR and verifies each one. It prints
+one line per file to standard error and exits with status 1 when a file cannot be fetched.
+"""
+
+import argparse
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from secret_redactor._fetch import fetch_model_files
+from secret_redactor.errors import FetchError
+
+
+def _report(path: str, downloaded: bool) -> None:
+    outcome = 'downloaded and verified' if downloaded else 'already present and verified'
+    print(f'{path}: {outcome}', file=sys.stderr)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Run the command line.
+
+    Args:
+        argv: The arguments after the program name; `None` reads them from `sys.argv`.
+
+    Returns:
+        The exit status: 0 on success, 1 when a model file could not be fetched.
+    """
+    parser = argparse.ArgumentParser(prog='python -m secret_redactor', description='Tools for secret-redactor.')
+    commands = parser.add_subparsers(dest='command', required=True)
+    fetch = commands.add_parser(
+        'fetch-model',
+        help='download the pinned files of the default model and verify each one',
+        description='Download the pinned files of the default model into DIR and verify each one.',
+    )
+    fetch.add_argument('directory', metavar='DIR', type=Path, help='the directory to write the model files into')
+    arguments = parser.parse_args(argv)
+    try:
+        fetch_model_files(arguments.directory, _report)
+    except FetchError as error:
+        print(f'error: {error}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

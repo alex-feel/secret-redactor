@@ -7,4 +7,6 @@ numbered placeholder.
 
 from importlib.metadata import version
 
+from secret_redactor._fetch import fetch_model as fetch_model
+
 __version__ = version('secret-redactor')
