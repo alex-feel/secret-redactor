@@ -101,5 +101,5 @@ class PipelineMachine(RuleBasedStateMachine):
         assert redactor.redact(self.text) == redaction.text
 
 
-PipelineMachine.TestCase.settings = settings(max_examples=60, stateful_step_count=20, deadline=None)
+PipelineMachine.TestCase.settings = settings(max_examples=150, stateful_step_count=20, deadline=None)
 TestPipelineMachine = PipelineMachine.TestCase
