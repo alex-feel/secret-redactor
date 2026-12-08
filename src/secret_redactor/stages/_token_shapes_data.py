@@ -2,8 +2,12 @@
 
 Source: the rules of the file `config/gitleaks.toml` of gitleaks (https://github.com/gitleaks/gitleaks)
 at tag v8.30.1, Copyright (c) 2019 Zachary Rice, distributed under the MIT License, whose text
-`THIRD_PARTY_NOTICES.md` carries. Every shape below keeps the gitleaks rule id it adapts, except the two
-shapes rewritten to stand without a nearby naming word, which carry new ids.
+`THIRD_PARTY_NOTICES.md` carries. Every shape below keeps the id of the gitleaks rule it adapts, with one
+exception: `telegram-bot-token` rewrites the rule `telegram-bot-api-token` and carries a new id.
+
+Two shapes are rewritten to stand without a nearby naming word, which the gitleaks rules require and
+which tokens pasted in URLs and sentences lack: `telegram-bot-token` is `telegram-bot-api-token` without
+its keyword part, and `mailgun-private-api-token` keeps only its `key-` value with word boundaries.
 
 The gitleaks patterns are written for Go's RE2. They were brought to Python `re` by these rules, applied
 mechanically to every adapted pattern:
