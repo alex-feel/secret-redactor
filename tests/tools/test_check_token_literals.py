@@ -85,10 +85,10 @@ def test_clean_files_and_no_files_pass_silently(tmp_path: Path) -> None:
 
 
 def test_binary_and_undecodable_files_do_not_stop_the_check(tmp_path: Path) -> None:
-    binary = tmp_path / 'image.bin'
-    binary.write_bytes(b'\x89PNG\x00\x01\x02')
     shape = next(shape for shape in builtin_token_shapes() if shape.id == 'gitlab-pat')
     token = synth.make_token(shape, random.Random(SEED))
+    binary = tmp_path / 'image.bin'
+    binary.write_bytes(b'\x89PNG\x00\x01 ' + token.encode('ascii') + b' \x02')
     latin = tmp_path / 'latin.txt'
     latin.write_bytes(b'caf\xe9 ' + token.encode('ascii') + b'\n')
     result = run_tool(binary, latin)

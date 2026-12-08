@@ -174,3 +174,11 @@ def test_an_unterminated_block_stops_at_a_placeholder_line() -> None:
 def test_text_without_markers_gives_nothing() -> None:
     assert PrivateKeys().detect('') == []
     assert PrivateKeys().detect('the private key is in the vault, ask the team') == []
+
+
+def test_placeholders_leave_no_piece_without_a_letter_or_digit() -> None:
+    lines = body_lines(13)
+    text = '\n'.join([begin('PRIVATE KEY'), lines[0], '[redacted secret 1]', '[redacted secret 2]', end('PRIVATE KEY')])
+    pieces = found(text)
+    assert len(pieces) == 2
+    assert all(any(character.isalnum() for character in piece) for piece in pieces)
