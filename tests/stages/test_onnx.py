@@ -397,11 +397,48 @@ def test_a_model_without_the_inputs_the_stage_feeds_is_a_model_files_error(
         classifier()(write_model_dir(tmp_path), LABELS)
 
 
-def test_a_file_that_is_no_onnx_model_fails_when_the_stage_is_built(tmp_path: Path) -> None:
+def test_a_file_that_is_no_onnx_model_is_a_model_files_error(tmp_path: Path) -> None:
     directory = write_model_dir(tmp_path)
 
-    with pytest.raises(Exception, match='INVALID_PROTOBUF'):
+    with pytest.raises(ModelFilesError, match=r'^ONNX Runtime cannot load model\.onnx: .*INVALID_PROTOBUF') as raised:
         classifier()(directory, LABELS)
+
+    assert raised.value.__cause__ is not None
+
+
+def test_a_tokenizer_file_the_tokenizers_package_cannot_read_is_a_model_files_error(
+    fake_session: type[FakeSession], tmp_path: Path
+) -> None:
+    directory = write_model_dir(tmp_path)
+    (directory / 'tokenizer.json').write_text('{"model": "not a tokenizer"}', encoding='utf-8')
+
+    with pytest.raises(ModelFilesError, match=r'^the tokenizers package cannot read tokenizer\.json: ') as raised:
+        classifier()(directory, LABELS)
+
+    assert raised.value.__cause__ is not None
+    assert fake_session.built == []
+
+
+@pytest.mark.parametrize(
+    ('content', 'message'),
+    [
+        (b'not json', 'config.json is not a JSON object'),
+        (b'["O", "B-SECRET"]', 'config.json is not a JSON object'),
+        (b'\xff\xfe{}', 'config.json is not a JSON object'),
+        (b'{"id2label": {"a": "O"}}', 'the id2label of config.json does not number its tags from 0 without gaps'),
+    ],
+)
+def test_a_config_file_that_is_no_json_object_with_numbered_tags_is_a_model_files_error(
+    fake_session: type[FakeSession], tmp_path: Path, content: bytes, message: str
+) -> None:
+    directory = write_model_dir(tmp_path)
+    (directory / 'config.json').write_bytes(content)
+
+    with pytest.raises(ModelFilesError) as raised:
+        classifier()(directory, LABELS)
+
+    assert str(raised.value) == message
+    assert fake_session.built == []
 
 
 def test_is_a_closable_stage_with_a_name(fake_session: type[FakeSession], tmp_path: Path) -> None:

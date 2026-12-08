@@ -140,7 +140,7 @@ The other settings:
 - `verify` maps file paths inside the directory to their size in bytes and SHA-256, and the stage checks each before it loads anything. ONNX Runtime checks nothing itself.
 - `name` is the stage name, `onnx` by default.
 
-The stage feeds the model `input_ids` and `attention_mask` as 64-bit integers, and a `token_type_ids` input of zeros when the model declares one. It ignores any truncation or padding that `tokenizer.json` sets, so it never cuts a text short. A missing file, a `config.json` without `id2label`, or a model without the `input_ids` and `attention_mask` inputs raises `ModelFilesError` when you build the stage. A file that is not an ONNX model fails there too, with ONNX Runtime's own error.
+The stage feeds the model `input_ids` and `attention_mask` as 64-bit integers, and a `token_type_ids` input of zeros when the model declares one. It ignores any truncation or padding that `tokenizer.json` sets, so it never cuts a text short. Building the stage raises `ModelFilesError` for a missing file, a `config.json` that is not a JSON object or has no `id2label` numbering its tags from 0, a `tokenizer.json` the tokenizers package cannot read, a model file ONNX Runtime cannot load, or a model without the `input_ids` and `attention_mask` inputs. When tokenizers or ONNX Runtime reported the problem, its error is the cause of the `ModelFilesError` and its message is quoted.
 
 One stage can serve any number of threads at once. ONNX Runtime lets several threads run one inference session at the same time, the tokenizers package encodes under a read lock, and the stage changes neither after you build it. `close()` releases the session; after that, `detect` raises `RedactorClosedError`.
 

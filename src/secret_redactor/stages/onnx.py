@@ -101,7 +101,7 @@ class OnnxTokenClassifier:
         for path, (size, sha256) in (verify or {}).items():
             _verify(directory / path, path, size, sha256)
         config = _read_config(_existing(directory / 'config.json', 'config.json'))
-        tokenizer = Tokenizer.from_file(str(_existing(directory / 'tokenizer.json', 'tokenizer.json')))
+        tokenizer = _read_tokenizer(_existing(directory / 'tokenizer.json', 'tokenizer.json'))
         tokens = special_tokens if special_tokens is not None else _template_tokens(tokenizer)
         if tokens is None:
             raise ConfigurationError(
@@ -121,9 +121,8 @@ class OnnxTokenClassifier:
             stride=_setting(stride, config, 'stride', _DEFAULT_STRIDE),
             special=SpecialIds(bos=bos, eos=eos, pad=pad),
         )
-        model_path = _existing(directory / model_file, model_file)
-        self._session: onnxruntime.InferenceSession | None = onnxruntime.InferenceSession(
-            str(model_path), providers=list(providers)
+        self._session: onnxruntime.InferenceSession | None = _load_session(
+            _existing(directory / model_file, model_file), model_file, providers
         )
         inputs = {node.name for node in self._session.get_inputs()}
         for required in _REQUIRED_INPUTS:
@@ -232,17 +231,42 @@ def _verify(path: Path, shown: str, size: int, sha256: str) -> None:
 
 
 def _read_config(path: Path) -> dict[str, object]:
-    config: dict[str, object] = json.loads(path.read_text(encoding='utf-8'))
+    try:
+        config: object = json.loads(path.read_bytes())
+    except ValueError as error:
+        raise ModelFilesError('config.json is not a JSON object') from error
+    if not isinstance(config, dict):
+        raise ModelFilesError('config.json is not a JSON object')
     return config
+
+
+def _read_tokenizer(path: Path) -> Tokenizer:
+    # The tokenizers package reports every file it cannot read as a plain Exception.
+    try:
+        return Tokenizer.from_file(str(path))
+    except Exception as error:
+        raise ModelFilesError(f'the tokenizers package cannot read tokenizer.json: {error}') from error
+
+
+def _load_session(path: Path, shown: str, providers: Sequence[str]) -> onnxruntime.InferenceSession:
+    # ONNX Runtime's load errors derive directly from Exception and share no narrower base class.
+    try:
+        return onnxruntime.InferenceSession(str(path), providers=list(providers))
+    except Exception as error:
+        raise ModelFilesError(f'ONNX Runtime cannot load {shown}: {error}') from error
 
 
 def _tags(config: Mapping[str, object]) -> list[str]:
     id2label = config.get('id2label')
     if not isinstance(id2label, dict) or not id2label:
         raise ModelFilesError('config.json holds no id2label')
-    by_index = {int(index): str(tag) for index, tag in id2label.items()}
+    gaps = 'the id2label of config.json does not number its tags from 0 without gaps'
+    try:
+        by_index = {int(index): str(tag) for index, tag in id2label.items()}
+    except ValueError as error:
+        raise ModelFilesError(gaps) from error
     if sorted(by_index) != list(range(len(by_index))):
-        raise ModelFilesError('the id2label of config.json does not number its tags from 0 without gaps')
+        raise ModelFilesError(gaps)
     return [by_index[index] for index in range(len(by_index))]
 
 
