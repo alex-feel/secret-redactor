@@ -342,6 +342,26 @@ def test_a_connection_that_cannot_connect_within_the_timeout_raises(tmp_path: Pa
     assert leftovers(tmp_path) == []
 
 
+def test_without_a_timeout_a_connect_the_system_gives_up_on_raises_as_a_failed_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = make_files(22, PATHS)
+
+    def connect_timing_out(address: tuple[str, int], timeout: float | None, *args: object) -> socket.socket:
+        del address, timeout, args
+        raise TimeoutError('timed out')
+
+    with serve(files) as server:
+        use_server(monkeypatch, server, files)
+        monkeypatch.setattr(socket, 'create_connection', connect_timing_out)
+
+        with pytest.raises(FetchError, match=r'^onnx/weights\.onnx: cannot download .*timed out') as raised:
+            fetch_model(tmp_path, timeout=None)
+
+    assert 'seconds' not in str(raised.value)
+    assert leftovers(tmp_path) == []
+
+
 def test_the_timeout_bounds_each_wait_and_never_the_whole_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     files = make_files(19, PATHS)
     files['tokenizer.json'] = bytes(range(256)) * 8
