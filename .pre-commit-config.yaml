@@ -1,0 +1,55 @@
+default_install_hook_types: [pre-commit, commit-msg]
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-toml
+      - id: check-yaml
+      - id: check-json
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        entry: uv run --frozen --all-extras --group dev mypy
+        language: system
+        pass_filenames: false
+        types_or: [python, pyi, toml]
+      - id: pyright
+        name: pyright
+        entry: uv run --frozen --all-extras --group dev pyright
+        language: system
+        pass_filenames: false
+        types_or: [python, pyi, toml]
+      - id: ty
+        name: ty
+        entry: uv run --frozen --all-extras --group dev ty check
+        language: system
+        pass_filenames: false
+        types_or: [python, pyi, toml]
+
+  - repo: https://github.com/DavidAnson/markdownlint-cli2
+    rev: v0.24.2
+    hooks:
+      - id: markdownlint-cli2
+        exclude: ^CHANGELOG\.md$
+
+  - repo: https://github.com/astral-sh/uv-pre-commit
+    rev: 0.13.13
+    hooks:
+      - id: uv-lock
+
+  - repo: https://github.com/commitizen-tools/commitizen
+    rev: v4.20.1
+    hooks:
+      - id: commitizen
