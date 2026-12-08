@@ -49,6 +49,8 @@ A veto changes only the findings of the step it wraps. When another top-level st
 
 A stage built only to veto, such as an allowlist of harmless shapes, sets `veto_only = True`, and the redactor refuses it as a finding step.
 
+A veto cuts only the step it wraps, so what keeps a vetoed model from losing a secret of a known shape is what the `by` stage marks. The built-in `Allowlist` never marks a credential position (a URL password, a credential-named query value, a connection-string password, a `curl -u` password, the token of a `/bot<id>:<token>` path, a credential header value), a token-shape match, the value the keyword rule reports after a naming word, or the value side of an assignment outside a URL. It finds these with the same recognizers and the same value end the rule stages use, so the guarantee holds even in a pipeline with no rule stage. The precedence runs from positive rule evidence to the allowlist to the model. [Rules](rules.md#allowlist) lists what the allowlist marks.
+
 ## `confirm(step, by=stage)`
 
 A finding of `step` is kept when at least one span of `by` shares a character with it. Touching is not enough. The kept finding keeps its own extent and kind. The spans of `by` become findings only where `by` is also a step of its own.

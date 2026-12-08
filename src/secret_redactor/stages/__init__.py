@@ -2,6 +2,7 @@
 
 from secret_redactor.stages._default_rules import default_rules as default_rules
 from secret_redactor.stages._naming_words import NamingWords as NamingWords
+from secret_redactor.stages.allowlist import Allowlist as Allowlist
 from secret_redactor.stages.auth_headers import AuthHeaders as AuthHeaders
 from secret_redactor.stages.entropy import Entropy as Entropy
 from secret_redactor.stages.key_values import KeyValues as KeyValues

@@ -336,3 +336,43 @@ A candidate that opens with an identifier-like name (a letter or `_`, then lette
 - `min_length`, default 32: the shortest candidate scored. Thirty-two characters is the length of the shortest common generated keys and tokens, and below it ordinary long words, identifiers and file names reach a high entropy too often.
 - `min_bits_per_char`, default 4.0: the lowest entropy reported. A random string of 32 or more characters drawn from letters, digits and punctuation scores well above 4 bits per character, while prose, identifiers and hexadecimal ids score below it.
 - `naming_words`, default the built-in English and Russian words: the words that tell a setting or parameter name that names a secret, read as `KeyValues` reads them. Give the stage the words you give `KeyValues`, so a name `KeyValues` reads as naming a secret stays out of this stage's findings too.
+
+## Allowlist
+
+Stage name `allowlist`. It finds no secret. It marks harmless shapes that a model sometimes flags, and `veto(model, by=Allowlist())` removes their characters from the model's findings. It sets `veto_only = True`, so a redactor accepts it only as the `by` of a veto. The kind of each span names the harmless class, for inspection only; a veto ignores kinds.
+
+```python
+from secret_redactor import Redactor, veto, widen
+from secret_redactor.stages import Allowlist, default_rules
+
+redactor = Redactor([veto(widen(model), by=Allowlist()), *default_rules()])
+```
+
+**What it marks.**
+
+- `link target`: the target of a Markdown link or of a reference definition (`[label]: target`) that names no URL scheme, such as `docs/setup.md` or `#installation`. A `#` word outside link syntax is no anchor, because a generated password can start with `#`.
+- `url part`: a URL with its separators: the scheme, host, port, every path segment, the parameter names, and the values of query and fragment parameters whose name names no credential, such as the `#sha256=` digest of a package-index link. A long random path segment, as in a signed download link, is marked too, so links stay usable. A model finding over a whole URL shrinks to the parts listed under the next heading.
+- `hex id`: a token of 32, 40 or 64 hexadecimal digits, such as a commit id or a checksum. Only brackets around it and one trailing sentence mark may set it apart. Hex digits inside a longer token are no id, so a secret with inner punctuation never turns half harmless.
+- `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@` or the option and `=` before it, as in `app@sha256:...` and `--hash=sha256:...`.
+- `uuid`: a uuid as a token.
+- `package file`: a wheel or source archive file name as a token.
+- `header name`: an HTTP header name in backticks, either an `X-` name or a standard one such as `Content-Type`, and the name of a header passed to `-H`. Its value stays unmarked.
+- `provider prefix`: a prefix a token shape declares, standing alone at the start of a token and followed by `...` or the end of the token, as in `ghp_...`. For a shape whose pattern ignores case, the prefixes match in any case.
+- `placeholder`: a placeholder already in the text.
+
+**What it never marks.** The allowlist cuts these out of every region it marks:
+
+- the credential positions that `UrlCredentials` and `AuthHeaders` read: a URL userinfo password, a query or fragment value whose name names a credential, a connection-string password, the password of `curl -u`, the token of a `/bot<id>:<token>` path segment, and a credential header value;
+- every match of a token shape;
+- the value the `Keywords` rule reports after a naming word or a pair word, with any words between the naming word and a quoted value or a value after a separator, as in ``Token for the mirror: `...` ``;
+- the value of every assignment outside a URL, whatever its name: `NAME=...`, `export NAME=...`, `NAME: ...`, `NAME := ...` and `"name": "..."`.
+
+It finds these with the same recognizers and the same value end the rule stages use, so it marks no part of a value a rule reports. Inside a URL it also leaves three more parts unmarked: a user with no password after it, because people often pass a token as the user alone; the values of connection parameters such as `;user=app`; and the value of a query or fragment parameter whose name holds an identifier word of the naming words, such as `db_password`. A credential position or an assignment in a token that a placeholder borders stays unmarked too, though the rules no longer report it there. A naming word in such a token anchors nothing for `Keywords`, so its value is no exclusion.
+
+The assignment exclusion has a cost: the allowlist never marks a harmless value assigned to a name, such as a commit id after `Commit:`, so a model finding there stands.
+
+**Settings.**
+
+- `naming_words`, default the built-in English and Russian words: the words whose values and identifier words stay unmarked. Pass the same words your `Keywords` and `KeyValues` stages use.
+- `token_shapes`, default the built-in table: the shapes whose matches stay unmarked and whose prefixes are marked. Pass the same shapes your `TokenShapes` stage uses.
+- `placeholder`: the placeholder form the redactor uses.

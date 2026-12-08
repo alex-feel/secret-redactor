@@ -1,0 +1,348 @@
+"""Tests of the stage that marks harmless shapes for a veto, and of what it never marks."""
+
+import random
+import re
+
+import pytest
+
+from benchmark import synth
+from secret_redactor import PlaceholderFormat
+from secret_redactor.stages import Allowlist
+from secret_redactor.stages import AuthHeaders
+from secret_redactor.stages import Keywords
+from secret_redactor.stages import NamingWords
+from secret_redactor.stages import TokenShape
+from secret_redactor.stages import UrlCredentials
+from secret_redactor.stages import allowlist
+from secret_redactor.stages import builtin_token_shapes
+from secret_redactor.stages import default_rules
+from tests.stages import russian
+from tests.stages.pattern_lint import lint_violations
+
+SHAPES = {shape.id: shape for shape in builtin_token_shapes()}
+ALLOWLIST = Allowlist()
+
+
+def marked(text: str, stage: Allowlist = ALLOWLIST) -> list[tuple[str, str]]:
+    return [(text[span.start : span.end], span.kind) for span in stage.detect(text)]
+
+
+def marked_characters(text: str, stage: Allowlist = ALLOWLIST) -> set[int]:
+    return {offset for span in stage.detect(text) for offset in range(span.start, span.end)}
+
+
+def unmarked_runs(text: str, stage: Allowlist = ALLOWLIST) -> list[str]:
+    """Return the runs of characters a veto by the allowlist leaves of a finding that covers the whole text."""
+    characters = marked_characters(text, stage)
+    runs: list[str] = []
+    run = ''
+    for offset, character in enumerate(text):
+        if offset in characters:
+            if run:
+                runs.append(run)
+            run = ''
+        else:
+            run += character
+    return [*runs, run] if run else runs
+
+
+def hex_value(seed: int, length: int = 40) -> str:
+    return synth.make_hex(random.Random(seed), length)
+
+
+def token(shape_id: str, seed: int = 0) -> str:
+    return synth.make_token(SHAPES[shape_id], random.Random(seed))
+
+
+def test_every_allowlist_pattern_passes_the_shape_lint() -> None:
+    patterns = [value for value in vars(allowlist).values() if isinstance(value, re.Pattern)]
+    patterns += ALLOWLIST._prefixes
+
+    assert len(patterns) >= 5
+    for pattern in patterns:
+        assert lint_violations(pattern.pattern) == [], pattern.pattern
+
+
+def test_the_stage_can_only_veto() -> None:
+    assert Allowlist.name == 'allowlist'
+    assert Allowlist().veto_only is True
+
+
+class TestLinkTargets:
+    def test_a_relative_link_target_and_an_anchor_are_marked(self) -> None:
+        assert marked('see [the guide](docs/setup.md) and [install](#installation)') == [
+            ('docs/setup.md', 'link target'),
+            ('#installation', 'link target'),
+        ]
+
+    def test_a_target_with_a_title_is_marked_without_its_title(self) -> None:
+        assert ('notes/release.md', 'link target') in marked('[notes](notes/release.md "Release notes")')
+
+    def test_a_reference_definition_target_is_marked(self) -> None:
+        assert marked('[guide]: docs/setup.md') == [('docs/setup.md', 'link target')]
+
+    def test_an_absolute_target_is_marked_as_url_parts_only(self) -> None:
+        kinds = {kind for _, kind in marked('[site](https://example.com/docs)')}
+
+        assert kinds == {'url part'}
+
+    def test_a_bare_hash_token_is_no_anchor(self) -> None:
+        assert marked('the value #Xk9qLm2vR7 was used') == []
+
+    def test_a_credential_inside_a_relative_target_is_not_marked(self) -> None:
+        secret = hex_value(1)
+        text = f'[callback](callback.html?token={secret})'
+
+        assert marked(text) == [('callback.html?token=', 'link target')]
+
+
+class TestUrlParts:
+    def test_a_plain_url_is_marked_whole(self) -> None:
+        url = 'https://api.example.com:8443/v1/items?page=2&sort=name#top'
+
+        assert marked(f'open {url} now') == [(url, 'url part')]
+
+    def test_only_the_password_of_a_url_is_left_unmarked(self) -> None:
+        rng = random.Random(2)
+        placed = synth.make_credential_url(rng, synth.make_password(rng, 20))
+
+        assert unmarked_runs(placed.text) == [placed.text[placed.start : placed.end]]
+
+    def test_a_user_without_a_password_is_never_marked(self) -> None:
+        secret = hex_value(3)
+
+        assert unmarked_runs(f'https://{secret}@git.example.com/team/repo.git') == [secret]
+
+    def test_a_credential_query_value_is_never_marked(self) -> None:
+        secret = hex_value(4, 32)
+
+        for name in ('token', 'access_token', 'db_password', 'clientSecret', 'API_KEY', 'sig'):
+            assert unmarked_runs(f'https://example.com/cb?page=2&{name}={secret}&sort=asc') == [secret], name
+            assert unmarked_runs(f'https://example.com/cb#state=1&{name}={secret}') == [secret], name
+
+    def test_connection_parameters_of_a_url_leave_their_values_unmarked(self) -> None:
+        secret = hex_value(5, 64)
+
+        assert unmarked_runs(f'jdbc:sqlserver://db.example.com:1433;user=app;accountKey={secret}') == ['jdbc:', 'app', secret]
+
+    def test_a_package_url_is_marked_whole_with_its_digest_fragment(self) -> None:
+        assert unmarked_runs(synth.make_package_url(random.Random(6))) == []
+
+    def test_a_long_random_path_segment_is_marked(self) -> None:
+        assert unmarked_runs(synth.make_signed_url(random.Random(7))) == []
+
+    def test_a_token_in_a_path_segment_is_not_marked(self) -> None:
+        value = token('github-pat')
+
+        assert unmarked_runs(f'https://example.com/hooks/{value}/run') == [value]
+
+    def test_a_bot_path_segment_is_marked_only_before_its_token(self) -> None:
+        value = token('telegram-bot-token', 8)
+
+        assert unmarked_runs(f'https://api.example.org/bot{value}/getMe') == [value]
+
+
+class TestWholeValues:
+    @pytest.mark.parametrize('length', [32, 40, 64])
+    def test_a_hex_id_token_is_marked(self, length: int) -> None:
+        value = hex_value(length, length)
+
+        for text in (f'commit {value} landed', f'see `{value}`', f'({value})', f'fixed in {value}.', f'<{value}>'):
+            assert marked(text) == [(value, 'hex id')], text
+
+    @pytest.mark.parametrize('length', [31, 33, 39, 41, 63, 65])
+    def test_hex_of_another_length_is_not_marked(self, length: int) -> None:
+        assert marked(f'see {hex_value(length, length)} here') == []
+
+    def test_hex_inside_a_token_with_other_characters_is_not_marked(self) -> None:
+        value = hex_value(9)
+
+        for text in (f'x{value}', f'{value}-{value}', f'Ab!{value}', f'{value}..{value}', f'name@{value}'):
+            assert marked(text) == [], text
+
+    def test_digests_are_marked_with_what_names_them(self) -> None:
+        value = hex_value(10, 64)
+
+        assert marked(f'sha256:{value}') == [(f'sha256:{value}', 'digest')]
+        assert marked(f'pull app@sha256:{value}.') == [(f'app@sha256:{value}', 'digest')]
+        assert marked(f'pin --hash=sha256:{value}') == [(f'--hash=sha256:{value}', 'digest')]
+        assert marked(f'sha1:{hex_value(11)}') == [(f'sha1:{hex_value(11)}', 'digest')]
+
+    def test_a_uuid_is_marked(self) -> None:
+        value = '123e4567-e89b-42d3-a456-426614174000'
+
+        assert marked(f'request {value} failed') == [(value, 'uuid')]
+
+    def test_package_file_names_are_marked(self) -> None:
+        assert marked('install fastgrid-1.2.0-py3-none-any.whl') == [('fastgrid-1.2.0-py3-none-any.whl', 'package file')]
+        assert marked('or textflow-0.9.1.tar.gz,') == [('textflow-0.9.1.tar.gz', 'package file')]
+
+
+class TestHeaderNames:
+    def test_header_names_in_backticks_are_marked(self) -> None:
+        assert marked('send `X-Request-Id` and `Content-Type` or `content-type`') == [
+            ('X-Request-Id', 'header name'),
+            ('Content-Type', 'header name'),
+            ('content-type', 'header name'),
+        ]
+
+    def test_other_words_in_backticks_are_not_marked(self) -> None:
+        assert marked('run `Xylophone` and `make-build`') == []
+
+    def test_the_name_of_a_header_passed_to_curl_is_marked_but_never_its_value(self) -> None:
+        secret = hex_value(12)
+        text = f'curl -H "X-Api-Key: {secret}" -H \'Accept: text/plain\' -HX-Trace:on https://example.com'
+
+        names = [value for value, kind in marked(text) if kind == 'header name']
+
+        assert names == ['X-Api-Key', 'Accept', 'X-Trace']
+        assert not any(secret in value for value, _ in marked(text))
+
+
+class TestProviderPrefixes:
+    def test_a_bare_prefix_is_marked(self) -> None:
+        assert marked('prefixes look like ghp_... or `sk-ant-api03-...`') == [
+            ('ghp_...', 'provider prefix'),
+            ('sk-ant-api03-...', 'provider prefix'),
+        ]
+        assert marked('the prefix xoxb-') == [('xoxb-', 'provider prefix')]
+
+    def test_a_prefix_of_a_case_insensitive_shape_is_compared_without_case(self) -> None:
+        assert marked('XAPP-... and NPM_...') == [('XAPP-...', 'provider prefix'), ('NPM_...', 'provider prefix')]
+        assert marked('GHP_...') == []
+
+    def test_every_prefix_of_the_webhook_shape_is_marked(self) -> None:
+        assert ('hooks.slack.com/...', 'provider prefix') in marked('post to hooks.slack.com/...')
+        assert ('http://hooks.slack.com/...', 'provider prefix') in marked('post to http://hooks.slack.com/...')
+
+    def test_a_prefix_with_a_body_or_glued_to_a_word_is_not_marked(self) -> None:
+        value = token('github-pat', 13)
+
+        assert marked(f'use {value}') == []
+        assert marked('xghp_... and ghp_x') == []
+
+    def test_custom_shapes_bring_their_own_prefixes(self) -> None:
+        shape = TokenShape(id='acme', pattern=r'acme_[a-z0-9]{20}', kind='api key', prefixes=('acme_',))
+
+        assert marked('acme_... and ghp_...', Allowlist(token_shapes=[shape])) == [('acme_...', 'provider prefix')]
+
+
+def test_placeholders_are_marked_in_the_configured_form() -> None:
+    assert marked('was [redacted token 1] here') == [('[redacted token 1]', 'placeholder')]
+    form = PlaceholderFormat('<<{kind}:{n}>>')
+
+    assert marked('was <<token:1>> here', Allowlist(placeholder=form)) == [('<<token:1>>', 'placeholder')]
+
+
+class TestExclusions:
+    @pytest.mark.parametrize(
+        'template',
+        [
+            'Token for the staging build: `{value}`',
+            'api key {value}',
+            'the password is {value}',
+            f'{russian.TOKEN.capitalize()} для стенда: `{{value}}`',
+            f'Сервисный {russian.KEY} — {{value}}',
+            'creds admin:{value}',
+        ],
+    )
+    def test_a_value_after_a_naming_word_is_never_marked(self, template: str) -> None:
+        value = hex_value(14)
+        text = template.format(value=value)
+
+        assert Keywords().detect(text)
+        assert not any(value in marked_value or marked_value in value for marked_value, _ in marked(text))
+
+    @pytest.mark.parametrize(
+        'template',
+        [
+            'NAME_KEY={value}',
+            'export T={value}',
+            '"build": "{value}"',
+            "'build': '{value}'",
+            'build_ref: {value}',
+            'build := {value}',
+            'Commit: {value}',
+            'a=b={value}',
+        ],
+    )
+    def test_the_value_of_any_assignment_is_never_marked(self, template: str) -> None:
+        value = hex_value(15)
+
+        assert marked(template.format(value=value)) == []
+
+    @pytest.mark.parametrize(
+        'template',
+        [
+            'postgres://app:{value}@db.example.com/main',
+            'Server=db.example.com;Password={value};',
+            'host=db.example.com password={value}',
+            'curl -u admin:{value} https://example.com',
+            'Authorization: Bearer {value}',
+            '-H "Private-Token: {value}"',
+        ],
+    )
+    def test_a_credential_position_is_never_marked(self, template: str) -> None:
+        value = hex_value(16)
+        text = template.format(value=value)
+        start = text.index(value)
+
+        assert marked_characters(text).isdisjoint(range(start, start + len(value)))
+
+    def test_a_token_shape_match_is_never_marked(self) -> None:
+        value = token('slack-app-token', 17)
+
+        assert marked(f'`{value}`') == []
+        assert unmarked_runs(f'https://example.com/a/{value}') == [value]
+
+    def test_a_credential_position_anchored_in_a_cut_token_stays_excluded(self) -> None:
+        value = hex_value(18)
+        text = f'[redacted token 1]Authorization: Bearer {value}'
+        start = text.index(value)
+
+        assert AuthHeaders().detect(text) == []
+        assert UrlCredentials().detect(text) == []
+        assert marked_characters(text).isdisjoint(range(start, start + len(value)))
+
+    def test_a_naming_word_in_a_cut_token_follows_the_keywords_rule(self) -> None:
+        value = hex_value(19)
+        text = f'[redacted token 1]token `{value}`'
+
+        assert Keywords().detect(text) == []
+        assert (value, 'hex id') in marked(text)
+
+    def test_custom_naming_words_are_excluded_too(self) -> None:
+        words = NamingWords.builtin().merged(
+            NamingWords(kinds={'password': ['kennwort']}, identifiers={'password': ['kennwort']})
+        )
+        custom = Allowlist(naming_words=words)
+        value = hex_value(20)
+        prose = f'Kennwort `{value}`'
+        query = f'https://example.com/login?kennwort={value}'
+
+        assert (value, 'hex id') in marked(prose)
+        assert marked(prose, custom) == []
+        assert unmarked_runs(query) == []
+        assert unmarked_runs(query, custom) == [value]
+
+
+def test_nothing_any_built_in_rule_reports_is_marked() -> None:
+    rng = random.Random(21)
+    pieces = [
+        f'Token for X: `{synth.make_hex(rng, 40)}`',
+        synth.make_credential_url(rng, synth.make_password(rng, 16)).text,
+        synth.make_query_url(rng, 'token', synth.make_hex(rng, 32)).text,
+        f'Server=db.example.com;Password={synth.make_hex(rng, 32)};',
+        f'curl -u admin:{synth.make_hex(rng, 32)} https://example.com',
+        f'Authorization: Bearer {synth.make_hex(rng, 64)}',
+        f'API_KEY={synth.make_hex(rng, 32)}',
+        f'https://api.example.org/bot{synth.make_token(SHAPES["telegram-bot-token"], rng)}/getMe',
+        synth.make_pem_block(rng, size=48),
+        synth.make_token(SHAPES['github-pat'], rng),
+        synth.make_password(rng, 40),
+    ]
+    text = '\n'.join(pieces)
+    reported = {offset for stage in default_rules() for span in stage.detect(text) for offset in range(span.start, span.end)}
+
+    assert len(reported) > 300
+    assert marked_characters(text).isdisjoint(reported)
