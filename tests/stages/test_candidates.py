@@ -4,6 +4,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from secret_redactor.stages import NamingWords
 from secret_redactor.stages._candidates import Candidate
 from secret_redactor.stages._candidates import TokenCandidates
 from secret_redactor.stages._candidates import link_targets
@@ -13,11 +14,12 @@ from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import find_url
 
 PLACEHOLDER = '[redacted token 1]'
+BUILTIN_WORDS = NamingWords.builtin()
 
 
 def pieces(text: str) -> list[tuple[str, str | None]]:
     result: list[tuple[str, str | None]] = []
-    for token in token_candidates(TextView(text)):
+    for token in token_candidates(TextView(text), BUILTIN_WORDS):
         for candidate in token.pieces:
             value = None if candidate.value is None else text[candidate.value[0] : candidate.value[1]]
             result.append((text[candidate.piece[0] : candidate.piece[1]], value))
@@ -25,7 +27,8 @@ def pieces(text: str) -> list[tuple[str, str | None]]:
 
 
 def wholes(text: str) -> list[str]:
-    return [text[slice(*token.whole.piece)] for token in token_candidates(TextView(text)) if token.whole is not None]
+    tokens = token_candidates(TextView(text), BUILTIN_WORDS)
+    return [text[slice(*token.whole.piece)] for token in tokens if token.whole is not None]
 
 
 def links(text: str) -> list[tuple[int, int]]:
@@ -116,6 +119,14 @@ def test_a_token_of_two_parameters_whose_second_names_a_secret_is_a_connection_s
     assert pieces('Host=db;SharedAccessKey=Xy7#mQ2') == [('db', None), ('Xy7#mQ2', None)]
 
 
+def test_the_naming_words_given_tell_a_parameter_that_names_a_secret() -> None:
+    words = NamingWords.builtin().merged(NamingWords(identifiers={'password': ['kennwort']}))
+    tokens = list(token_candidates(TextView('Server=db;Kennwort=Xy7#mQ2'), words))
+
+    assert [candidate.piece for token in tokens for candidate in token.pieces] == [(7, 9), (19, 26)]
+    assert pieces('Server=db;Kennwort=Xy7#mQ2') == [('Server=db;Kennwort=Xy7#mQ2', 'db;Kennwort=Xy7#mQ2')]
+
+
 def test_a_link_target_is_no_candidate() -> None:
     assert pieces('[label](docs/notes.md#part-2) (Xy7#mQ2)') == [('label', None), ('Xy7#mQ2)', None)]
 
@@ -183,7 +194,9 @@ def test_a_placeholder_opens_any_number_of_labels() -> None:
 
 
 def test_candidates_are_value_objects() -> None:
-    assert next(token_candidates(TextView('a=b'))) == TokenCandidates((0, 3), (Candidate((0, 3), (2, 3)),), None)
+    expected = TokenCandidates((0, 3), (Candidate((0, 3), (2, 3)),), None)
+
+    assert next(token_candidates(TextView('a=b'), BUILTIN_WORDS)) == expected
 
 
 @pytest.mark.parametrize(
@@ -212,7 +225,7 @@ MEGABYTE = 1 << 20
 def test_the_candidate_scan_finishes_on_a_megabyte_of_repetition(unit: str) -> None:
     text = unit * (MEGABYTE // len(unit))
 
-    tokens = list(token_candidates(TextView(text)))
+    tokens = list(token_candidates(TextView(text), BUILTIN_WORDS))
 
     assert sum(len(token.pieces) for token in tokens) <= len(text)
 
@@ -223,7 +236,7 @@ hostile_texts = st.lists(st.sampled_from(UNITS), max_size=30).map(''.join)
 
 @given(hostile_texts)
 def test_candidates_never_touch_a_url_or_leave_their_token(text: str) -> None:
-    for token in token_candidates(TextView(text)):
+    for token in token_candidates(TextView(text), BUILTIN_WORDS):
         start, end = token.token
         for candidate in (*token.pieces, *([token.whole] if token.whole else [])):
             assert start <= candidate.piece[0] < candidate.piece[1] <= end

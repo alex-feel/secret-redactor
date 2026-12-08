@@ -45,12 +45,12 @@ from dataclasses import dataclass
 from secret_redactor._intervals import Interval
 from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import find_url
 from secret_redactor.stages._text import split_assignment
 from secret_redactor.stages._text import strip_trailing_mark
 from secret_redactor.stages._text import trailing_mark_end
-from secret_redactor.stages.key_values import secret_name_kind
 
 __all__ = ['Candidate', 'TokenCandidates', 'link_targets', 'scored_form', 'token_candidates']
 
@@ -63,8 +63,6 @@ _SPACED_PARAMETER = re.compile(r';[A-Za-z_][A-Za-z0-9_.-]* [A-Z]', re.ASCII)
 _FIRST_PARAMETER = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?:=|\};)', re.ASCII)
 """How a token of a connection string opens: a parameter name and `=`, or the end of a braced value and `;`."""
 _NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?==)', re.ASCII)
-_NAMING_WORDS = NamingWords.builtin()
-"""The naming words that tell a parameter whose name names a secret."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,7 +209,9 @@ def _candidate(text: str, start: int, end: int) -> Candidate:
     return Candidate((start, end), value)
 
 
-def _connection_boundaries(view: TextView, start: int, end: int, *, continued: bool) -> list[int] | None:
+def _connection_boundaries(
+    view: TextView, start: int, end: int, naming_words: NamingWords, *, continued: bool
+) -> list[int] | None:
     """Return where the parameters of a piece start, when the piece is a connection string.
 
     A piece that continues a parameter name of several words from the token before it, as `ID=app`
@@ -235,27 +235,29 @@ def _connection_boundaries(view: TextView, start: int, end: int, *, continued: b
         return boundaries
     if _FIRST_PARAMETER.match(text, start, end) is None:
         return None
-    if semicolons >= 2 or (semicolons == 1 and any(_names_secret(text, offset + 1) for offset in boundaries)):
+    if semicolons >= 2 or (semicolons == 1 and any(_names_secret(text, offset + 1, naming_words) for offset in boundaries)):
         return boundaries
     return None
 
 
-def _names_secret(text: str, start: int) -> bool:
+def _names_secret(text: str, start: int, naming_words: NamingWords) -> bool:
     """Tell whether the parameter whose name starts at an offset names a secret, as `Password=` does.
 
     Returns:
-        Whether the name names a secret for `KeyValues` with the built-in naming words.
+        Whether the name names a secret with the naming words given.
     """
     name = _NAME.match(text, start)
-    return name is not None and secret_name_kind(_NAMING_WORDS, name.group()) is not None
+    return name is not None and secret_name_kind(naming_words, name.group()) is not None
 
 
-def _piece_candidates(view: TextView, start: int, end: int, *, continued: bool) -> tuple[Candidate, ...]:
+def _piece_candidates(
+    view: TextView, start: int, end: int, naming_words: NamingWords, *, continued: bool
+) -> tuple[Candidate, ...]:
     """Return the candidates of a piece: the piece itself, or the parameter values of a connection string."""
     text = view.text
     if view.touches_placeholder(start, end):
         return () if find_url(text, start, end) is not None else (Candidate((start, end), None),)
-    boundaries = _connection_boundaries(view, start, end, continued=continued)
+    boundaries = _connection_boundaries(view, start, end, naming_words, continued=continued)
     if boundaries is None:
         return () if find_url(text, start, end) is not None else (_candidate(text, start, end),)
     candidates: list[Candidate] = []
@@ -270,7 +272,7 @@ def _piece_candidates(view: TextView, start: int, end: int, *, continued: bool) 
     return tuple(candidates)
 
 
-def _whole(view: TextView, start: int, end: int, *, continued: bool) -> Candidate | None:
+def _whole(view: TextView, start: int, end: int, naming_words: NamingWords, *, continued: bool) -> Candidate | None:
     """Return a token holding `](` with no link around it as one candidate, when it is no connection string.
 
     The candidate carries its value when the token opens with an assignment, so a rule judges the
@@ -281,7 +283,7 @@ def _whole(view: TextView, start: int, end: int, *, continued: bool) -> Candidat
     """
     if view.touches_placeholder(start, end):
         return Candidate((start, end), None)
-    if _connection_boundaries(view, start, end, continued=continued) is not None:
+    if _connection_boundaries(view, start, end, naming_words, continued=continued) is not None:
         return None
     return _candidate(view.text, start, end)
 
@@ -306,7 +308,7 @@ def _continues_a_name(view: TextView, start: int, end: int, *, continued: bool) 
     return False
 
 
-def token_candidates(view: TextView) -> Iterator[TokenCandidates]:
+def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[TokenCandidates]:
     """Yield the candidates of every token of a text, left to right.
 
     A piece holding a URL is no candidate, because each URL component is judged by its position. A
@@ -319,6 +321,7 @@ def token_candidates(view: TextView) -> Iterator[TokenCandidates]:
 
     Args:
         view: The scanned text.
+        naming_words: The naming words that tell a parameter whose name names a secret.
 
     Yields:
         The candidates of each token that has any.
@@ -331,11 +334,11 @@ def token_candidates(view: TextView) -> Iterator[TokenCandidates]:
         candidates = tuple(
             candidate
             for index, piece in enumerate(pieces)
-            for candidate in _piece_candidates(view, *piece, continued=continued and index == 0)
+            for candidate in _piece_candidates(view, *piece, naming_words, continued=continued and index == 0)
         )
         whole = None
         if not linked and text.find('](', start, end) >= 0 and find_url(text, start, end) is None:
-            whole = _whole(view, start + 1 if text[start] in _CLOSERS else start, end, continued=continued)
+            whole = _whole(view, start + 1 if text[start] in _CLOSERS else start, end, naming_words, continued=continued)
         continued = _continues_a_name(view, start, end, continued=continued)
         if candidates or whole is not None:
             yield TokenCandidates((start, end), candidates, whole)

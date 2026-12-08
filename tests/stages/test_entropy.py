@@ -13,6 +13,9 @@ from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
 from secret_redactor import Redactor
 from secret_redactor.stages import Entropy
+from secret_redactor.stages import KeyValues
+from secret_redactor.stages import Keywords
+from secret_redactor.stages import NamingWords
 from secret_redactor.stages._harmless import is_harmless
 from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
 from tests.stages.chat_texts import chat_texts
@@ -22,6 +25,8 @@ SECRET = ''.join(RNG.sample(synth.ALNUM, 24)) + synth.random_string(RNG, synth.A
 """A 40-character random value with inner punctuation; its entropy is well above 4 bits per character."""
 SHORT = ''.join(RNG.sample(synth.ALNUM, 24))
 """Twenty-four distinct characters: entropy above 4 bits per character, length below the default minimum."""
+GERMAN_WORDS = NamingWords(kinds={'password': ['kennwort']}, identifiers={'password': ['kennwort']})
+"""Naming words of a language the built-in words do not cover."""
 
 
 def found(text: str, stage: Entropy | None = None) -> list[str]:
@@ -213,6 +218,26 @@ def test_a_secret_named_value_holding_link_syntax_keeps_its_name_out(middle: int
 
 def test_an_assignment_whose_name_names_no_secret_is_still_scored_whole() -> None:
     assert found(f'API_KEY_PROD={SHORT}') == [f'API_KEY_PROD={SHORT}']
+
+
+def test_names_that_name_a_secret_follow_the_naming_words_setting() -> None:
+    words = NamingWords.builtin().merged(GERMAN_WORDS)
+    stage = Entropy(naming_words=words)
+
+    assert stage.naming_words is words
+    assert found(f'DB_KENNWORT={SHORT}', stage) == [SHORT]
+    assert found(f'DB_KENNWORT={SHORT}') == [f'DB_KENNWORT={SHORT}']
+    assert found(f'Server=db.example.com;Kennwort={SECRET}', stage) == [SECRET]
+
+
+def test_a_pipeline_with_added_naming_words_masks_only_the_value() -> None:
+    words = NamingWords.builtin().merged(GERMAN_WORDS)
+    redactor = Redactor([KeyValues(naming_words=words), Keywords(naming_words=words), Entropy(naming_words=words)])
+
+    assert redactor.redact(f'DB_KENNWORT={SHORT}') == 'DB_KENNWORT=[redacted password 1]'
+    assert redactor.redact(f'Server=db.example.com;Kennwort={SHORT}') == (
+        'Server=db.example.com;Kennwort=[redacted password 1]'
+    )
 
 
 @pytest.mark.parametrize(

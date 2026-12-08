@@ -12,7 +12,6 @@ from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
 from secret_redactor.stages import KeyValues
 from secret_redactor.stages import NamingWords
-from secret_redactor.stages.key_values import name_components
 from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
 from tests.stages.chat_texts import chat_texts
 
@@ -21,21 +20,6 @@ VALUE = synth.make_password(random.Random(21), 14)
 
 def found(text: str, stage: KeyValues | None = None) -> list[tuple[str, str]]:
     return [(text[span.start : span.end], span.kind) for span in (stage or KeyValues()).detect(text)]
-
-
-@pytest.mark.parametrize(
-    ('name', 'components'),
-    [
-        ('DB_PASSWORD', ['db', 'password']),
-        ('db.password', ['db', 'password']),
-        ('api-key', ['api', 'key']),
-        ('dbPassword', ['db', 'password']),
-        ('APIKey', ['api', 'key']),
-        ('clientSecret2', ['client', 'secret', '2']),
-    ],
-)
-def test_names_split_at_separators_and_camel_case(name: str, components: list[str]) -> None:
-    assert name_components(name) == components
 
 
 @pytest.mark.parametrize(

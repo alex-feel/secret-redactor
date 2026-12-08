@@ -13,12 +13,12 @@ from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
 from secret_redactor.stages._harmless import is_harmless
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import is_inert
 from secret_redactor.stages._text import shannon_entropy
 from secret_redactor.stages._text import split_assignment
 from secret_redactor.stages._text import trailing_mark_end
-from secret_redactor.stages.key_values import secret_name_kind
 
 __all__ = ['Entropy']
 
@@ -53,7 +53,7 @@ class Entropy:
     `](` inside is found. A piece that opens with an identifier-like name and `=`, `:` or `:=` is
     scored twice: its value first, and when the value passes it is the finding, so a name is never
     masked with a long value; otherwise the whole piece, which is the finding when it passes. When
-    the name names a secret for `KeyValues` with the built-in naming words, as `DB_PASSWORD` does,
+    the name names a secret for `KeyValues` with the stage's naming words, as `DB_PASSWORD` does,
     the finding of a passing whole piece is its value alone, so the setting name stays visible. The
     whole piece is not scored when the value, without one trailing mark, is excluded by its shape
     (listed below), so `COMMIT=<commit id>` stays as it is, nor when that value stays below
@@ -74,6 +74,7 @@ class Entropy:
         placeholder: The placeholder form whose placeholders are hard delimiters.
         min_length: The shortest value scored.
         min_bits_per_char: The lowest entropy, in bits per character, of a value reported.
+        naming_words: The naming words that tell a setting or parameter name that names a secret.
     """
 
     name = 'entropy'
@@ -81,6 +82,7 @@ class Entropy:
     def __init__(
         self,
         *,
+        naming_words: NamingWords | None = None,
         min_length: int = 32,
         min_bits_per_char: float = 4.0,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
@@ -88,6 +90,9 @@ class Entropy:
         """Set the stage up.
 
         Args:
+            naming_words: The naming words that tell a setting or parameter name that names a
+                secret, read as `KeyValues` reads them; the built-in English and Russian words when
+                omitted. Give the stage the words `KeyValues` gets, so both read the same names.
             min_length: The shortest value scored. Thirty-two characters is the length of the
                 shortest common generated keys and tokens, and below it ordinary long words,
                 identifiers and file names reach high entropy too often.
@@ -106,7 +111,7 @@ class Entropy:
         self.min_length = min_length
         self.min_bits_per_char = min_bits_per_char
         self.placeholder = placeholder
-        self._naming_words = NamingWords.builtin()
+        self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
     def detect(self, text: str, /) -> list[Span]:
         """Find the high-entropy values in a text.
@@ -119,7 +124,7 @@ class Entropy:
         """
         view = TextView(text, self.placeholder)
         spans: list[Span] = []
-        for token in token_candidates(view):
+        for token in token_candidates(view, self.naming_words):
             found = [found for candidate in token.pieces if (found := self._scored(view, token.token, candidate))]
             if not found and token.whole is not None:
                 whole = self._scored(view, token.token, token.whole)
@@ -154,7 +159,7 @@ class Entropy:
             Whether the candidate opens with a name that names a secret.
         """
         split = split_assignment(text, *candidate.piece)
-        return split is not None and secret_name_kind(self._naming_words, text[slice(*split[0])]) is not None
+        return split is not None and secret_name_kind(self.naming_words, text[slice(*split[0])]) is not None
 
     def _passing(self, view: TextView, token: Interval, start: int, end: int) -> Interval | None:
         """Return the form of a candidate that the score is taken on, when it passes."""
