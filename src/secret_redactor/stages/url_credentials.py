@@ -31,7 +31,9 @@ class UrlCredentials:
     `user password=` value of a connection string, the password of a `curl -u USER:...` argument, and
     the token of a `/bot<id>:<token>` URL path segment. A value that stands in for a secret, such as
     `${DB_PASSWORD}` or `***`, a value that touches a placeholder, and a value shorter than
-    `min_length` are not reported.
+    `min_length` are not reported, and nothing anchors in a token that a placeholder borders: such a
+    URL, connection-string parameter, `curl` or flag is the rest of a token whose earlier part a
+    placeholder replaced.
 
     Attributes:
         name: The stage name, `url-credentials`.
@@ -74,18 +76,5 @@ class UrlCredentials:
             and position.end - position.start >= self.min_length
             and not is_inert(text, position.start, position.end)
             and not view.touches_placeholder(position.start, position.end)
-            and not _in_cut_url(view, position.start)
+            and not any(in_cut_token(view, anchor) for anchor in position.anchors)
         ]
-
-
-def _in_cut_url(view: TextView, offset: int) -> bool:
-    """Tell whether an offset lies in a URL that starts in a token a placeholder cuts.
-
-    Such a URL is the rest of a longer one whose earlier part a placeholder replaced, such as a URL
-    that stood in the path or query of another, and the original held no URL starting there.
-
-    Returns:
-        Whether the URL holding the offset starts in a cut token.
-    """
-    url = view.url_containing(offset)
-    return url is not None and in_cut_token(view, url.start)

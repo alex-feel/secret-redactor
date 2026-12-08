@@ -20,5 +20,14 @@ def test_an_offset_outside_every_token_is_in_no_cut_token() -> None:
 
     assert in_cut_token(view, text.index('ab'))
     assert not in_cut_token(view, 0)
-    assert not in_cut_token(view, text.index(']') + 1)
+    assert not in_cut_token(view, text.index(']') + 2)
     assert not in_cut_token(view, text.index('cd'))
+
+
+def test_an_offset_right_after_a_placeholder_counts_as_cut() -> None:
+    text = '[redacted token 1]"name" "[redacted token 2]'
+    view = TextView(text)
+
+    assert in_cut_token(view, text.index('"'))
+    assert not in_cut_token(view, text.index('name'))
+    assert not in_cut_token(view, text.index(' "'))

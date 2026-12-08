@@ -73,6 +73,51 @@ def test_connection_string_passwords_are_found_whole(text: str) -> None:
     assert found(text) == [('Xy7&pw;rd', Kind.PASSWORD)]
 
 
+@pytest.mark.parametrize(
+    'text',
+    [
+        'Server=db.example.com;User Id=app;Password=Xy7&pw;rd;',
+        'Server=db.example.com;User Id=app;Password=Xy7&pw;rd;\nnext line',
+        'conn = "Server=db.example.com;Password=Xy7&pw;rd;"',
+        'host=db.example.com user=app password=Xy7&pw;rd;',
+    ],
+)
+def test_a_semicolon_that_ends_a_connection_string_is_no_part_of_the_password(text: str) -> None:
+    assert found(text) == [('Xy7&pw;rd', Kind.PASSWORD)]
+
+
+def test_an_inert_value_before_a_final_semicolon_stays_inert() -> None:
+    assert found('Server=db.example.com;Password=changeme;') == []
+    assert found('Server=db.example.com;Password=${DB_PASSWORD};') == []
+
+
+def test_a_semicolon_inside_a_password_stays_in_it() -> None:
+    assert found('Server=db;Password=Xy7;pw;rd; Encrypt=true') == [('Xy7;pw;rd', Kind.PASSWORD)]
+    assert found('Server=db;Password=Xy7;pw;rd;x') == [('Xy7;pw;rd;x', Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        '[redacted token 1]curl -u admin:Pw-12345 https://example.com',
+        'curl [redacted token 1]-u admin:Pw-12345',
+        'curl x[redacted token 1]--user admin:Pw-12345',
+        '[redacted token 1];Password=Pw-12345',
+        '[redacted token 1]a;Pwd=Pw-12345',
+        '[redacted token 1]postgres://app:Pw-12345@db.example.com',
+        'x[redacted token 1]https://example.com/cb?token=Pw-12345',
+    ],
+)
+def test_an_anchor_in_a_token_a_placeholder_borders_anchors_nothing(text: str) -> None:
+    assert found(text) == []
+
+
+def test_anchors_set_apart_from_a_placeholder_still_anchor() -> None:
+    text = '[redacted token 1] curl -u admin:Pw-12345 && psql "host=db password=Pw-67890"'
+
+    assert found(text) == [('Pw-12345', Kind.PASSWORD), ('Pw-67890', Kind.PASSWORD)]
+
+
 def test_curl_user_passwords_are_found_after_the_first_colon() -> None:
     assert found('curl -u admin:pa:ss https://example.com') == [('pa:ss', Kind.PASSWORD)]
     assert found('curl --user deploy:Pw-12 -X GET https://example.com') == [('Pw-12', Kind.PASSWORD)]

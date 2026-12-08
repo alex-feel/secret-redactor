@@ -393,8 +393,24 @@ def test_assignments_are_value_objects() -> None:
 
 def test_credential_positions_are_value_objects() -> None:
     assert credential_positions(TextView('ftp://u:p@example.com')) == [
-        CredentialPosition(start=8, end=9, kind=Kind.PASSWORD, source=CredentialSource.USERINFO)
+        CredentialPosition(start=8, end=9, kind=Kind.PASSWORD, source=CredentialSource.USERINFO, anchors=(0,))
     ]
+
+
+@pytest.mark.parametrize(
+    ('text', 'anchor_texts'),
+    [
+        ('see ftp://u:p@example.com', ['ftp']),
+        ('-H "Authorization: Bearer abc"', ['Authorization']),
+        ('{"X-Api-Key": "abc"}', ['"X-Api-Key', 'X-Api-Key']),
+        ('Server=db;Password=abc;', ['Password']),
+        ('run curl -s -u admin:abc', ['curl', '-u']),
+    ],
+)
+def test_credential_positions_name_the_offsets_they_anchor_at(text: str, anchor_texts: list[str]) -> None:
+    (position,) = credential_positions(TextView(text))
+
+    assert [text.index(anchor) for anchor in anchor_texts] == list(position.anchors)
 
 
 # Widening components

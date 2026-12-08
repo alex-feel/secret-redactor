@@ -74,6 +74,24 @@ def test_a_value_bordering_a_placeholder_is_not_reported() -> None:
     assert found('Authorization: Bearer abc[redacted token 1]') == []
 
 
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'[redacted token 1]Authorization: Bearer {VALUE}',
+        f'[redacted token 1]"Authorization": "Bearer {VALUE}"',
+        f'[redacted token 1]X-Api-Key: {VALUE}',
+        f'-H [redacted token 1]Private-Token:{VALUE}',
+    ],
+)
+def test_a_header_glued_behind_a_placeholder_anchors_nothing(text: str) -> None:
+    assert found(text) == []
+
+
+def test_a_header_set_apart_from_a_placeholder_is_still_found() -> None:
+    assert found(f'[redacted token 1] Authorization: Bearer {VALUE}') == [(VALUE, Kind.TOKEN)]
+    assert found(f'[redacted token 1], "Authorization": "Bearer {VALUE}"') == [(VALUE, Kind.TOKEN)]
+
+
 def test_the_stage_recognizes_its_own_placeholder_form() -> None:
     stage = AuthHeaders(placeholder=PlaceholderFormat('<<{kind}#{n}>>'))
 
