@@ -59,9 +59,9 @@ No rule limits the text: a text of any length passes through whole, and the work
 
 **Tokens.** A token is a maximal run of characters other than whitespace, backticks and quotes (`"` and `'`). Every other punctuation mark, angle brackets included, stays inside a token, because generated passwords contain it.
 
-**Placeholders are hard delimiters.** A placeholder already in the text ends a token, and no rule reads a word inside one: the word `password` in `[redacted password 1]` is no naming word. A rule never anchors a naming word, an assignment name or a URL right next to a placeholder, nor in a token that a placeholder cuts, which is what remains of a token once a secret inside it was replaced: the rest of a URL after a replaced password holds no scheme and reads as no URL. A value that touches a placeholder is no value, and the search for a value after a naming word stops at the first placeholder. That is why redacting a redacted text again changes nothing.
+**Placeholders are hard delimiters.** A placeholder already in the text ends a token, and no rule reads a word inside one: the word `password` in `[redacted password 1]` is no naming word. Nothing anchors in a token that a placeholder borders, whatever the anchor: a naming word, a pair word, an assignment name, a URL, a connection-string parameter, a header name or a command flag there finds nothing, and neither does a header name that opens with a quote right after a placeholder. Such a token is what remains once a secret inside it was replaced, and the rest no longer reads as what the whole token was: the rest of a URL after a replaced password holds no scheme, and a header name typed straight after a replaced token now stands at a boundary it did not have. A value that touches a placeholder is no value, and the search for a value after a naming word stops at the first placeholder. That is why redacting a redacted text again changes nothing. The cost: in a text that already holds a placeholder, a new secret glued into the same token as the placeholder is not found by the rules.
 
-**Where a value ends.** An unquoted value runs to the next whitespace, backtick, quote, placeholder or the end of the text. A value that opens with a quote or a backtick runs to the matching closing character on the same line, without both. Inside a connection string or a URL query, a `;` or `&` ends a value only where it starts the next `name=value` parameter, so a password holding `&` or `;` is found whole.
+**Where a value ends.** An unquoted value runs to the next whitespace, backtick, quote, placeholder or the end of the text. A value that opens with a quote or a backtick runs to the matching closing character on the same line, without both. Inside a connection string or a URL query, a `;` or `&` ends a value only where it starts the next `name=value` parameter, so a password holding `&` or `;` is found whole. In a connection string, a `;` that ends the token, before whitespace, a quote, a backtick or the end of the text, closes the last parameter and is no part of the value: `Password=...;` gives the value without the `;`, and an inert value before a final `;` stays inert. Connection strings usually end in `;`, and a value that truly ends in one is quoted there. A setting is a connection-string parameter when its name follows a `;` or when a `;` that starts the next parameter follows its value.
 
 **Inert values.** Values that stand in for a secret rather than being one are never reported: an empty value, `***` and other runs of `*` or `x`, `...`, a name in angle brackets such as `<password>`, `${...}`, `$VAR`, `{{...}}`, `%s`, `%(...)s`, `os.environ[...]`, and the words `changeme`, `example`, `null`, `none`, `true` and `false`, without regard to case. The list ships as `data/inert_values.toml` inside the package.
 
@@ -158,23 +158,23 @@ Stage name `url-credentials`. It finds credentials by their position, so a value
 - the password after the first colon of the `USER:PASSWORD` argument of `curl -u` or `curl --user`, kind `password`;
 - the `<id>:<token>` part of a `/bot<id>:<token>` URL path segment, kind `token`.
 
-An inert value, such as the one in `postgres://app:${DB_PASSWORD}@db.example.com`, is not reported.
+An inert value, such as the one in `postgres://app:${DB_PASSWORD}@db.example.com`, is not reported, and neither is a value whose URL, connection-string parameter, `curl` or `-u` flag stands in a token that a placeholder borders.
 
 **Settings.** `min_length`, default 1: the shortest value reported. The position alone makes a value a credential, and a one-character password is still a password, so the stage reports every value by default.
 
 ## AuthHeaders
 
-Stage name `auth-headers`. It finds the values of HTTP headers that carry credentials: `Authorization: Bearer ...` and `Authorization: Token ...` give a token, `Authorization: Basic ...` a password, and `X-Api-Key`, `Api-Key`, `X-Auth-Token`, `Private-Token` and `X-Access-Token` an API key or a token. A header matches without regard to case, bare, inside `curl -H "..."` and in JSON-like text such as `"Authorization": "Bearer ..."`. The value runs to a quote, a backtick or whitespace. An inert value such as `$TOKEN` or `<token>` is not reported. The stage has no settings besides `placeholder`.
+Stage name `auth-headers`. It finds the values of HTTP headers that carry credentials: `Authorization: Bearer ...` and `Authorization: Token ...` give a token, `Authorization: Basic ...` a password, and `X-Api-Key`, `Api-Key`, `X-Auth-Token`, `Private-Token` and `X-Access-Token` an API key or a token. A header matches without regard to case, bare, inside `curl -H "..."` and in JSON-like text such as `"Authorization": "Bearer ..."`. The value runs to a quote, a backtick or whitespace. An inert value such as `$TOKEN` or `<token>` is not reported, and a header name in a token that a placeholder borders, or right after one, anchors nothing. The stage has no settings besides `placeholder`.
 
 ## KeyValues
 
 Stage name `key-values`. It finds values assigned to names that name a secret, in the forms `NAME=VALUE` (which covers `export NAME=VALUE` and `.env` lines), `NAME: VALUE`, `NAME := VALUE` and JSON-like `"name": "value"`.
 
-The stage splits a name into components at `_`, `-`, `.` and between camelCase words, so `DB_PASSWORD`, `db.password` and `dbPassword` all read as `db password`. The name names a secret when one component is an identifier word of the naming words (`password`, `passwd`, `pwd`, `pass`, `secret`, `token`, `apikey`, `auth`, `credential`, `credentials`), or when two adjacent components form a naming-word form such as `api key` or `access key` or join into an identifier word such as `apikey`. The word `key` counts only as the last component after another one, as in `API_KEY` or `SECRET_KEY`, so `KEY_ID` and `API_KEY_ID` name no secret.
+The stage splits a name into components at `_`, `-`, `.` and between camelCase words, so `DB_PASSWORD`, `db.password` and `dbPassword` all read as `db password`. The name names a secret when one component is an identifier word of the naming words (`password`, `passwd`, `pwd`, `pass`, `token`, `apikey`, `secret`, `auth`, `credential`, `credentials`), or when two adjacent components form a naming-word form such as `api key` or `access key` or join into an identifier word such as `apikey`. The word `key` counts only as the last component after another one, as in `API_KEY` or `SECRET_KEY`, so `KEY_ID` and `API_KEY_ID` name no secret.
 
-The kind is the kind of the last naming word in the name, the two-component form first: `DB_PASSWORD` is a password, `AUTH_TOKEN` a token, `SECRET_ACCESS_KEY` an API key and `SECRET_KEY` a secret. An identifier word takes the kind that the `[kinds]` table of the naming words gives it, or `secret` when no kind lists it.
+The kind is the kind of the last naming word in the name, the two-component form first. An identifier word names the kind it is listed under in the `[identifiers]` table, a two-component form the kind of the form, and `key` on its own the kind `secret`: `DB_PASSWORD` and `DB_PASS` are passwords, `AUTH_TOKEN` a token, `SECRET_ACCESS_KEY` and `API_KEY` API keys, and `SECRET_KEY` a secret.
 
-The value follows the shared value end and must pass the value-shape test. A name inside a URL is left to `UrlCredentials`.
+The value follows the shared value end, or the connection-string one for a connection-string parameter, and must pass the value-shape test. A name inside a URL is left to `UrlCredentials`, and a name in a token that a placeholder borders anchors nothing.
 
 **Settings.**
 
@@ -193,7 +193,9 @@ Stage name `keywords`. It finds the value people write after a naming word, such
 2. a value after `:`, `=`, `:=`, `—` or ` - `, optionally quoted, as in `password: ...`;
 3. the unquoted token right after the naming word, or right after a connector word that follows it, as in `set the admin password to ...,` or `api key ...`, with one trailing sentence mark or unbalanced closer stripped.
 
-Words may stand between the naming word and a value of the first two forms. Such a value shorter than `min_length` is no candidate, and a quote glued to a letter, as in `isn't`, opens none. A separator inside a URL counts for nothing. A token of the third form is a candidate only when it passes the value-shape test, because the word after a naming word is usually the next word of the sentence, as in `password reset`.
+Words may stand between the naming word and a value of the first two forms. Such a value shorter than `min_length` is no candidate, and a quote glued to a letter, as in `isn't`, opens none. A separator inside a URL or a Markdown link target counts for nothing, and a value after `=` or `:` takes the connection-string value end when the naming word is a connection-string parameter, as in `;Password=...;`.
+
+A token of the third form is a candidate only when it passes the value-shape test, because the word after a naming word is usually the next word of the sentence, as in `password reset`. It is judged by its core, because punctuation around a word never makes the word a value: leading openers and Markdown emphasis marks (`(`, `[`, `{`, `<`, `*`, `_`, `~`) and trailing sentence marks, closers and emphasis marks are set aside first, and a core made only of letters joined by `-`, `_` or `.` is a word and no candidate, whatever surrounds it, as in `the tokens changed,`, `token [optional` or `**Token value.**`. A token that holds `](` is the end of a link label glued to its target: only the part before `](` is judged, and a link target is never a value. A tracker key, an uppercase project key, a hyphen and a number such as `OPS-1234`, bare or in brackets, is no candidate either, because such a reference after a naming word names a ticket. A token of the third form that is no candidate does not end the search: a later value of the first two forms within `max_gap` is still the value slot.
 
 The earliest candidate is the value slot. The stage reports it when it passes the value-shape test. When it fails, as a name, a path or an inert value does, the occurrence yields nothing, and the stage never moves on to a later candidate. A value of the third form that truly ends in a sentence mark keeps that last character visible, because masking it too would eat the sentence's punctuation.
 
@@ -223,17 +225,20 @@ words = ['creds', 'credentials', 'login']
 words = ['is', 'to', 'was', 'now', 'set to', 'equals']
 
 [identifiers]
-words = ['password', 'passwd', 'pwd', 'pass', 'secret', 'token', 'apikey', 'auth', 'credential', 'credentials']
+password = ['password', 'passwd', 'pwd', 'pass']
+token = ['token']
+'api key' = ['apikey']
+secret = ['secret', 'auth', 'credential', 'credentials']
 ```
 
 - `[kinds]` maps each kind word to the exact forms that name it, and a form names one kind. A language that inflects nouns lists every form it needs, as the built-in Russian file does for `пароль`, `пароля`, `паролем` and the rest. The bare words `key` and `ключ` take the fallback kind `secret`, because a wrong specific kind misleads more than a generic one.
 - `[pairs]` lists the words before a user name and its password.
 - `[connectors]` lists the words that may stand between a naming word and an unquoted value.
-- `[identifiers]` lists the words that make a setting name such as `DB_PASSWORD` name a secret, for `KeyValues`. Setting names are written in Latin letters, so a file for another language usually leaves this table out.
+- `[identifiers]` maps each kind word to the words that make a setting name such as `DB_PASSWORD` name a secret of that kind, for `KeyValues`, and an identifier word names one kind. An identifier word takes its kind from this table alone, so `DB_PASS` is a password as `?pass=` is in a URL. Setting names are written in Latin letters, so a file for another language lists only the words its setting names use, often none.
 
 `pass` is an identifier word, for names like `DB_PASS`, but no prose naming word: it is an English verb, and matching it would flag sentences such as "the test passes".
 
-Words are compared lowercased, with single spaces between the words of a form. `NamingWords.builtin()` returns the built-in English and Russian words, `NamingWords.from_toml(path)` reads a file, and `merged()` combines sets. A file with an unknown table, a table of the wrong type, an empty word, a kind that is not lowercase ASCII words, or a form listed under two kinds raises `ConfigurationError`.
+Words are compared lowercased, with single spaces between the words of a form. `NamingWords.builtin()` returns the built-in English and Russian words, `NamingWords.from_toml(path)` reads a file, and `merged()` combines sets. A file with an unknown table, a table of the wrong type, words that are not in an array, an empty word, a kind that is not lowercase ASCII words, or a form or an identifier word listed under two kinds raises `ConfigurationError`, and so does merging sets that give one form or one identifier word two kinds.
 
 ### Adding a language
 
@@ -251,6 +256,9 @@ words = ['zugangsdaten', 'anmeldedaten']
 
 [connectors]
 words = ['ist', 'lautet', 'auf']
+
+[identifiers]
+password = ['passwort', 'kennwort']
 ```
 
 Then merge it with the built-in words and give the result to the stages that read naming words:
@@ -269,23 +277,26 @@ redactor = Redactor(
     ]
 )
 redactor.redact('das neue Kennwort lautet ...')
+redactor.redact('DB_KENNWORT=...')
 ```
 
 ## Entropy
 
 Stage name `entropy`, kind `secret`. It finds long values whose characters are spread the way a random string's are.
 
-**Candidates.** The candidates are the tokens, split at Markdown link syntax: `[label](target)` gives the label and the target as two candidates. A token that holds a URL is no candidate: each part of a URL is a credential position, a token shape or a harmless part, and the stage leaves a long random path segment, such as the one in a signed download link, alone so the link stays usable.
+**Candidates.** The candidates are the tokens, split at Markdown link syntax. A token that holds a URL is no candidate: each part of a URL is a credential position, a token shape or a harmless part, and the stage leaves a long random path segment, such as the one in a signed download link, alone so the link stays usable.
 
-Generated passwords hold brackets too, so the split gives way where a token is no link. When a token holds `](` but no complete link (a `[` that opens the label and a `)` that closes the target) and none of its pieces passes, the stage scores the token whole. A password with `](` inside is therefore found, and a relative link such as `[v2.14.0](docs/v2.14.0.md#notes-3)` stays as it is. A leading `[` or `(` stays out of the candidate only when it is punctuation: the token holds link syntax, or the bracket's matching closer ends the token, as in `(value)` or `[value],`. A leading bracket without its closer, as in a password that starts with `(`, belongs to the value. The stage takes a punctuation bracket back in when leaving it out would make the form shorter than `min_length`, as it does with a trailing mark.
+Link syntax is read as people write it. A `](` belongs to a link when an unclosed `[` opens its label earlier on the same line, in the same token or in an earlier one, and a `)` later on the line closes its target. A label of several words spans several tokens, as in `[the release notes](notes.md#version-2-stable)`, and an image link, a link inside parentheses and a target with a title are links too. The end of a link's label is a candidate of its own, and a link target is never scored, whatever its length: a relative target names a page or a file, and an absolute one is a URL. A placeholder on the line counts as any number of opening `[` and closes every `(` still open before it, because a value replaced on a first pass may have taken a link's brackets with it, and a second pass must still read the rest as the link it was; after a placeholder, a `](` therefore reads as a link even with no `[` before it.
+
+Generated passwords hold brackets too, so the split gives way where a token is no link. When a token holds `](` with no link around it and none of its pieces passes, the stage scores the token whole, so a password with `](` inside is found. A leading `[` or `(` stays out of the candidate only when it is punctuation: the token holds link syntax, or the bracket's matching closer ends the token, as in `(value)` or `[value],`. A leading bracket without its closer, as in a password that starts with `(`, belongs to the value. The stage takes a punctuation bracket back in when leaving it out would make the form shorter than `min_length`, as it does with a trailing mark. The cost: in prose such as `(` followed by 32 random characters and more words, the opening bracket goes into the placeholder.
 
 A candidate that opens with an identifier-like name (a letter or `_`, then letters, digits, `_`, `.` or `-`) and `=`, `:` or `:=` is scored in two forms. The stage scores its value first, and when the value passes, the value is the finding, so a name is never masked together with a long value. Otherwise the stage scores the whole candidate, which is the finding when it passes, unless the value has a shape that is no secret (listed below) or the value alone stays below `min_bits_per_char`: then the candidate reads as an ordinary assignment, such as `LONG_SETTING_NAME=10`, and the stage reports nothing. The stage judges the value without its trailing mark, as it does every scored form (below). Scoring both forms catches a generated password that happens to hold `=` or `:` after a few letters. Its cost: a setting with no naming word in its name and a value of 16 to 31 random characters is masked whole, name included.
 
-**What is never reported.** A candidate made only of hexadecimal digits, such as a commit id or a digest; a candidate that does not hold both a letter and a digit, which keeps out long snake, kebab and camelCase identifiers, while a random secret of 32 or more characters from a mixed alphabet almost always holds both; a `sha1:`, `sha256:` or `sha512:` digest, alone, after an image name and `@`, or after an option and `=` as in the hash pin `--hash=sha256:...`; a uuid; a wheel or source archive file name; an inert value; and a value that touches a placeholder. An assignment whose value has one of these shapes is not scored whole either, so `COMMIT=` followed by a commit id stays as it is.
+**What is never reported.** A candidate made only of hexadecimal digits, such as a commit id or a digest; a candidate that does not hold both a letter and a digit, which keeps out long snake, kebab and camelCase identifiers, while a random secret of 32 or more characters from a mixed alphabet almost always holds both; an identifier-like candidate, made of at least three parts joined by `_`, `-`, `.`, `/`, `:` or `@` in which every part is letters, digits, or letters followed by digits, which leaves file names with a version such as `Quarterly_Report_Final_v2.1.pdf`, branch names, source paths, image references and constant names with a digit alone; a `sha1:`, `sha256:` or `sha512:` digest, alone, after an image name and `@`, or after an option and `=` as in the hash pin `--hash=sha256:...`; a uuid; a wheel or source archive file name; an inert value; and a value that touches a placeholder. An assignment whose value has one of these shapes is not scored whole either, so `COMMIT=` followed by a commit id stays as it is. The identifier-like clause excludes no generated password that holds a punctuation mark outside those separators and no unbroken run of letters and digits; a passphrase of words joined by separators, written with no naming word before it, falls under it and is left to the model.
 
 **Where a candidate ends.** The scored form leaves out one trailing `.`, `,`, `;`, `:`, `!` or `?`, or a closer `)`, `]`, `}` or `>` that has no opener in the candidate, before whitespace or the end of the text, unless leaving it out makes the form shorter than `min_length`. Punctuation inside a candidate never ends it. A 32-character secret followed by a punctuation mark is therefore found whole, while a secret that truly ends in such a mark keeps that last character visible, because masking the mark too would eat the sentence's punctuation.
 
-**The score.** The Shannon entropy in bits per character must reach `min_bits_per_char`. Some long tokens that are no secret reach the default: a long file path, a container image reference with a tag, or an e-mail address with digits may score above 4 bits per character, and the stage masks them. The benchmark publishes what the stage flags among such look-alikes.
+**The score.** The Shannon entropy in bits per character must reach `min_bits_per_char`. Some long tokens that are no secret reach the default: a long file path, a container image reference with a tag, or an e-mail address with digits may score above 4 bits per character. The identifier-like clause leaves them alone when they are made of plain parts; one with a part such as `2fa` or a run of separators is scored, and the stage masks it when it passes. The benchmark publishes what the stage flags among such look-alikes.
 
 **Settings.**
 
