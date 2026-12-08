@@ -49,7 +49,7 @@ TEMPLATES: dict[str, tuple[str, ...]] = {
         'входи через `{secret}` на {host}',
         '{secret} теперь подходит для {service}',
         'скинул новый: {secret}',
-        'действует {secret}, пока {person} не сбросит пароль',
+        'действует {secret}, пока {person} не поменяет',
     ),
     'login-password': (
         'логин и пароль:\n{user}\n{secret}',

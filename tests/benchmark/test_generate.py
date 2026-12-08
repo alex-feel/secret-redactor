@@ -214,6 +214,14 @@ def test_long_messages_hide_the_secret_near_the_end(cases: list[Case]) -> None:
         assert case.secrets[0][0] > 0.8 * len(case.text), case.id
 
 
+def test_unnamed_passwords_have_no_naming_word(cases: list[Case]) -> None:
+    naming_word = re.compile(r'(?i)\b(?:password|passwd|pwd|token|secret)\b|парол|пасс|токен|секрет')
+    unnamed = of(cases, 'unnamed-password')
+    assert {case.language for case in unnamed} == set(gen.LANGUAGES)
+    for case in unnamed:
+        assert not naming_word.search(outside_secrets(case)), case.id
+
+
 def test_passwords_have_the_asked_lengths(cases: list[Case]) -> None:
     lengths = {len(value) for case in of(cases, 'named-password') for value in secret_texts(case)}
     assert min(lengths) == 8
