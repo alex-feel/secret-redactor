@@ -8,8 +8,9 @@ import re
 
 __all__ = ['DIGEST', 'PACKAGE_FILE', 'UUID', 'is_harmless']
 
-DIGEST = re.compile(r'(?:[A-Za-z0-9._/:-]*@)?sha(?:1|256|512):[0-9a-fA-F]+', re.ASCII)
-"""A `sha1:`, `sha256:` or `sha512:` digest, alone or after an image name and `@`, as in `app@sha256:...`."""
+DIGEST = re.compile(r'(?:[A-Za-z0-9._/:=-]*[@=])?sha(?:1|256|512):[0-9a-fA-F]+', re.ASCII)
+"""A `sha1:`, `sha256:` or `sha512:` digest: alone, after an image name and `@`, as in `app@sha256:...`,
+or after an option and `=`, as in the hash pin `--hash=sha256:...`."""
 
 UUID = re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', re.ASCII)
 """A uuid in its usual 8-4-4-4-12 form."""

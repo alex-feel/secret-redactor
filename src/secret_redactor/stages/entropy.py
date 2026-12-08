@@ -24,8 +24,10 @@ class Entropy:
     no candidate, because each URL component is judged by its position. A piece that opens with an
     identifier-like name and `=`, `:` or `:=` is scored twice: its value first, and when the value
     passes it is the finding, so a name is never masked with a long value; otherwise the whole piece,
-    which is the finding when it passes, unless the value alone stays below `min_bits_per_char`, which
-    makes the piece read as an ordinary assignment such as `LONG_SETTING_NAME=10`.
+    which is the finding when it passes. The whole piece is not scored when the value has a shape that
+    is no secret (only hexadecimal digits, a digest, a uuid, a package file name or an inert value),
+    so `COMMIT=<commit id>` stays as it is, nor when the value alone stays below `min_bits_per_char`,
+    which makes the piece read as an ordinary assignment such as `LONG_SETTING_NAME=10`.
 
     A form is scored without one trailing sentence mark or unbalanced closer, unless that leaves it
     shorter than `min_length`. It passes when it has at least `min_length` characters, holds both a
@@ -89,7 +91,10 @@ class Entropy:
                     spans.append(Span(*value, Kind.SECRET))
                     continue
                 value_start, value_end = candidate.value
-                if shannon_entropy(text[value_start:value_end]) < self.min_bits_per_char:
+                if (
+                    _harmless_shape(text, value_start, trailing_mark_end(text, value_start, value_end, min_length=1))
+                    or shannon_entropy(text[value_start:value_end]) < self.min_bits_per_char
+                ):
                     continue
             whole = self._passing(view, *candidate.piece)
             if whole is not None:
@@ -104,11 +109,22 @@ class Entropy:
             return None
         value = text[start:end]
         if (
-            all(character in _HEX_DIGITS for character in value)
+            _harmless_shape(text, start, end)
             or not any(character.isalpha() for character in value)
             or not any(character.isdigit() for character in value)
-            or is_inert(text, start, end)
-            or is_harmless(text, start, end)
         ):
             return None
         return (start, end) if shannon_entropy(value) >= self.min_bits_per_char else None
+
+
+def _harmless_shape(text: str, start: int, end: int) -> bool:
+    """Tell whether a value has a shape that is no secret: only hexadecimal digits, a harmless shape or an inert value.
+
+    Returns:
+        Whether the value is excluded by its shape.
+    """
+    return (
+        all(character in _HEX_DIGITS for character in text[start:end])
+        or is_inert(text, start, end)
+        or is_harmless(text, start, end)
+    )

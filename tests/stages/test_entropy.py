@@ -126,6 +126,22 @@ def test_hexadecimal_ids_digests_uuids_and_package_files_are_left() -> None:
     assert found(f'{texts[0]}g', lenient) == [f'{texts[0]}g']
 
 
+def test_an_assignment_whose_value_has_a_harmless_shape_is_not_scored_whole() -> None:
+    rng = random.Random(8)
+    digest = synth.make_hex(rng, 64)
+    lenient = Entropy(min_bits_per_char=3.5)
+    texts = [
+        f'COMMIT={synth.make_hex(rng, 40)}',
+        f'COMMIT={synth.make_hex(rng, 40)}.',
+        f'DIGEST=sha256:{digest}',
+        f'IMAGE=registry.example.com/team/app@sha256:{digest}',
+        f'--hash=sha256:{digest}',
+        'TEMPLATE=${A_VERY_LONG_ENVIRONMENT_VARIABLE_NAME_2024}',
+    ]
+    for text in texts:
+        assert found(text, lenient) == [], text
+
+
 def test_harmless_shapes_must_match_the_whole_value() -> None:
     digest = synth.make_hex(random.Random(9), 64)
     text = f'sha256:{digest}x'
