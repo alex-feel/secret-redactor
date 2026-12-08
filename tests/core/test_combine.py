@@ -222,10 +222,12 @@ class TestKinds:
 
     def test_a_region_lists_its_stages_in_run_order(self) -> None:
         text = 'value hunter-two-9'
-        stages: list[Step] = [FakeStage(f's{index}', spans=[at(text, 'hunter')]) for index in range(9)]
+        stages: list[Step] = [
+            FakeStage(f's{index}', spans=[at(text, 'hunter')] if index in {1, 8} else []) for index in range(9)
+        ]
 
-        assert regions([stages[8], *stages[:8]], text) == [('hunter', 'secret', ('s8', *(f's{i}' for i in range(8))))]
-        assert regions([stages[1], stages[8]], text) == [('hunter', 'secret', ('s1', 's8'))]
+        assert regions(stages, text) == [('hunter', 'secret', ('s1', 's8'))]
+        assert regions(stages[::-1], text) == [('hunter', 'secret', ('s8', 's1'))]
 
 
 class TestCopies:
