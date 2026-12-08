@@ -25,5 +25,7 @@ SET = 'поставил'
 """'(I) set', as in 'I set the password to ...'."""
 ADMINISTRATOR = 'администратора'
 """'of the administrator': the word that often follows 'password' in a sentence."""
+CHANGED = 'сменили'
+"""'(they) changed', a seven-letter word that often follows 'password' in a sentence."""
 SERVER = 'сервера'
 DATABASE = 'базы'

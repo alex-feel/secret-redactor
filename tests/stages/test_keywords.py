@@ -145,6 +145,58 @@ def test_a_token_after_the_naming_word_that_fails_the_value_shape_test_is_left(t
     assert found(text) == []
 
 
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'{russian.PASSWORD} {russian.CHANGED},',
+        'the tokens changed, see the notes',
+        'token [optional',
+        'token (optional) for the client',
+        '**Token value.**',
+        '*token* _default_',
+        f'{russian.TOKEN} {russian.FOR} Staging:',
+        'the password is <redacted>,',
+        'rotated the tokens (OPS-1234)',
+        'rotated the tokens [OPS-1234]',
+        'rotated the tokens OPS-1234.',
+        'see [the password reset](https://example.com/reset-v2-page)',
+        'see [the token docs](guide.md?mode=preview-v2)',
+        'read [api key rotation](docs/keys.md#rotation-v2-stable)',
+    ],
+)
+def test_a_word_a_tracker_key_or_a_link_target_after_the_naming_word_is_no_value(text: str) -> None:
+    assert found(text) == []
+
+
+@pytest.mark.parametrize(
+    ('text', 'kind'),
+    [
+        (f'rotated the tokens (OPS-1234): `{VALUE}`', Kind.TOKEN),
+        (f'token [optional]: `{VALUE}`', Kind.TOKEN),
+        (f'**Token value.** `{VALUE}`', Kind.TOKEN),
+        (f'{russian.TOKEN} {russian.FOR} Staging: {VALUE}', Kind.TOKEN),
+        (f'password reset-flow, the new one: `{VALUE}`', Kind.PASSWORD),
+    ],
+)
+def test_a_token_that_is_no_candidate_does_not_end_the_search(text: str, kind: Kind) -> None:
+    assert found(text) == [(VALUE, kind)]
+
+
+def test_a_connection_string_value_ends_before_the_final_semicolon() -> None:
+    assert found('Server=db.example.com;Password=Xy7&pw;rd;') == [('Xy7&pw;rd', Kind.PASSWORD)]
+    assert found('Server=db.example.com;Password=changeme;') == []
+
+
+def test_a_value_glued_to_link_syntax_is_judged_before_it() -> None:
+    assert found(f'the password is {VALUE}](https://example.com/x)') == [(VALUE, Kind.PASSWORD)]
+    assert found(f'[password {VALUE}](notes.md)') == [(VALUE, Kind.PASSWORD)]
+
+
+def test_a_value_inside_punctuation_is_still_found() -> None:
+    assert found(f'the password is ({VALUE})') == [(f'({VALUE})', Kind.PASSWORD)]
+    assert found(f'the password is **{VALUE}**') == [(f'**{VALUE}**', Kind.PASSWORD)]
+
+
 def test_a_long_plain_word_straight_after_the_naming_word_is_no_value() -> None:
     assert found('password authentication failed for user') == []
     assert found(f'password authentication: `{VALUE}`') == [(VALUE, Kind.PASSWORD)]
@@ -268,7 +320,8 @@ def test_the_stage_recognizes_its_own_placeholder_form() -> None:
     stage = Keywords(placeholder=PlaceholderFormat('<<{kind}#{n}>>'))
 
     assert found(f'password <<password#1>> {VALUE}', stage) == []
-    assert found(f'password [redacted password 1] {VALUE}', stage) == [('[redacted', Kind.PASSWORD)]
+    assert found(f'password [redacted password 1]: {VALUE}', stage) == [(VALUE, Kind.PASSWORD)]
+    assert found(f'password [redacted password 1]: {VALUE}') == []
     assert found('password `[redacted password 1]`', stage) == [('[redacted password 1]', Kind.PASSWORD)]
 
 
