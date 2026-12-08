@@ -10,7 +10,7 @@ class SecretRedactorError(Exception):
 
 
 class ConfigurationError(SecretRedactorError, ValueError):
-    """A redactor or a placeholder form was configured with invalid settings."""
+    """A setting passed to the library is invalid, such as a placeholder form, a stage option or a download timeout."""
 
 
 class StageError(SecretRedactorError):
