@@ -56,7 +56,7 @@ class PipelineMachine(RuleBasedStateMachine):
     def __init__(self) -> None:
         super().__init__()
         self.steps: list[Step] = []
-        self.text = 'login xy=f0a1 at [redacted token 2] key x9z.17'
+        self.text = 'abcd xy=f0a1 at [redacted token 2] xabcd abcd7 key x9z.17 abcd'
         self.min_repeat_length = 4
 
     @rule(stage=st.sampled_from(FINDERS))
