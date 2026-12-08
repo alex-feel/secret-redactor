@@ -182,9 +182,9 @@ The tokenizer must be a fast tokenizer, one that the tokenizers package runs, be
 
 Building the stage raises `ModelFilesError` when the path is not a directory, when the directory holds no tokenizer files, or when transformers cannot load the configuration, the weights or the tokenizer. In the last case the transformers error is the cause of the `ModelFilesError` and its message is quoted. Weights saved in 16-bit floating point work, because the stage converts the model's scores to 32-bit floats before it decodes them.
 
-The stage runs the model in evaluation mode under `torch.inference_mode()`, with 64-bit `input_ids` and `attention_mask`. It does not use the transformers `pipeline`: the pipeline joins tokens into words by a guess when the tokenizer marks no word starts, and it joins the chunks of a long text differently from the decoding below.
+The stage runs the model in evaluation mode under `torch.inference_mode()`, with 64-bit `input_ids` and `attention_mask`. It does not use the transformers `pipeline`: the pipeline groups tokens into words by a fallback guess when the tokenizer has no subword prefix, and it merges the chunks of a long text in its own way rather than by the edge-distance rule below.
 
-One stage can serve any number of threads at once. Tokenizing runs in parallel, because the stage encodes through the tokenizers package, which encodes under a read lock, and it changes no tokenizer setting after you build it. The model runs one call at a time under a lock, because PyTorch does not document that one module may run in several threads at once; PyTorch spreads each call over the machine's cores itself. `close()` releases the model; after that, `detect` raises `RedactorClosedError`.
+One stage can serve any number of threads at once. Tokenizing runs in parallel, because the stage encodes through the tokenizers package, which encodes under a read lock, and it changes no tokenizer setting after you build it. The model runs one call at a time under a lock, so the stage never relies on one PyTorch module running in several threads at once; PyTorch spreads each call over the machine's cores itself. `close()` releases the model; after that, `detect` raises `RedactorClosedError`.
 
 ### PyTorch without the CUDA packages
 

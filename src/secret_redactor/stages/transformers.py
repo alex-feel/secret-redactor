@@ -48,9 +48,9 @@ class TransformersTokenClassifier:
 
     One stage may be shared by any number of threads. Tokenizing runs in parallel: the stage encodes
     through the tokenizers package, which encodes under a read lock, and changes no tokenizer setting
-    after it is built. The model runs one call at a time under a lock, because PyTorch does not state
-    that one module may run in several threads at once; PyTorch spreads each call over the machine's
-    cores itself.
+    after it is built. The model runs one call at a time under a lock, so the stage never relies on
+    one PyTorch module running in several threads at once; PyTorch spreads each call over the
+    machine's cores itself.
 
     Attributes:
         name: The stage name, `transformers` unless another was given.
