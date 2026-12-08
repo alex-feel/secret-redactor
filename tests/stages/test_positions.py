@@ -1,0 +1,499 @@
+"""Tests of the credential-position and assignment recognizers and the widening components."""
+
+import random
+import string
+from itertools import pairwise
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from secret_redactor._intervals import Interval
+from secret_redactor._placeholders import PlaceholderFormat
+from secret_redactor._types import Kind
+from secret_redactor.stages._positions import CREDENTIAL_HEADERS
+from secret_redactor.stages._positions import CREDENTIAL_PARAMETERS
+from secret_redactor.stages._positions import Assignment
+from secret_redactor.stages._positions import CredentialPosition
+from secret_redactor.stages._positions import CredentialSource
+from secret_redactor.stages._positions import assignments
+from secret_redactor.stages._positions import credential_parameter_kind
+from secret_redactor.stages._positions import credential_positions
+from secret_redactor.stages._positions import token_components
+from secret_redactor.stages._text import TextView
+
+TOKEN_RU = '\u0422\u043e\u043a\u0435\u043d'
+"""The Russian word for 'token', written with escapes so the source holds only ASCII."""
+
+PLACEHOLDER = '[redacted password 1]'
+
+
+def found(text: str, placeholder: PlaceholderFormat | None = None) -> list[tuple[str, Kind, CredentialSource]]:
+    view = TextView(text) if placeholder is None else TextView(text, placeholder)
+    return [(text[position.start : position.end], position.kind, position.source) for position in credential_positions(view)]
+
+
+def assigned(text: str, placeholder: PlaceholderFormat | None = None) -> list[tuple[str, str]]:
+    view = TextView(text) if placeholder is None else TextView(text, placeholder)
+    return [(text[slice(*item.name)], text[slice(*item.value)]) for item in assignments(view)]
+
+
+def components(text: str) -> list[str]:
+    return [text[start:end] for start, end in token_components(TextView(text))]
+
+
+def generated_bot_token(seed: int) -> str:
+    generator = random.Random(seed)
+    identifier = ''.join(generator.choices(string.digits, k=10))
+    body = ''.join(generator.choices(string.ascii_letters + string.digits + '_-', k=34))
+    return f'{identifier}:A{body}'
+
+
+# URL userinfo passwords
+
+
+def test_userinfo_password_is_a_password_position() -> None:
+    text = 'connect to postgres://app:Xy7!pw@example.com/db now'
+
+    assert found(text) == [('Xy7!pw', Kind.PASSWORD, CredentialSource.USERINFO)]
+
+
+def test_userinfo_password_without_a_user_is_found() -> None:
+    assert found('redis://:Xy7!pw@example.com:6379') == [('Xy7!pw', Kind.PASSWORD, CredentialSource.USERINFO)]
+
+
+def test_a_one_character_userinfo_password_is_found() -> None:
+    assert found('ftp://bob:x@example.com') == [('x', Kind.PASSWORD, CredentialSource.USERINFO)]
+
+
+def test_userinfo_without_a_password_is_no_position() -> None:
+    assert found('ssh://git@example.com/repo https://bob:@example.com') == []
+
+
+# Query and fragment values
+
+
+def test_credential_named_query_values_are_positions() -> None:
+    text = 'https://example.com/cb?access_token=AbC1&state=x&api-key=K9&Client_Secret=s3&sig=z1&password=p&ss;w0rd'
+
+    assert found(text) == [
+        ('AbC1', Kind.TOKEN, CredentialSource.QUERY),
+        ('K9', Kind.API_KEY, CredentialSource.QUERY),
+        ('s3', Kind.SECRET, CredentialSource.QUERY),
+        ('z1', Kind.SECRET, CredentialSource.QUERY),
+        ('p&ss;w0rd', Kind.PASSWORD, CredentialSource.QUERY),
+    ]
+
+
+def test_credential_named_fragment_values_are_positions() -> None:
+    assert found('https://example.com/cb#id_token=AbC1&state=x') == [('AbC1', Kind.TOKEN, CredentialSource.QUERY)]
+
+
+def test_query_value_without_a_credential_name_is_no_position() -> None:
+    assert found('https://example.com/search?q=Xy7!pw&page=2&tokens=3') == []
+
+
+def test_empty_query_value_is_no_position() -> None:
+    assert found('https://example.com/cb?token=&password=&key=#sig=') == []
+
+
+@pytest.mark.parametrize(('name', 'kind'), sorted(CREDENTIAL_PARAMETERS.items()))
+def test_every_credential_parameter_name_has_its_kind(name: str, kind: Kind) -> None:
+    assert found(f'https://example.com/?{name}=Xy7') == [('Xy7', kind, CredentialSource.QUERY)]
+
+
+def test_credential_parameter_names_are_the_documented_list() -> None:
+    assert CREDENTIAL_PARAMETERS == {
+        'password': Kind.PASSWORD,
+        'passwd': Kind.PASSWORD,
+        'pwd': Kind.PASSWORD,
+        'pass': Kind.PASSWORD,
+        'token': Kind.TOKEN,
+        'accesstoken': Kind.TOKEN,
+        'refreshtoken': Kind.TOKEN,
+        'idtoken': Kind.TOKEN,
+        'apikey': Kind.API_KEY,
+        'key': Kind.API_KEY,
+        'auth': Kind.SECRET,
+        'secret': Kind.SECRET,
+        'clientsecret': Kind.SECRET,
+        'signature': Kind.SECRET,
+        'sig': Kind.SECRET,
+        'credential': Kind.SECRET,
+    }
+
+
+@pytest.mark.parametrize(
+    ('name', 'kind'),
+    [('Access-Token', Kind.TOKEN), ('API_KEY', Kind.API_KEY), ('client_secret', Kind.SECRET), ('pass-word', Kind.PASSWORD)],
+)
+def test_credential_parameter_kind_ignores_case_dashes_and_underscores(name: str, kind: Kind) -> None:
+    assert credential_parameter_kind(name) == kind
+
+
+@pytest.mark.parametrize('name', ['state', 'tokens', 'keys', 'passkey', ''])
+def test_other_parameter_names_have_no_kind(name: str) -> None:
+    assert credential_parameter_kind(name) is None
+
+
+# Bot tokens in URL paths
+
+
+def test_bot_path_segment_is_a_token_position() -> None:
+    token = generated_bot_token(1)
+    text = f'curl https://api.example.com/bot{token}/getMe'
+
+    assert found(text) == [(token, Kind.TOKEN, CredentialSource.BOT_PATH)]
+
+
+def test_bot_segment_needs_digits_and_a_colon() -> None:
+    assert found('https://example.com/bot/help https://example.com/botany:x https://example.com/bot12:') == []
+
+
+# Connection strings
+
+
+def test_connection_string_password_keeps_inner_ampersands_and_semicolons() -> None:
+    text = 'Server=db;User Id=app;Password=p@ss;w0rd&x;Database=main'
+
+    assert found(text) == [('p@ss;w0rd&x', Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('Driver={SQL Server};PWD=Xy7!pw;Trusted_Connection=no', 'Xy7!pw'),
+        ('host=db user=app password=Xy7!pw dbname=main', 'Xy7!pw'),
+        ('Data Source=db;User Password=Xy7!pw;Pooling=true', 'Xy7!pw'),
+        ('jdbc:sqlserver://db:1433;user=app;password=Xy7!pw', 'Xy7!pw'),
+        ('pwd="Xy 7!pw";x=1', 'Xy 7!pw'),
+    ],
+)
+def test_connection_string_forms(text: str, value: str) -> None:
+    assert found(text) == [(value, Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
+
+
+def test_connection_string_name_must_stand_alone() -> None:
+    assert found('mypassword=x old_pwd=y db.password=z') == []
+
+
+def test_connection_string_with_spaces_around_the_equals_sign_is_no_position() -> None:
+    assert found('Password = Xy7!pw') == []
+
+
+# curl user arguments
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('curl -u alice:Xy7!pw https://example.com', 'Xy7!pw'),
+        ('curl --user alice@example.com:Xy7:pw https://example.com', 'Xy7:pw'),
+        ('curl -s -ualice:Xy7!pw https://example.com', 'Xy7!pw'),
+        ('curl -u "alice:Xy 7!pw" https://example.com', 'Xy 7!pw'),
+        ("curl https://example.com -u 'alice:Xy7!pw'", 'Xy7!pw'),
+    ],
+)
+def test_curl_user_password_is_a_password_position(text: str, value: str) -> None:
+    assert found(text) == [(value, Kind.PASSWORD, CredentialSource.CURL_USER)]
+
+
+def test_curl_user_without_a_password_is_no_position() -> None:
+    assert found('curl -u alice https://example.com') == []
+
+
+def test_user_flag_needs_curl_on_the_same_line() -> None:
+    assert found('mysql -u root:Xy7 db') == []
+    assert found('curl https://example.com\nsu -u alice:Xy7') == []
+    assert found('curling -u alice:Xy7') == []
+
+
+# Authorization headers
+
+
+@pytest.mark.parametrize(
+    ('text', 'value', 'kind'),
+    [
+        ('Authorization: Bearer abc.def-ghi', 'abc.def-ghi', Kind.TOKEN),
+        ('authorization:token Xy7pw', 'Xy7pw', Kind.TOKEN),
+        ('curl -H "Authorization: Basic QWxhZGRpbjpvcGVu" https://example.com', 'QWxhZGRpbjpvcGVu', Kind.PASSWORD),
+        ('{"Authorization": "Bearer Xy7pw"}', 'Xy7pw', Kind.TOKEN),
+        ("{'authorization': 'token Xy7pw'}", 'Xy7pw', Kind.TOKEN),
+        ('X-Api-Key: K9xy', 'K9xy', Kind.API_KEY),
+        ('-H "api-key:K9xy"', 'K9xy', Kind.API_KEY),
+        ('{"X-Auth-Token": "Xy7pw"}', 'Xy7pw', Kind.TOKEN),
+        ('PRIVATE-TOKEN: Xy7pw', 'Xy7pw', Kind.TOKEN),
+        ('x-access-token: Xy7pw', 'Xy7pw', Kind.TOKEN),
+    ],
+)
+def test_authorization_header_values_are_positions(text: str, value: str, kind: Kind) -> None:
+    assert found(text) == [(value, kind, CredentialSource.HEADER)]
+
+
+def test_credential_header_names_are_the_documented_list() -> None:
+    assert CREDENTIAL_HEADERS == {
+        'x-api-key': Kind.API_KEY,
+        'api-key': Kind.API_KEY,
+        'x-auth-token': Kind.TOKEN,
+        'private-token': Kind.TOKEN,
+        'x-access-token': Kind.TOKEN,
+    }
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'Authorization: Digest Xy7pw',
+        'Authorization: Bearer',
+        'Authorization: Bearer\nnext',
+        'MyX-Api-Key: K9xy',
+        'X-Api-Keys: K9xy',
+        'Proxy-Authorization: Bearer Xy7pw',
+    ],
+)
+def test_other_headers_are_no_positions(text: str) -> None:
+    assert found(text) == []
+
+
+# Placeholders are hard delimiters
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'https://bob:{PLACEHOLDER}@example.com/x',
+        f'https://example.com/?token={PLACEHOLDER}&a=1',
+        f'Server=db;Password={PLACEHOLDER};Database=main',
+        f'curl -u bob:{PLACEHOLDER} https://example.com',
+        f'Authorization: Bearer {PLACEHOLDER}',
+        f'X-Api-Key: {PLACEHOLDER}',
+        f'https://example.com/bot{PLACEHOLDER}/getMe',
+    ],
+)
+def test_a_placeholder_where_the_value_was_yields_no_position(text: str) -> None:
+    assert found(text) == []
+
+
+TRICKY_FORM = PlaceholderFormat('<<"x:// curl -u x:{kind} password={n} Authorization: Bearer y>>')
+"""A placeholder form whose literals hold a URL separator, a quote, a curl user flag and header and parameter names."""
+
+
+def tricky(kind: str, n: int) -> str:
+    return TRICKY_FORM.render(kind, n)
+
+
+def test_nothing_anchors_inside_a_placeholder_of_a_tricky_form() -> None:
+    text = f'{tricky("token", 1)} {tricky("api key", 2)}x {tricky("password", 3)}'
+
+    assert found(text, TRICKY_FORM) == []
+    assert assigned(text, TRICKY_FORM) == []
+
+
+def test_components_never_enter_a_placeholder_of_a_tricky_form() -> None:
+    text = f'a{tricky("token", 1)}b NAME={tricky("password", 2)};x=1'
+    view = TextView(text, TRICKY_FORM)
+    inside = {position for start, end in view.placeholders for position in range(start, end)}
+
+    for start, end in token_components(view):
+        assert not inside & set(range(start, end))
+
+
+# Assignments
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('NAME=value', [('NAME', 'value')]),
+        ('export DB_PASS=Xy7!pw', [('DB_PASS', 'Xy7!pw')]),
+        ('password: Xy7!pw', [('password', 'Xy7!pw')]),
+        ('db.password:\tXy7!pw', [('db.password', 'Xy7!pw')]),
+        ('NAME := value', [('NAME', 'value')]),
+        ('NAME:=value', [('NAME', 'value')]),
+        ('Token: `Xy7!pw`', [('Token', 'Xy7!pw')]),
+        (
+            '{"password": "Xy 7!pw", \'token\':\'t9\', "port": 5432}',
+            [('password', 'Xy 7!pw'), ('token', 't9'), ('port', '5432}')],
+        ),
+        ('A=1\nB="two words"\nC=', [('A', '1'), ('B', 'two words')]),
+        ('a=b=c', [('a', 'b=c'), ('b', 'c')]),
+        ('DATABASE_URL=postgres://app:pw@example.com/db', [('DATABASE_URL', 'postgres://app:pw@example.com/db')]),
+    ],
+)
+def test_assignment_forms(text: str, expected: list[tuple[str, str]]) -> None:
+    assert assigned(text) == expected
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'{TOKEN_RU}: `Xy7!pw`',
+        'NAME = value',
+        'password:Xy7!pw',
+        '--password=Xy7!pw',
+        '9name=value',
+        'https://example.com/?a=b&c=d#e=f',
+        'NAME= value',
+        f'NAME={PLACEHOLDER}',
+    ],
+)
+def test_no_assignment(text: str) -> None:
+    assert assigned(text) == []
+
+
+def test_assignments_are_value_objects() -> None:
+    assert assignments(TextView('a=b')) == [Assignment(name=(0, 1), value=(2, 3))]
+
+
+def test_credential_positions_are_value_objects() -> None:
+    assert credential_positions(TextView('ftp://u:p@example.com')) == [
+        CredentialPosition(start=8, end=9, kind=Kind.PASSWORD, source=CredentialSource.USERINFO)
+    ]
+
+
+# Widening components
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('one two', ['one', 'two']),
+        (
+            'https://alice:pw@example.com:8443/a/b?token=t&q=1#access_token=f&s=2',
+            ['https', 'alice', 'pw', 'example.com', '8443', 'a', 'b', 'token', 't', 'q', '1', 'access_token', 'f', 's', '2'],
+        ),
+        ('[label](https://example.com/x)', ['label', 'https', 'example.com', 'x']),
+        ('export DB_PASS=Xy7!pw', ['export', 'DB_PASS', 'Xy7!pw']),
+        ('Server=db;Password=p&ss;w0rd;Database=main', ['Server', 'db', 'Password', 'p&ss;w0rd', 'Database', 'main']),
+        ('curl -u alice@example.com:Xy7!pw', ['curl', '-u', 'alice@example.com', 'Xy7!pw']),
+        ('NAME=postgres://u:p@example.com/db', ['NAME', 'postgres', 'u', 'p', 'example.com', 'db']),
+        (f'ab{PLACEHOLDER}cd', ['ab', 'cd']),
+        ('(Xy7!pw).', ['Xy7!pw).']),
+        ('NAME:=v x:y', ['NAME', 'v', 'x', 'y']),
+        ('https://example.com/page#section-2', ['https', 'example.com', 'page', 'section-2']),
+    ],
+)
+def test_token_components(text: str, expected: list[str]) -> None:
+    assert components(text) == expected
+
+
+def test_bot_path_segment_is_one_component() -> None:
+    token = generated_bot_token(2)
+
+    assert components(f'https://example.com/bot{token}/getMe') == ['https', 'example.com', f'bot{token}', 'getMe']
+
+
+# Linear time on hostile inputs
+
+MEGABYTE = 1 << 20
+
+
+@pytest.mark.parametrize(
+    'unit',
+    [
+        'a',
+        'a=',
+        'password=',
+        'x://',
+        'https://a:b@',
+        '?token=a&',
+        ';pwd=a',
+        'curl -u a:b ',
+        '-u ',
+        'Authorization: Bearer a ',
+        'k="a ',
+        '[](',
+        '@:',
+        PLACEHOLDER,
+    ],
+)
+def test_every_recognizer_finishes_on_a_megabyte_of_repetition(unit: str) -> None:
+    text = unit * (MEGABYTE // len(unit))
+    view = TextView(text)
+
+    assert all(position.end <= len(text) for position in credential_positions(view))
+    found_assignments = assignments(view)
+    shaped = sum(view.is_value_shaped(*item.value, min_length=1) for item in found_assignments)
+
+    assert all(item.value[1] <= len(text) for item in found_assignments)
+    assert shaped <= len(found_assignments)
+    assert all(end <= len(text) for _, end in token_components(view))
+
+
+def test_curl_followed_by_many_user_flags_finishes() -> None:
+    text = 'curl ' + '-u a:b ' * (MEGABYTE // 7)
+
+    assert len(found(text)) == MEGABYTE // 7
+
+
+# Properties
+
+FRAGMENTS = [
+    'a',
+    'Z9',
+    ' ',
+    '\n',
+    '"',
+    "'",
+    '`',
+    '=',
+    ':',
+    ': ',
+    ';',
+    '&',
+    '?',
+    '#',
+    '@',
+    '/',
+    '[',
+    '](',
+    ')',
+    'https://',
+    'bot1:',
+    'password=',
+    'token=',
+    'curl ',
+    '-u ',
+    'Authorization: Bearer ',
+    'X-Api-Key: ',
+    PLACEHOLDER,
+    '[redacted token 12]',
+]
+hostile_texts = st.lists(st.sampled_from(FRAGMENTS), max_size=40).map(''.join)
+
+
+def covered(intervals: list[Interval] | tuple[Interval, ...]) -> set[int]:
+    return {position for start, end in intervals for position in range(start, end)}
+
+
+@given(hostile_texts)
+def test_positions_and_assignments_are_non_empty_and_never_overlap_a_placeholder(text: str) -> None:
+    view = TextView(text)
+    in_placeholder = covered(view.placeholders)
+
+    for position in credential_positions(view):
+        assert 0 <= position.start < position.end <= len(text)
+        assert not in_placeholder & set(range(position.start, position.end))
+    for item in assignments(view):
+        assert item.name[0] < item.name[1] <= item.value[0] < item.value[1] <= len(text)
+        assert not in_placeholder & set(range(*item.name))
+        assert not in_placeholder & set(range(*item.value))
+
+
+@given(hostile_texts)
+def test_credential_positions_are_sorted_and_distinct(text: str) -> None:
+    positions = credential_positions(TextView(text))
+
+    assert all(
+        (left.start, left.end, left.source) < (right.start, right.end, right.source) for left, right in pairwise(positions)
+    )
+
+
+@given(hostile_texts)
+def test_components_are_sorted_disjoint_and_inside_tokens(text: str) -> None:
+    view = TextView(text)
+    parts = token_components(view)
+
+    assert all(start < end for start, end in parts)
+    assert all(left_end <= right_start for (_, left_end), (right_start, _) in pairwise(parts))
+    assert covered(parts) <= covered(view.tokens)

@@ -1,0 +1,331 @@
+"""Recognizers of credential positions and assignments, and the components a finding widens to.
+
+A credential position is a place whose value is a credential by its position alone, whatever the
+value looks like: a URL userinfo password, a credential-named URL query or fragment value, a
+connection-string password, the password of a `curl -u` argument, the token segment of a
+`/bot<id>:<token>` URL path, and an authorization header value. An assignment is a name and its
+value in one of the forms people write configuration in. The rule stages report what these
+recognizers find, and the allowlist never vetoes a character of them, so both sides see the same
+positions. `token_components` splits every token into the components a widened finding may grow
+to, so a grown finding never swallows a name.
+
+Every recognizer treats placeholders as hard delimiters: it never anchors inside one, and no value
+it reports reaches into one.
+"""
+
+import re
+from bisect import bisect_left
+from bisect import bisect_right
+from collections.abc import Iterator
+from collections.abc import Mapping
+from dataclasses import dataclass
+from enum import StrEnum
+from types import MappingProxyType
+
+from secret_redactor._intervals import Interval
+from secret_redactor._types import Kind
+from secret_redactor.stages._text import TextView
+from secret_redactor.stages._text import Url
+from secret_redactor.stages._text import find_url
+from secret_redactor.stages._text import split_assignment
+from secret_redactor.stages._text import split_markdown
+
+CREDENTIAL_PARAMETERS: Mapping[str, Kind] = MappingProxyType(
+    {
+        'password': Kind.PASSWORD,
+        'passwd': Kind.PASSWORD,
+        'pwd': Kind.PASSWORD,
+        'pass': Kind.PASSWORD,
+        'token': Kind.TOKEN,
+        'accesstoken': Kind.TOKEN,
+        'refreshtoken': Kind.TOKEN,
+        'idtoken': Kind.TOKEN,
+        'apikey': Kind.API_KEY,
+        'key': Kind.API_KEY,
+        'auth': Kind.SECRET,
+        'secret': Kind.SECRET,
+        'clientsecret': Kind.SECRET,
+        'signature': Kind.SECRET,
+        'sig': Kind.SECRET,
+        'credential': Kind.SECRET,
+    }
+)
+"""The URL query and fragment parameter names whose values are credentials, with the kind each names.
+
+A name is looked up lowercased with `-` and `_` removed, so `access_token` and `Access-Token` both
+read as `accesstoken`.
+"""
+
+CREDENTIAL_HEADERS: Mapping[str, Kind] = MappingProxyType(
+    {
+        'x-api-key': Kind.API_KEY,
+        'api-key': Kind.API_KEY,
+        'x-auth-token': Kind.TOKEN,
+        'private-token': Kind.TOKEN,
+        'x-access-token': Kind.TOKEN,
+    }
+)
+"""The HTTP header names, besides `Authorization`, whose values are credentials, lowercased, with their kinds."""
+
+_HEADER_START = r'(?<![A-Za-z0-9_-])(?P<quote>["\']?)'
+_HEADER_SEPARATOR = r'(?P=quote)[ \t]*:[ \t]*["\']?'
+_AUTHORIZATION = re.compile(
+    _HEADER_START + r'authorization' + _HEADER_SEPARATOR + r'(?P<scheme>bearer|token|basic)[ \t]+',
+    re.ASCII | re.IGNORECASE,
+)
+_NAMED_HEADER = re.compile(
+    _HEADER_START + '(?P<name>' + '|'.join(re.escape(name) for name in CREDENTIAL_HEADERS) + ')' + _HEADER_SEPARATOR,
+    re.ASCII | re.IGNORECASE,
+)
+_CONNECTION_PASSWORD = re.compile(r'(?:(?<=;)|(?<![^\s`"\']))(?:user password|password|pwd)=', re.IGNORECASE)
+"""A connection-string password parameter: after `;` (ODBC, ADO, JDBC) or a token start (libpq)."""
+
+_CURL = re.compile(r'(?<![A-Za-z0-9_-])curl(?![A-Za-z0-9_-])', re.ASCII)
+_CURL_USER_FLAG = re.compile(r'(?<![A-Za-z0-9_-])(?:--user[ \t]+|-u[ \t]*)(?=[^\s-])', re.ASCII)
+_BOT_SEGMENT = re.compile(r'bot[0-9]+:', re.ASCII)
+_ASSIGNMENT = re.compile(
+    r'(?<![A-Za-z0-9_.-])(?P<name>[A-Za-z_][A-Za-z0-9_.-]*)(?:=|[ \t]*:=[ \t]*|:[ \t]+)',
+    re.ASCII,
+)
+"""`NAME=VALUE`, `NAME := VALUE` and `NAME: VALUE`; `export NAME=VALUE` and `.env` lines are the first form."""
+
+_QUOTED_ASSIGNMENT = re.compile(
+    r'(?P<quote>["\'])(?P<name>[A-Za-z_][A-Za-z0-9_.-]*)(?P=quote)[ \t]*:[ \t]*',
+    re.ASCII,
+)
+"""JSON-like `"name": value` and `'name': value`."""
+
+
+class CredentialSource(StrEnum):
+    """The recognizer that found a credential position."""
+
+    USERINFO = 'userinfo'
+    """The password of a URL userinfo, `scheme://user:PASS@host`."""
+    QUERY = 'query'
+    """A URL query or fragment value whose parameter name is in `CREDENTIAL_PARAMETERS`."""
+    CONNECTION_STRING = 'connection string'
+    """A `password=`, `pwd=` or `user password=` value of a connection string."""
+    CURL_USER = 'curl user'
+    """The password of the `USER:PASS` argument of `curl -u` or `curl --user`."""
+    BOT_PATH = 'bot path'
+    """The `<id>:<token>` part of a `/bot<id>:<token>` URL path segment."""
+    HEADER = 'header'
+    """The value of an `Authorization` header or of a header named in `CREDENTIAL_HEADERS`."""
+
+
+@dataclass(frozen=True, slots=True)
+class CredentialPosition:
+    """A value that is a credential by its position.
+
+    Attributes:
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+        kind: The kind the position names.
+        source: The recognizer that found it.
+    """
+
+    start: int
+    end: int
+    kind: Kind
+    source: CredentialSource
+
+
+@dataclass(frozen=True, slots=True)
+class Assignment:
+    """A name and the value assigned to it.
+
+    Attributes:
+        name: The identifier-like name.
+        value: The non-empty value, by the shared value end; without its quotes when quoted.
+    """
+
+    name: Interval
+    value: Interval
+
+
+def credential_parameter_kind(name: str) -> Kind | None:
+    """Return the kind a URL parameter name names, when it names a credential.
+
+    Args:
+        name: The parameter name as written.
+
+    Returns:
+        The kind from `CREDENTIAL_PARAMETERS`, or `None` for any other name.
+    """
+    return CREDENTIAL_PARAMETERS.get(name.lower().replace('-', '').replace('_', ''))
+
+
+def _url_positions(view: TextView, url: Url) -> Iterator[CredentialPosition]:
+    text = view.text
+    if url.password is not None:
+        yield CredentialPosition(*url.password, Kind.PASSWORD, CredentialSource.USERINFO)
+    for parameter in (*url.query, *url.fragment_parameters):
+        if parameter.value is None:
+            continue
+        kind = credential_parameter_kind(text[parameter.name[0] : parameter.name[1]])
+        if kind is not None:
+            yield CredentialPosition(*parameter.value, kind, CredentialSource.QUERY)
+    for start, end in url.path:
+        match = _BOT_SEGMENT.match(text, start, end)
+        if match is not None and match.end() < end:
+            yield CredentialPosition(start + 3, end, Kind.TOKEN, CredentialSource.BOT_PATH)
+
+
+def _header_positions(view: TextView) -> Iterator[CredentialPosition]:
+    text = view.text
+    for match in _AUTHORIZATION.finditer(text):
+        kind = Kind.PASSWORD if match['scheme'].lower() == 'basic' else Kind.TOKEN
+        yield from _header_value(view, match, kind)
+    for match in _NAMED_HEADER.finditer(text):
+        yield from _header_value(view, match, CREDENTIAL_HEADERS[match['name'].lower()])
+
+
+def _header_value(view: TextView, match: re.Match[str], kind: Kind) -> Iterator[CredentialPosition]:
+    start = match.end()
+    end = view.token_end(start)
+    if start < end and not view.overlaps_placeholder(match.start(), start):
+        yield CredentialPosition(start, end, kind, CredentialSource.HEADER)
+
+
+def _connection_positions(view: TextView) -> Iterator[CredentialPosition]:
+    for match in _CONNECTION_PASSWORD.finditer(view.text):
+        start, end = view.value_at(match.end(), parameters=True)
+        if start < end and not view.overlaps_placeholder(*match.span()):
+            yield CredentialPosition(start, end, Kind.PASSWORD, CredentialSource.CONNECTION_STRING)
+
+
+def _curl_positions(view: TextView) -> Iterator[CredentialPosition]:
+    text = view.text
+    curls = [match.start() for match in _CURL.finditer(text) if not view.overlaps_placeholder(*match.span())]
+    if not curls:
+        return
+    for match in _CURL_USER_FLAG.finditer(text):
+        flag = match.start()
+        index = bisect_right(curls, flag) - 1
+        if index < 0 or curls[index] < view.line_start(flag) or view.overlaps_placeholder(*match.span()):
+            continue
+        start, end = view.value_at(match.end())
+        colon = text.find(':', start, end)
+        if 0 <= colon < end - 1:
+            yield CredentialPosition(colon + 1, end, Kind.PASSWORD, CredentialSource.CURL_USER)
+
+
+def credential_positions(view: TextView) -> list[CredentialPosition]:
+    """Find every credential position of a text.
+
+    The positions are URL userinfo passwords; URL query and fragment values whose parameter name is
+    in `CREDENTIAL_PARAMETERS` (a value holding `&` or `;` stays whole unless what follows starts
+    the next `name=value`); connection-string `password=`, `pwd=` and `user password=` values after
+    `;` or at the start of a token, by the same parameter value end; the password after the first
+    `:` of the argument of `curl -u` or `curl --user`, with `curl` earlier on the same line; the
+    `<id>:<token>` part of a `/bot<id>:<token>` URL path segment; and the values of `Authorization:
+    Bearer|Token|Basic` and of the headers in `CREDENTIAL_HEADERS`, bare, inside `-H "..."` or
+    JSON-like, each running to a quote, backtick or whitespace.
+
+    Args:
+        view: The scanned text.
+
+    Returns:
+        The non-empty positions, sorted by start, end and source, without duplicates.
+    """
+    positions: set[CredentialPosition] = set()
+    for url in view.urls:
+        positions.update(_url_positions(view, url))
+    positions.update(_header_positions(view))
+    positions.update(_connection_positions(view))
+    positions.update(_curl_positions(view))
+    return sorted(positions, key=lambda position: (position.start, position.end, position.source))
+
+
+def assignments(view: TextView) -> list[Assignment]:
+    """Find every assignment of a text, whatever its name.
+
+    The forms are `NAME=VALUE` (which covers `export NAME=VALUE` and `.env` lines), `NAME: VALUE`
+    with a space or tab after the colon, `NAME := VALUE` with or without spaces, and JSON-like
+    `"name": value` or `'name': value`. The name matches `[A-Za-z_][A-Za-z0-9_.-]*` and is not
+    glued to a preceding name character. The value follows the shared value end and may itself be
+    a URL. An assignment whose name lies inside a URL, as a query parameter does, is left to the
+    URL. In `a=b=c` both `a` and `b` are assignments.
+
+    Args:
+        view: The scanned text.
+
+    Returns:
+        The assignments with a non-empty value, sorted by the start of the name.
+    """
+    text = view.text
+    found: list[Assignment] = []
+    for pattern in (_ASSIGNMENT, _QUOTED_ASSIGNMENT):
+        for match in pattern.finditer(text):
+            name = match.span('name')
+            if view.overlaps_placeholder(match.start(), match.end()) or view.url_containing(name[0]) is not None:
+                continue
+            value = view.value_at(match.end())
+            if value[0] < value[1]:
+                found.append(Assignment(name, value))
+    return sorted(found, key=lambda item: item.name)
+
+
+def token_components(view: TextView) -> list[Interval]:
+    """Split every token of a text into the components a widened finding may grow to.
+
+    Each token is split at Markdown link syntax (`split_markdown`). A URL splits into its scheme,
+    user, password, host, port, path segments, and the names and values of its query and fragment
+    parameters. Other text splits at an assignment with an identifier-like name (`split_assignment`)
+    into name and value, a value splits further where a `;` or `&` starts the next `name=value`
+    parameter, and the argument of `curl -u` splits into user and password. The separators between
+    components belong to none, so growing a finding to the components it touches never swallows a
+    name.
+
+    Args:
+        view: The scanned text.
+
+    Returns:
+        The non-empty components, sorted and never overlapping.
+    """
+    text = view.text
+    curl_passwords = [position.start for position in _curl_positions(view)]
+    urls = {url.start: url for url in view.urls}
+    parts: list[Interval] = []
+    for token_start, token_end in view.tokens:
+        for piece_start, piece_end in split_markdown(text, token_start, token_end):
+            url_start = find_url(text, piece_start, piece_end)
+            if url_start is None:
+                _plain_components(view, curl_passwords, piece_start, piece_end, parts)
+                continue
+            _plain_components(view, curl_passwords, piece_start, url_start, parts)
+            parts.extend(_url_components(urls[url_start]))
+    return [(start, end) for start, end in parts if start < end]
+
+
+def _url_components(url: Url) -> list[Interval]:
+    parts = [url.scheme]
+    parts += [part for part in (url.user, url.password, url.host, url.port) if part is not None]
+    parts += url.path
+    for parameter in (*url.query, *url.fragment_parameters):
+        parts.append(parameter.name)
+        if parameter.value is not None:
+            parts.append(parameter.value)
+    return parts
+
+
+def _plain_components(view: TextView, curl_passwords: list[int], start: int, end: int, parts: list[Interval]) -> None:
+    text = view.text
+    index = bisect_left(curl_passwords, start + 1)
+    if index < len(curl_passwords) and curl_passwords[index] < end:
+        password = curl_passwords[index]
+        parts.extend(((start, password - 1), (password, end)))
+        return
+    while start < end:
+        split = split_assignment(text, start, end)
+        if split is None:
+            parts.append((start, end))
+            return
+        name, (value_start, value_end) = split
+        parts.append(name)
+        boundary = view.parameter_boundary(value_start, value_end)
+        if boundary is None:
+            parts.append((value_start, value_end))
+            return
+        parts.append((value_start, boundary))
+        start = boundary + 1
