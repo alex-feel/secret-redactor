@@ -8,6 +8,7 @@ from secret_redactor import Redactor
 from secret_redactor import veto
 from secret_redactor import widen
 from secret_redactor.stages import Allowlist
+from secret_redactor.stages import Keywords
 from secret_redactor.stages import default_rules
 from tests.helpers import FakeStage
 
@@ -33,7 +34,7 @@ def test_allowlist_vetoes_harmless_shapes_and_keeps_every_credential() -> None:
     )
 
 
-def test_a_rule_finding_survives_the_veto_of_the_model_step() -> None:
+def test_a_whole_url_model_finding_is_cut_down_to_the_credential_value_a_rule_reports() -> None:
     rng = random.Random(8)
     value = synth.make_hex(rng, 32)
     text = f'see https://example.com/cb?state=1&sig={value}'
@@ -43,3 +44,19 @@ def test_a_rule_finding_survives_the_veto_of_the_model_step() -> None:
 
     assert redaction.text == f'see {text[4:].replace(value, "[redacted secret 1]")}'
     assert redaction.findings[0].stages == ('model', 'url-credentials')
+
+
+def test_a_rule_finding_survives_the_veto_of_the_model_step() -> None:
+    rng = random.Random(9)
+    value = synth.make_hex(rng, 40)
+    text = f'token for the staging database mirror in region two - {value}'
+    model = FakeStage('model', values={value: Kind.SECRET})
+    keywords = Keywords(max_gap=60)
+
+    assert (value, 'hex id') in [(text[span.start : span.end], span.kind) for span in Allowlist().detect(text)]
+    assert [text[span.start : span.end] for span in keywords.detect(text)] == [value]
+
+    redaction = Redactor([veto(model, by=Allowlist()), keywords]).redact_with_findings(text)
+
+    assert redaction.text == text.replace(value, '[redacted token 1]')
+    assert [finding.stages for finding in redaction.findings] == [('keywords',)]

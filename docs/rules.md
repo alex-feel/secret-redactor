@@ -364,15 +364,15 @@ redactor = Redactor([veto(widen(model), by=Allowlist()), *default_rules()])
 
 - the credential positions that `UrlCredentials` and `AuthHeaders` read: a URL userinfo password, a query or fragment value whose name names a credential, a connection-string password, the password of `curl -u`, the token of a `/bot<id>:<token>` path segment, and a credential header value;
 - every match of a token shape;
-- the value the `Keywords` rule reports after a naming word or a pair word, with any words between the naming word and a quoted value or a value after a separator, as in ``Token for the mirror: `...` ``;
+- the value a `Keywords` stage with its default settings reports after a naming word or a pair word, with any words between the naming word and a quoted value or a value after a separator, as in ``Token for the mirror: `...` ``;
 - the value of every assignment outside a URL, whatever its name: `NAME=...`, `export NAME=...`, `NAME: ...`, `NAME := ...` and `"name": "..."`.
 
-It finds these with the same recognizers and the same value end the rule stages use, so it marks no part of a value a rule reports. Inside a URL it also leaves three more parts unmarked: the user, because people often pass a token as the user, alone or before a fixed word as the password; the values of connection parameters such as `;user=app`; and the value of a query or fragment parameter whose name holds an identifier word of the naming words, such as `db_password`. A credential position or an assignment in a token that a placeholder borders stays unmarked too, though the rules no longer report it there. A naming word in such a token anchors nothing for `Keywords`, so its value is no exclusion.
+It finds these with the same recognizers and the same value end the rule stages use, so it marks no part of a value the rule stages report with their default settings. A `Keywords` stage with a wider `max_gap` or a lower `min_length` reports values the allowlist may mark, such as a hex value further from its naming word. That stage is a step of its own, and a veto cuts only the step it wraps, so its findings stay. Inside a URL it also leaves three more parts unmarked: the user, because people often pass a token as the user, alone or before a fixed word as the password; the values of connection parameters such as `;user=app`; and the value of a query or fragment parameter whose name holds an identifier word of the naming words, such as `db_password`. A credential position or an assignment in a token that a placeholder borders stays unmarked too, though the rules no longer report it there. A naming word in such a token anchors nothing for `Keywords`, so its value is no exclusion.
 
 The assignment exclusion has a cost: the allowlist never marks a harmless value assigned to a name, such as a commit id after `Commit:`, so a model finding there stands, and the same holds for the user name of a URL.
 
 **Settings.**
 
-- `naming_words`, default the built-in English and Russian words: the words whose values and identifier words stay unmarked. Pass the same words your `Keywords` and `KeyValues` stages use.
+- `naming_words`, default the built-in English and Russian words: the words whose values and identifier words stay unmarked. Pass the same words your `Keywords` and `KeyValues` stages use. The values after a naming word are found with the default `max_gap` and `min_length` of `Keywords`.
 - `token_shapes`, default the built-in table: the shapes whose matches stay unmarked and whose prefixes are marked. Pass the same shapes your `TokenShapes` stage uses.
 - `placeholder`: the placeholder form the redactor uses.

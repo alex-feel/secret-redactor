@@ -2,10 +2,10 @@
 
 A model reads context, and now and then it flags what only looks like a secret: a commit id, a
 digest, the host and path of a link. The allowlist marks such shapes, and `veto(model, by=Allowlist())`
-removes their characters from the model's findings. It never marks a character a rule could report
-by its position or shape: the credential positions, the token-shape matches, the values the keyword
-rule reports after a naming word, and the value of every assignment are cut out of every region it
-marks, computed by the same recognizers the rule stages use.
+removes their characters from the model's findings. It never marks a character a rule with its
+default settings could report by its position or shape: the credential positions, the token-shape
+matches, the values the keyword rule reports after a naming word, and the value of every assignment
+are cut out of every region it marks, computed by the same recognizers the rule stages use.
 """
 
 import re
@@ -120,9 +120,11 @@ class Allowlist:
     Every marked region is cut down by the exclusions: the credential positions (URL userinfo
     passwords, credential-named query and fragment values, connection-string passwords, `curl -u`
     passwords, `/bot<id>:<token>` path segments and credential header values), the token-shape
-    matches, the values the `Keywords` rule reports after a naming word or a pair word, and the
-    value of every assignment outside a URL, whatever its name. They come from the same recognizers
-    the rule stages use, so no part of a value a rule reports is ever marked.
+    matches, the values a `Keywords` stage with its default settings reports after a naming word or
+    a pair word, and the value of every assignment outside a URL, whatever its name. They come from
+    the same recognizers the rule stages use, so no part of a value the rule stages report with their
+    default settings is ever marked. A `Keywords` step with a wider window keeps its own findings,
+    because a veto cuts only the step it wraps.
 
     The stage sets `veto_only`, so a redactor accepts it only as the `by=` of a veto.
 
