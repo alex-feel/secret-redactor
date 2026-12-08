@@ -2,13 +2,17 @@
 
 The server listens on a free port of 127.0.0.1 and serves files from a mapping of paths to bytes that
 a test may change between calls. It records every path requested, so a test can show that a file was
-or was not downloaded. `use_server` points the fetch code at the server and swaps the manifest for one
-describing the served files, so the tests never reach the network.
+or was not downloaded. It can also misbehave on chosen paths: cut a body short, answer with bytes that
+are not HTTP, stay silent, stall halfway through a body, or send a body in slow pieces. `use_server`
+points the fetch code at the server and swaps the manifest for one describing the served files, so
+the tests never reach the network.
 """
 
 import hashlib
 import random
 import threading
+import time
+import urllib.request
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -24,6 +28,14 @@ from secret_redactor._manifest import ModelFile
 
 URL_PREFIX = '/files/'
 
+STALL_CEILING = 5.0
+"""The longest a silent or stalled path waits for `release` before the server hangs up.
+
+A client that waits forever therefore fails within this time instead of hanging the test run.
+"""
+
+_PIECES = 6
+
 
 @dataclass
 class ModelServer:
@@ -34,6 +46,13 @@ class ModelServer:
         files: What the server returns for each path; a path missing here gets a 404.
         truncated: Paths whose response announces the full length but ends after half of the body.
         garbled: Paths answered with bytes that are not an HTTP response.
+        silent: Paths whose request is read and then answered with nothing until `release` is set;
+            the full response follows the release.
+        stalled: Paths whose response sends its headers and half of the body, then nothing until
+            `release` is set; the rest of the body follows the release.
+        paced: Paths whose body is sent in several pieces with `pause` seconds before each one.
+        pause: The seconds a paced path waits before each piece of its body.
+        release: Set to let silent and stalled paths go on; set when the server stops.
         requests: Every path requested, in order.
     """
 
@@ -41,6 +60,11 @@ class ModelServer:
     files: dict[str, bytes]
     truncated: set[str] = field(default_factory=set[str])
     garbled: set[str] = field(default_factory=set[str])
+    silent: set[str] = field(default_factory=set[str])
+    stalled: set[str] = field(default_factory=set[str])
+    paced: set[str] = field(default_factory=set[str])
+    pause: float = 0.0
+    release: threading.Event = field(default_factory=threading.Event)
     requests: list[str] = field(default_factory=list[str])
 
 
@@ -49,9 +73,17 @@ def _handler_for(server: ModelServer) -> type[BaseHTTPRequestHandler]:
         def do_GET(self) -> None:
             path = self.path.removeprefix(URL_PREFIX)
             server.requests.append(path)
+            try:
+                self._answer(path)
+            except ConnectionError:
+                self.close_connection = True
+
+        def _answer(self, path: str) -> None:
             if path in server.garbled:
                 self.wfile.write(b'not an http response\r\n\r\n')
                 self.close_connection = True
+                return
+            if path in server.silent and not self._wait_for_release():
                 return
             body = server.files.get(path)
             if body is None:
@@ -65,7 +97,24 @@ def _handler_for(server: ModelServer) -> type[BaseHTTPRequestHandler]:
                 self.wfile.write(body[: len(body) // 2])
                 self.close_connection = True
                 return
+            if path in server.stalled:
+                self.wfile.write(body[: len(body) // 2])
+                if self._wait_for_release():
+                    self.wfile.write(body[len(body) // 2 :])
+                return
+            if path in server.paced:
+                step = -(-len(body) // _PIECES)
+                for start in range(0, len(body), step):
+                    time.sleep(server.pause)
+                    self.wfile.write(body[start : start + step])
+                return
             self.wfile.write(body)
+
+        def _wait_for_release(self) -> bool:
+            if server.release.wait(STALL_CEILING):
+                return True
+            self.close_connection = True
+            return False
 
         def log_message(self, format: str, *args: object) -> None:
             del format, args
@@ -92,6 +141,7 @@ def serve(files: dict[str, bytes]) -> Generator[ModelServer]:
     try:
         yield state
     finally:
+        state.release.set()
         httpd.shutdown()
         httpd.server_close()
         thread.join()
@@ -139,3 +189,26 @@ def use_server(monkeypatch: pytest.MonkeyPatch, server: ModelServer, files: dict
     monkeypatch.setenv('no_proxy', '127.0.0.1')
     monkeypatch.setattr(_fetch, 'DOWNLOAD_URL', server.url)
     monkeypatch.setattr(_manifest, 'FILES', manifest_for(files))
+
+
+def record_timeouts(monkeypatch: pytest.MonkeyPatch) -> list[float | None]:
+    """Record the timeout every download connection is opened with.
+
+    `urllib.request.urlopen` applies its timeout to connecting and to every read of the connection,
+    with `None` waiting without limit, so the recorded value is the wait the fetch allows a connection.
+
+    Args:
+        monkeypatch: The fixture that undoes the change after the test.
+
+    Returns:
+        The list each opened connection appends its timeout to.
+    """
+    seen: list[float | None] = []
+    urlopen = urllib.request.urlopen
+
+    def recording(url: str, *, timeout: float | None) -> object:
+        seen.append(timeout)
+        return urlopen(url, timeout=timeout)
+
+    monkeypatch.setattr(urllib.request, 'urlopen', recording)
+    return seen

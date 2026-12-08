@@ -1,4 +1,4 @@
-"""The command line: `python -m secret_redactor fetch-model DIR`.
+"""The command line: `python -m secret_redactor fetch-model DIR [--timeout SECONDS]`.
 
 The command downloads the pinned files of the default model into DIR and verifies each one. It prints
 one line per file to standard error and exits with status 1 when a file cannot be fetched.
@@ -9,7 +9,9 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+from secret_redactor._fetch import DEFAULT_TIMEOUT
 from secret_redactor._fetch import fetch_model_files
+from secret_redactor.errors import ConfigurationError
 from secret_redactor.errors import FetchError
 
 
@@ -25,7 +27,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv: The arguments after the program name; `None` reads them from `sys.argv`.
 
     Returns:
-        The exit status: 0 on success, 1 when a model file could not be fetched.
+        The exit status: 0 on success, 1 when a model file could not be fetched. Invalid arguments exit
+        with status 2.
     """
     parser = argparse.ArgumentParser(prog='python -m secret_redactor', description='Tools for secret-redactor.')
     commands = parser.add_subparsers(dest='command', required=True)
@@ -35,9 +38,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         description='Download the pinned files of the default model into DIR and verify each one.',
     )
     fetch.add_argument('directory', metavar='DIR', type=Path, help='the directory to write the model files into')
+    fetch.add_argument(
+        '--timeout',
+        metavar='SECONDS',
+        type=float,
+        default=DEFAULT_TIMEOUT,
+        help=(
+            'the seconds a connection may go without data before the fetch fails, applied to connecting and '
+            'to every read, never to the whole download (default: %(default)s; 0 waits without limit)'
+        ),
+    )
     arguments = parser.parse_args(argv)
     try:
-        fetch_model_files(arguments.directory, _report)
+        fetch_model_files(arguments.directory, _report, arguments.timeout)
+    except ConfigurationError as error:
+        fetch.error(str(error))
     except FetchError as error:
         print(f'error: {error}', file=sys.stderr)
         return 1

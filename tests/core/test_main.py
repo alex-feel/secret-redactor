@@ -2,12 +2,16 @@
 
 import subprocess
 import sys
+from concurrent import futures
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
 
 from secret_redactor.__main__ import main
+from tests.model_server import STALL_CEILING
 from tests.model_server import make_files
+from tests.model_server import record_timeouts
 from tests.model_server import serve
 from tests.model_server import use_server
 
@@ -65,6 +69,68 @@ def test_fetch_model_failure_exits_with_status_one_and_names_the_file(
     assert lines[0] == 'onnx/weights.onnx: downloaded and verified'
     assert lines[-1].startswith('error: tokenizer.json: ')
     assert len(lines) == 2
+
+
+@pytest.mark.parametrize(('arguments', 'wait'), [((), 10.0), (('--timeout', '2.5'), 2.5), (('--timeout', '0'), None)])
+def test_fetch_model_passes_the_timeout_to_every_connection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, arguments: tuple[str, ...], wait: float | None
+) -> None:
+    files = make_files(24, PATHS)
+    with serve(files) as server:
+        use_server(monkeypatch, server, files)
+        seen = record_timeouts(monkeypatch)
+
+        status = main(['fetch-model', str(tmp_path), *arguments])
+
+    assert status == 0
+    assert seen == [wait] * len(PATHS)
+
+
+def test_fetch_model_fails_a_connection_silent_longer_than_the_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files = make_files(25, PATHS)
+    with serve(files) as server:
+        use_server(monkeypatch, server, files)
+        server.silent.add('tokenizer.json')
+
+        status = main(['fetch-model', str(tmp_path), '--timeout', '0.2'])
+
+    captured = capsys.readouterr()
+    assert status == 1
+    assert captured.err.splitlines() == [
+        'onnx/weights.onnx: downloaded and verified',
+        f'error: tokenizer.json: {server.url}tokenizer.json sent no data for 0.2 seconds',
+    ]
+    assert sorted(tmp_path.rglob('*.part')) == []
+
+
+def test_fetch_model_with_a_zero_timeout_waits_through_a_stall(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    files = make_files(26, PATHS)
+    with serve(files) as server, ThreadPoolExecutor(max_workers=1) as pool:
+        use_server(monkeypatch, server, files)
+        server.stalled.add('tokenizer.json')
+
+        fetching = pool.submit(main, ['fetch-model', str(tmp_path), '--timeout', '0'])
+        done, _ = futures.wait([fetching], timeout=0.6)
+        server.release.set()
+
+        assert not done
+        assert fetching.result(timeout=STALL_CEILING) == 0
+
+    assert {path: (tmp_path / path).read_bytes() for path in PATHS} == files
+
+
+@pytest.mark.parametrize('value', ['-1', 'nan', 'inf', 'soon'])
+def test_fetch_model_rejects_a_timeout_that_is_not_a_finite_number_of_seconds(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], value: str
+) -> None:
+    with pytest.raises(SystemExit) as raised:
+        main(['fetch-model', str(tmp_path / 'model'), '--timeout', value])
+
+    assert raised.value.code == 2
+    assert 'timeout' in capsys.readouterr().err
+    assert not (tmp_path / 'model').exists()
 
 
 def test_module_runs_as_a_program_and_requires_a_command() -> None:

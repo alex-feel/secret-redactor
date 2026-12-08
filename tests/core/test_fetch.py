@@ -2,9 +2,14 @@
 
 import hashlib
 import http.client
+import inspect
+import math
 import socket
+import time
 import urllib.error
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import wait
 from pathlib import Path
 
 import pytest
@@ -13,8 +18,12 @@ from secret_redactor import _fetch
 from secret_redactor import _manifest
 from secret_redactor._fetch import fetch_model
 from secret_redactor._fetch import fetch_model_files
+from secret_redactor.errors import ConfigurationError
 from secret_redactor.errors import FetchError
+from tests.model_server import STALL_CEILING
+from tests.model_server import ModelServer
 from tests.model_server import make_files
+from tests.model_server import record_timeouts
 from tests.model_server import serve
 from tests.model_server import use_server
 
@@ -100,7 +109,7 @@ def test_reports_each_file_and_whether_it_was_downloaded(tmp_path: Path, monkeyp
     with serve(files) as server:
         use_server(monkeypatch, server, files)
 
-        fetch_model_files(tmp_path, lambda path, downloaded: reports.append((path, downloaded)))
+        fetch_model_files(tmp_path, lambda path, downloaded: reports.append((path, downloaded)), None)
 
     assert reports == [('onnx/weights.onnx', True), ('tokenizer.json', True), ('NOTICE', False)]
 
@@ -244,6 +253,121 @@ def test_fetch_model_prints_nothing(
 
     captured = capsys.readouterr()
     assert (captured.out, captured.err) == ('', '')
+
+
+SHORT_TIMEOUT = 0.2
+"""A timeout far below the server's stall ceiling, so a test of a stall finishes in a fraction of a second."""
+
+STALLS: dict[str, Callable[[ModelServer], set[str]]] = {
+    'silent after the request': lambda server: server.silent,
+    'stalled halfway through the body': lambda server: server.stalled,
+}
+
+
+def is_timeout(error: BaseException | None) -> bool:
+    if isinstance(error, urllib.error.URLError):
+        error = error.reason if isinstance(error.reason, BaseException) else None
+    return isinstance(error, TimeoutError)
+
+
+def test_the_default_timeout_is_ten_seconds(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    files = make_files(16, PATHS)
+    with serve(files) as server:
+        use_server(monkeypatch, server, files)
+        seen = record_timeouts(monkeypatch)
+
+        fetch_model(tmp_path)
+
+    assert inspect.signature(fetch_model).parameters['timeout'].default == 10.0
+    assert seen == [10.0] * len(PATHS)
+
+
+@pytest.mark.parametrize(('timeout', 'wait'), [(2.5, 2.5), (1, 1), (None, None), (0, None), (0.0, None)])
+def test_every_connection_waits_the_timeout_and_none_or_zero_waits_without_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, timeout: float | None, wait: float | None
+) -> None:
+    files = make_files(17, PATHS)
+    with serve(files) as server:
+        use_server(monkeypatch, server, files)
+        seen = record_timeouts(monkeypatch)
+
+        fetch_model(tmp_path, timeout=timeout)
+
+    assert seen == [wait] * len(PATHS)
+    assert written(tmp_path) == files
+
+
+@pytest.mark.parametrize('stall', STALLS)
+def test_a_connection_that_stalls_longer_than_the_timeout_raises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stall: str
+) -> None:
+    files = make_files(18, PATHS)
+    with serve(files) as server:
+        use_server(monkeypatch, server, files)
+        STALLS[stall](server).add('tokenizer.json')
+        started = time.monotonic()
+
+        with pytest.raises(FetchError, match=r'tokenizer\.json') as raised:
+            fetch_model(tmp_path, timeout=SHORT_TIMEOUT)
+
+        elapsed = time.monotonic() - started
+
+    assert is_timeout(raised.value.__cause__)
+    assert f'no data for {SHORT_TIMEOUT} seconds' in str(raised.value)
+    assert elapsed < STALL_CEILING
+    assert not (tmp_path / 'tokenizer.json').exists()
+    assert leftovers(tmp_path) == []
+    assert written(tmp_path) == {'onnx/weights.onnx': files['onnx/weights.onnx']}
+
+
+def test_the_timeout_bounds_each_wait_and_never_the_whole_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    files = make_files(19, PATHS)
+    files['tokenizer.json'] = bytes(range(256)) * 8
+    timeout = 0.5
+    with serve(files) as server:
+        use_server(monkeypatch, server, files)
+        server.paced.add('tokenizer.json')
+        server.pause = timeout / 5
+        started = time.monotonic()
+
+        fetch_model(tmp_path, timeout=timeout)
+
+        elapsed = time.monotonic() - started
+
+    assert elapsed > timeout
+    assert written(tmp_path) == files
+
+
+@pytest.mark.parametrize('timeout', [None, 0])
+@pytest.mark.parametrize('stall', STALLS)
+def test_without_a_timeout_a_stalled_connection_waits_until_data_comes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, timeout: float | None, stall: str
+) -> None:
+    files = make_files(20, PATHS)
+    with serve(files) as server, ThreadPoolExecutor(max_workers=1) as pool:
+        use_server(monkeypatch, server, files)
+        STALLS[stall](server).add('tokenizer.json')
+
+        fetching = pool.submit(fetch_model, tmp_path, timeout=timeout)
+        done, _ = wait([fetching], timeout=3 * SHORT_TIMEOUT)
+        server.release.set()
+
+        assert not done
+        assert fetching.result(timeout=STALL_CEILING) == tmp_path
+
+    assert written(tmp_path) == files
+
+
+@pytest.mark.parametrize('timeout', [-1, -0.5, math.nan, math.inf, -math.inf])
+def test_a_timeout_that_is_not_a_finite_number_of_seconds_raises_before_anything_is_written(
+    tmp_path: Path, timeout: float
+) -> None:
+    target = tmp_path / 'model'
+
+    with pytest.raises(ConfigurationError, match='timeout'):
+        fetch_model(target, timeout=timeout)
+
+    assert not target.exists()
 
 
 def test_a_large_file_is_hashed_across_many_reads(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

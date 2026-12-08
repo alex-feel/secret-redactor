@@ -1,5 +1,6 @@
 """Acceptance tests of fetching the default model's files and of the pins they are checked against."""
 
+import time
 from pathlib import Path
 
 import newmean_pii
@@ -45,6 +46,35 @@ def test_fetch_model_command_and_function(
     assert not (fresh / 'NOTICE').exists()
     assert sorted(tmp_path.rglob('*.part')) == []
     assert 'error: NOTICE: ' in capsys.readouterr().err
+
+
+def test_download_timeout_bounds_each_wait_not_the_whole_download(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files = make_files(32, PATHS)
+    files['tokenizer.json'] = bytes(range(256)) * 8
+    with serve(files) as server:
+        use_server(monkeypatch, server, files)
+        server.stalled.add('tokenizer.json')
+
+        with pytest.raises(FetchError, match=r'tokenizer\.json'):
+            secret_redactor.fetch_model(tmp_path / 'stalled-by-function', timeout=0.2)
+        assert main(['fetch-model', str(tmp_path / 'stalled-by-command'), '--timeout', '0.2']) == 1
+        assert sorted(tmp_path.rglob('*.part')) == []
+        assert not list(tmp_path.rglob('tokenizer.json'))
+
+        server.stalled.clear()
+        server.paced.add('tokenizer.json')
+        server.pause = 0.1
+        started = time.monotonic()
+        assert secret_redactor.fetch_model(tmp_path / 'paced-by-function', timeout=0.5) == tmp_path / 'paced-by-function'
+        assert main(['fetch-model', str(tmp_path / 'paced-by-command'), '--timeout', '0.5']) == 0
+        elapsed = time.monotonic() - started
+
+    assert elapsed > 2 * 0.5
+    for directory in ('paced-by-function', 'paced-by-command'):
+        assert {path: (tmp_path / directory / path).read_bytes() for path in PATHS} == files
+    assert 'error: tokenizer.json: ' in capsys.readouterr().err
 
 
 def test_manifest_matches_package_pins() -> None:

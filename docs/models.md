@@ -47,6 +47,20 @@ The download writes each file to a `.part` file next to its final name, hashes i
 
 The download is the only network access in the library. `NewmeanStage` and `Redactor.default` read the files from the directory you pass and never download anything, so a machine without network access runs them once you copy the fetched directory onto it.
 
+### The download timeout
+
+When a connection stops sending data, the fetch fails instead of hanging. The timeout is the number of seconds a connection may go without data, and it applies to connecting and to every read. It does not bound the whole download, so a large file on a slow link completes as long as data keeps arriving. The default is 10 seconds, the same default the model host's own Hugging Face Hub client uses for a file download: enough room for a slow network, short enough to notice a connection that went quiet. Set it with `--timeout SECONDS` on the command line or `timeout=` in Python. A value of `0` on the command line, or `0` or `None` in Python, waits without limit:
+
+```text
+python -m secret_redactor fetch-model models/pii-large --timeout 60
+```
+
+```python
+model_dir = fetch_model('models/pii-large', timeout=None)
+```
+
+A connection that goes longer than the timeout without data fails with `FetchError` naming the file. Like any other failed download, it leaves no `.part` file and no unverified file behind. A negative or non-finite timeout raises `ConfigurationError` in Python, and the command rejects it with status 2, before anything is downloaded.
+
 ## The manifest
 
 `src/secret_redactor/_manifest.py` lists the model repository, the commit the model version's tag names, the model version, and the files below with their sizes and SHA-256:
