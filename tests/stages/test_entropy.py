@@ -56,6 +56,50 @@ def test_markdown_link_syntax_splits_a_token() -> None:
     assert found(f'({SECRET})') == [SECRET]
 
 
+@pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
+def test_a_leading_opener_without_its_closer_belongs_to_the_value(opener: str, closer: str) -> None:
+    for value in (opener + SECRET[:31], opener + SECRET, f'{opener}{SECRET[:20]}({SECRET[20:30]}'):
+        for mark in ('.', ',', ''):
+            assert found(f'the value is {value}{mark} next') == [value], (value, mark)
+    assert found(f'the value is [{SECRET[:31]}) next') == [f'[{SECRET[:31]}']
+    assert found(f'the value is ({SECRET[:30]}] next') == [f'({SECRET[:30]}]']
+    nested = f'({SECRET[:20]}({SECRET[20:30]}}})'
+    assert found(f'the value is {nested} next') == [nested]
+    assert found(f'the value is {opener}{SECRET}{closer} next') == [SECRET]
+
+
+@pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
+def test_a_leading_opener_with_its_closer_is_kept_when_dropping_it_would_leave_the_value_too_short(
+    opener: str, closer: str
+) -> None:
+    value = f'{opener}{SECRET[:31]}{closer}'
+
+    assert found(f'the value is {value} next') == [value]
+
+
+@pytest.mark.parametrize('middle', [16, 1, 30])
+def test_a_value_holding_link_syntax_is_scored_whole_when_no_piece_passes(middle: int) -> None:
+    value = f'{SECRET[:middle]}]({SECRET[middle:30]}'
+
+    assert found(f'the value is {value}, next') == [value]
+    assert found(f'the value is [{value}, next') == [value]
+
+
+@pytest.mark.parametrize(
+    'link',
+    [
+        '[v2.14.0](docs/v2.14.0.md#notes-3)',
+        '[RFC-7231](specs/rfc7231.html#s-6.5)',
+        '[issue-4821](notes/incident-4821.md)',
+        '[step-3](guide/install-3.md#port-8080),',
+        '([PR#1234](../changes/1234-fix.md))',
+        '[v1.2.3](CHANGELOG.md#v123-2026-01-15)[CVE-2026-1234](advisories/x.md)',
+    ],
+)
+def test_relative_markdown_links_with_short_parts_are_left(link: str) -> None:
+    assert found(f'see {link} for details') == []
+
+
 def test_url_tokens_are_not_scored() -> None:
     assert found(f'https://example.com/download/{SECRET}/file.pdf') == []
     assert found(f'[the file](https://example.com/{SECRET})') == []
@@ -74,6 +118,13 @@ def test_a_value_with_a_separator_after_a_name_like_start_is_found_whole() -> No
 
 def test_a_long_name_with_a_short_random_value_is_found_whole() -> None:
     assert found(f'SOME_SETTING_NAME={SHORT}') == [f'SOME_SETTING_NAME={SHORT}']
+
+
+def test_an_assignment_is_judged_by_its_value_without_the_trailing_mark() -> None:
+    value = f'{synth.LOWER_ALNUM[10:25]}.'
+    whole = f'ZQ9RW4KT8YP3VM7X={value}'
+
+    assert found(f'set {whole}. next') == [whole]
 
 
 def test_a_name_with_a_regular_value_reads_as_an_assignment() -> None:

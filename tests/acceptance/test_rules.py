@@ -30,7 +30,6 @@ MIN_BITS_PER_CHAR = 4.0
 """The default entropy threshold of the `Entropy` stage, which the documented definition uses."""
 
 _NAME_LIKE_START = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?::=|[=:])')
-_URL_SCHEME = re.compile(r'[A-Za-z][A-Za-z0-9+.-]*://')
 
 
 def bits_per_char(value: str) -> float:
@@ -38,26 +37,15 @@ def bits_per_char(value: str) -> float:
     return -sum(count / len(value) * math.log2(count / len(value)) for count in counts.values())
 
 
-def classify(secret: str) -> str:
-    """Classify a generated secret by the documented definition of the entropy rule's candidates.
+def reads_as_assignment(secret: str) -> bool:
+    """Tell whether a generated secret reads as an assignment by the documented definition.
 
     Returns:
-        `url` when it holds a URL scheme, so its token is a URL and is not scored; `link` when it
-        holds Markdown link syntax `](`, so it is scored as two pieces; `opener` when it starts with
-        `[` or `(`, which is not part of the candidate; `assignment` when it opens with a name-like
-        start and `=` or `:` and its text after them is too short or too regular to be random; and
-        `plain` otherwise.
+        Whether it opens with a name-like start and `=`, `:` or `:=`, and its text after them is too
+        short or too regular to be random.
     """
-    if _URL_SCHEME.search(secret):
-        return 'url'
-    if '](' in secret:
-        return 'link'
-    if secret[0] in '[(':
-        return 'opener'
     start = _NAME_LIKE_START.match(secret)
-    if start is not None and bits_per_char(secret[start.end() :]) < MIN_BITS_PER_CHAR:
-        return 'assignment'
-    return 'plain'
+    return start is not None and bits_per_char(secret[start.end() :]) < MIN_BITS_PER_CHAR
 
 
 def covered(redactor: Redactor, text: str) -> set[int]:
@@ -67,24 +55,20 @@ def covered(redactor: Redactor, text: str) -> set[int]:
 def test_32_char_secret_followed_by_punctuation_is_caught() -> None:
     rng = random.Random(SEED)
     redactor = Redactor(default_rules())
-    classes: Counter[str] = Counter()
+    assignments = 0
     for index in range(DRAWS):
         secret = synth.make_password(rng, 32)
         text = f'the new value is {secret}{MARKS[index % len(MARKS)]} keep it safe'
         start = len('the new value is ')
         offsets = set(range(start, start + 32))
-        kind = classify(secret)
-        classes[kind] += 1
         found = covered(redactor, text)
-        if kind == 'plain':
-            assert offsets <= found, secret
-        elif kind == 'opener':
-            assert offsets - {start} <= found, secret
-            assert start not in found, secret
-        elif kind == 'assignment':
+        if reads_as_assignment(secret):
+            assignments += 1
             assert not offsets & found, secret
+        else:
+            assert offsets <= found, secret
 
-    assert classes['assignment'] <= DRAWS // 100, classes
+    assert assignments <= DRAWS // 100, assignments
 
 
 def unquoted_value(password: str) -> str:
