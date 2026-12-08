@@ -203,6 +203,14 @@ def test_an_assignment_whose_name_names_a_secret_is_never_reported_whole(name: s
     assert found(f'{name}=LONG_SETTING_VALUE_FOR_THE_SERVICE_10') == []
 
 
+@pytest.mark.parametrize('middle', [4, 12])
+def test_a_secret_named_value_holding_link_syntax_keeps_its_name_out(middle: int) -> None:
+    value = f'{SHORT[:middle]}]({SHORT[middle:20]}'
+
+    assert found(f'DB_PASSWORD={value}') == [value]
+    assert found(f'Server=db.example.com;Database=orders;Uid=app;Pwd={value};') == []
+
+
 def test_an_assignment_whose_name_names_no_secret_is_still_scored_whole() -> None:
     assert found(f'API_KEY_PROD={SHORT}') == [f'API_KEY_PROD={SHORT}']
 

@@ -91,6 +91,16 @@ def test_the_tokens_after_a_parameter_name_of_several_words_stay_in_the_connecti
     assert pieces('Data Source=db;User ID=app;Options=Xy7#mQ2') == [(value, None) for value in continued]
 
 
+def test_a_name_of_three_words_carries_the_connection_string_to_the_token_after_it() -> None:
+    expected = ['Data', 'db', 'Persist', 'Security', 'False', 'Xy7#mQ2']
+
+    assert pieces('Data Source=db;Persist Security Info=False;Options=Xy7#mQ2') == [(value, None) for value in expected]
+
+
+def test_parameters_inside_a_url_make_no_connection_string() -> None:
+    assert pieces('LINK=https://example.com/p?a=1;b=2;token=Xy7#mQ2') == []
+
+
 def test_a_token_that_a_placeholder_borders_splits_at_no_assignment_or_parameter() -> None:
     assert pieces(f'{PLACEHOLDER}Password=Xy7#mQ2') == [('Password=Xy7#mQ2', None)]
     assert pieces(f'Host=db;Port=1;Pwd=Xy7#mQ2{PLACEHOLDER}') == [('Host=db;Port=1;Pwd=Xy7#mQ2', None)]

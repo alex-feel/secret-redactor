@@ -15,7 +15,8 @@ link's label is a piece of its
 own, and a link target is no candidate at all: a relative target is a path in the same document set,
 and an absolute one is a URL, which the URL rules judge. A `](` with no link around it splits the
 token too, but the token is also scored whole when none of its pieces passes, because generated
-passwords hold brackets.
+passwords hold brackets; the whole token carries its value when it opens with an assignment, and a
+token of a connection string is never scored whole.
 
 A leading `[` or `(` is set aside as punctuation only when the token holds link syntax or the
 bracket's matching closer ends the token, and even then it is taken back when leaving it out would
@@ -25,10 +26,15 @@ A connection string is read one parameter at a time: a piece that is one splits 
 parameter starts, and each parameter gives its value alone, so a host, a port, a database name or
 a user name is never part of a candidate with the value next to it. A piece is a connection string
 when a `,` in it starts a parameter of the Redis client form, when a `;` in it starts a parameter
-whose name has several words, or when it opens with a parameter name and `=` (or with the `};`
-that ends a braced value) and two `;` in it start parameters. Generated passwords hold `;` and
-`=`, so a piece with fewer such marks is read as one value: a connection string of two parameters
-in one token reads as an assignment whose value runs to the end of the token.
+whose name has several words, when it continues such a name from the token before it, or when it
+opens with a parameter name and `=` (or with the `};` that ends a braced value) and either two `;`
+in it start parameters or one `;` starts a parameter whose name names a secret, as `;Password=`
+does. Generated passwords hold `;` and `=`, so a piece with fewer such marks is read as one value:
+a token of two parameters whose second names no secret reads as an assignment whose value runs to
+the end of the token.
+
+A piece that a placeholder borders splits at no assignment name and no connection-string
+parameter, because no rule anchors in a token that a placeholder borders; it is a candidate whole.
 """
 
 import re
@@ -264,6 +270,22 @@ def _piece_candidates(view: TextView, start: int, end: int, *, continued: bool) 
     return tuple(candidates)
 
 
+def _whole(view: TextView, start: int, end: int, *, continued: bool) -> Candidate | None:
+    """Return a token holding `](` with no link around it as one candidate, when it is no connection string.
+
+    The candidate carries its value when the token opens with an assignment, so a rule judges the
+    value by itself and never masks a name with it.
+
+    Returns:
+        The candidate, or `None` for a token of a connection string.
+    """
+    if view.touches_placeholder(start, end):
+        return Candidate((start, end), None)
+    if _connection_boundaries(view, start, end, continued=continued) is not None:
+        return None
+    return _candidate(view.text, start, end)
+
+
 def _continues_a_name(view: TextView, start: int, end: int, *, continued: bool) -> bool:
     """Tell whether the token after this one continues a parameter name of several words.
 
@@ -311,10 +333,10 @@ def token_candidates(view: TextView) -> Iterator[TokenCandidates]:
             for index, piece in enumerate(pieces)
             for candidate in _piece_candidates(view, *piece, continued=continued and index == 0)
         )
-        continued = _continues_a_name(view, start, end, continued=continued)
         whole = None
         if not linked and text.find('](', start, end) >= 0 and find_url(text, start, end) is None:
-            whole = Candidate((start + 1 if text[start] in _CLOSERS else start, end), None)
+            whole = _whole(view, start + 1 if text[start] in _CLOSERS else start, end, continued=continued)
+        continued = _continues_a_name(view, start, end, continued=continued)
         if candidates or whole is not None:
             yield TokenCandidates((start, end), candidates, whole)
 

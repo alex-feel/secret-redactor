@@ -175,6 +175,17 @@ def test_a_named_assignment_keeps_its_setting_name(template: str) -> None:
         assert [text[finding.start : finding.end] for finding in findings] == [value], text
 
 
+def test_a_value_holding_link_syntax_masks_neither_a_setting_name_nor_a_host() -> None:
+    rng = random.Random(SEED + 5)
+    redactor = Redactor(default_rules())
+    value = f'{synth.random_string(rng, synth.ALNUM, 4)}]({synth.random_string(rng, synth.ALNUM, 14)}'
+
+    assert redactor.redact(f'DB_PASSWORD={value}') == 'DB_PASSWORD=[redacted password 1]'
+    assert redactor.redact(f'Server=db.example.com;Database=orders;Uid=app;Pwd={value};') == (
+        'Server=db.example.com;Database=orders;Uid=app;Pwd=[redacted password 1];'
+    )
+
+
 def test_generated_named_assignments_mask_the_value_and_never_the_name() -> None:
     rng = random.Random(SEED + 4)
     redactor = Redactor(default_rules())
