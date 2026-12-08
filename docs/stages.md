@@ -43,7 +43,7 @@ A stage that raises fails the call the same way: the exception becomes a `StageE
 Two attributes change how the redactor treats a stage. The redactor reads them from the object, so the library never needs to import your stage's class.
 
 - **`placeholder`.** A stage that recognizes placeholders, for example to skip text that is already redacted, exposes the `PlaceholderFormat` it recognizes. The redactor refuses the stage when its form differs from the redactor's own, because both sides must recognize the same placeholders.
-- **`veto_only`.** A stage that sets `veto_only = True` marks harmless regions and may serve only as the `by=` of a `veto` or a `confirm`. The redactor refuses it as a finding step.
+- **`veto_only`.** A stage that sets `veto_only = True` marks harmless regions for a `veto`. The redactor refuses it as a finding step.
 
 ## Resources
 

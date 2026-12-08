@@ -78,7 +78,7 @@ A value is the exact text of a region. All regions with the same value get one k
 2. among those, the finding from the earliest top-level step wins;
 3. within one step, the longest finding wins, then the leftmost.
 
-So the list order decides between two specific kinds, and you control it. When a stage returns several spans that tie on all of the above, the stage run order and then the kind word decide, so the result never depends on the order a stage returned its spans in.
+So the list order decides between two specific kinds, and you control it. The result never depends on the order in which a stage returns its spans.
 
 ## Repeated values
 
