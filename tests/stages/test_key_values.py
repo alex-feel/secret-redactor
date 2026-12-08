@@ -53,6 +53,7 @@ def test_names_split_at_separators_and_camel_case(name: str, components: list[st
         ('GITHUB_CREDENTIALS', Kind.SECRET),
         ('DB_PASS', Kind.SECRET),
         ('access_token', Kind.TOKEN),
+        ('PASS_WORD', Kind.PASSWORD),
     ],
 )
 def test_secret_names_give_the_kind_of_their_last_naming_word(name: str, kind: Kind) -> None:

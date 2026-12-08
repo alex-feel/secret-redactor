@@ -83,6 +83,7 @@ def test_naming_words_match_only_as_whole_words(text: str) -> None:
         f'password:{VALUE}',
         f'password = {VALUE}',
         f'password := {VALUE}',
+        f'password:={VALUE}',
         f'password - {VALUE}',
         f'password — {VALUE}',
         f'password: "{VALUE}"',
@@ -100,6 +101,13 @@ def test_naming_words_match_only_as_whole_words(text: str) -> None:
 )
 def test_quoted_separated_and_unquoted_values_are_found(text: str) -> None:
     assert found(text) == [(VALUE, Kind.PASSWORD)]
+
+
+def test_an_unquoted_value_must_stand_apart_from_the_naming_word_and_its_connector() -> None:
+    assert found(f'password,{VALUE}') == []
+    assert found(f'the password is-{VALUE}') == []
+    assert found(f'password :{VALUE}') == [(VALUE, Kind.PASSWORD)]
+    assert found(f'password for self- {VALUE}') == []
 
 
 def test_one_trailing_sentence_mark_of_an_unquoted_token_is_stripped() -> None:
@@ -132,6 +140,7 @@ def test_a_long_plain_word_straight_after_the_naming_word_is_no_value() -> None:
 
 def test_short_quoted_and_separated_texts_are_no_candidates() -> None:
     assert found(f'password for "app" and "db" is `{VALUE}`') == [(VALUE, Kind.PASSWORD)]
+    assert found(f'password "pa!" for the admin user "{VALUE}"') == [(VALUE, Kind.PASSWORD)]
     assert found(f'password expires at 10:30, the new one: `{VALUE}`') == [(VALUE, Kind.PASSWORD)]
 
 
@@ -167,6 +176,9 @@ def test_naming_words_inside_or_beside_placeholders_anchor_nothing() -> None:
     assert found(f'[redacted password 1]: {VALUE}') == []
     assert found(f'[redacted token 1]password: {VALUE}') == []
     assert found(f'passwords[redacted token 1]: {VALUE}') == []
+    assert found(f'[redacted token 1]db-password: {VALUE}') == []
+    assert found(f'[redacted token 1]creds admin:{VALUE}') == []
+    assert found(f'[redacted token 1]x-creds admin:{VALUE}') == []
 
 
 def test_a_value_bordering_a_placeholder_is_not_reported() -> None:
@@ -195,6 +207,7 @@ def test_pair_words_give_the_password_after_the_user(text: str) -> None:
     'text',
     [
         'creds https://example.com/files',
+        'creds https://example.com/files?id=7&page=2',
         'credentials in /etc/app/secrets',
         'login admin then logout',
         'login: admin',

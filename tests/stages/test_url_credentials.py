@@ -114,6 +114,7 @@ def test_min_length_below_one_is_a_configuration_error() -> None:
 
 def test_a_value_bordering_a_placeholder_is_not_reported() -> None:
     assert found('Server=db;Password=[redacted password 1]x;') == []
+    assert found('Server=db;Password=abc[redacted password 1];Encrypt=true') == []
 
 
 def test_the_rest_of_a_url_cut_by_a_placeholder_yields_nothing() -> None:

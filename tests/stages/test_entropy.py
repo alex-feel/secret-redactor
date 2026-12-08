@@ -95,8 +95,17 @@ def test_long_identifiers_without_digits_are_left(identifier: str) -> None:
 
 
 def test_values_without_a_letter_or_without_a_digit_are_left() -> None:
-    assert found(synth.random_string(RNG, synth.DIGITS + '-:/.', 40)) == []
-    assert found(synth.random_string(RNG, synth.LETTERS + '-_+', 40)) == []
+    lenient = Entropy(min_bits_per_char=3.0)
+
+    assert found(synth.random_string(RNG, synth.DIGITS + '-:/.', 40), lenient) == []
+    assert found(synth.random_string(RNG, synth.LETTERS + '-_+', 40), lenient) == []
+    assert found(synth.random_string(RNG, synth.LETTERS + synth.DIGITS, 40), lenient) != []
+
+
+def test_the_threshold_is_reached_at_equality() -> None:
+    value = ''.join(random.Random(2).sample(synth.ALNUM, 32))
+
+    assert found(value, Entropy(min_bits_per_char=5.0)) == [value]
 
 
 def test_hexadecimal_ids_digests_uuids_and_package_files_are_left() -> None:
@@ -111,8 +120,10 @@ def test_hexadecimal_ids_digests_uuids_and_package_files_are_left() -> None:
         'quickcache_plus-12.4.0rc1-1-cp313-cp313-manylinux_2_17_x86_64.whl',
         'textflow_reader-3.14.159b2.tar.gz',
     ]
+    lenient = Entropy(min_bits_per_char=3.0)
     for text in texts:
-        assert found(text) == [], text
+        assert found(text, lenient) == [], text
+    assert found(f'{texts[0]}g', lenient) == [f'{texts[0]}g']
 
 
 def test_harmless_shapes_must_match_the_whole_value() -> None:
