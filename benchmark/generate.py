@@ -1,4 +1,4 @@
-"""The benchmark's labelled cases, generated from a seed.
+"""The benchmark's labeled cases, generated from a seed.
 
 `generate(seed, size)` returns `size` cases. Case `i` takes its category from `CATEGORIES` in turn
 and its language from `LANGUAGES` once every category has had a turn, so any size of at least
@@ -69,7 +69,7 @@ LONG_MESSAGE_LENGTH = 3700
 """The length of the ordinary chat a long message writes before its last sentence, which holds the secret."""
 
 type Secret = tuple[int, int, str]
-"""A labelled secret: its start and end offsets in the text and its kind."""
+"""A labeled secret: its start and end offsets in the text and its kind."""
 
 _VOCABULARIES: dict[str, ModuleType] = {'en': vocab_en, 'ru': vocab_ru}
 _SHAPES = builtin_token_shapes()
@@ -99,7 +99,7 @@ _DOC_LABELS = ('the docs', 'the reference', 'this guide', 'the release notes')
 
 @dataclass(frozen=True, slots=True)
 class Case:
-    """One labelled text of the benchmark.
+    """One labeled text of the benchmark.
 
     Attributes:
         id: A name unique within the generated set.
@@ -436,7 +436,7 @@ def _case(seed: int, index: int) -> Case:
 
 
 def generate(seed: int = DEFAULT_SEED, size: int = DEFAULT_SIZE) -> list[Case]:
-    """Generate the benchmark's labelled cases.
+    """Generate the benchmark's labeled cases.
 
     Args:
         seed: The seed every case derives its randomness from.

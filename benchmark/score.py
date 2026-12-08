@@ -1,4 +1,4 @@
-"""The benchmark's metrics, and the scoring of predicted spans against labelled cases.
+"""The benchmark's metrics, and the scoring of predicted spans against labeled cases.
 
 A prediction is the list of spans a configuration reports for a case's text, as start and end
 offsets, plus whether redacting the redacted text changed it. The metrics are defined as follows.
@@ -208,7 +208,7 @@ def score_case(
     """Score one case.
 
     Args:
-        case: The labelled case.
+        case: The labeled case.
         prediction: What a configuration reported for it.
         caught_fraction: The covered fraction every secret must reach for the case to count as caught.
         placeholder: The placeholder form that existing placeholders in the text are written in.
@@ -260,7 +260,7 @@ def score(
     """Score a set of cases.
 
     Args:
-        cases: The labelled cases.
+        cases: The labeled cases.
         predictions: One prediction per case, in the same order.
         caught_fraction: The covered fraction every secret must reach for a case to count as caught.
         placeholder: The placeholder form that existing placeholders in the texts are written in.

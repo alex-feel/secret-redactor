@@ -12,7 +12,7 @@ The `benchmark/` directory at the repository root measures how well a pipeline f
 | `language` | `ru`, `en` or `mixed` |
 | `category` | what the case tests, from the tables below |
 | `text` | the text a pipeline receives |
-| `secrets` | the labelled secrets as `(start, end, kind)`, with code-point offsets into `text`; empty for a negative case |
+| `secrets` | the labeled secrets as `(start, end, kind)`, with code-point offsets into `text`; empty for a negative case |
 
 The cases take the categories in turn, and the language changes after each full round of categories, so a set holds every category in every language once it has at least three rounds of cases. Each case seeds its own random generator from the seed and its index. A smaller set is therefore the start of a larger one with the same seed, and the cases do not depend on the process's hash seed or on the order you generate them in. The provider-token cases take the built-in token shapes in turn, one shape per round of categories, so the default set holds a token of every shape.
 
