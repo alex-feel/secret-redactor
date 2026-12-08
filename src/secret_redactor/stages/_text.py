@@ -325,12 +325,6 @@ def _parameters(text: str, start: int, end: int) -> tuple[Parameter, ...]:
 
 
 def _host_and_port(text: str, start: int, end: int) -> tuple[Interval | None, Interval | None]:
-    if start < end and text[start] == '[':
-        close = text.find(']', start, end)
-        if close >= 0:
-            if text.startswith(':', close + 1, end):
-                return (start, close + 1), _optional(close + 2, end)
-            return (start, close + 1), None
     colon = text.rfind(':', start, end)
     if colon >= 0 and colon + 1 < end and text[colon + 1 : end].isascii() and text[colon + 1 : end].isdigit():
         return _optional(start, colon), (colon + 1, end)
