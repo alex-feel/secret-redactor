@@ -84,6 +84,7 @@ def test_the_last_label_word_of_a_link_is_still_scored() -> None:
 
 def test_a_label_opened_on_another_line_makes_no_link() -> None:
     assert found(f'[the release\nnotes]({SECRET})') == [SECRET]
+    assert found(f'see a](b) [the release\nnotes]({SECRET})') == [SECRET]
 
 
 @pytest.mark.parametrize(
@@ -117,6 +118,10 @@ def test_a_part_with_digits_before_letters_is_no_identifier_part() -> None:
     assert found('see build_v2_release_candidate_final now', LENIENT) == []
     assert found('see build_2v_release_candidate_final now', LENIENT) == ['build_2v_release_candidate_final']
     assert found('see build_v2_release__candidate_final now', LENIENT) == ['build_v2_release__candidate_final']
+
+
+def test_two_parts_are_not_identifier_like() -> None:
+    assert found('see releasecandidate20_finalbuildnumber7 now', LENIENT) == ['releasecandidate20_finalbuildnumber7']
 
 
 @pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
