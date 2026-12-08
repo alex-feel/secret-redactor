@@ -1,6 +1,7 @@
 """Acceptance test that a failing stage fails the whole call and returns nothing."""
 
 import asyncio
+import threading
 from collections.abc import Callable
 from collections.abc import Coroutine
 from typing import Any
@@ -67,9 +68,23 @@ def test_interrupts_pass_through_untouched() -> None:
 
 
 async def test_cancelled_call_returns_nothing() -> None:
-    redactor = Redactor([FakeStage('rules', values={'hunter-two-9x': Kind.PASSWORD})])
-    task = asyncio.create_task(redactor.aredact(TEXT))
-    task.cancel()
+    started = threading.Event()
+    release = threading.Event()
 
-    with pytest.raises(asyncio.CancelledError):
-        await task
+    def blocking(_text: str) -> list[Span]:
+        started.set()
+        release.wait()
+        return []
+
+    stage = FakeStage('slow', values={'hunter-two-9x': Kind.PASSWORD}, find=blocking)
+    redactor = Redactor([stage])
+    task = asyncio.create_task(redactor.aredact(TEXT))
+    try:
+        assert await asyncio.to_thread(started.wait, 10)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert task.cancelled()
+    finally:
+        release.set()
+    assert stage.calls == [TEXT]
