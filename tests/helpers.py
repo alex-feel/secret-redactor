@@ -21,7 +21,8 @@ def check_redaction(text: str, redaction: Redaction, *, min_repeat_length: int =
     kind's new numbers run from one past the highest existing number, in order of first occurrence.
     Two findings share a placeholder exactly when they replace the same text. Every occurrence of a
     found value of at least `min_repeat_length` characters that no letter or digit touches overlaps a
-    finding or an existing placeholder.
+    finding or an existing placeholder, and a copy, a finding no stage made, is such an occurrence of
+    a value some stage found.
 
     Args:
         text: The input text.
@@ -66,6 +67,12 @@ def check_redaction(text: str, redaction: Redaction, *, min_repeat_length: int =
             glued = (at > 0 and text[at - 1].isalnum()) or (end < len(text) and text[end].isalnum())
             assert glued or any(start < end and at < stop for start, stop in taken)
             at = text.find(value, at + 1)
+    found_values = {text[f.start : f.end] for f in findings if f.stages}
+    for copy in (f for f in findings if not f.stages):
+        assert text[copy.start : copy.end] in found_values
+        assert copy.end - copy.start >= min_repeat_length
+        assert not (copy.start > 0 and text[copy.start - 1].isalnum())
+        assert not (copy.end < len(text) and text[copy.end].isalnum())
 
 
 class FakeStage:

@@ -62,7 +62,13 @@ def test_widened_and_vetoed_steps_keep_the_invariants(model: tuple[str, list[Spa
     allow_spans = [span for span in other[1] if span.end <= len(text)]
     redactor = Redactor([veto(widen(FakeStage('model', spans=spans)), by=FakeStage('allow', spans=allow_spans))])
 
-    check_redaction(text, redactor.redact_with_findings(text))
+    redaction = redactor.redact_with_findings(text)
+
+    check_redaction(text, redaction)
+    vetoed = {offset for span in allow_spans for offset in range(span.start, span.end)}
+    for finding in redaction.findings:
+        if finding.stages:
+            assert vetoed.isdisjoint(range(finding.start, finding.end))
 
 
 @given(st.lists(PLANTED, min_size=1, max_size=4, unique=True), st.lists(st.text(CARRIER, max_size=10), min_size=5, max_size=5))
