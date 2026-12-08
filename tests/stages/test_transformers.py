@@ -307,7 +307,9 @@ def test_two_threads_detecting_at_once_match_sequential_calls(tmp_path: Path) ->
     from concurrent.futures import ThreadPoolExecutor
 
     words = [*WORDS, *TAG_BY_WORD]
-    stage = classifier()(write_random_model(tmp_path, words, seed=7), {'SECRET': 'secret', 'PERSON': 'person'})
+    # With no `O` tag the random model tags every token, so every text yields spans to compare.
+    model_dir = write_random_model(tmp_path, words, seed=7, tags=('B-SECRET', 'I-SECRET', 'B-PERSON', 'I-PERSON'))
+    stage = classifier()(model_dir, {'SECRET': 'secret', 'PERSON': 'person'})
     texts = [' '.join(words[index:] + words[:index]) for index in range(len(words))]
     sequential = [stage.detect(text) for text in texts]
 
@@ -317,7 +319,21 @@ def test_two_threads_detecting_at_once_match_sequential_calls(tmp_path: Path) ->
         results = [forward.result(), list(reversed(backward.result()))]
 
     assert results == [sequential, sequential]
-    assert any(sequential)
+    assert all(sequential)
+
+
+def test_the_stage_loads_and_detects_without_network_access(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import socket
+
+    def refuse(self: socket.socket, address: object) -> None:
+        del self, address
+        raise AssertionError('the stage opened a network connection')
+
+    monkeypatch.setattr(socket.socket, 'connect', refuse)
+    directory = tagging_model(tmp_path)
+
+    with classifier()(directory, LABELS) as stage:
+        assert stage.detect(TEXT) == TEXT_SPANS
 
 
 @pytest.mark.parametrize('model_dir', ['absent', 'bert-base-cased'])

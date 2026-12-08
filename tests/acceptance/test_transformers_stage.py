@@ -1,7 +1,7 @@
 """The transformers stage reports a model's labels as the kinds the caller maps them to.
 
 The model is a tiny BERT token classifier with seeded random weights, built in a temporary directory,
-so its tags are arbitrary but fixed. Whatever it tags, the labels the mapping names come back as their
+so its tags are arbitrary. Whatever it tags, the labels the mapping names come back as their
 kinds, the labels it leaves out never come back, and every span is a run of whole tokens of the
 original text.
 """
@@ -28,6 +28,8 @@ TEXTS = (
     'rotate it Ann , the password is KqLp8v and базы',
 )
 LABELS = {'SECRET': Kind.PASSWORD, 'PERSON': 'person'}
+TAGS = ('B-SECRET', 'I-SECRET', 'B-PERSON', 'I-PERSON')
+"""The random model's tags; with no `O` tag it tags every token, so both labels show up in the texts."""
 
 
 def token_edges(text: str, model_dir: Path) -> tuple[set[int], set[int]]:
@@ -40,7 +42,7 @@ def token_edges(text: str, model_dir: Path) -> tuple[set[int], set[int]]:
 def test_transformers_stage_maps_labels(tmp_path: Path) -> None:
     from secret_redactor.stages.transformers import TransformersTokenClassifier
 
-    model_dir = write_random_model(tmp_path, WORDS, seed=11)
+    model_dir = write_random_model(tmp_path, WORDS, seed=11, tags=TAGS)
     everything = TransformersTokenClassifier(model_dir, LABELS)
     secrets_only = TransformersTokenClassifier(model_dir, {'SECRET': Kind.PASSWORD})
 
