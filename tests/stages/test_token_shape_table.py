@@ -103,7 +103,7 @@ def test_pattern_passes_the_shape_lint(shape: TokenShape) -> None:
     assert lint_violations(shape.pattern) == []
 
 
-@pytest.mark.parametrize('name', ['_MARKER', '_BASE64_LINE', '_HEADER_LINE'])
+@pytest.mark.parametrize('name', ['_MARKER', '_BASE64_LINE', '_HEADER_LINE', '_GLUED_BODY'])
 def test_private_key_patterns_pass_the_shape_lint(name: str) -> None:
     pattern: re.Pattern[str] = getattr(private_keys, name)
     assert lint_violations(pattern.pattern) == []
@@ -189,7 +189,8 @@ def test_reviewed_overrides_and_sample_kinds() -> None:
     assert kinds['openai-api-key'] == Kind.API_KEY
     assert kinds['aws-access-token'] == Kind.TOKEN
     assert kinds['telegram-bot-token'] == Kind.TOKEN
-    assert set(KIND_OVERRIDES) == {'mailgun-private-api-token', 'age-secret-key'}
+    assert kinds['heroku-api-key-v2'] == Kind.API_KEY
+    assert set(KIND_OVERRIDES) == {'mailgun-private-api-token', 'age-secret-key', 'heroku-api-key-v2'}
 
 
 def test_the_vault_service_shape_keeps_only_its_prefixed_branch() -> None:
