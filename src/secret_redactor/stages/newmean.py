@@ -84,6 +84,8 @@ class NewmeanStage:
 
     def close(self) -> None:
         """Release the loaded model. Calling it again does nothing."""
+        if self._closed:
+            return
         self._closed = True
         self._model.close()
 

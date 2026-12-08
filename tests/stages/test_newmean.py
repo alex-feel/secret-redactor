@@ -178,7 +178,7 @@ def test_close_releases_the_vendor_model_and_later_calls_fail(fake_vendor: FakeV
     stage.close()
     stage.close()
 
-    assert fake_vendor.redactors[0].close_calls >= 1
+    assert fake_vendor.redactors[0].close_calls == 1
     with pytest.raises(RedactorClosedError, match='newmean'):
         stage.detect('text')
     assert fake_vendor.redactors[0].texts == []
