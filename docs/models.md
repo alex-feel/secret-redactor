@@ -173,14 +173,14 @@ The other settings:
 
 - `window` is the most tokens the model reads at once, the opening and closing tokens included. When you leave it out, the stage takes the smaller of the tokenizer's `model_max_length` and the configuration's `max_position_embeddings`. Some models count extra slots in `max_position_embeddings`, so when the tokenizer sets no `model_max_length`, pass the length the model was trained on.
 - `stride` is the number of tokens consecutive windows share, a quarter of the window by default, rounded down.
-- `device` is the PyTorch device the model runs on, `cpu` by default.
+- `device` is the PyTorch device the model runs on, `cpu` by default. A device PyTorch cannot use, such as an unknown device type or `cuda` with the CPU-only wheels described below, raises `ConfigurationError` with the PyTorch error as its cause.
 - `name` is the stage name, `transformers` by default.
 
 The stage reads only the directory you give it. It never downloads anything, so a Hugging Face Hub id such as `bert-base-cased` raises `ModelFilesError` unless a directory of that name exists. To use a model from the Hub, download it once, for example with `hf download <repo> --local-dir models/second-model`, and pass the directory.
 
 The tokenizer must be a fast tokenizer, one that the tokenizers package runs, because only a fast tokenizer reports where each token sits in the text. A directory with a `tokenizer.json`, or with vocabulary files that transformers converts to a fast tokenizer, works; a tokenizer that only has a slow implementation raises `ConfigurationError`. The windows open with the tokenizer's classification token, or its beginning-of-sequence token when it has none, close with its separator token or end-of-sequence token, and pad with its padding token; a tokenizer missing one of the three raises `ConfigurationError` naming it. The stage ignores any truncation or padding the tokenizer files set, so it never cuts a text short.
 
-Building the stage raises `ModelFilesError` when the path is not a directory, when the directory holds no tokenizer files, or when transformers cannot load the configuration, the weights or the tokenizer. In the last case the transformers error is the cause of the `ModelFilesError` and its message is quoted. Weights saved in 16-bit floating point work, because the stage converts the model's scores to 32-bit floats before it decodes them.
+Building the stage raises `ModelFilesError` when the path is not a directory, when the directory holds no tokenizer files, when the `id2label` of `config.json` does not number its tags from 0 without gaps, or when transformers cannot load the configuration, the weights or the tokenizer. In the last case the transformers error is the cause of the `ModelFilesError` and its message is quoted. Weights saved in 16-bit floating point work, because the stage converts the model's scores to 32-bit floats before it decodes them.
 
 The stage runs the model in evaluation mode under `torch.inference_mode()`, with 64-bit `input_ids` and `attention_mask`. It does not use the transformers `pipeline`: the pipeline groups tokens into words by a fallback guess when the tokenizer has no subword prefix, and it merges the chunks of a long text in its own way rather than by the edge-distance rule below.
 

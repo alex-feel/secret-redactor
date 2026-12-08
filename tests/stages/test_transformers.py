@@ -289,6 +289,17 @@ def test_the_model_and_its_inputs_go_to_the_given_device(forwards: Forwards, tmp
     assert forwards.devices == [('meta', 'meta')]
 
 
+# `gpu` names no device type, and torch reaches no device 999 of any kind, whether or not the
+# installed build supports CUDA.
+@pytest.mark.parametrize('device', ['gpu', 'cuda:999'])
+def test_a_device_pytorch_cannot_run_on_is_a_configuration_error_with_its_error_as_cause(tmp_path: Path, device: str) -> None:
+    with pytest.raises(ConfigurationError, match=f"^PyTorch cannot run the model on the device '{device}': ") as raised:
+        classifier()(tagging_model(tmp_path), LABELS, device=device)
+
+    assert raised.value.__cause__ is not None
+    assert str(raised.value.__cause__) in str(raised.value)
+
+
 def test_forward_calls_from_several_threads_run_one_at_a_time(forwards: Forwards, tmp_path: Path) -> None:
     from concurrent.futures import ThreadPoolExecutor
 
@@ -397,6 +408,15 @@ def test_files_transformers_cannot_load_are_a_model_files_error_with_its_error_a
 
     assert raised.value.__cause__ is not None
     assert str(raised.value.__cause__) in str(raised.value)
+
+
+def test_an_id2label_with_a_gap_in_its_numbering_is_a_model_files_error(tmp_path: Path) -> None:
+    directory = tagging_model(tmp_path)
+    tags = {'0': 'O', '1': 'B-SECRET', '2': 'I-SECRET', '3': 'B-PERSON', '5': 'I-PERSON'}
+    edit_json(directory / 'config.json', id2label=tags, label2id={tag: int(index) for index, tag in tags.items()})
+
+    with pytest.raises(ModelFilesError, match=r'^the id2label of config\.json does not number its tags from 0 without gaps$'):
+        classifier()(directory, LABELS)
 
 
 def test_missing_weights_are_a_model_files_error(tmp_path: Path) -> None:

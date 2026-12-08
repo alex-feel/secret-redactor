@@ -84,11 +84,13 @@ class TransformersTokenClassifier:
             name: The stage name.
 
         Raises:
-            ModelFilesError: model_dir is not a directory, holds no tokenizer files, or holds files
-                transformers cannot load; when transformers reported the problem, its error is the
-                cause.
+            ModelFilesError: model_dir is not a directory, holds no tokenizer files, holds files
+                transformers cannot load, or holds a configuration whose `id2label` does not number
+                its tags from 0 without gaps; when transformers reported the problem, its error is
+                the cause.
             ConfigurationError: The tokenizer is not a fast tokenizer, names no opening, closing or
-                padding token, or the window cannot advance past the stride.
+                padding token, the window cannot advance past the stride, or PyTorch cannot run the
+                model on device, in which case the PyTorch error is the cause.
         """
         directory = Path(model_dir)
         if not directory.is_dir():
@@ -112,10 +114,7 @@ class TransformersTokenClassifier:
         encoder.no_truncation()
         encoder.no_padding()
         self._encoder = encoder
-        self._device = torch.device(device)
-        # transformers annotates its `to` override as the unbound torch method, so type checkers
-        # misread the call; `to` moves the module in place.
-        cast(Callable[..., object], model.to)(self._device)
+        self._device = _move(model, device)
         self._model: PreTrainedModel | None = model
         self._lock = threading.Lock()
         self.name = name
@@ -191,8 +190,23 @@ def _load_model(directory: Path) -> PreTrainedModel:
     return model
 
 
+def _move(model: PreTrainedModel, device: str) -> torch.device:
+    # torch rejects an unknown device type with RuntimeError, and a device the installed build or the
+    # machine lacks with RuntimeError or, for CUDA on a build without it, AssertionError.
+    try:
+        target = torch.device(device)
+        # transformers annotates its `to` override as the unbound torch method, so type checkers
+        # misread the call; `to` moves the module in place.
+        cast(Callable[..., object], model.to)(target)
+    except (RuntimeError, AssertionError) as error:
+        raise ConfigurationError(f'PyTorch cannot run the model on the device {device!r}: {error}') from error
+    return target
+
+
 def _tags(config: PretrainedConfig) -> list[str]:
     by_index = {int(index): str(tag) for index, tag in (config.id2label or {}).items()}
+    if sorted(by_index) != list(range(len(by_index))):
+        raise ModelFilesError('the id2label of config.json does not number its tags from 0 without gaps')
     return [by_index[index] for index in range(len(by_index))]
 
 
