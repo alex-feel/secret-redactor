@@ -459,7 +459,7 @@ class Pipeline:
             problem = _span_problem(span, len(text))
             if problem is not None:
                 raise StageError(stage.name, problem)
-            kind = str(span.kind)
+            kind = str.__str__(span.kind)
             pieces.extend(_Piece(start, end, kind, index) for start, end in _cut(text, (span.start, span.end), protected))
         return pieces
 

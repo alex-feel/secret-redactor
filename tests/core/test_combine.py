@@ -25,6 +25,15 @@ from tests.helpers import FakeStage
 from tests.helpers import FormattedFakeStage
 
 
+class DisplayedKind(str):
+    """A kind word whose `str()` differs from its value, as in an enumeration that mixes `str` into `Enum`."""
+
+    __slots__ = ()
+
+    def __str__(self) -> str:
+        return 'Kinds.API_KEY'
+
+
 def regions(steps: list[Step], text: str, *, min_repeat_length: int = 4) -> list[tuple[str, str, tuple[str, ...]]]:
     pipeline = Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=min_repeat_length)
     return [(text[r.start : r.end], r.kind, r.stages) for r in pipeline.combine(text).regions]
@@ -212,6 +221,13 @@ class TestKinds:
             ('hunter-two-9', 'password', ('first',)),
             ('hunter-two-9', 'password', ('second', 'third')),
         ]
+
+    def test_a_kind_from_a_str_subclass_is_read_as_its_value(self) -> None:
+        stage = FakeStage('s', spans=[Span(0, 3, DisplayedKind('api key'))])
+
+        found = Pipeline([stage], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4).combine('abc def').regions
+
+        assert [(r.kind, type(r.kind)) for r in found] == [('api key', str)]
 
     def test_touching_findings_merge_into_one_region(self) -> None:
         text = 'abcdef'
