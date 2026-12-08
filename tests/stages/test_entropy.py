@@ -1,0 +1,154 @@
+"""Tests of the stage that finds long high-entropy values, and of the harmless shapes it leaves alone."""
+
+import random
+import uuid
+
+import pytest
+from hypothesis import given
+from hypothesis import settings
+
+from benchmark import synth
+from secret_redactor import ConfigurationError
+from secret_redactor import Kind
+from secret_redactor import PlaceholderFormat
+from secret_redactor.stages import Entropy
+from secret_redactor.stages._harmless import is_harmless
+from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
+from tests.stages.chat_texts import chat_texts
+
+RNG = random.Random(41)
+SECRET = ''.join(RNG.sample(synth.ALNUM, 24)) + synth.random_string(RNG, synth.ALNUM + '=/:+', 16)
+"""A 40-character random value with inner punctuation; its entropy is well above 4 bits per character."""
+SHORT = ''.join(RNG.sample(synth.ALNUM, 24))
+"""Twenty-four distinct characters: entropy above 4 bits per character, length below the default minimum."""
+
+
+def found(text: str, stage: Entropy | None = None) -> list[str]:
+    spans = (stage or Entropy()).detect(text)
+    assert all(span.kind == Kind.SECRET for span in spans)
+    return [text[span.start : span.end] for span in spans]
+
+
+def test_a_long_random_value_is_found() -> None:
+    assert found(f'use {SECRET} here') == [SECRET]
+
+
+@pytest.mark.parametrize('mark', ['.', ',', ';', ':', '!', '?', ')', ']', '}', '>'])
+def test_one_trailing_mark_before_whitespace_or_the_end_is_left_out(mark: str) -> None:
+    assert found(f'use {SECRET}{mark} next') == [SECRET]
+    assert found(f'use {SECRET}{mark}') == [SECRET]
+
+
+def test_a_balanced_closer_and_inner_punctuation_stay_in() -> None:
+    value = f'{SECRET[:20]}(x){SECRET[20:]}'
+
+    assert found(f'{value} and {SECRET[:30]}){SECRET[30:]}') == [value, f'{SECRET[:30]}){SECRET[30:]}']
+
+
+def test_a_mark_is_kept_when_stripping_it_would_leave_the_value_too_short() -> None:
+    value = SECRET[:31] + '!'
+
+    assert found(f'see {value} now') == [value]
+
+
+def test_markdown_link_syntax_splits_a_token() -> None:
+    assert found(f'[{SECRET}]({SECRET[::-1]})') == [SECRET, SECRET[::-1]]
+    assert found(f'({SECRET})') == [SECRET]
+
+
+def test_url_tokens_are_not_scored() -> None:
+    assert found(f'https://example.com/download/{SECRET}/file.pdf') == []
+    assert found(f'[the file](https://example.com/{SECRET})') == []
+
+
+def test_an_assignment_value_is_reported_without_its_name() -> None:
+    assert found(f'SETTING={SECRET}') == [SECRET]
+    assert found(f'setting: {SECRET}') == [SECRET]
+
+
+def test_a_value_with_a_separator_after_a_name_like_start_is_found_whole() -> None:
+    value = f'Ab={SECRET[:29]}'
+
+    assert found(f'the key {value}.') == [value]
+
+
+def test_a_long_name_with_a_short_random_value_is_found_whole() -> None:
+    assert found(f'SOME_SETTING_NAME={SHORT}') == [f'SOME_SETTING_NAME={SHORT}']
+
+
+def test_a_name_with_a_regular_value_reads_as_an_assignment() -> None:
+    assert found('LONG_SETTING_NAME_FOR_THE_SERVICE_LIMIT=10') == []
+    assert found('EXTREMELY_LONG_SETTING_NAME_FOR_SERVICE=aaaaaaaa1') == []
+
+
+@pytest.mark.parametrize(
+    'identifier',
+    [
+        'this_is_a_very_long_snake_case_identifier_name',
+        'this-is-a-very-long-kebab-case-identifier-name',
+        'thisIsAVeryLongCamelCaseIdentifierNameForTests',
+        'ThisIsAVeryLongPascalCaseIdentifierNameForTests',
+    ],
+)
+def test_long_identifiers_without_digits_are_left(identifier: str) -> None:
+    assert found(identifier) == []
+
+
+def test_values_without_a_letter_or_without_a_digit_are_left() -> None:
+    assert found(synth.random_string(RNG, synth.DIGITS + '-:/.', 40)) == []
+    assert found(synth.random_string(RNG, synth.LETTERS + '-_+', 40)) == []
+
+
+def test_hexadecimal_ids_digests_uuids_and_package_files_are_left() -> None:
+    rng = random.Random(5)
+    digest = synth.make_hex(rng, 64)
+    texts = [
+        synth.make_hex(rng, 40),
+        synth.make_hex(rng, 64).upper(),
+        f'sha256:{digest}',
+        f'registry.example.com/team/app@sha256:{digest}',
+        str(uuid.UUID(int=rng.getrandbits(128))),
+        'quickcache_plus-12.4.0rc1-1-cp313-cp313-manylinux_2_17_x86_64.whl',
+        'textflow_reader-3.14.159b2.tar.gz',
+    ]
+    for text in texts:
+        assert found(text) == [], text
+
+
+def test_harmless_shapes_must_match_the_whole_value() -> None:
+    digest = synth.make_hex(random.Random(9), 64)
+    text = f'sha256:{digest}x'
+
+    assert is_harmless(f'sha256:{digest}', 0, 71)
+    assert not is_harmless(text, 0, len(text))
+
+
+def test_inert_values_are_left() -> None:
+    assert found('${A_VERY_LONG_ENVIRONMENT_VARIABLE_NAME_2024}') == []
+
+
+def test_values_touching_a_placeholder_are_left() -> None:
+    assert found(f'{SECRET}[redacted token 1]') == []
+    assert found(f'NAME=[redacted token 1]{SECRET}') == []
+
+
+def test_thresholds_are_settings() -> None:
+    assert found(f'use {SHORT}') == []
+    assert found(f'use {SHORT}', Entropy(min_length=24)) == [SHORT]
+    assert found(f'use {SECRET}', Entropy(min_bits_per_char=6.0)) == []
+    with pytest.raises(ConfigurationError, match='min_length'):
+        Entropy(min_length=0)
+    with pytest.raises(ConfigurationError, match='min_bits_per_char'):
+        Entropy(min_bits_per_char=-1.0)
+
+
+def test_the_stage_recognizes_its_own_placeholder_form() -> None:
+    stage = Entropy(placeholder=PlaceholderFormat('<<{kind}#{n}>>'))
+
+    assert found(f'{SECRET}<<token#1>>', stage) == []
+
+
+@settings(max_examples=200, deadline=None)
+@given(chat_texts())
+def test_no_span_touches_a_placeholder(text: str) -> None:
+    assert_no_span_touches_a_placeholder(Entropy(), text)
