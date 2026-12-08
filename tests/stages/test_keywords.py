@@ -55,6 +55,18 @@ def test_each_naming_word_gives_its_kind(word: str, kind: Kind) -> None:
 
 
 @pytest.mark.parametrize(
+    ('text', 'kind'),
+    [
+        (f'AP\u0130 KEY: {VALUE}', Kind.API_KEY),
+        (f'ap\u0131 key: {VALUE}', Kind.API_KEY),
+        (f'pa\u017f\u017fword: {VALUE}', Kind.PASSWORD),
+    ],
+)
+def test_letters_that_case_folding_maps_across_alphabets_still_give_the_kind(text: str, kind: Kind) -> None:
+    assert found(text) == [(VALUE, kind)]
+
+
+@pytest.mark.parametrize(
     'text',
     [
         f'the test passes: {VALUE}',

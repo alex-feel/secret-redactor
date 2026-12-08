@@ -26,16 +26,31 @@ A `:` followed by `//` ends a URL scheme, not a user name.
 """
 
 
-def _words_matcher(words: Iterable[str]) -> re.Pattern[str] | None:
+def _ordered(words: Iterable[str]) -> list[str]:
+    """Order words longest first, so a form is tried before every shorter form it begins with.
+
+    Returns:
+        The words, longest first and alphabetically among equal lengths.
+    """
+    return sorted(words, key=lambda word: (-len(word), word))
+
+
+def _words_matcher(words: Iterable[str], *, capture: bool = False) -> re.Pattern[str] | None:
     """Compile a matcher of whole words: a literal alternation, longest first, between Unicode word boundaries.
+
+    With `capture`, each word is a group of its own, numbered in the order `_ordered` gives, so a match
+    tells which word it is without reading the matched text, whose letters case-insensitive matching
+    may have taken from other alphabets, as it takes the dotted capital I for `i`.
 
     Returns:
         The matcher, or `None` when there are no words.
     """
-    ordered = sorted(words, key=lambda word: (-len(word), word))
+    ordered = _ordered(words)
     if not ordered:
         return None
-    return re.compile(r'(?<!\w)(?:' + '|'.join(re.escape(word) for word in ordered) + r')(?!\w)', re.IGNORECASE)
+    template = '({})' if capture else '{}'
+    alternation = '|'.join(template.format(re.escape(word)) for word in ordered)
+    return re.compile(r'(?<!\w)(?:' + alternation + r')(?!\w)', re.IGNORECASE)
 
 
 def _skip_blanks(text: str, position: int) -> int:
@@ -119,7 +134,8 @@ class Keywords:
         self.max_gap = max_gap
         self.min_length = min_length
         self.placeholder = placeholder
-        self._naming = _words_matcher(self.naming_words.kinds)
+        self._naming = _words_matcher(self.naming_words.kinds, capture=True)
+        self._naming_kinds = [self.naming_words.kinds[form] for form in _ordered(self.naming_words.kinds)]
         self._pairs = _words_matcher(self.naming_words.pairs)
         self._connectors = _words_matcher(self.naming_words.connectors)
 
@@ -139,7 +155,7 @@ class Keywords:
                 continue
             slot = self._value_slot(view, match.end())
             if slot is not None:
-                spans.add(Span(*slot, self.naming_words.kinds[' '.join(match.group().lower().split())]))
+                spans.add(Span(*slot, self._naming_kinds[(match.lastindex or 1) - 1]))
         for match in self._pairs.finditer(text) if self._pairs else ():
             if view.touches_placeholder(*match.span()) or in_cut_token(view, match.start()):
                 continue
