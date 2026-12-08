@@ -1,8 +1,13 @@
 """Tests of the CI and release workflows against the project configuration they have to follow."""
 
+import os
 import re
 import shlex
+import shutil
+import subprocess
+import sys
 import tomllib
+from importlib import metadata
 from pathlib import Path
 from typing import Any
 
@@ -167,3 +172,141 @@ def test_publish_build_checks_the_tag_against_the_project_version() -> None:
 
     assert checkout['with']['ref'] == '${{ github.event.release.tag_name }}'
     assert 'uv version --short' in step_running(build, 'uv version')
+
+
+def bash() -> str:
+    path = shutil.which('bash')
+    assert path is not None, 'running the workflow scripts needs bash on PATH'
+    return path
+
+
+def run_script(script: str, cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    """Run a workflow step's script the way GitHub Actions runs a bash step.
+
+    Args:
+        script: The step's `run` text.
+        cwd: The working directory.
+        env: Variables added to the inherited environment.
+
+    Returns:
+        The finished process.
+    """
+    return subprocess.run(
+        [bash(), '--noprofile', '--norc', '-eo', 'pipefail', '-c', script],
+        cwd=cwd,
+        env={**os.environ, **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def heredoc_body(script: str) -> str:
+    lines = script.splitlines()
+    start = next(index for index, line in enumerate(lines) if line.endswith("<<'EOF'")) + 1
+    end = lines.index('EOF', start)
+    return '\n'.join(lines[start:end]) + '\n'
+
+
+@pytest.mark.parametrize(
+    ('tag', 'accepted'),
+    [('v1.2.3', True), ('v1.2.4', False), ('1.2.3', False), ('v1.2.3.1', False)],
+)
+def test_publish_tag_check_accepts_only_the_project_version(tmp_path: Path, tag: str, accepted: bool) -> None:
+    (tmp_path / 'pyproject.toml').write_text("[project]\nname = 'probe'\nversion = '1.2.3'\n", encoding='utf-8')
+    script = step_running(load_workflow('publish.yml')['jobs']['build'], 'uv version')
+
+    completed = run_script(script, tmp_path, {'TAG': tag})
+
+    assert (completed.returncode == 0) is accepted, completed.stdout + completed.stderr
+
+
+def released_package_check() -> str:
+    verify = load_workflow('publish.yml')['jobs']['verify']
+    return heredoc_body(step_running(verify, 'import secret_redactor'))
+
+
+def run_python(source: str, tag: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, '-c', source],
+        env={**os.environ, 'TAG': tag},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_released_package_check_passes_for_the_installed_version() -> None:
+    completed = run_python(released_package_check(), f'v{metadata.version("secret-redactor")}')
+
+    assert completed.returncode == 0, completed.stderr
+
+
+def test_released_package_check_fails_for_another_version() -> None:
+    completed = run_python(released_package_check(), 'v0.0.0')
+
+    assert completed.returncode != 0
+    assert 'AssertionError' in completed.stderr
+
+
+@pytest.mark.parametrize('optional_module', ['torch', 'onnxruntime'])
+def test_released_package_check_fails_when_an_optional_dependency_is_imported(optional_module: str) -> None:
+    preload = f'import sys, types\nsys.modules[{optional_module!r}] = types.ModuleType({optional_module!r})\n'
+
+    completed = run_python(preload + released_package_check(), f'v{metadata.version("secret-redactor")}')
+
+    assert completed.returncode != 0
+    assert optional_module in completed.stderr
+
+
+def git(*arguments: str, cwd: Path) -> str:
+    identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com']
+    completed = subprocess.run(['git', *identity, *arguments], cwd=cwd, capture_output=True, text=True, check=True)
+    return completed.stdout.strip()
+
+
+@pytest.fixture
+def released_checkout(tmp_path: Path) -> tuple[Path, Path]:
+    """Provide a checkout of main with a committed uv.lock, and the remote it pushes to.
+
+    Args:
+        tmp_path: The test's temporary directory.
+
+    Returns:
+        The checkout and the bare remote.
+    """
+    remote = tmp_path / 'remote.git'
+    checkout = tmp_path / 'checkout'
+    git('init', '--bare', '--initial-branch=main', str(remote), cwd=tmp_path)
+    git('clone', str(remote), str(checkout), cwd=tmp_path)
+    git('switch', '--create', 'main', cwd=checkout)
+    (checkout / 'uv.lock').write_text('version = 1\n', encoding='utf-8')
+    git('add', 'uv.lock', cwd=checkout)
+    git('commit', '--message', 'chore: add the lock file', cwd=checkout)
+    git('push', '--set-upstream', 'origin', 'main', cwd=checkout)
+    return checkout, remote
+
+
+def lock_commit_script() -> str:
+    return step_running(load_workflow('release-please.yml')['jobs']['update-uv-lock'], 'git push')
+
+
+def test_lock_refresh_commits_and_pushes_a_changed_lock(released_checkout: tuple[Path, Path]) -> None:
+    checkout, remote = released_checkout
+    (checkout / 'uv.lock').write_text('version = 2\n', encoding='utf-8')
+
+    completed = run_script(lock_commit_script(), checkout, {})
+
+    assert completed.returncode == 0, completed.stderr
+    assert git('log', '-1', '--format=%s', 'main', cwd=remote) == 'chore: update uv.lock after version bump [skip ci]'
+    assert git('show', 'main:uv.lock', cwd=remote) == 'version = 2'
+
+
+def test_lock_refresh_leaves_main_alone_when_the_lock_is_current(released_checkout: tuple[Path, Path]) -> None:
+    checkout, remote = released_checkout
+    head = git('rev-parse', 'main', cwd=remote)
+
+    completed = run_script(lock_commit_script(), checkout, {})
+
+    assert completed.returncode == 0, completed.stderr
+    assert git('rev-parse', 'main', cwd=remote) == head
