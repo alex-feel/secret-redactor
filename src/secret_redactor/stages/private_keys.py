@@ -74,7 +74,7 @@ def _unterminated_end(text: str, marker_end: int) -> int:
             if line is None or line[2]:
                 return stop
             line = lines.take()
-    while line is not None and line[2] and _BASE64_LINE.fullmatch(line[2]):
+    while line is not None and _BASE64_LINE.fullmatch(line[2]):
         stop = line[1]
         line = lines.take()
     return stop
