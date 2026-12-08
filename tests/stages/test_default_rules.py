@@ -10,6 +10,7 @@ from secret_redactor import Redactor
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import _anchors
+from secret_redactor.stages import _candidates
 from secret_redactor.stages import _harmless
 from secret_redactor.stages import auth_headers
 from secret_redactor.stages import default_rules
@@ -19,7 +20,7 @@ from secret_redactor.stages import keywords
 from secret_redactor.stages import url_credentials
 from tests.stages.pattern_lint import lint_violations
 
-RULE_MODULES = (_anchors, _harmless, auth_headers, entropy, key_values, keywords, url_credentials)
+RULE_MODULES = (_anchors, _candidates, _harmless, auth_headers, entropy, key_values, keywords, url_credentials)
 """The modules of the rule stages and their helpers whose patterns run over the text."""
 
 
@@ -43,6 +44,20 @@ def test_default_rules_carry_the_placeholder_form_they_are_given() -> None:
     redactor = Redactor(rules, placeholder=form)
     assert redactor.redact('export DB_PASSWORD=Xy7-pw-1234') == 'export DB_PASSWORD=<<password#1>>'
     assert redactor.redact('export DB_PASSWORD=<<password#1>>') == 'export DB_PASSWORD=<<password#1>>'
+
+
+@pytest.mark.parametrize(
+    ('text', 'redacted'),
+    [
+        (
+            'Server=db.example.com;User Id=app;Password=Xy7&pw;rd;',
+            'Server=db.example.com;User Id=app;Password=[redacted password 1];',
+        ),
+        ('Server=db.example.com;Password=changeme;', 'Server=db.example.com;Password=changeme;'),
+    ],
+)
+def test_the_default_rules_keep_the_semicolon_that_ends_a_connection_string(text: str, redacted: str) -> None:
+    assert Redactor(default_rules()).redact(text) == redacted
 
 
 @pytest.mark.parametrize('module', RULE_MODULES, ids=lambda module: module.__name__)

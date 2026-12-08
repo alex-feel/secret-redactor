@@ -11,9 +11,7 @@ from hypothesis import strategies as st
 
 from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import PlaceholderFormat
-from secret_redactor.stages._text import Candidate
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import find_url
 from secret_redactor.stages._text import is_inert
 from secret_redactor.stages._text import shannon_entropy
 from secret_redactor.stages._text import split_assignment
@@ -561,45 +559,6 @@ def test_no_assignment_split_without_an_identifier_like_name(token: str) -> None
     assert split_assignment(token, 0, len(token)) is None
 
 
-# Candidates for the entropy and password-shape rules
-
-
-def candidate_texts(text: str) -> list[tuple[str, str | None]]:
-    result: list[tuple[str, str | None]] = []
-    for candidate in TextView(text).candidates():
-        value = None if candidate.value is None else text[candidate.value[0] : candidate.value[1]]
-        result.append((text[candidate.piece[0] : candidate.piece[1]], value))
-    return result
-
-
-def test_candidates_are_the_scanned_tokens() -> None:
-    assert candidate_texts('one two `three`') == [('one', None), ('two', None), ('three', None)]
-
-
-def test_candidates_split_markdown_links_and_skip_url_pieces() -> None:
-    assert candidate_texts('[label](https://example.com/x) (Xy7#mQ2)') == [('label', None), ('Xy7#mQ2)', None)]
-
-
-def test_candidates_skip_any_piece_holding_a_url() -> None:
-    assert candidate_texts('LINK=https://example.com/x jdbc:mysql://example.org') == []
-
-
-def test_candidate_with_an_identifier_like_name_carries_its_value() -> None:
-    assert candidate_texts('API_TOKEN=Xy7#mQ2 name:=v x:y') == [
-        ('API_TOKEN=Xy7#mQ2', 'Xy7#mQ2'),
-        ('name:=v', 'v'),
-        ('x:y', 'y'),
-    ]
-
-
-def test_candidate_without_a_value_after_the_separator_has_none() -> None:
-    assert candidate_texts('NAME= 9x=y') == [('NAME=', None), ('9x=y', None)]
-
-
-def test_candidates_are_value_objects() -> None:
-    assert next(TextView('a=b').candidates()) == Candidate(piece=(0, 3), value=(2, 3))
-
-
 # Linear time on hostile inputs
 
 MEGABYTE = 1 << 20
@@ -625,11 +584,9 @@ MEGABYTE = 1 << 20
 def test_every_scan_finishes_on_a_megabyte_of_repetition(unit: str) -> None:
     text = unit * (MEGABYTE // len(unit))
     view = TextView(text)
-    candidates = list(view.candidates())
     shaped = sum(view.is_value_shaped(start, end, min_length=1) for start, end in view.tokens)
 
     assert sum(end - start for start, end in view.tokens) <= len(text)
-    assert len(candidates) <= len(text)
     assert shaped <= len(view.tokens)
     assert all(view.value_at(position)[1] <= len(text) for position in range(0, len(text), 4099))
 
@@ -724,18 +681,6 @@ def test_urls_and_their_parts_lie_inside_tokens(text: str) -> None:
             if parameter.value is not None:
                 parts.append(parameter.value)
         assert all(url.start <= start <= end <= url.end for start, end in parts)
-
-
-@given(hostile_texts)
-def test_candidates_never_touch_a_url_or_leave_their_token(text: str) -> None:
-    view = TextView(text)
-    in_tokens = covered(view.tokens)
-
-    for candidate in view.candidates():
-        assert set(range(*candidate.piece)) <= in_tokens
-        assert find_url(text, *candidate.piece) is None
-        if candidate.value is not None:
-            assert candidate.piece[0] < candidate.value[0] < candidate.value[1] == candidate.piece[1]
 
 
 @given(st.text(max_size=40))

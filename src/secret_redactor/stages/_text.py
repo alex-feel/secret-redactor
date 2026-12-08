@@ -415,20 +415,6 @@ def parse_url(text: str, start: int, end: int) -> Url:
     )
 
 
-@dataclass(frozen=True, slots=True)
-class Candidate:
-    """A piece of a token that a whole-value rule scores, with its value when it reads as an assignment.
-
-    Attributes:
-        piece: The piece: a token, or a label, target or remainder of Markdown link syntax.
-        value: The non-empty part after the first `=`, `:` or `:=` when an identifier-like name
-            stands before it, otherwise `None`.
-    """
-
-    piece: Interval
-    value: Interval | None
-
-
 def _positions_of(text: str, character: str) -> list[int]:
     positions: list[int] = []
     found = text.find(character)
@@ -673,26 +659,6 @@ class TextView:
         if index >= 0 and offset < self.urls[index].end:
             return self.urls[index]
         return None
-
-    def candidates(self) -> Iterator[Candidate]:
-        """Yield the candidates of the whole-value rules, left to right.
-
-        Each token is split at Markdown link syntax (`split_markdown`); a piece holding a URL is no
-        candidate, because each URL component is judged as a URL part. A piece that opens with an
-        identifier-like name and `=`, `:` or `:=` carries the part after the separator as its
-        value, so a rule can score the value and the whole piece separately.
-
-        Yields:
-            The candidates.
-        """
-        text = self.text
-        for token_start, token_end in self.tokens:
-            for piece_start, piece_end in split_markdown(text, token_start, token_end):
-                if find_url(text, piece_start, piece_end) is not None:
-                    continue
-                split = split_assignment(text, piece_start, piece_end)
-                value = None if split is None or split[1][0] == split[1][1] else split[1]
-                yield Candidate((piece_start, piece_end), value)
 
     def parameter_boundary(self, start: int, end: int) -> int | None:
         """Return the first `;` or `&` in a range that starts the next `name=value` parameter.

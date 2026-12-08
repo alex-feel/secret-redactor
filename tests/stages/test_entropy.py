@@ -51,9 +51,72 @@ def test_a_mark_is_kept_when_stripping_it_would_leave_the_value_too_short() -> N
     assert found(f'see {value} now') == [value]
 
 
-def test_markdown_link_syntax_splits_a_token() -> None:
-    assert found(f'[{SECRET}]({SECRET[::-1]})') == [SECRET, SECRET[::-1]]
+def test_markdown_link_syntax_splits_a_token_and_a_relative_target_is_never_scored() -> None:
+    assert found(f'[{SECRET}]({SECRET[::-1]})') == [SECRET]
+    assert found(f'[the {SECRET}]({SECRET[::-1]} "Title")') == [SECRET]
     assert found(f'({SECRET})') == [SECRET]
+
+
+LENIENT = Entropy(min_length=16, min_bits_per_char=3.0)
+"""A stage that scores short, regular values too, so a value it leaves is left by definition, not by its score."""
+TARGET = 'notes.md#version-2-stable-channel-build'
+
+
+@pytest.mark.parametrize(
+    'link',
+    [
+        f'[the release notes]({TARGET})',
+        f'[the release notes]({TARGET}),',
+        f'![the release diagram]({TARGET})',
+        f'[the release notes]({TARGET} "Release 2")',
+        f'(see [the release notes]({TARGET}))',
+        f'[the notes]({TARGET}) and [the other notes](../{TARGET})',
+        f'[release notes for **v2**]({TARGET}#more-3)',
+    ],
+)
+def test_a_link_whose_label_has_several_words_leaves_its_target_alone(link: str) -> None:
+    assert found(f'read {link} first', LENIENT) == []
+
+
+def test_the_last_label_word_of_a_link_is_still_scored() -> None:
+    assert found(f'read [the notes {SECRET}]({TARGET}) first') == [SECRET]
+
+
+def test_a_label_opened_on_another_line_makes_no_link() -> None:
+    assert found(f'[the release\nnotes]({SECRET})') == [SECRET]
+
+
+@pytest.mark.parametrize(
+    'identifier',
+    [
+        'Quarterly_Report_Final_v2.1.pdf',
+        'feature/JIRA-1234-add-login-flow-v2',
+        'src/secret_redactor/stages/entropy_v2.py',
+        'MAX_RETRY_COUNT_V2_FOR_THE_SERVICE',
+        'registry.example.com/team/app:1.2.3',
+        'release.manager2024@example.com',
+        'BRANCH=feature/JIRA-1234-add-login-flow-v2',
+    ],
+)
+def test_identifier_like_values_are_left(identifier: str) -> None:
+    assert found(f'see {identifier} now', LENIENT) == []
+
+
+def test_generated_secrets_are_not_identifier_like() -> None:
+    rng = random.Random(77)
+    for _ in range(200):
+        for value in (
+            synth.make_password(rng, 32),
+            synth.random_string(rng, synth.ALNUM, 31) + rng.choice(synth.DIGITS),
+            synth.random_string(rng, synth.ALNUM, 12) + '-' + synth.random_string(rng, synth.ALNUM, 12) + '_9x',
+        ):
+            assert found(f'use {value} now', LENIENT) != [], value
+
+
+def test_a_part_with_digits_before_letters_is_no_identifier_part() -> None:
+    assert found('see build_v2_release_candidate_final now', LENIENT) == []
+    assert found('see build_2v_release_candidate_final now', LENIENT) == ['build_2v_release_candidate_final']
+    assert found('see build_v2_release__candidate_final now', LENIENT) == ['build_v2_release__candidate_final']
 
 
 @pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
