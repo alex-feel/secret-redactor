@@ -278,8 +278,8 @@ def token_components(view: TextView) -> list[Interval]:
     """Split every token of a text into the components a widened finding may grow to.
 
     Each token is split at Markdown link syntax (`split_markdown`). A URL splits into its scheme,
-    user, password, host, port, path segments, and the names and values of its query and fragment
-    parameters. Other text splits at an assignment with an identifier-like name (`split_assignment`)
+    user, password, host, port, path segments, and the names and values of its connection, query
+    and fragment parameters. Other text splits at an assignment with an identifier-like name (`split_assignment`)
     into name and value, a value splits further where a `;` or `&` starts the next `name=value`
     parameter, and the argument of `curl -u` splits into user and password. The separators between
     components belong to none, so growing a finding to the components it touches never swallows a
@@ -310,7 +310,7 @@ def _url_components(url: Url) -> list[Interval]:
     parts = [url.scheme]
     parts += [part for part in (url.user, url.password, url.host, url.port) if part is not None]
     parts += url.path
-    for parameter in (*url.query, *url.fragment_parameters):
+    for parameter in (*url.parameters, *url.query, *url.fragment_parameters):
         parts.append(parameter.name)
         if parameter.value is not None:
             parts.append(parameter.value)

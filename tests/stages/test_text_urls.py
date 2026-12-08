@@ -210,6 +210,49 @@ def test_query_without_path() -> None:
     assert [parameter_texts(text, parameter) for parameter in url.query] == [('key', 'v')]
 
 
+def test_connection_parameters_after_the_port_leave_host_and_port_intact() -> None:
+    text = 'jdbc:sqlserver://db:1433;user=app;password=Xy7;w&x;encrypt=true'
+    url = parse_url(text, text.index('sqlserver'), len(text))
+
+    assert url.host is not None
+    assert url.port is not None
+    assert texts(text, [url.host, url.port]) == ['db', '1433']
+    assert url.path == ()
+    assert [parameter_texts(text, parameter) for parameter in url.parameters] == [
+        ('user', 'app'),
+        ('password', 'Xy7;w&x'),
+        ('encrypt', 'true'),
+    ]
+
+
+def test_connection_parameters_after_a_path_segment() -> None:
+    text = 'jdbc:jtds:sqlserver://db:1433/main;user=app;password=Xy7?q=1'
+    url = parse_url(text, text.index('sqlserver'), len(text))
+
+    assert texts(text, url.path) == ['main']
+    assert [parameter_texts(text, parameter) for parameter in url.parameters] == [('user', 'app'), ('password', 'Xy7')]
+    assert [parameter_texts(text, parameter) for parameter in url.query] == [('q', '1')]
+
+
+def test_connection_parameters_with_an_empty_authority() -> None:
+    text = 'jdbc:sqlserver://;serverName=db;password=Xy7'
+    url = parse_url(text, text.index('sqlserver'), len(text))
+
+    assert url.host is None
+    assert [parameter_texts(text, parameter) for parameter in url.parameters] == [('serverName', 'db'), ('password', 'Xy7')]
+
+
+def test_a_semicolon_inside_the_userinfo_starts_no_parameters() -> None:
+    text = 'https://alice:p;w=1@example.com/x;y'
+    url = parse_url(text, 0, len(text))
+
+    assert url.password is not None
+    assert url.host is not None
+    assert texts(text, [url.password, url.host]) == ['p;w=1', 'example.com']
+    assert texts(text, url.path) == ['x;y']
+    assert url.parameters == ()
+
+
 def test_url_with_empty_authority_has_no_host() -> None:
     text = 'file:///etc/hosts'
     url = parse_url(text, 0, len(text))

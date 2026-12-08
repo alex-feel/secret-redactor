@@ -411,11 +411,34 @@ def test_credential_positions_are_value_objects() -> None:
         (f'ab{PLACEHOLDER}cd', ['ab', 'cd']),
         ('(Xy7!pw).', ['Xy7!pw).']),
         ('NAME:=v x:y', ['NAME', 'v', 'x', 'y']),
+        (
+            'jdbc:sqlserver://db:1433;user=app;password=Xy7!pw',
+            ['jdbc', 'sqlserver', 'db', '1433', 'user', 'app', 'password', 'Xy7!pw'],
+        ),
+        (
+            'jdbc:jtds:sqlserver://db/main;password=Xy7;w&x',
+            ['jdbc', 'jtds:', 'sqlserver', 'db', 'main', 'password', 'Xy7;w&x'],
+        ),
         ('https://example.com/page#section-2', ['https', 'example.com', 'page', 'section-2']),
     ],
 )
 def test_token_components(text: str, expected: list[str]) -> None:
     assert components(text) == expected
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'jdbc:sqlserver://db:1433;user=app;password=Xy7;w&x;encrypt=true',
+        'jdbc:jtds:sqlserver://db:1433/main;user=app;password=Xy7!pw',
+    ],
+)
+def test_a_connection_password_inside_a_url_is_its_own_component(text: str) -> None:
+    view = TextView(text)
+    [position] = credential_positions(view)
+
+    assert position.source == CredentialSource.CONNECTION_STRING
+    assert (position.start, position.end) in token_components(view)
 
 
 def test_bot_path_segment_is_one_component() -> None:

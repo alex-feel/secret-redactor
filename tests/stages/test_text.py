@@ -719,7 +719,7 @@ def test_urls_and_their_parts_lie_inside_tokens(text: str) -> None:
         assert set(range(url.start, url.end)) <= in_tokens
         parts = [url.scheme, *url.path]
         parts += [part for part in (url.user, url.password, url.host, url.port, url.fragment) if part is not None]
-        for parameter in (*url.query, *url.fragment_parameters):
+        for parameter in (*url.parameters, *url.query, *url.fragment_parameters):
             parts.append(parameter.name)
             if parameter.value is not None:
                 parts.append(parameter.value)

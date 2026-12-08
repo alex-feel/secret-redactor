@@ -32,6 +32,9 @@ _QUOTES = '`"\''
 _PARAMETER_BOUNDARY = re.compile(r'[;&](?=[A-Za-z_][A-Za-z0-9_.-]*=)', re.ASCII)
 """A `;` or `&` that starts the next `name=value` parameter of a connection string or a URL query."""
 
+_CONNECTION_PARAMETER = re.compile(r';(?=[A-Za-z_][A-Za-z0-9_.-]*=)', re.ASCII)
+"""A `;` that opens the `name=value` parameters of a connection URL after its host or path."""
+
 _IDENTIFIER = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*', re.ASCII)
 _SCHEME_CHARACTERS = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-')
 _LETTERS = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ')
@@ -286,6 +289,8 @@ class Url:
         host: The host, with its brackets for an IPv6 address.
         port: The port digits.
         path: The non-empty path segments.
+        parameters: The `;`-separated `name=value` parameters that follow the authority or the path
+            in connection URLs such as `jdbc:sqlserver://host:1433;user=app`.
         query: The parameters of the query.
         fragment: The whole fragment, after `#`.
         fragment_parameters: The fragment read as parameters, for fragments that carry them.
@@ -299,6 +304,7 @@ class Url:
     host: Interval | None
     port: Interval | None
     path: tuple[Interval, ...]
+    parameters: tuple[Parameter, ...]
     query: tuple[Parameter, ...]
     fragment: Interval | None
     fragment_parameters: tuple[Parameter, ...]
@@ -340,8 +346,11 @@ def parse_url(text: str, start: int, end: int) -> Url:
 
     The authority runs from `://` to the first `/`, `?` or `#`. Its userinfo runs to the last `@`
     in it and splits at its first `:` into user and password; the rest is the host with an optional
-    numeric port. Query and fragment parameters split at a `;` or `&` that starts the next
-    `name=value`, so a value holding `&` or `;` stays whole.
+    numeric port. After the userinfo, the first `;` that starts a `name=value` parameter before the
+    query or fragment ends the host or the path and opens the connection parameters, as in
+    `jdbc:sqlserver://host:1433;user=app;password=...`. Connection, query and fragment parameters
+    split at a `;` or `&` that starts the next `name=value`, so a value holding `&` or `;` stays
+    whole.
 
     Args:
         text: The text holding the URL.
@@ -366,8 +375,12 @@ def parse_url(text: str, start: int, end: int) -> Url:
             user = _optional(authority_start, colon)
             password = _optional(colon + 1, at)
         host_start = at + 1
+    query_start = _first_of(text, '?#', authority_end, end)
+    boundary = _CONNECTION_PARAMETER.search(text, host_start, query_start)
+    path_end = query_start if boundary is None else boundary.start()
+    parameters = _parameters(text, path_end + 1, query_start) if boundary is not None else ()
+    authority_end = min(authority_end, path_end)
     host, port = _host_and_port(text, host_start, authority_end)
-    path_end = _first_of(text, '?#', authority_end, end)
     path: list[Interval] = []
     segment_start = authority_end + 1
     while segment_start <= path_end:
@@ -377,10 +390,10 @@ def parse_url(text: str, start: int, end: int) -> Url:
             path.append((segment_start, segment_end))
         segment_start = segment_end + 1
     query: tuple[Parameter, ...] = ()
-    fragment_start = text.find('#', path_end, end)
+    fragment_start = text.find('#', query_start, end)
     query_end = end if fragment_start < 0 else fragment_start
-    if path_end < end and text[path_end] == '?':
-        query = _parameters(text, path_end + 1, query_end)
+    if query_start < end and text[query_start] == '?':
+        query = _parameters(text, query_start + 1, query_end)
     fragment: Interval | None = None
     fragment_parameters: tuple[Parameter, ...] = ()
     if fragment_start >= 0:
@@ -395,6 +408,7 @@ def parse_url(text: str, start: int, end: int) -> Url:
         host=host,
         port=port,
         path=tuple(path),
+        parameters=parameters,
         query=query,
         fragment=fragment,
         fragment_parameters=fragment_parameters,
