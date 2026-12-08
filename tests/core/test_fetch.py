@@ -320,6 +320,28 @@ def test_a_connection_that_stalls_longer_than_the_timeout_raises(
     assert written(tmp_path) == {'onnx/weights.onnx': files['onnx/weights.onnx']}
 
 
+def test_a_connection_that_cannot_connect_within_the_timeout_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    files = make_files(21, PATHS)
+    waits: list[float | None] = []
+
+    def connect_timing_out(address: tuple[str, int], timeout: float | None, *args: object) -> socket.socket:
+        del address, args
+        waits.append(timeout)
+        raise TimeoutError('timed out')
+
+    with serve(files) as server:
+        use_server(monkeypatch, server, files)
+        monkeypatch.setattr(socket, 'create_connection', connect_timing_out)
+
+        with pytest.raises(FetchError, match=r'^onnx/weights\.onnx: .* sent no data for 0\.2 seconds$') as raised:
+            fetch_model(tmp_path, timeout=SHORT_TIMEOUT)
+
+    assert waits == [SHORT_TIMEOUT]
+    assert is_timeout(raised.value.__cause__)
+    assert isinstance(raised.value.__cause__, urllib.error.URLError)
+    assert leftovers(tmp_path) == []
+
+
 def test_the_timeout_bounds_each_wait_and_never_the_whole_download(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     files = make_files(19, PATHS)
     files['tokenizer.json'] = bytes(range(256)) * 8
