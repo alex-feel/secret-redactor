@@ -68,23 +68,24 @@ def test_interrupts_pass_through_untouched() -> None:
 
 
 async def test_cancelled_call_returns_nothing() -> None:
-    started = threading.Event()
-    release = threading.Event()
+    for position in range(len(async_calls(Redactor([FakeStage('probe')])))):
+        started = threading.Event()
+        release = threading.Event()
 
-    def blocking(_text: str) -> list[Span]:
-        started.set()
-        release.wait()
-        return []
+        def blocking(_text: str, started: threading.Event = started, release: threading.Event = release) -> list[Span]:
+            started.set()
+            release.wait()
+            return []
 
-    stage = FakeStage('slow', values={'hunter-two-9x': Kind.PASSWORD}, find=blocking)
-    redactor = Redactor([stage])
-    task = asyncio.create_task(redactor.aredact(TEXT))
-    try:
-        assert await asyncio.to_thread(started.wait, 10)
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-        assert task.cancelled()
-    finally:
-        release.set()
-    assert stage.calls == [TEXT]
+        stage = FakeStage('slow', values={'hunter-two-9x': Kind.PASSWORD}, find=blocking)
+        acall = async_calls(Redactor([stage]))[position]
+        task = asyncio.create_task(acall(TEXT))
+        try:
+            assert await asyncio.to_thread(started.wait, 10)
+            task.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert task.cancelled()
+        finally:
+            release.set()
+        assert stage.calls == [TEXT]
