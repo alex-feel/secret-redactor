@@ -181,6 +181,13 @@ def test_query_parameter_with_empty_value_has_no_value() -> None:
     assert [parameter_texts(text, parameter) for parameter in url.query] == [('token', None), ('a', '1')]
 
 
+def test_empty_query_and_fragment_hold_no_parameters() -> None:
+    text = 'https://example.com/?#'
+    url = parse_url(text, 0, len(text))
+
+    assert (url.query, url.fragment, url.fragment_parameters) == ((), None, ())
+
+
 def test_fragment_without_parameters_is_one_name() -> None:
     text = 'https://example.com/page#section-2'
     url = parse_url(text, 0, len(text))
@@ -244,3 +251,5 @@ def test_url_lookup_by_offset() -> None:
     assert view.url_containing(text.index('example')) is view.urls[0]
     assert view.url_containing(0) is None
     assert view.url_containing(len(text) - 1) is None
+    assert view.url_containing(view.urls[0].end - 1) is view.urls[0]
+    assert view.url_containing(view.urls[0].end) is None

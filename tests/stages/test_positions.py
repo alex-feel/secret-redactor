@@ -298,6 +298,18 @@ def test_components_never_enter_a_placeholder_of_a_tricky_form() -> None:
         assert not inside & set(range(start, end))
 
 
+@pytest.mark.parametrize(
+    'tail',
+    [' Authorization: Bearer ', ' X-Api-Key: ', ' ;password=', ' NAME=', ' curl -u ', ' curl ', ' curl -u bob:'],
+)
+def test_nothing_anchors_on_a_placeholder_that_ends_like_a_name(tail: str) -> None:
+    form = PlaceholderFormat('<<{kind} {n}' + tail)
+    text = f'{form.render("token", 1)}-u alice:Xy7!pw'
+
+    assert found(text, form) == []
+    assert assigned(text, form) == []
+
+
 # Assignments
 
 

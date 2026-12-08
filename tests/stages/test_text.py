@@ -88,9 +88,18 @@ def test_token_end_stops_at_a_delimiter_or_a_placeholder() -> None:
     assert view.token_end(1) == 3
     assert view.token_end(3) == 3
     assert view.token_end(8) == 10
+    assert view.token_end(9) == 10
     assert view.token_end(10) == 10
     assert view.token_end(15) == 15
+    assert view.token_end(len(text) - 1) == len(text) - 1
     assert view.token_end(len(text)) == len(text)
+
+
+def test_line_start() -> None:
+    text = 'one\ntwo\n\nthree'
+    view = TextView(text)
+
+    assert [view.line_start(offset) for offset in (0, 2, 3, 4, 6, 8, 9, 12, len(text))] == [0, 0, 0, 4, 4, 8, 9, 9, 9]
 
 
 # Placeholder lookups
@@ -202,6 +211,14 @@ def test_value_at_a_placeholder_is_empty() -> None:
 
     assert view.value_at(2) == (2, 2)
     assert view.value_at(5) == (5, 5)
+
+
+def test_value_at_a_quote_inside_a_placeholder_is_empty() -> None:
+    form = PlaceholderFormat('<<"{kind} {n}>>')
+    text = f'k={form.render("token", 1)} "rest" more'
+    quote = text.index('"')
+
+    assert TextView(text, form).value_at(quote) == (quote, quote)
 
 
 def test_value_at_the_end_of_the_text_is_empty() -> None:
