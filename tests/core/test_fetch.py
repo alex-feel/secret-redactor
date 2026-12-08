@@ -1,6 +1,7 @@
 """Tests of downloading and verifying the pinned model files, against a local server."""
 
 import hashlib
+import http.client
 import socket
 from collections.abc import Callable
 from pathlib import Path
@@ -156,6 +157,20 @@ def test_a_broken_connection_mid_download_raises(tmp_path: Path, monkeypatch: py
         with pytest.raises(FetchError, match=r'tokenizer\.json'):
             fetch_model(tmp_path)
 
+    assert not (tmp_path / 'tokenizer.json').exists()
+    assert leftovers(tmp_path) == []
+
+
+def test_a_reply_that_is_not_http_raises(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    files = make_files(15, PATHS)
+    with serve(files) as server:
+        use_server(monkeypatch, server, files)
+        server.garbled.add('tokenizer.json')
+
+        with pytest.raises(FetchError, match=r'tokenizer\.json: cannot download') as raised:
+            fetch_model(tmp_path)
+
+    assert isinstance(raised.value.__cause__, http.client.HTTPException)
     assert not (tmp_path / 'tokenizer.json').exists()
     assert leftovers(tmp_path) == []
 

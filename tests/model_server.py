@@ -33,12 +33,14 @@ class ModelServer:
         url: The base address the fetch code appends file paths to, ending with a slash.
         files: What the server returns for each path; a path missing here gets a 404.
         truncated: Paths whose response announces the full length but ends after half of the body.
+        garbled: Paths answered with bytes that are not an HTTP response.
         requests: Every path requested, in order.
     """
 
     url: str
     files: dict[str, bytes]
     truncated: set[str] = field(default_factory=set[str])
+    garbled: set[str] = field(default_factory=set[str])
     requests: list[str] = field(default_factory=list[str])
 
 
@@ -47,6 +49,10 @@ def _handler_for(server: ModelServer) -> type[BaseHTTPRequestHandler]:
         def do_GET(self) -> None:
             path = self.path.removeprefix(URL_PREFIX)
             server.requests.append(path)
+            if path in server.garbled:
+                self.wfile.write(b'not an http response\r\n\r\n')
+                self.close_connection = True
+                return
             body = server.files.get(path)
             if body is None:
                 self.send_error(404)
