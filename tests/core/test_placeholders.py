@@ -98,6 +98,15 @@ def test_the_rejection_names_the_rule_that_failed(template: str, rule: str) -> N
         PlaceholderFormat(template)
 
 
+def test_a_form_whose_placeholders_do_not_read_back_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A kind grammar that admits digits lets the kind absorb the literal `1` and the first digit of the
+    # number, so `a{kind}1{n}a` renders `apassword1123a` and reads it back as `password1` and 23.
+    monkeypatch.setattr('secret_redactor._placeholders.KIND_GRAMMAR', r'[a-z0-9]+(?: [a-z0-9]+)*')
+
+    with pytest.raises(ConfigurationError, match='read back'):
+        PlaceholderFormat('a{kind}1{n}a')
+
+
 @pytest.mark.parametrize('template', ROUND_TRIP_TEMPLATES)
 def test_a_valid_template_is_accepted(template: str) -> None:
     assert PlaceholderFormat(template).template == template

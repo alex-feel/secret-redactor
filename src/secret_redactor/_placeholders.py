@@ -3,7 +3,8 @@
 A form is a template holding the fields `{kind}` and `{n}` once each, separated and surrounded by
 non-empty literal text that holds no other brace. A kind word has no digits and a number has no
 letters, so with fixed literals on both sides every rendered placeholder reads back as exactly the kind
-and number it was rendered from.
+and number it was rendered from. Building a form confirms this by rendering every built-in kind with
+several numbers and reading each placeholder back.
 """
 
 import re
@@ -12,11 +13,14 @@ from dataclasses import dataclass
 from dataclasses import field
 
 from secret_redactor._types import KIND_GRAMMAR
+from secret_redactor._types import Kind
 from secret_redactor.errors import ConfigurationError
 
 _KIND_FIELD = '{kind}'
 _NUMBER_FIELD = '{n}'
 _NUMBER_GRAMMAR = r'[1-9][0-9]*'
+_ROUND_TRIP_NUMBERS = (1, 9, 10, 123)
+"""The numbers the round trip is checked with: one and two digits, and a run of distinct digits."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,10 +43,11 @@ class PlaceholderFormat:
     _pattern: re.Pattern[str] = field(init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        """Check the template and build its recognizer.
+        """Check the template, build its recognizer and confirm that its placeholders read back.
 
         Raises:
-            ConfigurationError: When the template breaks a rule of the form.
+            ConfigurationError: When the template breaks a rule of the form, or when a placeholder it
+                renders for a built-in kind does not read back whole as that kind and number.
         """
         template = self.template
         for name in (_KIND_FIELD, _NUMBER_FIELD):
@@ -73,6 +78,13 @@ class PlaceholderFormat:
         object.__setattr__(self, '_after', after)
         object.__setattr__(self, '_kind_first', kind_first)
         object.__setattr__(self, '_pattern', pattern)
+        for kind in Kind:
+            for n in _ROUND_TRIP_NUMBERS:
+                rendered = self.render(kind, n)
+                if list(self.finditer(rendered)) != [(0, len(rendered), kind, n)]:
+                    raise ConfigurationError(
+                        f'the placeholder template must read back every placeholder it writes, and {rendered!r} does not'
+                    )
 
     def render(self, kind: str, n: int) -> str:
         """Write the placeholder for one kind and number.
