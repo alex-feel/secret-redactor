@@ -9,6 +9,7 @@ import json
 import os
 from collections.abc import Mapping
 from collections.abc import Sequence
+from functools import partial
 from pathlib import Path
 from typing import Self
 
@@ -131,7 +132,6 @@ class OnnxTokenClassifier:
         self._token_type_ids = _TOKEN_TYPE_IDS in inputs
         self._output = self._session.get_outputs()[0].name
         self._tokenizer = tokenizer
-        self._closed = False
         self.name = name
 
     @classmethod
@@ -177,14 +177,14 @@ class OnnxTokenClassifier:
         Raises:
             RedactorClosedError: The stage was closed.
         """
-        if self._closed:
+        session = self._session
+        if session is None:
             raise RedactorClosedError(f'the {self.name} stage is closed')
         encoding = self._tokenizer.encode(text, add_special_tokens=False)
-        return self._decoder.decode(text, encoding.ids, encoding.offsets, self._run)
+        return self._decoder.decode(text, encoding.ids, encoding.offsets, partial(self._run, session))
 
     def close(self) -> None:
         """Release the inference session. Calling it again does nothing."""
-        self._closed = True
         self._session = None
 
     def __enter__(self) -> Self:
@@ -203,10 +203,12 @@ class OnnxTokenClassifier:
         """
         self.close()
 
-    def _run(self, input_ids: npt.NDArray[np.int64], attention_mask: npt.NDArray[np.int64]) -> npt.NDArray[np.float32]:
-        session = self._session
-        if session is None:
-            raise RedactorClosedError(f'the {self.name} stage is closed')
+    def _run(
+        self,
+        session: onnxruntime.InferenceSession,
+        input_ids: npt.NDArray[np.int64],
+        attention_mask: npt.NDArray[np.int64],
+    ) -> npt.NDArray[np.float32]:
         feed = {'input_ids': input_ids, 'attention_mask': attention_mask}
         if self._token_type_ids:
             feed[_TOKEN_TYPE_IDS] = np.zeros_like(input_ids)

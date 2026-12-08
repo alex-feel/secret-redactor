@@ -104,10 +104,12 @@ class TokenClassificationDecoder:
         return [Span(span.start, span.end, self._labels[span.label]) for span in spans if span.label in self._labels]
 
     def _starts(self, count: int) -> list[int]:
-        body = self._window - 2
-        if count <= body:
-            return [0]
-        return list(range(0, max(1, count - self._stride), body - self._stride))
+        """Return where each window starts; a text that fits in one window gets one window, at 0.
+
+        Returns:
+            The token index each window starts at.
+        """
+        return list(range(0, max(1, count - self._stride), self._window - 2 - self._stride))
 
     def _token_tags(self, ids: Sequence[int], run: ModelRun) -> list[str]:
         body = self._window - 2
