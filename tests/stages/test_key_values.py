@@ -51,7 +51,11 @@ def test_names_split_at_separators_and_camel_case(name: str, components: list[st
         ('SECRET_KEY', Kind.SECRET),
         ('client_secret', Kind.SECRET),
         ('GITHUB_CREDENTIALS', Kind.SECRET),
-        ('DB_PASS', Kind.SECRET),
+        ('DB_PASS', Kind.PASSWORD),
+        ('AUTH', Kind.SECRET),
+        ('MY_API_KEY', Kind.API_KEY),
+        ('ACCESS_TOKEN', Kind.TOKEN),
+        ('DB_PASSWD', Kind.PASSWORD),
         ('access_token', Kind.TOKEN),
         ('PASS_WORD', Kind.PASSWORD),
     ],
@@ -103,6 +107,23 @@ def test_values_failing_the_value_shape_test_are_not_reported(value: str) -> Non
     assert found(f'DB_PASSWORD={value}') == []
 
 
+@pytest.mark.parametrize(
+    'text',
+    [
+        'Server=db.example.com;User Id=app;Password=Xy7&pw;rd;',
+        'Server=db.example.com;Password=Xy7&pw;rd;Encrypt=true',
+        'Password=Xy7&pw;rd;Server=db.example.com;',
+        'conn = "Server=db.example.com;Password=Xy7&pw;rd;"',
+    ],
+)
+def test_a_connection_string_parameter_ends_where_the_next_one_starts_or_the_string_ends(text: str) -> None:
+    assert found(text) == [('Xy7&pw;rd', Kind.PASSWORD)]
+
+
+def test_an_inert_connection_string_value_before_a_final_semicolon_stays_inert() -> None:
+    assert found('Server=db.example.com;Password=changeme;') == []
+
+
 def test_names_inside_urls_are_left_to_the_url_rules() -> None:
     assert found(f'https://example.com/cb?db_password={VALUE}') == []
 
@@ -120,9 +141,13 @@ def test_min_length_is_a_setting() -> None:
 
 
 def test_naming_words_are_a_setting() -> None:
-    words = NamingWords(kinds={'password': ['kennwort']}, identifiers=['kennwort'])
+    words = NamingWords(identifiers={'password': ['kennwort'], 'token': ['zugangstoken']})
 
-    assert found(f'DB_KENNWORT={VALUE} DB_PASSWORD={VALUE}', KeyValues(naming_words=words)) == [(VALUE, Kind.PASSWORD)]
+    stage = KeyValues(naming_words=words)
+
+    assert found(f'DB_KENNWORT={VALUE} DB_PASSWORD={VALUE}', stage) == [(VALUE, Kind.PASSWORD)]
+    assert found(f'APP_ZUGANGSTOKEN={VALUE}', stage) == [(VALUE, Kind.TOKEN)]
+    assert found(f'APP_KEY={VALUE}', stage) == [(VALUE, Kind.SECRET)]
 
 
 def test_the_stage_recognizes_its_own_placeholder_form() -> None:

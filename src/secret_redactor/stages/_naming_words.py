@@ -2,9 +2,10 @@
 
 A naming-word file is TOML with up to four tables. `[kinds]` maps each kind word to the exact forms
 that name it, `[pairs]` lists the words before a user name and its password, `[connectors]` lists
-the words that may stand between a naming word and an unquoted value, and `[identifiers]` lists the
-words that make a setting name name a secret. Every table but `[kinds]` holds one array, `words`.
-The built-in English and Russian files ship in `data/naming_words/`.
+the words that may stand between a naming word and an unquoted value, and `[identifiers]` maps each
+kind word to the words that make a setting name name a secret of that kind. `[pairs]` and
+`[connectors]` each hold one array, `words`. The built-in English and Russian files ship in
+`data/naming_words/`.
 """
 
 import os
@@ -17,14 +18,14 @@ from types import MappingProxyType
 from typing import Self
 
 from secret_redactor._types import KIND_GRAMMAR
-from secret_redactor._types import Kind
 from secret_redactor.errors import ConfigurationError
 
 __all__ = ['NamingWords']
 
 _KIND = re.compile(KIND_GRAMMAR, re.ASCII)
 _BUILTIN_FILES = ('en.toml', 'ru.toml')
-_WORD_TABLES = ('pairs', 'connectors', 'identifiers')
+_KIND_TABLES = ('kinds', 'identifiers')
+_WORD_TABLES = ('pairs', 'connectors')
 
 
 def _normal(word: object, table: str) -> str:
@@ -39,17 +40,51 @@ def _words(words: object, table: str) -> frozenset[str]:
     return frozenset(_normal(word, table) for word in words)
 
 
+def _kinds(table: Mapping[str, Iterable[str]], name: str, what: str) -> Mapping[str, str]:
+    """Map each word of a table keyed by kind to its kind.
+
+    Returns:
+        Each word, lowercased, with the kind that lists it.
+
+    Raises:
+        ConfigurationError: When a kind is not one or more lowercase ASCII words, a word is not a
+            non-empty string, or one word is listed under two kinds.
+    """
+    words: dict[str, str] = {}
+    for kind, kind_words in table.items():
+        if not isinstance(kind, str) or not _KIND.fullmatch(kind):
+            raise ConfigurationError(f'every kind of [{name}] must be one or more lowercase ASCII words')
+        for word in _words(kind_words, name):
+            if words.setdefault(word, kind) != kind:
+                raise ConfigurationError(f'the {what} {word!r} names two kinds')
+    return MappingProxyType(words)
+
+
+def _by_kind(tables: Iterable[Mapping[str, str]]) -> dict[str, list[str]]:
+    """Group the words of several word-to-kind tables by kind.
+
+    Returns:
+        Each kind with every word the tables give it, in the order met.
+    """
+    grouped: dict[str, list[str]] = {}
+    for table in tables:
+        for word, kind in table.items():
+            grouped.setdefault(kind, []).append(word)
+    return grouped
+
+
 class NamingWords:
     """The words the keyword and key-value rules look for, with the kind each word names.
 
     Words are compared without regard to case or to the amount of whitespace between the words of a
-    form. A form names exactly one kind.
+    form. A form names exactly one kind, and so does an identifier word.
 
     Attributes:
         kinds: Each naming-word form, lowercased, with the kind it names.
         pairs: The words before a user name and its password, such as `creds`.
         connectors: The words that may stand between a naming word and an unquoted value, such as `is`.
-        identifiers: The words that make a setting name such as `DB_PASSWORD` name a secret.
+        identifiers: Each word that makes a setting name such as `DB_PASSWORD` name a secret,
+            lowercased, with the kind it names.
     """
 
     __slots__ = ('connectors', 'identifiers', 'kinds', 'pairs')
@@ -60,31 +95,24 @@ class NamingWords:
         kinds: Mapping[str, Iterable[str]] | None = None,
         pairs: Iterable[str] = (),
         connectors: Iterable[str] = (),
-        identifiers: Iterable[str] = (),
+        identifiers: Mapping[str, Iterable[str]] | None = None,
     ) -> None:
         """Build a set of naming words.
+
+        A kind that is not one or more lowercase ASCII words separated by single spaces, a word that is
+        empty or not a string, and a form or an identifier word that names two kinds raise
+        `ConfigurationError`.
 
         Args:
             kinds: Each kind word with the forms that name it.
             pairs: The pair words.
             connectors: The connector words.
-            identifiers: The identifier words.
-
-        Raises:
-            ConfigurationError: When a kind is not one or more lowercase ASCII words separated by single
-                spaces, when a word is empty or not a string, or when one form names two kinds.
+            identifiers: Each kind word with the identifier words of that kind.
         """
-        forms: dict[str, str] = {}
-        for kind, kind_forms in (kinds or {}).items():
-            if not isinstance(kind, str) or not _KIND.fullmatch(kind):
-                raise ConfigurationError('every kind of [kinds] must be one or more lowercase ASCII words')
-            for form in _words(kind_forms, 'kinds'):
-                if forms.setdefault(form, kind) != kind:
-                    raise ConfigurationError(f'the naming word {form!r} names two kinds')
-        self.kinds: Mapping[str, str] = MappingProxyType(forms)
+        self.kinds = _kinds(kinds or {}, 'kinds', 'naming word')
         self.pairs = _words(pairs, 'pairs')
         self.connectors = _words(connectors, 'connectors')
-        self.identifiers = _words(identifiers, 'identifiers')
+        self.identifiers = _kinds(identifiers or {}, 'identifiers', 'identifier word')
 
     @classmethod
     def builtin(cls) -> Self:
@@ -119,23 +147,22 @@ class NamingWords:
 
     @classmethod
     def _parse(cls, data: Mapping[str, object], source: str) -> Self:
-        unknown = sorted(set(data) - {'kinds', *_WORD_TABLES})
+        unknown = sorted(set(data) - {*_KIND_TABLES, *_WORD_TABLES})
         if unknown:
             raise ConfigurationError(f'{source} holds tables a naming-word file does not have: {", ".join(unknown)}')
         tables: dict[str, Mapping[str, object]] = {}
-        for name in ('kinds', *_WORD_TABLES):
+        for name in (*_KIND_TABLES, *_WORD_TABLES):
             table = data.get(name, {})
             if not isinstance(table, Mapping):
                 raise ConfigurationError(f'[{name}] in {source} must be a table')
-            if name != 'kinds' and set(table) - {'words'}:
+            if name in _WORD_TABLES and set(table) - {'words'}:
                 raise ConfigurationError(f'[{name}] in {source} may hold only the array `words`')
             tables[name] = table
-        kinds = {str(kind): cls._array(forms, 'kinds') for kind, forms in tables['kinds'].items()}
         return cls(
-            kinds=kinds,
+            kinds={str(kind): cls._array(forms, 'kinds') for kind, forms in tables['kinds'].items()},
             pairs=cls._array(tables['pairs'].get('words', []), 'pairs'),
             connectors=cls._array(tables['connectors'].get('words', []), 'connectors'),
-            identifiers=cls._array(tables['identifiers'].get('words', []), 'identifiers'),
+            identifiers={str(kind): cls._array(words, 'identifiers') for kind, words in tables['identifiers'].items()},
         )
 
     @staticmethod
@@ -151,30 +178,16 @@ class NamingWords:
             *others: The sets to add, such as one read with `from_toml` for another language.
 
         Returns:
-            A set holding every form, pair word, connector and identifier word of all the sets.
+            A set holding every form, pair word, connector and identifier word of all the sets; sets
+            that give one form or one identifier word two kinds raise `ConfigurationError`.
         """
-        kinds: dict[str, list[str]] = {}
-        for words in (self, *others):
-            for form, kind in words.kinds.items():
-                kinds.setdefault(kind, []).append(form)
         everything = (self, *others)
         return type(self)(
-            kinds=kinds,
+            kinds=_by_kind(words.kinds for words in everything),
             pairs=frozenset().union(*(words.pairs for words in everything)),
             connectors=frozenset().union(*(words.connectors for words in everything)),
-            identifiers=frozenset().union(*(words.identifiers for words in everything)),
+            identifiers=_by_kind(words.identifiers for words in everything),
         )
-
-    def identifier_kind(self, word: str) -> str:
-        """Return the kind an identifier word names: the kind `kinds` gives it, else the fallback.
-
-        Args:
-            word: An identifier word or a naming-word form, in any case.
-
-        Returns:
-            The kind of the word in `kinds`, or `secret` when no kind lists it.
-        """
-        return self.kinds.get(' '.join(word.split()).lower(), Kind.SECRET)
 
     def __eq__(self, other: object) -> bool:
         """Compare two sets of naming words by their contents.
@@ -197,7 +210,7 @@ class NamingWords:
         Returns:
             The hash.
         """
-        return hash((frozenset(self.kinds.items()), self.pairs, self.connectors, self.identifiers))
+        return hash((frozenset(self.kinds.items()), self.pairs, self.connectors, frozenset(self.identifiers.items())))
 
     def __repr__(self) -> str:
         """Describe the set by its size.

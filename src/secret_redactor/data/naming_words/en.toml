@@ -7,8 +7,8 @@
 # [pairs] lists the words before a user name and its password, as in `creds: admin / ...`.
 # [connectors] lists the words that may stand between a naming word and an unquoted value, as in
 # `the password is ...`.
-# [identifiers] lists the words that make a setting name such as `DB_PASSWORD` or `apiKey` name a
-# secret; each takes the kind that [kinds] gives it, or `secret` when no kind lists it.
+# [identifiers] maps each kind to the words that make a setting name such as `DB_PASSWORD`,
+# `DB_PASS` or `apiKey` name a secret of that kind.
 
 [kinds]
 password = ['password', 'passwords', 'passwd', 'pwd', 'passphrase']
@@ -23,4 +23,7 @@ words = ['creds', 'credentials', 'login']
 words = ['is', 'to', 'was', 'now', 'set to', 'equals']
 
 [identifiers]
-words = ['password', 'passwd', 'pwd', 'pass', 'secret', 'token', 'apikey', 'auth', 'credential', 'credentials']
+password = ['password', 'passwd', 'pwd', 'pass']
+token = ['token']
+'api key' = ['apikey']
+secret = ['secret', 'auth', 'credential', 'credentials']

@@ -4,6 +4,7 @@ import re
 
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
+from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._anchors import in_cut_token
@@ -18,7 +19,7 @@ _COMPONENT = re.compile(r'[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+', re.A
 capitals that is not the capital of the next component, or a run of digits."""
 
 _TRAILING_WORD = 'key'
-"""The word that names a secret only as the last component of a name, after another one."""
+"""The word that names a secret only as the last component of a name, after another one, with the kind `secret`."""
 
 
 def name_components(name: str) -> list[str]:
@@ -42,12 +43,15 @@ class KeyValues:
 
     The forms are `NAME=VALUE` (which covers `export NAME=VALUE` and `.env` lines), `NAME: VALUE`,
     `NAME := VALUE` and JSON-like `"name": "value"`. A name names a secret when one of its components
-    is an identifier word of the naming words (`password`, `token`, `secret`, ...), when two adjacent
-    components form a naming-word form (`API_KEY`, `SECRET_ACCESS_KEY`) or join into an identifier
-    word (`api_key` as `apikey`), and `key` counts only as the last component after another one, as
-    in `API_KEY` or `SECRET_KEY`. The value follows the shared value end and must pass the shared
-    value-shape test. The kind is the kind of the last naming word in the name, the longer match
-    first, so `SECRET_ACCESS_KEY` is an API key and `DB_PASSWORD` a password.
+    is an identifier word of the naming words (`password`, `pass`, `token`, `secret`, ...), when two
+    adjacent components form a naming-word form (`API_KEY`, `SECRET_ACCESS_KEY`) or join into an
+    identifier word (`api_key` as `apikey`), and `key` counts only as the last component after another
+    one, as in `API_KEY` or `SECRET_KEY`. The value follows the shared value end, or the
+    connection-string one for a connection-string parameter, and must pass the shared value-shape
+    test. The kind is the kind of the last naming word in the name, the longer match first: an
+    identifier word names the kind it is listed under, a two-component form the kind of the form, and
+    `key` on its own the kind `secret`. So `SECRET_ACCESS_KEY` is an API key, `DB_PASS` a password and
+    `SECRET_KEY` a secret.
 
     Attributes:
         name: The stage name, `key-values`.
@@ -104,13 +108,13 @@ class KeyValues:
                         found = words.kinds[' '.join(pair)]
                         continue
                     if ''.join(pair) in words.identifiers:
-                        found = words.identifier_kind(''.join(pair))
+                        found = words.identifiers[''.join(pair)]
                         continue
             if component == _TRAILING_WORD:
                 if index == last and index > 0:
-                    found = words.identifier_kind(component)
+                    found = Kind.SECRET
             elif component in words.identifiers:
-                found = words.identifier_kind(component)
+                found = words.identifiers[component]
         return found
 
     def detect(self, text: str, /) -> list[Span]:
