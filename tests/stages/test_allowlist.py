@@ -86,9 +86,14 @@ class TestLinkTargets:
         ]
 
     def test_a_chat_line_that_looks_like_a_reference_definition_is_not_marked(self) -> None:
-        assert marked('[alice]: Xk9mQ2vR7pLs is the new one') == []
-        assert marked('[alice]: Xk9mQ2vR7pLs') == []
-        assert marked('[alice]: Xk9.mQ2/vR7#pLs is the new one') == []
+        rng = random.Random(22)
+        plain = synth.make_password(rng, 12, alphabet=synth.ALNUM)
+        first, second, third, fourth = (synth.make_password(rng, 4, alphabet=synth.ALNUM) for _ in range(4))
+        with_marks = f'{first}.{second}/{third}#{fourth}'
+
+        assert marked(f'[alice]: {plain} is the new one') == []
+        assert marked(f'[alice]: {plain}') == []
+        assert marked(f'[alice]: {with_marks} is the new one') == []
 
     def test_an_absolute_target_is_marked_as_url_parts_only(self) -> None:
         kinds = {kind for _, kind in marked('[site](https://example.com/docs)')}
@@ -96,7 +101,7 @@ class TestLinkTargets:
         assert kinds == {'url part'}
 
     def test_a_bare_hash_token_is_no_anchor(self) -> None:
-        assert marked('the value #Xk9qLm2vR7 was used') == []
+        assert marked(f'the value #{synth.make_password(random.Random(23), 10, alphabet=synth.ALNUM)} was used') == []
 
     def test_a_credential_inside_a_relative_target_is_not_marked(self) -> None:
         secret = hex_value(1)
