@@ -143,7 +143,7 @@ MEGABYTE = 1 << 20
 
 
 @pytest.mark.parametrize('unit', ['[', '](', '[a](', '(', ')', '[](', PLACEHOLDER + '](', '[x](y)'])
-def test_the_candidates_of_a_megabyte_of_repetition_stay_linear(unit: str) -> None:
+def test_the_candidate_scan_finishes_on_a_megabyte_of_repetition(unit: str) -> None:
     text = unit * (MEGABYTE // len(unit))
 
     tokens = list(token_candidates(TextView(text)))
