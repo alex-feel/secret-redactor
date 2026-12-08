@@ -14,6 +14,7 @@ from secret_redactor.stages import builtin_token_shapes
 from secret_redactor.stages import private_keys
 from secret_redactor.stages._token_shapes_data import KIND_OVERRIDES
 from secret_redactor.stages._token_shapes_data import STRUCTURAL_SHAPES
+from secret_redactor.stages._token_shapes_data import shape_kind
 from tests.stages.pattern_lint import conversion_violations
 from tests.stages.pattern_lint import lint_violations
 
@@ -195,3 +196,72 @@ def test_the_vault_service_shape_keeps_only_its_prefixed_branch() -> None:
     vault = next(shape for shape in SHAPES if shape.id == 'vault-service-token')
     legacy = 's.' + 'a1' * 12
     assert re.compile(vault.pattern, re.ASCII).search(f'x {legacy} y') is None
+
+
+@pytest.mark.parametrize(
+    ('shape_id', 'kind'),
+    [
+        ('example-api-key', Kind.API_KEY),
+        ('example-key', Kind.API_KEY),
+        ('example-access-key', Kind.API_KEY),
+        ('example-api-token', Kind.TOKEN),
+        ('example-keys', Kind.TOKEN),
+        ('age-secret-key', Kind.PRIVATE_KEY),
+    ],
+)
+def test_the_kind_rule_reads_the_id_suffix(shape_id: str, kind: str) -> None:
+    assert shape_kind(shape_id) == kind
+
+
+GUARD = '(?<![A-Za-z0-9_])'
+
+
+def leading_literal(source: str) -> str:
+    """Return the literal text a pattern fragment starts with, reading `\\.` as a dot."""
+    literal = []
+    at = 0
+    while at < len(source):
+        if source.startswith('\\.', at):
+            literal.append('.')
+            at += 2
+        elif source[at].isalnum() or source[at] in '_-~:/':
+            literal.append(source[at])
+            at += 1
+        else:
+            break
+    return ''.join(literal)
+
+
+def leading_starts(pattern: str) -> list[str] | None:
+    """Return the literal starts a pattern's matches can have, or None for a start this reading cannot see."""
+    body = pattern.removeprefix('(?i)').removeprefix(GUARD)
+    while body.startswith('(') and not body.startswith('(?'):
+        body = body[1:]
+    if not body.startswith('(?:'):
+        return [leading_literal(body)]
+    close = body.index(')')
+    after = body[close + 1 :]
+    if after.startswith('?'):
+        return None
+    alternatives = body[3:close].split('|')
+    return [
+        alternative + leading_literal(after) if leading_literal(alternative) == alternative else leading_literal(alternative)
+        for alternative in alternatives
+    ]
+
+
+@pytest.mark.parametrize('shape', [shape for shape in SHAPES if shape.prefixes], ids=lambda shape: shape.id)
+def test_declared_prefixes_cover_every_literal_start_of_the_pattern(shape: TokenShape) -> None:
+    starts = leading_starts(shape.pattern)
+    if starts is None:
+        assert shape.id == 'slack-webhook-url'
+        return
+    for start in starts:
+        assert start
+        assert any(start.startswith(prefix) or prefix.startswith(start) for prefix in shape.prefixes)
+
+
+def test_the_prefix_cover_check_catches_a_missing_alternative() -> None:
+    starts = leading_starts(r'(?:ghu|ghs)_[0-9a-zA-Z]{36}')
+    assert starts == ['ghu_', 'ghs_']
+    assert not all(start.startswith('ghu_') for start in ['ghu_', 'ghs_'])

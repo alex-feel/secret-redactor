@@ -225,3 +225,8 @@ def test_no_reported_span_overlaps_a_placeholder(pieces: list[str], seed: int) -
     for span in TokenShapes().detect(text):
         assert all(span.end <= start or span.start >= end for start, end in placeholders)
         assert re.search(r'\S', text[span.start : span.end])
+
+
+def test_an_empty_shape_list_finds_nothing() -> None:
+    token = token_for(shape_named('github-pat'))
+    assert TokenShapes([]).detect(f'value {token}') == []

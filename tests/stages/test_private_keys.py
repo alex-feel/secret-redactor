@@ -145,7 +145,7 @@ def test_an_unterminated_block_with_headers_covers_its_headers_and_body(label: s
 
 def test_headers_without_a_blank_line_end_the_block_after_the_headers() -> None:
     head = '\n'.join([begin('RSA PRIVATE KEY'), 'Proc-Type: 4,ENCRYPTED'])
-    assert found(f'{head}\nQUJDREVGR0g=') == [head]
+    assert found(f'{head}\nQUJDREVGR0g=\nSElKS0xNTk8=') == [head]
 
 
 def test_many_unterminated_blocks_are_each_found_in_linear_time() -> None:
@@ -182,3 +182,18 @@ def test_placeholders_leave_no_piece_without_a_letter_or_digit() -> None:
     pieces = found(text)
     assert len(pieces) == 2
     assert all(any(character.isalnum() for character in piece) for piece in pieces)
+
+
+def test_a_body_glued_to_the_begin_line_alone_is_covered() -> None:
+    block = begin('PRIVATE KEY') + 'QUJDREVGR0hJSktMTU5P'
+    assert found(f'{block}\nsee you') == [block]
+
+
+def test_an_unterminated_pgp_block_covers_its_checksum_line() -> None:
+    block = '\n'.join([begin('PGP PRIVATE KEY BLOCK'), 'Version: Example 1.0', '', *body_lines(14), '=QUJD'])
+    assert found(f'{block}\nsee you') == [block]
+
+
+def test_an_indented_unterminated_block_covers_its_indented_body() -> None:
+    block = '\n'.join([begin('PRIVATE KEY'), *(f'    {line}' for line in body_lines(15))])
+    assert found(f'key: |\n    {block}\nnext: value') == [block]
