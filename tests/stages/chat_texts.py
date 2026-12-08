@@ -11,6 +11,8 @@ from secret_redactor.stages import builtin_token_shapes
 from tests.stages import russian
 
 SHAPES = builtin_token_shapes()
+GLUED_SHAPE = next(shape for shape in SHAPES if shape.id == 'github-pat')
+"""A shape with no guard after it, so a token of it is found while glued to the text that follows."""
 
 WORDS = (
     'the',
@@ -63,6 +65,24 @@ WORDS = (
     'LONG_SETTING_NAME=10',
     'v1.2.3',
     '10:30',
+    'Password=changeme;',
+    'Server=db.example.com;User Id=app;Password=',
+    'Quarterly_Report_Final_v2.1.pdf',
+    'feature/add-login-flow-v2-final-build',
+    'src/secret_redactor/stages/entropy_v2.py',
+    'MAX_RETRY_COUNT_V2_FOR_THE_PUBLIC_SERVICE',
+    '[the release notes](notes.md#version-2-stable-channel-build)',
+    '![the diagram](images/architecture-v2-final-build-03.png)',
+    '[the notes](notes.md#version-2-stable-channel "Release 2")',
+    '(see [the notes](notes.md#version-2-stable-channel-build))',
+    '[',
+    '](notes.md#version-2-stable-channel-build)',
+    '[token docs](guide.md?mode=preview-v2)',
+    '(OPS-1234)',
+    '[OPS-1234]',
+    '**Token value.**',
+    'token [optional',
+    'changed,',
     russian.PASSWORD,
     russian.PASSWORD_INSTRUMENTAL,
     russian.TOKEN,
@@ -76,6 +96,22 @@ WORDS = (
 )
 
 SEPARATORS = (' ', ' ', ' ', '\n', ', ', ': ', '=', ' - ', ' — ', '`', '"', "'", '. ', ':', ' / ')
+
+GLUED_ANCHORS = (
+    'Authorization: Bearer ',
+    '"Authorization": "Bearer ',
+    'X-Api-Key: ',
+    'curl -u admin:',
+    'curl --user admin:',
+    '-u admin:',
+    ';Password=',
+    'Password=',
+    'DB_PASSWORD=',
+    'password: ',
+    'creds admin:',
+    'postgres://app:',
+)
+"""Anchors a text may hold glued behind a provider token, so the token's placeholder borders them."""
 
 PLACEHOLDERS = st.builds(
     lambda kind, number: f'[redacted {kind} {number}]',
@@ -114,9 +150,51 @@ def make_secret(seed: int) -> str:
     return synth.random_string(rng, synth.ALNUM, rng.randint(6, 48))
 
 
+def make_glued(seed: int) -> str:
+    """Make a provider token glued in front of an anchor and its value, as in `<token>Authorization: Bearer <value>`.
+
+    The token's shape has no guard after it, so it is found while glued, and its placeholder then
+    borders the anchor.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        The token, the anchor and a generated value.
+    """
+    rng = random.Random(seed)
+    token = synth.make_token(GLUED_SHAPE, rng)
+    value = synth.make_password(rng, 14, alphabet=synth.ALNUM + '!#$%*+-=^_~')
+    suffix = '@db.example.com' if rng.random() < 0.3 else ''
+    return f'{token}{rng.choice(GLUED_ANCHORS)}{value}{suffix}'
+
+
+def make_link(seed: int) -> str:
+    """Make a Markdown link whose label of several words opens with a generated value and whose target is long.
+
+    A rule that replaces the value together with the `[` that opens the label must not make the
+    target readable as a value on a second pass.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        The link, sometimes after a naming word.
+    """
+    rng = random.Random(seed)
+    value = synth.make_password(rng, rng.choice([12, 31, 40]))
+    page = synth.random_string(rng, synth.ALNUM, 12)
+    anchor = synth.random_string(rng, synth.ALNUM, 24)
+    target = f'notes/{page}.md#version-{rng.randint(2, 9)}-{anchor}'
+    opener = rng.choice(['', 'password: ', 'the password ', '!', '('])
+    return f'{opener}[{value} release notes]({target})'
+
+
 FRAGMENTS = st.one_of(
     st.sampled_from(WORDS),
     st.integers(0, 2**32).map(make_secret),
+    st.integers(0, 2**32).map(make_glued),
+    st.integers(0, 2**32).map(make_link),
     PLACEHOLDERS,
     st.text(synth.ALNUM + '._-:=/!?,;()<>', min_size=1, max_size=10),
 )

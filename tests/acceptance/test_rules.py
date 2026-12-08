@@ -131,6 +131,32 @@ def generated_texts(rng: random.Random, count: int) -> list[str]:
     return texts
 
 
+def linked_texts(rng: random.Random) -> list[str]:
+    """Make Markdown links whose label of several words opens with a generated value and whose target is long.
+
+    Returns:
+        The links, alone, after a naming word and inside parentheses.
+    """
+    texts = []
+    for length in (31, 40):
+        value = synth.make_password(rng, length)
+        target = f'notes/{synth.random_string(rng, synth.ALNUM, 12)}.md#version-2-{synth.random_string(rng, synth.ALNUM, 24)}'
+        link = f'[{value} release notes]({target})'
+        texts += [link, f'password: {link}', f'(see {link})', f'!{link}']
+    return texts
+
+
+def glued_texts(rng: random.Random, token: str) -> list[str]:
+    """Make texts in which a provider token is glued in front of an anchor, as pasted text sometimes has it.
+
+    Returns:
+        The texts.
+    """
+    value = synth.make_password(rng, 14, alphabet=synth.ALNUM + '!#$%*+-=^_~')
+    anchors = ['Authorization: Bearer ', '"Authorization": "Bearer ', 'X-Api-Key: ', 'curl -u admin:', ';Password=']
+    return [f'{token}{anchor}{value}' for anchor in anchors]
+
+
 def test_second_pass_changes_nothing() -> None:
     rng = random.Random(SEED)
     redactor = Redactor(default_rules())
@@ -140,6 +166,8 @@ def test_second_pass_changes_nothing() -> None:
         f'the password is {synth.make_password(rng, 14)} {synth.random_string(rng, synth.ALNUM, 12)} done',
         f'password {long_token} `{synth.make_password(rng, 12)}`',
         f'password for {long_token}: `{synth.make_password(rng, 12)}`',
+        *linked_texts(rng),
+        *glued_texts(rng, long_token),
         *generated_texts(rng, 300),
     ]
     for text in texts:
