@@ -16,9 +16,12 @@ from pathlib import Path
 import pytest
 
 from benchmark import synth
-from secret_redactor._stage import Stage
-from secret_redactor._types import Kind
-from secret_redactor._types import Span
+from secret_redactor import Finding
+from secret_redactor import Kind
+from secret_redactor import Redactor
+from secret_redactor import Span
+from secret_redactor import Stage
+from secret_redactor import widen
 from secret_redactor.stages import NewmeanStage
 from secret_redactor.stages import builtin_token_shapes
 
@@ -104,6 +107,10 @@ def overlaps_any(span: tuple[int, int], others: Iterable[tuple[int, int]]) -> bo
     return any(span[0] < end and start < span[1] for start, end in others)
 
 
+def extents(findings: Iterable[Finding]) -> list[tuple[int, int, str]]:
+    return [(finding.start, finding.end, finding.kind) for finding in findings]
+
+
 class FixedSpans:
     """A stage that reports a fixed list of spans for each text."""
 
@@ -159,3 +166,22 @@ def test_onnx_route_finds_the_default_models_secrets(model_dir: Path) -> None:
         onnx_edges = [(span.start, span.end) for span in onnx_spans[difference.text]]
         assert all(overlaps_any(span, onnx_edges) for span in difference.only_first)
         assert all(overlaps_any(span, default_edges) for span in difference.only_second)
+
+
+@pytest.mark.model
+@pytest.mark.onnx
+def test_both_routes_report_the_same_findings_once_widened(model_dir: Path) -> None:
+    from secret_redactor.stages.onnx import OnnxTokenClassifier
+
+    rng = random.Random(SEED)
+    texts = [case.text for case in generated_cases(rng) + edge_cases(rng)]
+    with NewmeanStage(model_dir) as default_route, OnnxTokenClassifier.newmean(model_dir) as onnx_route:
+        widened_default = Redactor([widen(default_route)])
+        widened_onnx = Redactor([widen(onnx_route)])
+        default_findings = [extents(widened_default.find(text)) for text in texts]
+        onnx_findings = [extents(widened_onnx.find(text)) for text in texts]
+        bare_differences = edge_differences(default_route, onnx_route, texts)
+
+    assert bare_differences
+    assert onnx_findings == default_findings
+    assert sum(1 for findings in default_findings if findings) > len(texts) // 2

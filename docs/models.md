@@ -106,7 +106,7 @@ with OnnxTokenClassifier.newmean('models/pii-large') as model:
 
 Like `NewmeanStage`, it reports only the model's `SECRET` label, with the fallback kind `secret`, and its name is `newmean-onnx`. Before it loads anything, it checks `onnx/model_q4e.onnx`, `tokenizer.json` and `config.json` against the sizes and SHA-256 in the manifest.
 
-The two routes run the same weights, and on texts built by the benchmark's generator they find the same secrets: a secret counts as found when a span shares at least one character with it. The test suite compares the two routes this way on every run with the model files present, over generated texts as they come and over generated passwords set in the three shapes listed below. The model sometimes tags only part of a secret. The two routes then cover the same characters in most cases, but in a few the default route covers more of the secret, or all of it, because the package's whole-word widening fills in characters the ONNX route leaves out.
+The two routes run the same weights, and on texts built by the benchmark's generator they find the same secrets: a secret counts as found when a span shares at least one character with it. The test suite compares the two routes this way on every run that has the model files and the `onnx` extra, over generated texts as they come and over generated passwords set in the three shapes listed below. The model sometimes tags only part of a secret. The two routes then cover the same characters in most cases, but in a few the default route covers more of the secret, or all of it, because the package's whole-word widening fills in characters the ONNX route leaves out.
 
 The edges of a span can still differ, because newmean-pii adjusts spans in its native code before it returns them, and the ONNX route decodes the model's tags as they come:
 
@@ -115,6 +115,8 @@ The edges of a span can still differ, because newmean-pii adjusts spans in its n
 - newmean-pii widens a span to whole grapheme clusters. When a combining mark follows the last letter of a secret, the default route includes the mark and the ONNX route stops before it.
 
 With the package's whole-word widening and emoji exclusion turned off, the two routes returned identical spans on every generated text compared. In the emoji and combining-mark texts that still differed, the ONNX span ended inside a grapheme cluster, before a combining mark or between an emoji and its modifier, and the package's span ran on to the end of that cluster. The comparison ran on one platform with the CPU execution provider, and every text in it fit in one window, so it says nothing about how the routes join the windows of a long text. Read the list above as the kinds of difference to expect, not as an exact list.
+
+[`widen`](pipeline.md#widenstep) removes these differences. It grows each finding to the whole token around it, and wrapped in it the two routes reported the same findings on every text of the comparison, the three shapes above included. The test suite checks this on the same runs.
 
 ### Your own ONNX model
 
