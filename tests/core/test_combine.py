@@ -154,6 +154,12 @@ class TestWiden:
 
         assert regions([widen(model)], text) == [(' ', 'secret', ('model',))]
 
+    def test_a_finding_on_a_separator_alone_grows_into_neither_neighbor(self) -> None:
+        text = 'NAME=VALUE'
+        model = FakeStage('model', spans=[at(text, '=')])
+
+        assert regions([widen(model)], text) == [('=', 'secret', ('model',))]
+
     def test_grown_findings_are_clipped_against_placeholders_once_more(self, monkeypatch: pytest.MonkeyPatch) -> None:
         text = 'ab[redacted token 1]cd'
 
@@ -214,6 +220,13 @@ class TestKinds:
 
         assert regions([second, first], text) == [('abcdef', 'secret', ('second', 'first'))]
 
+    def test_a_region_lists_its_stages_in_run_order(self) -> None:
+        text = 'value hunter-two-9'
+        stages: list[Step] = [FakeStage(f's{index}', spans=[at(text, 'hunter')]) for index in range(9)]
+
+        assert regions([stages[8], *stages[:8]], text) == [('hunter', 'secret', ('s8', *(f's{i}' for i in range(8))))]
+        assert regions([stages[1], stages[8]], text) == [('hunter', 'secret', ('s1', 's8'))]
+
 
 class TestCopies:
     def test_a_free_copy_is_a_region_with_the_value_kind_and_no_stages(self) -> None:
@@ -230,6 +243,23 @@ class TestCopies:
 
         underscore = text.index('_abcd') + 1
         assert [(r.start, r.end) for r in found] == [(3, 7), (underscore, underscore + 4), (len(text) - 4, len(text))]
+
+    def test_a_copy_glued_to_the_first_character_of_the_text_stays(self) -> None:
+        text = 'xabcd pw abcd'
+        stage = FakeStage('s', spans=[at(text, 'abcd', Kind.PASSWORD, occurrence=1)])
+
+        assert regions([stage], text) == [('abcd', 'password', ('s',))]
+
+    def test_a_copy_right_after_a_placeholder_is_taken(self) -> None:
+        text = 'pw abcd, [redacted token 1]abcd and abcd!abcd'
+        stage = FakeStage('s', spans=[at(text, 'abcd', Kind.PASSWORD, occurrence=2)])
+
+        assert regions([stage], text) == [
+            ('abcd', 'password', ()),
+            ('abcd', 'password', ()),
+            ('abcd', 'password', ('s',)),
+            ('abcd', 'password', ()),
+        ]
 
     def test_a_copy_overlapping_a_found_region_is_left_out(self) -> None:
         text = 'aaaa-aaaa found'

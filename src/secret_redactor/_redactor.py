@@ -164,8 +164,6 @@ class Redactor:
 
         Stages the caller passed in stay open: they are the caller's to close.
         """
-        if self._closed:
-            return
         self._closed = True
         owned, self._owned = self._owned, []
         for stage in owned:
