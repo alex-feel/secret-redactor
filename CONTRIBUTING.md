@@ -26,7 +26,7 @@ git add -A
 uv run pre-commit run --all-files
 ```
 
-Stage your files first: pre-commit only sees files that git tracks. The first pass may fix formatting and import order on its own. Stage those fixes and run the gate again until a pass changes nothing and reports nothing. The gate runs file hygiene checks (TOML, YAML and JSON syntax, line endings, trailing whitespace), Ruff, mypy, pyright, ty, markdownlint and a lock-file check; the commit-message check runs when you commit. A warning counts as a failure, and the code carries no comment that silences a checker.
+Stage your files first: pre-commit only sees files that git tracks. The first pass may fix formatting and import order on its own. Stage those fixes and run the gate again until a pass changes nothing and reports nothing. The gate runs file hygiene checks (TOML, YAML and JSON syntax, exactly one newline at the end of each file, trailing whitespace), Ruff, mypy, pyright, ty, markdownlint and a lock-file check; the commit-message check runs when you commit. A warning counts as a failure, and the code carries no comment that silences a checker.
 
 The type checkers find their files by discovery from the repository root, so a new top-level directory is checked without a configuration change. Their hooks run with every extra installed, so the modules that import an optional dependency are checked against it on any machine.
 
