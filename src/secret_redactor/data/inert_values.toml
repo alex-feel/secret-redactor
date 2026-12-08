@@ -1,0 +1,24 @@
+# Values that stand in for a secret rather than being one: empty or masked values, template and
+# environment references, format placeholders and words people write where the real value goes.
+# Every rule stage rejects a value that is one of these, so such stand-ins are never reported.
+
+# Whole values compared without regard to case.
+words = ['', '...', '%s', 'changeme', 'example', 'null', 'none', 'true', 'false']
+
+# Regular expressions that must match the whole value, compared without regard to case.
+patterns = [
+  # runs of x or of asterisks, such as xxxxxxxx and ********
+  'x+',
+  '\*+',
+  # a name in angle brackets, such as <password> or <your api key>; punctuation other than the
+  # name separators inside the brackets makes it a value, because generated passwords contain < and >
+  '<[\w .-]*>',
+  # shell and template references, such as ${DB_PASSWORD}, $DB_PASSWORD and {{ secrets.token }}
+  '\$\{[^{}]*\}',
+  '\$[A-Za-z_][A-Za-z0-9_]*',
+  '\{\{[^{}]*\}\}',
+  # printf-style named placeholders, such as %(password)s
+  '%\([^()]*\)s',
+  # a Python environment lookup, such as os.environ['DB_PASSWORD']
+  'os\.environ\[[^\[\]]*\]',
+]
