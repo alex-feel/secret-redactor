@@ -340,6 +340,17 @@ def test_the_stage_recognizes_its_own_placeholder_form() -> None:
     assert found('password `[redacted password 1]`', stage) == [('[redacted password 1]', Kind.PASSWORD)]
 
 
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('cache.example.net:6380,password=Xy7!pw9x,ssl=True', 'Xy7!pw9x'),
+        ('Data Source=db,1433;Initial Catalog=x;Password=Xy7;pw9x;User ID=app', 'Xy7;pw9x'),
+    ],
+)
+def test_a_naming_word_that_names_a_connection_string_parameter_gives_its_value_alone(text: str, value: str) -> None:
+    assert found(text) == [(value, Kind.PASSWORD)]
+
+
 @settings(max_examples=200, deadline=None)
 @given(chat_texts())
 def test_no_span_touches_a_placeholder(text: str) -> None:

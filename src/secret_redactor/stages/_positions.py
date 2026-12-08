@@ -26,6 +26,7 @@ from types import MappingProxyType
 
 from secret_redactor._intervals import Interval
 from secret_redactor._types import Kind
+from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import Url
 from secret_redactor.stages._text import find_url
@@ -82,9 +83,9 @@ _NAMED_HEADER = re.compile(
 _CONNECTION_PASSWORD = re.compile(r'(?:user password|password|pwd)=', re.ASCII | re.IGNORECASE)
 """A connection-string password parameter name; it counts after `;` (ODBC, ADO, JDBC) or at a token start (libpq)."""
 
-_SEMICOLON = re.compile(';')
-_TOKEN_STOPS = '`"\''
-"""The characters besides whitespace that end a token: backticks and quotes."""
+_SEPARATOR = re.compile('[;,]')
+_CONNECTION_SEPARATORS = ';,'
+"""The characters that separate connection-string parameters: `;`, and `,` in the Redis client form."""
 _CURL = re.compile(r'(?<![A-Za-z0-9_-])curl(?![A-Za-z0-9_-])', re.ASCII)
 _CURL_USER_FLAG = re.compile(r'(?<![A-Za-z0-9_-])(?:--user[ \t]+|-u[ \t]*)(?=[^\s-])', re.ASCII)
 _BOT_SEGMENT = re.compile(r'bot[0-9]+:', re.ASCII)
@@ -169,9 +170,10 @@ def connection_value(view: TextView, start: int) -> Interval:
     """Return the value of a connection-string parameter that starts at an offset.
 
     The value follows the shared value end for parameters: a `;` or `&` ends it only where the next
-    `name=value` parameter starts. A `;` that ends the token, before whitespace, a quote, a backtick or
-    the end of the text, closes the last parameter and is no part of the value, because connection
-    strings usually end in `;` and a value that holds one at its end is quoted there.
+    `name=value` parameter starts, a name that may hold spaces after a `;`, and a `,` ends it where
+    the next parameter of the Redis client form starts (`parameter_boundaries`). A `;` that ends the
+    token, before whitespace, a quote, a backtick or the end of the text, closes the last parameter
+    and is no part of the value (`closing_semicolon_end`).
 
     Args:
         view: The scanned text.
@@ -180,11 +182,8 @@ def connection_value(view: TextView, start: int) -> Interval:
     Returns:
         The value's interval, empty when no value starts at `start`.
     """
-    text = view.text
     start, end = view.value_at(start, parameters=True)
-    if start < end and text[end - 1] == ';' and (end == len(text) or text[end] in _TOKEN_STOPS or text[end].isspace()):
-        end -= 1
-    return start, end
+    return start, closing_semicolon_end(view.text, start, end)
 
 
 def _url_positions(view: TextView, url: Url) -> Iterator[CredentialPosition]:
@@ -223,7 +222,7 @@ def _header_value(view: TextView, match: re.Match[str], kind: Kind) -> Iterator[
 def _connection_positions(view: TextView) -> Iterator[CredentialPosition]:
     text = view.text
     anchors = [start for start, _ in view.tokens if not view.touches_placeholder(start, start)]
-    anchors += [match.end() for match in _SEMICOLON.finditer(text)]
+    anchors += [match.end() for match in _SEPARATOR.finditer(text) if _separates_parameters(view, match.start())]
     for anchor in anchors:
         match = _CONNECTION_PASSWORD.match(text, anchor)
         if match is None or view.overlaps_placeholder(*match.span()):
@@ -231,6 +230,18 @@ def _connection_positions(view: TextView) -> Iterator[CredentialPosition]:
         start, end = connection_value(view, match.end())
         if start < end:
             yield CredentialPosition(start, end, Kind.PASSWORD, CredentialSource.CONNECTION_STRING, (anchor,))
+
+
+def _separates_parameters(view: TextView, offset: int) -> bool:
+    """Tell whether the `;` or `,` at an offset separates connection-string parameters.
+
+    Every `;` does, as connection strings read it; a `,` does only where it starts the next parameter
+    of the Redis client form.
+
+    Returns:
+        Whether the character separates parameters.
+    """
+    return view.text[offset] == ';' or view.parameter_boundary(offset, offset + 1) is not None
 
 
 def _curl_positions(view: TextView) -> Iterator[CredentialPosition]:
@@ -255,7 +266,8 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     The positions are URL userinfo passwords; URL query and fragment values whose parameter name is
     in `CREDENTIAL_PARAMETERS` (a value holding `&` or `;` stays whole unless what follows starts
     the next `name=value`); connection-string `password=`, `pwd=` and `user password=` values after
-    `;` or at the start of a token, by the connection-string value end (`connection_value`); the
+    `;`, after a `,` that starts the next parameter of the Redis client form, or at the start of a
+    token, by the connection-string value end (`connection_value`); the
     password after the first `:` of the argument of `curl -u` or `curl --user`, with `curl` earlier
     in the same command, which continues onto the next line after a line ending in `\\`; the
     `<id>:<token>` part of a `/bot<id>:<token>` URL path segment; and the values of `Authorization:
@@ -288,8 +300,9 @@ def assignments(view: TextView) -> list[Assignment]:
     glued to a preceding name character. The value follows the shared value end and may itself be
     a URL; a parameter of a connection string takes the connection-string value end
     (`connection_value`), so `;Password=...;` gives the password without the final `;`. An
-    assignment whose name lies inside a URL, as a query parameter does, is left to the URL. In
-    `a=b=c` both `a` and `b` are assignments.
+    assignment whose name lies inside a URL, as a query parameter does, is left to the URL; a URL
+    that is itself a connection-string parameter value ends where the next parameter starts, so
+    the parameters after it are assignments. In `a=b=c` both `a` and `b` are assignments.
 
     Args:
         view: The scanned text.
@@ -313,9 +326,10 @@ def assignments(view: TextView) -> list[Assignment]:
 def assigned_value(view: TextView, name_start: int, start: int) -> Interval:
     """Return the value assigned to a name, by the shared value end or the connection-string one.
 
-    The name is a parameter of a connection string when it follows a `;`, as every parameter after
-    the first does, when a `;` that starts the next `name=value` parameter lies in the value the
-    shared value end gives, as after the first parameter, or when it is a connection-string password
+    The name is a parameter of a connection string when it follows a `;` or a `,` that separates
+    parameters (`;` always, `,` in the Redis client form), as every parameter after the first does,
+    when such a separator that starts the next parameter lies in the value the shared value end
+    gives, as after the first parameter, or when it is a connection-string password
     parameter (`password=`, `pwd=`), which the connection-string recognizer reads as one wherever it
     stands, alone or in the space-separated libpq form. Its value then takes the connection-string
     value end (`connection_value`), so every rule ends the value where that recognizer does.
@@ -332,8 +346,8 @@ def assigned_value(view: TextView, name_start: int, start: int) -> Interval:
     value = view.value_at(start)
     boundary = view.parameter_boundary(*value)
     if (
-        (name_start > 0 and text[name_start - 1] == ';')
-        or (boundary is not None and text[boundary] == ';')
+        (name_start > 0 and text[name_start - 1] in _CONNECTION_SEPARATORS and _separates_parameters(view, name_start - 1))
+        or (boundary is not None and text[boundary] in _CONNECTION_SEPARATORS)
         or _CONNECTION_PASSWORD.match(text, name_start, start) is not None
     ):
         return connection_value(view, start)
@@ -345,9 +359,11 @@ def token_components(view: TextView) -> list[Interval]:
 
     Each token is split at Markdown link syntax (`split_markdown`). A URL splits into its scheme,
     user, password, host, port, path segments, and the names and values of its connection, query
-    and fragment parameters. Other text splits at an assignment with an identifier-like name (`split_assignment`)
-    into name and value, a value splits further where a `;` or `&` starts the next `name=value`
-    parameter, and the argument of `curl -u` splits into user and password. The separators between
+    and fragment parameters; a URL that is a connection-string parameter value ends where the next
+    parameter starts (`url_value_end`), and the text after it splits as other text does. Other text
+    splits at an assignment with an identifier-like name (`split_assignment`) into name and value, a
+    value splits further where a `;`, `&` or `,` starts the next parameter
+    (`parameter_boundaries`), and the argument of `curl -u` splits into user and password. The separators between
     components belong to none, so growing a finding to the components it touches never swallows
     the name of the assignment or parameter it belongs to. A value is split at no further `=`:
     a password may hold one, and a finding on part of such a value has to grow to all of it, so in
@@ -365,12 +381,15 @@ def token_components(view: TextView) -> list[Interval]:
     parts: list[Interval] = []
     for token_start, token_end in view.tokens:
         for piece_start, piece_end in split_markdown(text, token_start, token_end):
+            position = piece_start
             url_start = find_url(text, piece_start, piece_end)
-            if url_start is None:
-                _plain_components(view, curl_passwords, piece_start, piece_end, parts)
-                continue
-            _plain_components(view, curl_passwords, piece_start, url_start, parts)
-            parts.extend(_url_components(urls[url_start]))
+            while url_start is not None:
+                url = urls[url_start]
+                _plain_components(view, curl_passwords, position, url_start, parts)
+                parts.extend(_url_components(url))
+                position = url.end + 1
+                url_start = find_url(text, url.end, piece_end)
+            _plain_components(view, curl_passwords, position, piece_end, parts)
     return [(start, end) for start, end in parts if start < end]
 
 

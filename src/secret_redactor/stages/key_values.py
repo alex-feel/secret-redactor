@@ -12,7 +12,7 @@ from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._text import TextView
 
-__all__ = ['KeyValues']
+__all__ = ['KeyValues', 'name_components', 'secret_name_kind']
 
 _COMPONENT = re.compile(r'[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|[0-9]+', re.ASCII)
 """One component of a name: a run of lowercase letters with an optional capital before it, a run of
@@ -36,6 +36,42 @@ def name_components(name: str) -> list[str]:
         The components, lowercased, left to right.
     """
     return [match.group().lower() for match in _COMPONENT.finditer(name)]
+
+
+def secret_name_kind(naming_words: NamingWords, name: str) -> str | None:
+    """Return the kind a setting name names, when it names a secret.
+
+    A name names a secret when one of its components is an identifier word, when two adjacent
+    components form a naming-word form or join into an identifier word, or when `key` is its last
+    component after another one. The kind is the kind of the last naming word in the name, the
+    longer match first.
+
+    Args:
+        naming_words: The naming words whose identifier words and forms qualify a name.
+        name: The name, such as `DB_PASSWORD`.
+
+    Returns:
+        The kind of the last naming word in the name, or `None` when the name names no secret.
+    """
+    components = name_components(name)
+    last = len(components) - 1
+    found: str | None = None
+    for index, component in enumerate(components):
+        if index > 0:
+            pair = components[index - 1 : index + 1]
+            if pair[1] != _TRAILING_WORD or index == last:
+                if ' '.join(pair) in naming_words.kinds:
+                    found = naming_words.kinds[' '.join(pair)]
+                    continue
+                if ''.join(pair) in naming_words.identifiers:
+                    found = naming_words.identifiers[''.join(pair)]
+                    continue
+        if component == _TRAILING_WORD:
+            if index == last and index > 0:
+                found = Kind.SECRET
+        elif component in naming_words.identifiers:
+            found = naming_words.identifiers[component]
+    return found
 
 
 class KeyValues:
@@ -96,26 +132,7 @@ class KeyValues:
         Returns:
             The kind of the last naming word in the name, or `None` when the name names no secret.
         """
-        words = self.naming_words
-        components = name_components(name)
-        last = len(components) - 1
-        found: str | None = None
-        for index, component in enumerate(components):
-            if index > 0:
-                pair = components[index - 1 : index + 1]
-                if pair[1] != _TRAILING_WORD or index == last:
-                    if ' '.join(pair) in words.kinds:
-                        found = words.kinds[' '.join(pair)]
-                        continue
-                    if ''.join(pair) in words.identifiers:
-                        found = words.identifiers[''.join(pair)]
-                        continue
-            if component == _TRAILING_WORD:
-                if index == last and index > 0:
-                    found = Kind.SECRET
-            elif component in words.identifiers:
-                found = words.identifiers[component]
-        return found
+        return secret_name_kind(self.naming_words, name)
 
     def detect(self, text: str, /) -> list[Span]:
         """Find the values assigned to secret names in a text.

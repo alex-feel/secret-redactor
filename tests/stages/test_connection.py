@@ -1,0 +1,219 @@
+"""Tests of how the rules read connection strings: parameter boundaries, URL values, positions and assignments."""
+
+import pytest
+
+from secret_redactor._types import Kind
+from secret_redactor.stages._connection import closing_semicolon_end
+from secret_redactor.stages._connection import parameter_boundaries
+from secret_redactor.stages._connection import url_value_end
+from secret_redactor.stages._positions import CredentialSource
+from secret_redactor.stages._positions import assignments
+from secret_redactor.stages._positions import credential_positions
+from secret_redactor.stages._positions import token_components
+from secret_redactor.stages._text import TextView
+from secret_redactor.stages._text import find_url
+
+PASSWORD = 'Xy7!pw;9rd'
+"""A password holding a `;` that starts no parameter."""
+
+
+def boundaries(text: str) -> list[str]:
+    return [text[offset : offset + 6] for offset in parameter_boundaries(text)]
+
+
+def assigned(text: str) -> list[tuple[str, str]]:
+    view = TextView(text)
+    return [(text[slice(*item.name)], text[slice(*item.value)]) for item in assignments(view)]
+
+
+def positions(text: str) -> list[tuple[str, Kind, CredentialSource]]:
+    return [(text[p.start : p.end], p.kind, p.source) for p in credential_positions(TextView(text))]
+
+
+def components(text: str) -> list[str]:
+    return [text[start:end] for start, end in token_components(TextView(text))]
+
+
+def urls(text: str) -> list[str]:
+    return [text[url.start : url.end] for url in TextView(text).urls]
+
+
+# parameter boundaries
+
+
+def test_a_semicolon_or_ampersand_before_a_name_and_equals_sign_is_a_boundary() -> None:
+    assert boundaries('a=1;b=2&c_d.e-f=3;9x=4;=5;g =6;h') == [';b=2&c', '&c_d.e']
+
+
+def test_a_name_of_several_words_after_a_semicolon_starts_a_parameter() -> None:
+    text = 'Data Source=db,1433;Initial Catalog=orders;User ID=app;Persist Security Info=True'
+
+    assert boundaries(text) == [';Initi', ';User ', ';Persi']
+
+
+@pytest.mark.parametrize(
+    'text',
+    ['a=1&b c=2', 'a=1; b=2', 'a=1;b\tc=2', 'a=1;b\nc=2', 'a=1;b c', 'password=Xy7;rd dbname=main', 'a=1;B C D E F=2'],
+)
+def test_a_spaced_name_needs_a_semicolon_right_before_it_and_single_spaces(text: str) -> None:
+    assert parameter_boundaries(text) == []
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('cache.example.net:6380,password=x,ssl=True,abortConnect=False', [',passw', ',ssl=T', ',abort']),
+        ('localhost:6379,cache2.example.net:6380,password=x,ssl=True', [',passw', ',ssl=T']),
+        ('REDIS=cache.example.net:6380,password=x', [',passw']),
+        ('use `10.0.0.5:6379,password=x` now', [',passw']),
+    ],
+)
+def test_a_comma_starts_a_parameter_after_a_host_and_port(text: str, expected: list[str]) -> None:
+    assert boundaries(text) == expected
+
+
+@pytest.mark.parametrize(
+    'text',
+    ['tags=a,b=c', 'x cache.example.net,password=x', 'xcache:6380 ,password=y', 'a.b:6379x,d=e', 'host:port,password=x'],
+)
+def test_a_comma_elsewhere_starts_no_parameter(text: str) -> None:
+    assert parameter_boundaries(text) == []
+
+
+def test_comma_parameters_end_with_their_token() -> None:
+    text = 'cache.example.net:6380,password=x tags=a,b=c'
+
+    assert boundaries(text) == [',passw']
+
+
+# URL values
+
+
+def test_a_url_that_is_a_parameter_value_ends_where_the_next_parameter_starts() -> None:
+    text = 'Endpoint=sb://ns.example.net/;SharedAccessKeyName=Root;SharedAccessKey=abc'
+
+    assert url_value_end(text, 0, 9, len(text)) == text.index(';Shared')
+    assert urls(text) == ['sb://ns.example.net/']
+
+
+def test_every_url_of_a_connection_string_is_read() -> None:
+    text = 'AccountName=acct;BlobEndpoint=https://acct.blob.example.net/;QueueEndpoint=https://acct.queue.example.net/;'
+
+    assert urls(text) == ['https://acct.blob.example.net/', 'https://acct.queue.example.net/']
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'jdbc:sqlserver://db.example.com:1433;user=app;password=x',
+        'https://example.com/a?b=1;token=x',
+        'LINK=https://example.com/a?b=1;token=x',
+        '=https://example.com/a;token=x',
+    ],
+)
+def test_a_url_that_opens_its_piece_or_holds_its_semicolon_in_the_query_keeps_its_parameters(text: str) -> None:
+    start = find_url(text, 0, len(text))
+
+    assert start is not None
+    assert url_value_end(text, 0, start, len(text)) == len(text)
+
+
+# the closing semicolon
+
+
+@pytest.mark.parametrize(
+    ('text', 'end', 'kept'),
+    [
+        ('a=xy;', 5, 'a=xy'),
+        ('a=xy; next', 5, 'a=xy'),
+        ('a=xy;`', 5, 'a=xy'),
+        ('a=xy;"', 5, 'a=xy'),
+        ("a=xy;'", 5, 'a=xy'),
+        ('a=xy;b', 6, 'a=xy;b'),
+        ('a=xy;;', 5, 'a=xy;'),
+        ('a=xy', 4, 'a=xy'),
+        (';', 1, ''),
+    ],
+)
+def test_a_semicolon_that_ends_the_token_closes_the_last_parameter(text: str, end: int, kept: str) -> None:
+    assert text[: closing_semicolon_end(text, 0, end)] == kept
+
+
+# assignments and positions in connection strings
+
+
+def test_a_value_before_a_spaced_name_ends_at_its_semicolon() -> None:
+    text = f'Data Source=db.example.com,1433;Initial Catalog=orders;User ID=app;Password={PASSWORD};Trust=True'
+
+    assert assigned(text) == [
+        ('Source', 'db.example.com,1433'),
+        ('Catalog', 'orders'),
+        ('ID', 'app'),
+        ('Password', PASSWORD),
+        ('Trust', 'True'),
+    ]
+    assert positions(text) == [(PASSWORD, Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
+
+
+def test_an_at_sign_in_a_jdbc_parameter_value_is_no_userinfo() -> None:
+    text = 'jdbc:sqlserver://db.example.com:1433;databaseName=orders;user=app;password=Xy7@pw9;'
+    url = TextView(text).urls[0]
+
+    assert (url.user, url.password, text[slice(*url.host or (0, 0))]) == (None, None, 'db.example.com')
+    assert positions(text) == [('Xy7@pw9', Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
+
+
+def test_redis_parameters_end_at_the_next_comma_parameter() -> None:
+    text = 'cache.example.net:6380,password=Xy7!pw,9rd,ssl=True,abortConnect=False'
+
+    assert assigned(text) == [
+        ('password', 'Xy7!pw,9rd'),
+        ('ssl', 'True'),
+        ('abortConnect', 'False'),
+    ]
+    assert positions(text) == [('Xy7!pw,9rd', Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
+
+
+def test_a_redis_password_glued_behind_a_placeholder_anchors_nothing() -> None:
+    assert positions('[redacted token 1]cache.example.net:6380,password=Xy7!pw') == []
+
+
+def test_the_parameters_after_a_url_value_are_assignments() -> None:
+    text = 'Endpoint=sb://ns.example.net/;SharedAccessKeyName=Root;SharedAccessKey=abc+d/e=;EntityPath=orders'
+
+    assert assigned(text) == [
+        ('Endpoint', 'sb://ns.example.net/'),
+        ('SharedAccessKeyName', 'Root'),
+        ('SharedAccessKey', 'abc+d/e='),
+        ('EntityPath', 'orders'),
+    ]
+
+
+def test_a_url_value_and_the_parameters_after_it_split_into_components() -> None:
+    text = 'Endpoint=sb://ns.example.net/;SharedAccessKey=abc;BlobEndpoint=https://b.example.net/x;Last=1'
+
+    assert components(text) == [
+        'Endpoint',
+        'sb',
+        'ns.example.net',
+        'SharedAccessKey',
+        'abc',
+        'BlobEndpoint',
+        'https',
+        'b.example.net',
+        'x',
+        'Last',
+        '1',
+    ]
+
+
+def test_spaced_and_comma_parameters_split_into_components() -> None:
+    assert components('Source=db,1433;Initial Catalog=orders') == ['Source', 'db,1433', 'Initial', 'Catalog', 'orders']
+    assert components('cache.example.net:6380,password=x,ssl=True') == [
+        'cache.example.net',
+        '6380',
+        'password',
+        'x',
+        'ssl',
+        'True',
+    ]

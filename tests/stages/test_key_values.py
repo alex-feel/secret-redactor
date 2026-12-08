@@ -167,6 +167,19 @@ def test_the_stage_recognizes_its_own_placeholder_form() -> None:
     assert found(f'<<token#1>>DB_PASSWORD={VALUE}', stage) == []
 
 
+@pytest.mark.parametrize(
+    ('text', 'value', 'kind'),
+    [
+        ('cache.example.net:6380,password=Xy7!pw9,ssl=True', 'Xy7!pw9', Kind.PASSWORD),
+        ('Data Source=db,1433;Initial Catalog=x;Password=Xy7;pw9;User ID=app', 'Xy7;pw9', Kind.PASSWORD),
+        ('AccountName=acct;AccountKey=ab+cd/ef==;EndpointSuffix=core.example.net', 'ab+cd/ef==', Kind.SECRET),
+        ('Endpoint=sb://ns.example.net/;SharedAccessKeyName=Root;SharedAccessKey=ab+cd/ef=', 'ab+cd/ef=', Kind.API_KEY),
+    ],
+)
+def test_connection_string_parameters_give_their_value_alone(text: str, value: str, kind: Kind) -> None:
+    assert found(text) == [(value, kind)]
+
+
 @settings(max_examples=200, deadline=None)
 @given(chat_texts())
 def test_no_span_touches_a_placeholder(text: str) -> None:

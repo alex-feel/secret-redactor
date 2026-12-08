@@ -11,6 +11,7 @@ from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import _anchors
 from secret_redactor.stages import _candidates
+from secret_redactor.stages import _connection
 from secret_redactor.stages import _harmless
 from secret_redactor.stages import auth_headers
 from secret_redactor.stages import default_rules
@@ -20,7 +21,7 @@ from secret_redactor.stages import keywords
 from secret_redactor.stages import url_credentials
 from tests.stages.pattern_lint import lint_violations
 
-RULE_MODULES = (_anchors, _candidates, _harmless, auth_headers, entropy, key_values, keywords, url_credentials)
+RULE_MODULES = (_anchors, _candidates, _connection, _harmless, auth_headers, entropy, key_values, keywords, url_credentials)
 """The modules of the rule stages and their helpers whose patterns run over the text."""
 
 

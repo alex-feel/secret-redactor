@@ -50,6 +50,55 @@ def test_pieces_holding_a_url_are_no_candidates() -> None:
     assert pieces('LINK=https://example.com/x jdbc:mysql://example.org [label](https://example.com/x)') == [('label', None)]
 
 
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('Host=db.example.com;Port=5432;Password=Xy7#mQ2;', ['db.example.com', '5432', 'Xy7#mQ2']),
+        ('Server};Server=db;Pwd=Xy7#mQ2', ['Server}', 'db', 'Xy7#mQ2']),
+        ('Source=db,1433;Initial Catalog=orders;User ID=app;Pwd=x', ['db,1433', 'Initial', 'orders', 'User', 'app', 'x']),
+        ('cache.example.net:6380,password=Xy7#mQ2,ssl=True', ['6380', 'Xy7#mQ2', 'True']),
+        ('Endpoint=sb://ns.example.net/;SharedAccessKeyName=Root;SharedAccessKey=ab+c/d=;', ['Root', 'ab+c/d=']),
+        ('`Server=db;Uid=app;Pwd=Xy7&mQ2;`', ['db', 'app', 'Xy7&mQ2']),
+        ('Server=db;Uid=app;Pwd=Xy7#mQ2;;', ['db', 'app', 'Xy7#mQ2;']),
+        ('Server=db;Port=1;Note=a&b=c', ['db', '1', 'a', 'c']),
+    ],
+)
+def test_a_connection_string_yields_each_parameter_value_alone(text: str, expected: list[str]) -> None:
+    assert pieces(text) == [(value, None) for value in expected]
+    assert wholes(text) == []
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'Xy7#mQ2;ab=cd',
+        'a;b=c',
+        'Xy7#;ab=c;de=f',
+        'jdbc:sqlserver://db:1433;user=app;password=Xy7#mQ2',
+        'list a,b=c',
+    ],
+)
+def test_a_token_with_one_semicolon_parameter_and_no_name_at_its_start_is_no_connection_string(text: str) -> None:
+    assert pieces(text) == [(token, None) for token in text.split() if '://' not in token]
+
+
+def test_the_tokens_after_a_parameter_name_of_several_words_stay_in_the_connection_string() -> None:
+    text = 'Data Source=db;Persist Security Info=False;User ID=app;Password=Xy7#mQ2 next=Xy7#mQ2;b=c'
+    expected = ['Data', 'db', 'Persist', 'Security', 'False', 'User', 'app', 'Xy7#mQ2']
+
+    assert pieces(text) == [(value, None) for value in expected] + [('next=Xy7#mQ2;b=c', 'Xy7#mQ2;b=c')]
+
+
+def test_a_token_of_two_parameters_otherwise_reads_as_one_assignment() -> None:
+    assert pieces('Server=db;Port=Xy7#mQ2') == [('Server=db;Port=Xy7#mQ2', 'db;Port=Xy7#mQ2')]
+    assert pieces('Xy7#;Pwd=mQ2') == [('Xy7#;Pwd=mQ2', None)]
+
+
+def test_a_token_of_two_parameters_whose_second_names_a_secret_is_a_connection_string() -> None:
+    assert pieces('Server=db;Pwd=Xy7#mQ2;') == [('db', None), ('Xy7#mQ2', None)]
+    assert pieces('Host=db;SharedAccessKey=Xy7#mQ2') == [('db', None), ('Xy7#mQ2', None)]
+
+
 def test_a_link_target_is_no_candidate() -> None:
     assert pieces('[label](docs/notes.md#part-2) (Xy7#mQ2)') == [('label', None), ('Xy7#mQ2)', None)]
 

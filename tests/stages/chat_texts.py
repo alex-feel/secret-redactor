@@ -190,11 +190,44 @@ def make_link(seed: int) -> str:
     return f'{opener}[{value} release notes]({target})'
 
 
+CONNECTION_STRINGS = (
+    'Host=db.example.com;Port=5432;Database=orders;Username=app;Password={secret}',
+    'Server=db.example.com;Database=orders;User Id=app;Password={secret};',
+    'Driver={{ODBC Driver 18 for SQL Server}};Server=db.example.com;Database=orders;Uid=app;Pwd={secret};',
+    'Data Source=db.example.com,1433;Initial Catalog=orders;User ID=app;Password={secret};TrustServerCertificate=True',
+    'cache.example.net:6380,password={secret},ssl=True,abortConnect=False',
+    'host=db.example.com port=5432 dbname=orders user=app password={secret}',
+    'jdbc:sqlserver://db.example.com:1433;databaseName=orders;user=app;password={secret};',
+    'DefaultEndpointsProtocol=https;AccountName=acct;AccountKey={key};EndpointSuffix=core.example.net',
+    'Endpoint=sb://ns.example.net/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey={key}',
+)
+"""Connection strings in the forms vendors document, with a slot for the password or the key."""
+
+
+def make_connection_string(seed: int) -> tuple[str, str, str]:
+    """Make a connection string with a generated password or base64 key.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        The connection string, its template, and the secret in it.
+    """
+    rng = random.Random(seed)
+    template = rng.choice(CONNECTION_STRINGS)
+    if '{key}' in template:
+        secret = synth.random_string(rng, synth.BASE64, rng.choice([43, 86])) + '='
+        return template.format(key=secret), template.replace('{key}', '{secret}'), secret
+    secret = synth.make_password(rng, rng.randint(8, 40), alphabet=synth.ALNUM + '!#$%*+@^~')
+    return template.format(secret=secret), template, secret
+
+
 FRAGMENTS = st.one_of(
     st.sampled_from(WORDS),
     st.integers(0, 2**32).map(make_secret),
     st.integers(0, 2**32).map(make_glued),
     st.integers(0, 2**32).map(make_link),
+    st.integers(0, 2**32).map(lambda seed: make_connection_string(seed)[0]),
     PLACEHOLDERS,
     st.text(synth.ALNUM + '._-:=/!?,;()<>', min_size=1, max_size=10),
 )

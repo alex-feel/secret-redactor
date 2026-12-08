@@ -194,6 +194,37 @@ def test_a_long_name_with_a_short_random_value_is_found_whole() -> None:
     assert found(f'SOME_SETTING_NAME={SHORT}') == [f'SOME_SETTING_NAME={SHORT}']
 
 
+@pytest.mark.parametrize('name', ['DB_PASSWORD', 'apiToken', 'app.secret', 'SECRET_KEY', 'AWS_SECRET_ACCESS_KEY'])
+def test_an_assignment_whose_name_names_a_secret_is_never_reported_whole(name: str) -> None:
+    assert found(f'{name}={SHORT}') == [SHORT]
+    assert found(f'{name}={SHORT}.') == [SHORT]
+    assert found(f'{name}={SECRET}') == [SECRET]
+    assert found(f'{name}=LONG_SETTING_VALUE_FOR_THE_SERVICE_10') == []
+
+
+def test_an_assignment_whose_name_names_no_secret_is_still_scored_whole() -> None:
+    assert found(f'API_KEY_PROD={SHORT}') == [f'API_KEY_PROD={SHORT}']
+
+
+@pytest.mark.parametrize(
+    'template',
+    [
+        'Host=db.example.com;Port=5432;Database=orders;Username=app;Password={value}',
+        'Server=db.example.com;Database=orders;Uid=app;Pwd={value};',
+        'cache.example.net:6380,password={value},ssl=True,abortConnect=False',
+        'Data Source=db.example.com,1433;Initial Catalog=orders;User ID=app;Password={value};Encrypt=True',
+    ],
+)
+def test_a_connection_string_is_scored_one_parameter_value_at_a_time(template: str) -> None:
+    assert found(template.format(value=SHORT)) == []
+    assert found(template.format(value=SECRET)) == [SECRET]
+
+
+def test_a_parameter_value_is_scored_without_the_semicolon_that_closes_the_connection_string() -> None:
+    assert found(f'Server=db.example.com;Uid=app;Pwd={SECRET[:31]};') == []
+    assert found(f'Server=db.example.com;Uid=app;Pwd={SECRET[:32]};') == [SECRET[:32]]
+
+
 def test_an_assignment_is_judged_by_its_value_without_the_trailing_mark() -> None:
     value = f'{synth.LOWER_ALNUM[10:25]}.'
     whole = f'ZQ9RW4KT8YP3VM7X={value}'

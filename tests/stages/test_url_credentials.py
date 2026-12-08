@@ -179,6 +179,22 @@ def test_the_stage_recognizes_its_own_placeholder_form() -> None:
     assert found('Server=db;Password=[redacted password 1]x;', stage) == [('[redacted', Kind.PASSWORD)]
 
 
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('cache.example.net:6380,password=Xy7!pw,ssl=True', 'Xy7!pw'),
+        ('cache.example.net:6380,password=Xy7!pw', 'Xy7!pw'),
+        ('Data Source=db,1433;Initial Catalog=x;Password=Xy7;pw;User ID=app', 'Xy7;pw'),
+    ],
+)
+def test_connection_string_passwords_end_where_the_next_parameter_starts(text: str, value: str) -> None:
+    assert found(text) == [(value, Kind.PASSWORD)]
+
+
+def test_a_comma_password_outside_a_host_and_port_list_is_no_position() -> None:
+    assert found('tags=a,password=Xy7!pw') == []
+
+
 @settings(max_examples=200, deadline=None)
 @given(chat_texts())
 def test_no_span_touches_a_placeholder(text: str) -> None:

@@ -6,6 +6,7 @@ from collections.abc import Sequence
 import pytest
 from hypothesis import given
 from hypothesis import settings
+from hypothesis import strategies as st
 
 from secret_redactor import Redactor
 from secret_redactor import Stage
@@ -19,6 +20,7 @@ from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import default_rules
 from tests.helpers import check_redaction
 from tests.stages.chat_texts import chat_texts
+from tests.stages.chat_texts import make_connection_string
 
 PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
     'default rules': default_rules,
@@ -34,6 +36,13 @@ PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
 REDACTORS = {name: Redactor(make()) for name, make in PIPELINES.items()}
 
 
+PROSE = st.lists(
+    st.sampled_from(['the', 'staging', 'database', 'connection', 'string', 'is', 'password', 'token', 'key', 'use', 'it']),
+    max_size=8,
+).map(' '.join)
+"""A line of prose that may hold naming words, to stand on the lines around a connection string."""
+
+
 @pytest.mark.parametrize('pipeline', sorted(REDACTORS))
 @settings(max_examples=150, deadline=None)
 @given(text=chat_texts())
@@ -43,4 +52,26 @@ def test_rule_pipelines_keep_the_invariants_and_a_second_pass_changes_nothing(pi
     redaction = redactor.redact_with_findings(text)
 
     check_redaction(text, redaction)
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+@settings(max_examples=300, deadline=None)
+@given(before=PROSE, seed=st.integers(0, 2**32), after=PROSE, wrap=st.sampled_from(['{}', '`{}`', '"{}"', '{};']))
+def test_the_default_rules_mask_the_secret_of_a_connection_string_and_keep_every_other_part(
+    before: str, seed: int, after: str, wrap: str
+) -> None:
+    connection, template, secret = make_connection_string(seed)
+    if wrap == '{};' and connection.endswith(';'):
+        wrap = '{}'
+    text = f'{before}\n{wrap.format(connection)}\n{after}'
+    redactor = REDACTORS['default rules']
+
+    redaction = redactor.redact_with_findings(text)
+
+    check_redaction(text, redaction)
+    assert secret not in redaction.text
+    position = redaction.text.index(before) + len(before)
+    for part in template.format(secret='\0').split('\0'):
+        position = redaction.text.index(part, position) + len(part)
+    assert redaction.text.endswith(after)
     assert redactor.redact(redaction.text) == redaction.text
