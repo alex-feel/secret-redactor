@@ -1,6 +1,6 @@
 # Models
 
-secret-redactor finds secrets with rule stages and with model stages. This page covers the default model stage, how you get its files, what checks them, and the license terms that come with them.
+secret-redactor finds secrets with rule stages and with model stages. This page covers the default model stage, how you get its files, what checks them, the ONNX Runtime stage that runs the same model or one of your own, and the license terms that come with the model files.
 
 ## The default model stage
 
@@ -78,15 +78,89 @@ The manifest names a commit rather than a tag, so a tag moved later cannot chang
 | --- | --- | --- |
 | The newmean-pii native core checks size and SHA-256 | `onnx/model_q4e.onnx` and `tokenizer.web.json` | every time `NewmeanStage` loads the model |
 | `fetch_model` checks size and SHA-256 | every file the manifest lists | when it writes or keeps each file |
+| `OnnxTokenClassifier.newmean` checks size and SHA-256 | `onnx/model_q4e.onnx`, `tokenizer.json` and `config.json` | every time it builds the stage |
 | The library's test suite compares the manifest with the package's own pins | the two files the package loads, and the model version | on every test run, with no model files present |
 
-When the package rejects a file, `NewmeanStage` raises `ModelFilesError` with the package's message, which names the file, followed by the line `run: python -m secret_redactor fetch-model <dir>`. Running that command replaces the damaged or missing file.
+When the package rejects a file, `NewmeanStage` raises `ModelFilesError` with the package's message, which names the file, followed by the line `run: python -m secret_redactor fetch-model <dir>`. Running that command replaces the damaged or missing file. `OnnxTokenClassifier.newmean` ends its `ModelFilesError` with the same line.
+
+## The ONNX Runtime route
+
+The `onnx` extra adds `OnnxTokenClassifier`, a stage that runs a token-classification model exported to ONNX through [ONNX Runtime](https://onnxruntime.ai/). The extra installs onnxruntime, tokenizers and numpy, and no torch:
+
+```text
+pip install 'secret-redactor[onnx]'
+```
+
+Import the stage from its own module. Importing `secret_redactor` or `secret_redactor.stages` never imports onnxruntime, tokenizers or numpy, and importing `secret_redactor.stages.onnx` without the extra raises `ImportError` with the install command.
+
+### The default model through ONNX Runtime
+
+`OnnxTokenClassifier.newmean(model_dir)` runs the default model's weights from the directory `fetch_model` fills, without the newmean-pii package:
+
+```python
+from secret_redactor.stages.onnx import OnnxTokenClassifier
+
+with OnnxTokenClassifier.newmean('models/pii-large') as model:
+    spans = model.detect('the staging password is ..., rotate it')
+```
+
+Like `NewmeanStage`, it reports only the model's `SECRET` label, with the fallback kind `secret`, and its name is `newmean-onnx`. Before it loads anything, it checks `onnx/model_q4e.onnx`, `tokenizer.json` and `config.json` against the sizes and SHA-256 in the manifest.
+
+The two routes run the same weights, and on texts built by the benchmark's generator they find the same secrets: a secret counts as found when a span shares at least one character with it, and the test suite compares the two routes this way on every run with the model files present. Where both routes cover only part of a secret, they leave out the same part, because the model tagged it that way.
+
+The edges of a span can still differ, because newmean-pii adjusts spans in its native code before it returns them, and the ONNX route decodes the model's tags as they come:
+
+- newmean-pii widens a span to the whole word around it. A secret glued to a word, such as a password right after a word with no space between them, comes back with that word from the default route and without it from the ONNX route. URLs and long tokens show the same effect when the model tags only part of them: the default route returns the whole token.
+- newmean-pii leaves emoji out of spans by default. When an emoji and its skin-tone modifier sit right after a secret, the ONNX route can include them in the span, or include the emoji and stop before the modifier.
+- newmean-pii widens a span to whole grapheme clusters. When a combining mark follows the last letter of a secret, the default route includes the mark and the ONNX route stops before it.
+
+With the package's whole-word widening and emoji exclusion turned off, the two routes returned identical spans on every generated text compared, and the differences left on the hand-written cases above all came from grapheme-cluster widening. The comparison ran on one platform with the CPU execution provider, so read the list above as the kinds of difference to expect, not as an exact list.
+
+### Your own ONNX model
+
+`OnnxTokenClassifier` runs any token-classification model whose directory holds an ONNX file, a `tokenizer.json` that the [tokenizers](https://pypi.org/project/tokenizers/) package reads, and a `config.json` whose `id2label` names the model's tags in BIO form, such as `O`, `B-PASSWORD` and `I-PASSWORD`:
+
+```python
+from secret_redactor import Kind
+from secret_redactor.stages.onnx import OnnxTokenClassifier
+
+labels = {'PASSWORD': Kind.PASSWORD, 'AUTH_TOKEN': Kind.TOKEN, 'SECRET_KEY': Kind.API_KEY}
+with OnnxTokenClassifier('models/second-model', labels, model_file='onnx/model.onnx') as model:
+    spans = model.detect('the staging password is ..., rotate it')
+```
+
+`labels` maps each model label, the tag without its `B-` or `I-` prefix, to the kind its spans get. The stage drops every label the mapping leaves out, so the mapping is also the filter that keeps personal-data labels out of your findings. The label names above are the kind a third-party model may carry; use the names your model's `config.json` lists.
+
+The other settings:
+
+- `model_file` is the path of the ONNX file inside the directory, `model.onnx` by default.
+- `window` and `stride` set how the stage cuts long texts, as described below. When you leave them out, the stage reads `window` and `stride` from `config.json`, and falls back to 256 and 64, the values of the publisher's reference decoder.
+- `special_tokens` names the tokens that open, close and pad each window, as `(bos, eos, pad)`. When you leave it out, the stage takes the first and last special tokens of the single-sequence template in the tokenizer's post-processor, and the padding token from the tokenizer's padding settings. A tokenizer that names none of these raises `ConfigurationError`, and so does a token the tokenizer does not know. `OnnxTokenClassifier.newmean` passes `('<s>', '</s>', '<pad>')`, because the default model's `tokenizer.json` names no padding token.
+- `providers` lists the ONNX Runtime execution providers in order of preference, `('CPUExecutionProvider',)` by default.
+- `verify` maps file paths inside the directory to their size in bytes and SHA-256, and the stage checks each before it loads anything. ONNX Runtime checks nothing itself.
+- `name` is the stage name, `onnx` by default.
+
+The stage feeds the model `input_ids` and `attention_mask` as 64-bit integers, and a `token_type_ids` input of zeros when the model declares one. It ignores any truncation or padding that `tokenizer.json` sets, so it never cuts a text short. A missing file, a `config.json` without `id2label`, or a model without the `input_ids` and `attention_mask` inputs raises `ModelFilesError` when you build the stage. A file that is not an ONNX model fails there too, with ONNX Runtime's own error.
+
+One stage can serve any number of threads at once. ONNX Runtime lets several threads run one inference session at the same time, the tokenizers package encodes under a read lock, and the stage changes neither after you build it. `close()` releases the session; after that, `detect` raises `RedactorClosedError`.
+
+### How the stage reads the model's output
+
+The decoding follows the algorithm of the [reference decoder](https://github.com/newmean-ai/pii/blob/main/js/src/decode.ts) that newmean-ai publishes with its models. The code in this library is an independent implementation written from a description of that algorithm.
+
+1. The tokenizer encodes the text without special tokens. A text of more than `window - 2` tokens is cut into windows of `window - 2` tokens that start at 0 and advance by `window - 2 - stride` until the last `stride` tokens of the text lie inside a window, so consecutive windows share `stride` tokens. Each window gets the opening and closing token around it, and the stage sends the windows to the model in batches of up to eight, padding short windows with the padding token and an attention mask of 0.
+2. Each token takes the tag with the highest score in the window where it sits farthest from the window's edge, and the earlier window when two are equally far. The stage averages no scores.
+3. The tags become spans over the tokenizer's character offsets, skipping tokens with no width. `O` ends a span. A tag continues the open span when its label matches and it does not start with `B-`; any other tag opens a new span, so an `I-` tag with no span before it opens one. Spans of the same label with only whitespace between them merge into one.
+
+The window must be longer than `stride + 2`; a shorter one raises `ConfigurationError`, because the windows could not advance.
 
 ## Platforms
 
 newmean-pii publishes wheels for Linux on x86-64 and arm64, macOS on arm64 and x86-64, and Windows on x86-64. The wheels use the stable ABI, so one wheel serves every supported CPython version. Other platforms, such as Linux with musl or Windows on arm64, build the package from its source distribution, which needs a C compiler.
 
 The Windows wheel runs a portable matrix kernel without the vector instructions the Linux and macOS wheels use, so long texts take markedly longer on Windows. The [newmean-pii package description](https://pypi.org/project/newmean-pii/) documents the kernels each platform runs.
+
+The `onnx` extra installs only where onnxruntime publishes a wheel, because onnxruntime publishes no source distribution. Its current release has wheels for Linux on x86-64 and arm64 with glibc, macOS on arm64, and Windows on x86-64 and arm64. It has none for Linux with musl, for macOS on x86-64, or for CPython 3.15, so the extra does not install on CPython 3.15 until onnxruntime ships a wheel there. The [onnxruntime release files](https://pypi.org/project/onnxruntime/#files) list the current wheels.
 
 ## Model licenses and attribution
 
