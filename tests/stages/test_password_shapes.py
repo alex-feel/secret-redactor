@@ -84,9 +84,9 @@ def test_a_password_is_found_between_delimiters_and_at_the_edges(before: str, af
 @pytest.mark.parametrize(
     ('missing', 'value'),
     [
-        ('lowercase letter', 'ABCD3FGH!'),
-        ('uppercase letter', 'abcd3fgh!'),
-        ('digit', 'abcDefgh!'),
+        ('lowercase letter', 'ABCD3F!GH'),
+        ('uppercase letter', 'abcd3f!gh'),
+        ('digit', 'abcDef!gh'),
         ('punctuation', 'abcD3fghi'),
     ],
 )
@@ -135,7 +135,8 @@ def test_a_candidate_with_a_non_ascii_character_is_not_found() -> None:
 
 
 def test_a_candidate_with_a_control_character_is_not_found() -> None:
-    assert found('value abcD3f\x01g! here') == []
+    assert found('value abcD3f\x01g!x here') == []
+    assert found('value abcD3f\x7fg!x here') == []
 
 
 def test_an_inert_value_with_every_class_is_not_found() -> None:
