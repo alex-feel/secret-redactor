@@ -56,6 +56,7 @@ def test_covered_fraction_counts_secret_characters_inside_the_union(
     [
         (((4, 14),), (1, 1, 0, 0)),
         (((4, 12),), (1, 0, 0, 0)),
+        (((4, 13),), (1, 0, 0, 0)),
         (((4, 11), (13, 14)), (1, 0, 0, 0)),
         (((4, 11),), (0, 0, 1, 0)),
         (((7, 8),), (0, 0, 1, 0)),
@@ -78,6 +79,7 @@ def test_every_secret_must_reach_the_bar_for_a_case_to_be_caught() -> None:
     assert outcome(score_case(case, predict(first, (15, 94)))) == (0, 0, 1, 0)
     assert outcome(score_case(case, predict(first, (15, 95)))) == (1, 0, 0, 0)
     assert outcome(score_case(case, predict(first))) == (0, 0, 1, 0)
+    assert outcome(score_case(case, predict(first, (15, 114)))) == (1, 0, 0, 0)
     assert outcome(score_case(case, predict(first, second))) == (1, 1, 0, 0)
 
 
@@ -118,6 +120,8 @@ def test_percentages_of_nothing_are_zero() -> None:
     whole_secret = score_case(positive((0, 18)), predict())
     assert whole_secret.over_masking_percent == 0.0
     assert whole_secret.leak_percent == 100.0
+    one_character = score_case(positive((0, 1), text='x'), predict())
+    assert (one_character.leak_percent, one_character.over_masking_percent) == (100.0, 0.0)
 
 
 def test_second_pass_changes_are_counted_per_case() -> None:

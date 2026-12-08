@@ -69,6 +69,13 @@ def test_every_category_appears_in_every_language(cases: list[Case]) -> None:
     assert gen.LANGUAGES == ('ru', 'en', 'mixed')
 
 
+def test_categories_take_turns_and_the_language_changes_after_each_round(cases: list[Case]) -> None:
+    rounds = len(gen.CATEGORIES)
+    for index, case in enumerate(cases[: rounds * 4]):
+        assert case.category == gen.CATEGORIES[index % rounds]
+        assert case.language == gen.LANGUAGES[index // rounds % len(gen.LANGUAGES)]
+
+
 def test_the_same_seed_gives_the_same_cases_and_another_seed_other_cases() -> None:
     assert gen.generate(7, 120) == gen.generate(7, 120)
     assert [case.text for case in gen.generate(7, 120)] != [case.text for case in gen.generate(8, 120)]
