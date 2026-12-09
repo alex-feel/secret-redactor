@@ -153,15 +153,15 @@ def url_value_end(text: str, piece_start: int, url_start: int, end: int, host_at
     connection string is no part of it either; the parameters after it are read as parameters. The
     userinfo ends where `userinfo_end` reads it, so a password holding `;name=`, as in
     `DATABASE_URL=postgres://app:pa;x=1@db.example.com`, stays in the URL. Any other URL, such as a
-    JDBC URL that opens its piece and owns the `;` parameters after its host, runs to the end of the
-    piece.
+    JDBC URL that opens its piece and owns the `;` parameters after its host, runs to `end`.
 
     Args:
         text: The text holding the URL.
         piece_start: The offset of the first character of the piece holding the URL.
         url_start: The offset of the URL's first scheme character.
-        end: The offset just past the piece.
-        host_at: What `last_host_at` returns for the piece, when the caller reads several URLs of it.
+        end: The offset just past the URL's item in a list of URLs, or past the piece.
+        host_at: What `last_host_at` returns for a stretch that starts at or before the URL and ends at
+            `end`, when the caller reads several URLs of it.
 
     Returns:
         The offset just past the URL.
@@ -192,23 +192,29 @@ def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None
     userinfo before that `@` holds a password, which a `:` in it shows. When that host cannot be a
     host with an optional numeric port (a bracketed IPv6 host counts as a host, and so does a host
     and port followed by parameters; an authority with no `@` also counts as one when it is empty),
-    the userinfo runs to the last `@` of the URL that a host with an optional numeric port follows,
-    up to a `/`, `?`, `#`, `;` or the URL's end. When no such `@` stands after the authority, the
-    standard reading stands. A userinfo without a password always keeps the standard reading,
-    because a version or revision follows such URLs after an `@`, as in
+    the userinfo runs to the last `@` that a host with an optional numeric port follows, the host
+    running up to a `/`, `?`, `#`, `;` or `end`. The search for that `@` reaches from the end of the
+    standard authority to `end` and no further: `TextView` passes the end of the URL's item in a list
+    of URLs, the next `;` or `,` that a URL start follows, or else the end of the token piece, so the
+    search passes a `;` that starts a parameter and stops only at the next URL of a list. When no such
+    `@` stands after the authority, the standard reading stands. A userinfo without a password always
+    keeps the standard reading, because a version or revision follows such URLs after an `@`, as in
     `git+ssh://git@github.com:org/repo.git@v1.2`.
 
     The costs: a raw password whose part before its first such mark, or before a `;` that starts a
     parameter, is all digits reads as a port; one whose piece between an `@` and that mark can be a
     host ends the userinfo at that `@`; an authority with an empty port, as in
-    `https://example.com:/a@b.example.org`, reads as holding a userinfo; and a password before a list
-    of hosts, an empty host or a host with an empty or non-numeric port takes in everything up to a
-    later `@` that a host follows, as in `mongodb://app:pw@h1:27017,h2:27017/db?appName=x@y.example`.
+    `https://example.com:/a@b.example.org`, reads as holding a userinfo; a password before a list of
+    hosts, an empty host or a host with an empty or non-numeric port takes in everything up to a
+    later `@` that a host follows, as in `mongodb://app:pw@h1:27017,h2:27017/db?appName=x@y.example`;
+    and after a raw password, a later parameter whose value holds such an `@` is taken in, as in
+    `NAME=s://app:p/w@db.example.com;Contact=a@b.example.com`, because stopping at the `;` would cut
+    a raw password that holds `@word;name=`, as in `NAME=s://app:p/w@abc;x=1@db.example.com`.
 
     Args:
         text: The text holding the URL.
         url_start: The offset of the URL's first scheme character.
-        end: The offset just past the URL.
+        end: The offset just past the stretch the search may reach: the end of the URL's list item.
         host_at: What `last_host_at` returns for a stretch that starts at or before the URL and ends at
             `end`, when the caller reads several URLs of one piece; read from the URL when not given.
 

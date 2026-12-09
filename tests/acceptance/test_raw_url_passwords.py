@@ -208,3 +208,98 @@ def test_a_password_holding_an_at_sign_after_a_host_name_with_an_underscore_is_m
     head, tail = 'jdbc:sqlserver://db_primary:1433;databaseName=orders;user=app;password=', ';encrypt=true'
 
     assert Redactor(default_rules()).redact(head + password + tail) == f'{head}[redacted password 1]{tail}'
+
+
+URL_LISTS = [
+    'amqp://user:{0}@host1:5672,amqp://user:{1}@host2:5672',
+    "broker_url = 'amqp://u:{0}@h1:5672//;amqp://u:{1}@h2:5672//'",
+    'amqp://user:{0}@host1:5672,amqp://user:{1}@host2:5672,amqp://user:{2}@host3:5672',
+    'REDIS_URLS=redis://:{0}@h1:6379/0,redis://:{1}@h2:6379/0',
+    'REDIS_URLS=redis://:{0}@h1:6379,redis://:{1}@h2:6379',
+    'servers=nats://user:{0}@n1:4222,nats://user:{1}@n2:4222',
+    'hosts: [https://u:{0}@h1:9200,https://u:{1}@h2:9200]',
+]
+"""Tokens that hold a list of URLs joined by `,` or `;`, in the forms brokers and clients document."""
+
+
+def redacted_list(template: str) -> str:
+    return template.format(*(f'[redacted password {number}]' for number in range(1, 4)))
+
+
+@pytest.mark.parametrize('template', URL_LISTS)
+def test_every_password_of_a_list_of_urls_is_masked_and_nothing_else(template: str) -> None:
+    rng = random.Random(SEED + 6)
+    redactor = Redactor(default_rules())
+    for _ in range(20):
+        text = template.format(*(plain_password(rng) for _ in range(3)))
+
+        redaction = redactor.redact_with_findings(text)
+
+        check_redaction(text, redaction)
+        assert redaction.text == redacted_list(template), text
+
+
+@pytest.mark.parametrize(
+    'template',
+    [
+        'amqp://user:{0}@host1:5672,amqp://user:{1}@host2:5672',
+        'amqp://u:{0}@h1:5672//;amqp://u:{1}@h2:5672//',
+    ],
+)
+def test_a_password_pasted_as_typed_in_a_list_of_urls_is_masked_whole_in_its_own_item(template: str) -> None:
+    rng = random.Random(SEED + 7)
+    redactor = Redactor(default_rules())
+    for raw in [*generated_passwords(), *passwords_with_an_at_sign_before_a_mark()]:
+        for passwords in ((raw, plain_password(rng)), (plain_password(rng), raw)):
+            text = template.format(*passwords)
+
+            assert redactor.redact(text) == redacted_list(template), text
+
+
+def test_a_password_holding_a_slash_in_the_first_url_of_a_list_is_masked_alone() -> None:
+    text = 'amqp://user:p/w@host1:5672,amqp://user:Q2w8kLm4@host2:5672'
+
+    assert Redactor(default_rules()).redact(text) == (
+        'amqp://user:[redacted password 1]@host1:5672,amqp://user:[redacted password 2]@host2:5672'
+    )
+
+
+@pytest.mark.parametrize(
+    'template',
+    [
+        'mongodb://app:{0}@h1:27017,h2:27017/db?replicaSet=rs0',
+        'postgresql://user:{0}@/dbname?host=/var/run/postgresql',
+        'https://user:{0}@example.com/login?next=https://other.example.com/path',
+        'https://user:{0}@example.com/archive/https://other.example.com/path',
+        'https://user:{0}@example.com/login?a=1&next=https://other.example.com/path',
+    ],
+)
+def test_a_host_list_or_a_url_inside_a_query_value_or_a_path_starts_no_list(template: str) -> None:
+    rng = random.Random(SEED + 8)
+    redactor = Redactor(default_rules())
+    for _ in range(20):
+        text = template.format(plain_password(rng))
+
+        assert redactor.redact(text) == redacted_list(template), text
+
+
+def test_a_password_pasted_as_typed_holding_a_parameter_after_an_at_sign_is_masked_whole() -> None:
+    text = 'NAME=s://app:p/w@abc;x=1@db.example.com'
+
+    assert Redactor(default_rules()).redact(text) == 'NAME=s://app:[redacted password 1]@db.example.com'
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('A=s://a:PW@!/x;Key=abc;B=s://c@d.example.net', 'A=s://a:[redacted password 1]@d.example.net'),
+        (
+            'DATABASE_URL=postgres://app:p@ss!w/rd@db.example.com/orders;Contact=a@b.example.com',
+            'DATABASE_URL=postgres://app:[redacted password 1]@b.example.com',
+        ),
+    ],
+)
+def test_a_later_parameter_whose_value_holds_an_at_sign_a_host_follows_joins_a_password_pasted_as_typed(
+    text: str, expected: str
+) -> None:
+    assert Redactor(default_rules()).redact(text) == expected

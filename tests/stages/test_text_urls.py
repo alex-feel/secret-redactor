@@ -425,3 +425,70 @@ def test_an_at_sign_in_the_parameters_after_a_host_name_with_an_underscore_is_no
     assert url.host is not None
     assert url.port is not None
     assert texts(text, [url.host, url.port]) == ['db_primary', '1433']
+
+
+# Lists of URLs in one token
+
+
+def url_parts(text: str) -> list[tuple[str | None, ...]]:
+    def part(interval: Interval | None) -> str | None:
+        return None if interval is None else text[slice(*interval)]
+
+    return [
+        (text[url.start : url.end], part(url.user), part(url.password), part(url.host), part(url.port))
+        for url in TextView(text).urls
+    ]
+
+
+def test_a_comma_that_a_url_start_follows_ends_the_url_before_it() -> None:
+    text = 'amqp://user:Xy7@host1:5672,amqp://user:Q2w@host2:5672,amqp://:Zr4@host3'
+
+    assert url_parts(text) == [
+        ('amqp://user:Xy7@host1:5672', 'user', 'Xy7', 'host1', '5672'),
+        ('amqp://user:Q2w@host2:5672', 'user', 'Q2w', 'host2', '5672'),
+        ('amqp://:Zr4@host3', None, 'Zr4', 'host3', None),
+    ]
+
+
+def test_a_semicolon_that_a_url_start_follows_ends_the_url_before_it() -> None:
+    text = "broker_url = 'amqp://u:Xy7@h1:5672//;amqp://u:Q2w@h2:5672//'"
+
+    assert url_parts(text) == [
+        ('amqp://u:Xy7@h1:5672//', 'u', 'Xy7', 'h1', '5672'),
+        ('amqp://u:Q2w@h2:5672//', 'u', 'Q2w', 'h2', '5672'),
+    ]
+
+
+def test_a_url_with_scheme_prefixes_starts_a_list_item() -> None:
+    text = 'jdbc:postgresql://a:Xy7@h1:5432/db,jdbc:postgresql://b:Q2w@h2:5432/db'
+
+    assert url_parts(text) == [
+        ('postgresql://a:Xy7@h1:5432/db', 'a', 'Xy7', 'h1', '5432'),
+        ('postgresql://b:Q2w@h2:5432/db', 'b', 'Q2w', 'h2', '5432'),
+    ]
+
+
+def test_each_url_of_a_list_reads_its_password_pasted_as_typed_by_itself() -> None:
+    text = 'amqp://user:p/w@host1:5672,amqp://user:a@!b/c@host2:5672;amqp://user:Q2w@host3:5672'
+
+    assert url_parts(text) == [
+        ('amqp://user:p/w@host1:5672', 'user', 'p/w', 'host1', '5672'),
+        ('amqp://user:a@!b/c@host2:5672', 'user', 'a@!b/c', 'host2', '5672'),
+        ('amqp://user:Q2w@host3:5672', 'user', 'Q2w', 'host3', '5672'),
+    ]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'mongodb://app:Xy7@h1:27017,h2:27017/db?replicaSet=rs0',
+        'https://example.com/login?next=https://other.example.com/path',
+        'https://example.com/login?a=1&next=https://other.example.com/path',
+        'https://example.com/archive/https://other.example.com/path',
+        'https://example.com/a|https://example.org/b',
+        'https://example.com/a,b;c=https://example.org/d',
+        'mysql://app:Xy7@db.example.com;password=Q2w',
+    ],
+)
+def test_a_url_after_any_other_separator_stays_part_of_the_url_around_it(text: str) -> None:
+    assert [part[0] for part in url_parts(text)] == [text]

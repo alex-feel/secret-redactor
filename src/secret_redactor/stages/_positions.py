@@ -359,8 +359,9 @@ def token_components(view: TextView) -> list[Interval]:
 
     Each token is split at Markdown link syntax (`split_markdown`). A URL splits into its scheme,
     user, password, host, port, path segments, and the names and values of its connection, query
-    and fragment parameters; a URL that is a connection-string parameter value ends where the next
-    parameter starts (`url_value_end`), and the text after it splits as other text does. Other text
+    and fragment parameters; a URL ends where `TextView.urls` ends it, at the `;` or `,` before the
+    next URL of a list or where the next parameter starts after a URL that is a connection-string
+    parameter value (`url_value_end`), and the text after it splits as other text does. Other text
     splits at an assignment with an identifier-like name (`split_assignment`) into name and value, a
     value splits further where a `;`, `&` or `,` starts the next parameter
     (`parameter_boundaries`), and the argument of `curl -u` splits into user and password. The separators between

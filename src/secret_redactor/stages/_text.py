@@ -38,6 +38,8 @@ _SCHEME_CHARACTERS = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUV
 _LETTERS = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ')
 _URL_START = re.compile(r'(?:[A-Za-z][A-Za-z0-9+.-]*:)?[A-Za-z][A-Za-z0-9+.-]*:(?:[A-Za-z][A-Za-z0-9+.-]*:)?//', re.ASCII)
 """A URL scheme and `://`, behind at most two `:`-joined scheme prefixes such as `jdbc:` or `jdbc:jtds:`."""
+_LIST_SEPARATOR = re.compile(f'[,;](?={_URL_START.pattern})', re.ASCII)
+"""A `,` or `;` that a URL start follows right after, which ends an item of a list of URLs."""
 _FLAG = re.compile(r'--?[A-Za-z]+(?:-[A-Za-z]+)*(?:=|\Z)', re.ASCII)
 _PATH = re.compile(r'(?:/|\./|\.\./|~/)[A-Za-z0-9._/-]*', re.ASCII)
 _LETTER_WORDS = re.compile(r'[^\W\d_]+(?:[-_.][^\W\d_]+)*')
@@ -258,6 +260,27 @@ def find_url(text: str, start: int, end: int) -> int | None:
         position = separator + 1
 
 
+def _list_item_end(text: str, url_start: int, end: int) -> int:
+    """Return where the item of a list of URLs that starts at a URL ends.
+
+    A token may hold a list of URLs, as in the broker list
+    `amqp://user:...@h1:5672//;amqp://user:...@h2:5672//` or a comma-separated address list. A `;` or
+    `,` that a URL start (`starts_url`) follows right after ends the item. A URL after any other
+    character, such as `=`, `/`, `?` or `&` in a redirect parameter or an archive path, stays part of
+    the item around it.
+
+    Args:
+        text: The text holding the list.
+        url_start: The offset of the first scheme character of the item's URL.
+        end: The offset just past the piece holding the list.
+
+    Returns:
+        The offset of the `;` or `,` that ends the item, or `end`.
+    """
+    separator = _LIST_SEPARATOR.search(text, url_start, end)
+    return end if separator is None else separator.start()
+
+
 @dataclass(frozen=True, slots=True)
 class Parameter:
     """One `name=value` parameter of a URL query or fragment.
@@ -438,7 +461,9 @@ class TextView:
         tokens: The tokens: maximal runs of characters other than whitespace, backticks, quotes and
             placeholder characters, sorted.
         urls: The URLs, sorted. A URL starts at its scheme inside a token piece (`split_markdown`)
-            and runs to the end of that piece.
+            and runs to the end of its item in a list of URLs, which a `;` or `,` that a URL start
+            follows ends, or to the end of the piece; a URL that is a connection-string parameter
+            value ends where the next parameter starts (`url_value_end`).
     """
 
     __slots__ = (
@@ -500,9 +525,13 @@ class TextView:
                 continue
             for piece_start, piece_end in split_markdown(text, token_start, token_end):
                 url_start = find_url(text, piece_start, piece_end)
-                host_at = _connection.last_host_at(text, piece_start, piece_end)
+                item_end = piece_start
+                host_at = -1
                 while url_start is not None:
-                    url_end = _connection.url_value_end(text, piece_start, url_start, piece_end, host_at)
+                    if url_start >= item_end:
+                        item_end = _list_item_end(text, url_start, piece_end)
+                        host_at = _connection.last_host_at(text, url_start, item_end)
+                    url_end = _connection.url_value_end(text, piece_start, url_start, item_end, host_at)
                     yield parse_url(text, url_start, url_end)
                     url_start = find_url(text, url_end, piece_end)
 

@@ -584,6 +584,11 @@ MEGABYTE = 1 << 20
         'n=s://a:b/@;',
         'n=s://a:b@!/@h;',
         's://a:b@!/@h',
+        's://a:b@!/@h,',
+        's://a:b@!/@h;',
+        'n=s://a:b/@,s://c:d/@h;',
+        ',a:',
+        ';a:/',
     ],
 )
 def test_every_scan_finishes_on_a_megabyte_of_repetition(unit: str) -> None:
@@ -609,6 +614,7 @@ FRAGMENTS = [
     '=',
     ':',
     ';',
+    ',',
     '&',
     '?',
     '#',

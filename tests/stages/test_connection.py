@@ -1,5 +1,6 @@
 """Tests of how the rules read connection strings: parameter boundaries, URL values, positions and assignments."""
 
+import re
 import tomllib
 from importlib.resources import files
 
@@ -433,3 +434,87 @@ def test_the_userinfo_and_url_ends_read_once_per_piece_match_those_read_per_url(
         assert userinfo_end(text, url_start, len(text), host_at) == userinfo_end(text, url_start, len(text))
         assert url_value_end(text, 0, url_start, len(text), host_at) == url_end
         url_start = find_url(text, url_end, len(text))
+
+
+# lists of URLs in one token
+
+
+@pytest.mark.parametrize(
+    ('text', 'item_end', 'expected'),
+    [
+        ('amqp://user:p/w@host1:5672,amqp://user:Q2w@host2:5672', 26, 'user:p/w'),
+        ('amqp://u:a@!b/c@h1:5672//;amqp://u:Q2w@h2:5672//', 25, 'u:a@!b/c'),
+        ('amqp://u:a@!b/c,amqp://u:Q2w@h2:5672', 15, 'u:a'),
+    ],
+)
+def test_the_search_for_a_later_at_sign_stays_inside_its_list_item(text: str, item_end: int, expected: str) -> None:
+    assert text[item_end] in ',;'
+    at = userinfo_end(text, 0, item_end, last_host_at(text, 0, item_end))
+
+    assert text[text.index('://') + 3 : at] == expected
+    assert urls(text)[0] == text[:item_end]
+
+
+def test_every_password_of_a_list_of_urls_is_a_credential_position() -> None:
+    text = 'REDIS_URLS=redis://:Xy7@h1:6379/0,redis://:Q2w@h2:6379/0'
+
+    assert positions(text) == [
+        ('Xy7', Kind.PASSWORD, CredentialSource.USERINFO),
+        ('Q2w', Kind.PASSWORD, CredentialSource.USERINFO),
+    ]
+    assert assigned(text) == [('REDIS_URLS', 'redis://:Xy7@h1:6379/0,redis://:Q2w@h2:6379/0')]
+
+
+def test_the_urls_of_a_list_split_into_components_without_their_separators() -> None:
+    assert components('s=nats://user:Xy7@n1:4222,nats://user:Q2w@n2:4222;amqp://u:Zr4@h3/v') == [
+        's',
+        'nats',
+        'user',
+        'Xy7',
+        'n1',
+        '4222',
+        'nats',
+        'user',
+        'Q2w',
+        'n2',
+        '4222',
+        'amqp',
+        'u',
+        'Zr4',
+        'h3',
+        'v',
+    ]
+
+
+def test_a_url_after_a_list_separator_is_read_whole_when_parameters_follow_it() -> None:
+    text = 'A=amqp://u:Xy7@h1,amqp://u:Q2w@h2;Password=Zr4'
+
+    assert urls(text) == ['amqp://u:Xy7@h1', 'amqp://u:Q2w@h2;Password=Zr4']
+    assert positions(text)[:2] == [
+        ('Xy7', Kind.PASSWORD, CredentialSource.USERINFO),
+        ('Q2w', Kind.PASSWORD, CredentialSource.USERINFO),
+    ]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'amqp://user:p/w@host1:5672,amqp://user:a@!b/c@host2:5672;amqp://user:Q2w@host3:5672',
+        'A=s://a:b@!/@x,s://c:d@!/@y.example.net;B=s://e/f@g',
+        'A=s://h;B=s://a:b/c@d,s://e:f/g@h',
+    ],
+)
+def test_the_userinfo_and_url_ends_read_once_per_list_item_match_those_read_per_url(text: str) -> None:
+    separators = [match.start() for match in re.finditer(r'[,;](?=[a-z]+://)', text)]
+    item_start = 0
+    for item_end in [*separators, len(text)]:
+        host_at = last_host_at(text, item_start, item_end)
+        url_start = find_url(text, item_start, item_end)
+        while url_start is not None:
+            url_end = url_value_end(text, item_start, url_start, item_end)
+
+            assert userinfo_end(text, url_start, item_end, host_at) == userinfo_end(text, url_start, item_end)
+            assert url_value_end(text, item_start, url_start, item_end, host_at) == url_end
+            url_start = find_url(text, url_end, item_end)
+        item_start = item_end + 1
+    assert len(TextView(text).urls) >= len(separators) + 1
