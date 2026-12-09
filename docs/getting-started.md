@@ -76,9 +76,9 @@ One redactor serves any number of threads at once: it keeps the state of each ca
 `Redactor.default(model_dir)` builds a `NewmeanStage` from the directory and runs `default_steps` around it:
 
 1. the model, widened to whole tokens and vetoed by the `Allowlist`;
-2. the rule stages of `default_rules()` in their default order: `PrivateKeys`, `TokenShapes`, `UrlCredentials`, `AuthHeaders`, `KeyValues`, `Keywords` and `Entropy`.
+2. the rule stages of `default_rules()` in their default order ([Rules](rules.md#using-the-rules)).
 
-The widening closes the gaps of a few characters that the model leaves at punctuation inside or at the edge of a password, and it makes the model's two routes report the same findings on the texts compared in [Models](models.md#the-default-model-through-onnx-runtime). The veto cuts harmless shapes out of the model's findings, such as the host of a URL, a link target or a commit id, and never a value a rule reads as a secret ([Rules](rules.md#allowlist)). The findings of all steps are united ([The pipeline](pipeline.md)).
+The widening closes the gaps of a few characters that the model leaves at punctuation inside or at the edge of a password ([Models](models.md#the-default-model-through-onnx-runtime)). The veto cuts harmless shapes out of the model's findings, such as the host of a URL, a link target or a commit id, and never a value a rule reads as a secret ([Rules](rules.md#allowlist)). The findings of all steps are united ([The pipeline](pipeline.md)).
 
 The redactor builds the model stage, so it closes it too. To add a stage of your own, build the model stage yourself and list the default steps before your stage; the model stays yours to close:
 

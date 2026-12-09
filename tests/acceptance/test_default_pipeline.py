@@ -10,6 +10,8 @@ import random
 import shutil
 import socket
 from collections import Counter
+from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -18,6 +20,7 @@ from benchmark import synth
 from benchmark.generate import generate
 from secret_redactor import DEFAULT_PLACEHOLDER
 from secret_redactor import ModelFilesError
+from secret_redactor import Redaction
 from secret_redactor import Redactor
 from secret_redactor import default_steps
 from secret_redactor.stages import PasswordShapes
@@ -105,21 +108,45 @@ def test_default_pipeline_runs_offline_from_local_model_dir(
 
 
 @pytest.mark.model
+def test_one_default_redactor_serves_two_threads_at_once(model_dir: Path) -> None:
+    texts = short_cases()[:16]
+    with Redactor.default(model_dir) as redactor:
+        sequential = [redactor.redact_with_findings(text) for text in texts]
+
+        def redact_all(order: Iterable[int]) -> dict[int, Redaction]:
+            return {index: redactor.redact_with_findings(texts[index]) for index in order}
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            forward = pool.submit(redact_all, range(len(texts)))
+            backward = pool.submit(redact_all, reversed(range(len(texts))))
+            results = [forward.result(), backward.result()]
+
+    for result in results:
+        assert [result[index] for index in range(len(texts))] == sequential
+    assert any(redaction.findings for redaction in sequential)
+
+
+@pytest.mark.model
 def test_default_pipeline_reports_no_placeholder(model_dir: Path) -> None:
     rng = random.Random(SEED + 1)
     texts = [
-        f'[redacted password 1] then {synth.make_password(rng, 16)} [redacted token 2][redacted secret 3]',
-        f'token=[redacted token 1] and the key {synth.make_password(rng, 20)} [redacted api key 4]',
+        f'[redacted password 1] the staging password is {synth.make_password(rng, 16)} rotate it [redacted token 2]',
+        f'[redacted secret 3][redacted token 1] the staging password is {synth.make_password(rng, 16)} rotate it',
         '[redacted password 1] [redacted password 2] [redacted password 3] [redacted password 4]',
     ]
 
     with Redactor.default(model_dir) as redactor:
-        for text in texts:
-            check_redaction(text, redactor.redact_with_findings(text))
+        redactions = [redactor.redact_with_findings(text) for text in texts]
+
+    for text, redaction in zip(texts, redactions, strict=True):
+        check_redaction(text, redaction)
+    assert all(any('newmean' in finding.stages for finding in redaction.findings) for redaction in redactions[:2])
+    assert redactions[2].text == texts[2]
 
 
 @pytest.mark.model
 def test_default_pipeline_second_pass_keeps_every_placeholder_and_numbers_after_them(model_dir: Path) -> None:
+    written = 0
     with Redactor.default(model_dir) as redactor:
         for text in short_cases():
             first = redactor.redact(text)
@@ -127,16 +154,19 @@ def test_default_pipeline_second_pass_keeps_every_placeholder_and_numbers_after_
 
             check_redaction(first, second)
             assert placeholders(first) <= placeholders(second.text)
+            written += sum(placeholders(first).values())
+    assert written > 0
 
 
 @pytest.mark.model
 def test_default_pipeline_second_pass_returned_its_input_on_the_measured_generated_categories(model_dir: Path) -> None:
     """Pin a measurement, not a promise: on these generated texts a second pass changed nothing.
 
-    The categories left out are those where the measurement over the benchmark's generated cases saw
-    a second pass change texts: a URL whose userinfo password was replaced, where the model flags
-    the rest of the URL glued behind the placeholder, and a connection string or a key block whose
-    replaced value leaves a number beside a placeholder that the model then flags.
+    The categories left out are those where a measurement over the benchmark's generated cases saw a
+    second pass change texts. In a URL whose userinfo password was replaced, the model flags the host,
+    port and path glued behind the placeholder, which the allowlist leaves unmarked in a token that a
+    placeholder borders. In a few connection strings and key blocks, the model flags a number, such
+    as a port, that it left alone on the first pass.
     """
     with Redactor.default(model_dir) as redactor:
         for text in short_cases(exclude=SECOND_PASS_CHANGING):
