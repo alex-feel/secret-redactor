@@ -1,19 +1,25 @@
 """The opt-in stage that finds passwords by the character classes they mix, with no naming word.
 
-It is in neither `default_rules()` nor `default_steps()`: its catch rate is known only for generated
-passwords that force its four character classes, and its false flags on real text are unmeasured.
+It is not among `default_rules()`: its catch rate is known only for generated passwords that force
+its four character classes, and its false flags on real text are unmeasured.
 """
 
 import string
 
+from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Kind
 from secret_redactor._types import Span
+from secret_redactor.stages._candidates import Candidate
+from secret_redactor.stages._candidates import scored_form
+from secret_redactor.stages._candidates import token_candidates
+from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import is_inert
 from secret_redactor.stages._text import split_assignment
-from secret_redactor.stages._text import trailing_mark_end
+
+__all__ = ['PasswordShapes']
 
 _COUNTED_PUNCTUATION = frozenset(string.punctuation) - frozenset('.-_/:#@')
 """The punctuation that completes the classes: every printable ASCII punctuation mark except those
@@ -23,13 +29,18 @@ that also occur in paths, flags, identifiers, addresses, times and anchors."""
 class PasswordShapes:
     """Finds passwords that mix lowercase and uppercase letters, digits and punctuation.
 
-    A candidate is a token piece, as for the entropy rule: tokens split at Markdown link syntax, a
-    piece holding a URL skipped, and a piece that opens with an identifier-like name and `=`, `:` or
-    `:=` replaced by its value. One trailing sentence mark or unbalanced closer is left out when the
-    rest stays at least `min_length` long. A candidate is a password when it has at least
-    `min_length` characters, all printable ASCII, holds at least one lowercase letter, one uppercase
-    letter, one digit and one punctuation mark other than `.`, `-`, `_`, `/`, `:`, `#` and `@`, is
-    not an inert value and touches no placeholder.
+    The candidates are those of the entropy rule (`token_candidates`): the tokens, split at Markdown
+    link syntax and at the parameters of a connection string, where a piece holding a URL, a link
+    target, a token that a placeholder borders and a token that would hold the `=` of a parameter
+    name running through a placeholder give no candidate. A piece that opens with an identifier-like
+    name and `=`, `:` or `:=` gives its value alone, and nothing when the value is empty. A token
+    that holds `](` with no link around it is tested whole when none of its pieces is a finding.
+    The tested form leaves out a leading `[` or `(` that is punctuation and one trailing sentence
+    mark or unbalanced closer, each unless that makes it shorter than `min_length` (`scored_form`).
+
+    A form is a password when it has at least `min_length` characters, all printable ASCII, holds at
+    least one lowercase letter, one uppercase letter, one digit and one punctuation mark other than
+    `.`, `-`, `_`, `/`, `:`, `#` and `@`, and is not an inert value.
 
     Attributes:
         name: The stage name, `password-shapes`.
@@ -43,11 +54,14 @@ class PasswordShapes:
         """Configure the stage.
 
         Args:
-            min_length: The shortest password the stage reports.
+            min_length: The shortest password the stage reports. Eight characters is the shortest
+                password common password policies accept, and below it ordinary short strings mix
+                the four classes more often.
             placeholder: The placeholder form the redactor uses.
         """
         self.min_length = min_length
         self.placeholder = placeholder
+        self._naming_words = NamingWords.builtin()
 
     def detect(self, text: str, /) -> list[Span]:
         """Find the passwords in a text.
@@ -60,21 +74,26 @@ class PasswordShapes:
         """
         view = TextView(text, self.placeholder)
         spans: list[Span] = []
-        for candidate in view.candidates():
-            if candidate.value is not None:
-                start, end = candidate.value
-            elif split_assignment(text, *candidate.piece) is None:
-                start, end = candidate.piece
-            else:
-                continue
-            end = trailing_mark_end(text, start, end, min_length=self.min_length)
-            if self._has_shape(view, start, end):
-                spans.append(Span(start, end, Kind.PASSWORD))
+        for token in token_candidates(view, self._naming_words):
+            found = [found for candidate in token.pieces if (found := self._tested(view, token.token, candidate))]
+            if not found and token.whole is not None:
+                whole = self._tested(view, token.token, token.whole)
+                found = [] if whole is None else [whole]
+            spans.extend(Span(*interval, Kind.PASSWORD) for interval in found)
         return spans
 
-    def _has_shape(self, view: TextView, start: int, end: int) -> bool:
-        value = view.text[start:end]
-        return (
+    def _tested(self, view: TextView, token: Interval, candidate: Candidate) -> Interval | None:
+        """Return the form of a candidate that has the shape: its value for an assignment, else the piece."""
+        text = view.text
+        if candidate.value is not None:
+            start, end = candidate.value
+        elif _value_is_empty(text, candidate.piece):
+            return None
+        else:
+            start, end = candidate.piece
+        start, end = scored_form(text, token, start, end, min_length=self.min_length)
+        value = text[start:end]
+        if (
             len(value) >= self.min_length
             and value.isascii()
             and value.isprintable()
@@ -82,6 +101,17 @@ class PasswordShapes:
             and any(character.isupper() for character in value)
             and any(character.isdigit() for character in value)
             and not _COUNTED_PUNCTUATION.isdisjoint(value)
-            and not is_inert(view.text, start, end)
-            and not view.touches_placeholder(start, end)
-        )
+            and not is_inert(text, start, end)
+        ):
+            return start, end
+        return None
+
+
+def _value_is_empty(text: str, piece: Interval) -> bool:
+    """Tell whether a piece is an assignment whose value is empty, as `NAME=` is.
+
+    Returns:
+        Whether the piece ends right after its name and separator.
+    """
+    split = split_assignment(text, *piece)
+    return split is not None and split[1][0] == split[1][1]

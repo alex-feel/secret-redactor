@@ -167,13 +167,29 @@ def test_a_balanced_closer_stays_in_the_password() -> None:
     assert found('it is a(D3fgh) then') == ['a(D3fgh)']
 
 
-def test_a_leading_bracket_is_dropped_before_the_candidate_is_tested() -> None:
-    assert found('it is (aD3fghi) then') == ['aD3fghi)']
+def test_a_leading_bracket_that_is_punctuation_is_left_out() -> None:
+    assert found('it is (aD3fg!hij) then') == ['aD3fg!hij']
+    assert found('it is [aD3fg!hij] then') == ['aD3fg!hij']
+    assert found('it is [aD3fg!hij], then') == ['aD3fg!hij]']
+
+
+def test_a_punctuation_bracket_comes_back_when_the_form_would_be_too_short() -> None:
+    assert found('it is (aD3fghi) then') == ['(aD3fghi)']
+
+
+def test_a_leading_bracket_without_its_closer_belongs_to_the_password() -> None:
+    assert found('it is (aD3!fghi then') == ['(aD3!fghi']
+    assert found('it is [aD3fghij then') == ['[aD3fghij']
 
 
 def test_a_markdown_link_is_split_into_its_label_and_target() -> None:
     assert found('see [Guide](./Setup-Guide2.md) here') == []
     assert found('see [aD3!fghi](./notes.md) here') == ['aD3!fghi']
+    assert found('see [the aD3!fghi](./Setup-Guide2!.md) here') == ['aD3!fghi']
+
+
+def test_a_token_holding_link_syntax_with_no_link_around_it_is_tested_whole() -> None:
+    assert found('use aB3!x](yZ9 now') == ['aB3!x](yZ9']
 
 
 def test_a_url_is_left_alone() -> None:
@@ -201,6 +217,48 @@ def test_a_password_glued_to_a_placeholder_is_not_found() -> None:
     assert found(f'value {placeholder}{password} here') == []
     assert found(f'value {password}{placeholder} here') == []
     assert found(f'value {placeholder} {password} here') == [password]
+
+
+def test_nothing_is_found_in_a_token_a_placeholder_borders() -> None:
+    placeholder = DEFAULT_PLACEHOLDER.render(Kind.TOKEN, 1)
+    password = passwords(1)[0]
+    assert found(f'value x{placeholder}y {password}y here') == [f'{password}y']
+    assert found(f'value {password}](notes.md){placeholder} here') == []
+    assert found(f'value {placeholder}=Host=db;Port=1;Options={password} here') == []
+
+
+def test_nothing_is_found_before_a_semicolon_whose_name_could_run_into_a_placeholder() -> None:
+    password = passwords(1)[0]
+    assert found(f'Pwd={password};h [redacted token 1]= x') == []
+    assert found(f'Pwd={password};h Word= x') == [password]
+
+
+@pytest.mark.parametrize('name', ['h [redacted token 1]', '[redacted token 1]', 'h So[redacted token 1] Info'])
+def test_the_token_that_would_hold_the_equals_sign_of_a_name_running_through_a_placeholder_gives_nothing(name: str) -> None:
+    password = passwords(1)[0]
+    text = f'Pass=abc;{name} Source={password}'
+    assert found(text) == []
+    assert found(text.replace(' Source=', ' source=')) == [password]
+
+
+@pytest.mark.parametrize(
+    'template',
+    [
+        'Host=db.example.com;Port=5432;Database=Orders2;Username=App_1;Password={value}',
+        'Server=db.example.com;Database=orders;Uid=app;Pwd={value};',
+        'cache.example.net:6380,password={value},ssl=True,abortConnect=False',
+        'Data Source=db.example.com,1433;Initial Catalog=orders;User ID=app;Password={value};Encrypt=True',
+    ],
+)
+def test_a_connection_string_gives_its_parameter_values_one_at_a_time(template: str) -> None:
+    password = passwords(1)[0]
+    assert found(template.format(value=password)) == [password]
+    assert found(template.format(value='abcdefgh')) == []
+
+
+def test_a_url_in_a_connection_string_parameter_is_left_alone() -> None:
+    password = passwords(1)[0]
+    assert found(f'Endpoint=sb://Ns2!.example.net/;SharedAccessKeyName=Root;SharedAccessKey={password}') == [password]
 
 
 def test_placeholders_of_a_custom_form_are_delimiters() -> None:
