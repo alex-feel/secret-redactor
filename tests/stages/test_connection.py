@@ -413,6 +413,21 @@ def test_a_userinfo_keeps_its_standard_at_sign_without_a_password_a_host_that_ca
 
 
 @pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('https://example.com:/a@b.example.org', 'example.com:/a'),
+        ('https://example.com:abc/a@b.example.org', 'example.com:abc/a'),
+        ('mongodb://h1:27017,h2:27017/db?appName=x@y.example', 'h1:27017,h2:27017/db?appName=x'),
+        ('mongodb://h1:27017,h2:27017/db', None),
+    ],
+)
+def test_an_authority_without_an_at_sign_whose_host_cannot_be_one_runs_to_a_later_at_sign_a_host_follows(
+    text: str, expected: str | None
+) -> None:
+    assert userinfo(text) == expected
+
+
+@pytest.mark.parametrize(
     'text',
     [
         'Endpoint=sb://user:Xy7/c#9?Q2@ns.example.net/;Key=abc;Url=redis://a:b/c@d.example.net;x=1',
