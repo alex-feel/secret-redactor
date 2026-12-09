@@ -186,13 +186,21 @@ def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None
     them belongs to a value, so the userinfo ends before them.
 
     A password pasted as typed, not percent-encoded, may hold `/`, `?` or `#`, which end the
-    authority by that reading, as in `postgresql://app:pa/ss@db.example.com/orders`. So when the
-    authority holds no `@` and cannot be a host with an optional numeric port (a bracketed IPv6 host
-    counts as a host, and so do an empty authority and a host and port followed by parameters), the
-    userinfo runs to the last `@` of the URL that a host with an optional numeric port follows, up to
-    a `/`, `?`, `#`, `;` or the URL's end. The costs: a raw password whose part before its first such
-    mark, or before a `;` that starts a parameter, is all digits reads as a port; one that holds an
-    `@` before that mark ends the userinfo there; and an authority with an empty port, as in
+    authority by that reading, as in `postgresql://app:pa/ss@db.example.com/orders`, and an `@`
+    before them, as in `postgresql://app:p@ss/word@db.example.com/orders`. So the standard host is
+    tested: the whole authority when it holds no `@`, and the part after its last `@` when the
+    userinfo before that `@` holds a password, which a `:` in it shows. When that host cannot be a
+    host with an optional numeric port (a bracketed IPv6 host counts as a host, and so does a host
+    and port followed by parameters; an authority with no `@` also counts as one when it is empty),
+    the userinfo runs to the last `@` of the URL that a host with an optional numeric port follows,
+    up to a `/`, `?`, `#`, `;` or the URL's end. When no such `@` stands after the authority, the
+    standard reading stands. A userinfo without a password always keeps the standard reading,
+    because a version or revision follows such URLs after an `@`, as in
+    `git+ssh://git@github.com:org/repo.git@v1.2`.
+
+    The costs: a raw password whose part before its first such mark, or before a `;` that starts a
+    parameter, is all digits reads as a port; one whose piece between an `@` and that mark can be a
+    host ends the userinfo at that `@`; and an authority with an empty port, as in
     `https://example.com:/a@b.example.org`, reads as holding a userinfo.
 
     Args:
@@ -208,19 +216,16 @@ def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None
     authority_start = text.find('://', url_start, end) + 3
     mark = _AUTHORITY_END.search(text, authority_start, end)
     authority_end = end if mark is None else mark.start()
-    limit = _parameters_after_host(text, authority_start, authority_end)
-    at = text.rfind('@', authority_start, limit)
-    if (
-        at >= 0
-        or limit < authority_end
-        or authority_end == end
-        or authority_start == authority_end
-        or _HOST_AND_PORT.fullmatch(text, authority_start, authority_end) is not None
-    ):
+    at = text.rfind('@', authority_start, _parameters_after_host(text, authority_start, authority_end))
+    if at >= 0:
+        standard = text.find(':', authority_start, at) < 0 or _can_be_host(text, at + 1, authority_end)
+    else:
+        standard = authority_start == authority_end or _can_be_host(text, authority_start, authority_end)
+    if standard or authority_end == end:
         return at
     if host_at is None:
         host_at = last_host_at(text, authority_end, end)
-    return host_at if host_at >= authority_end else -1
+    return host_at if host_at >= authority_end else at
 
 
 def last_host_at(text: str, start: int, end: int) -> int:
@@ -246,6 +251,16 @@ def last_host_at(text: str, start: int, end: int) -> int:
 def _host_follows(text: str, start: int, end: int) -> bool:
     host = _HOST_AND_PORT.match(text, start, end)
     return host is not None and (host.end() == end or text[host.end()] in '/?#;')
+
+
+def _can_be_host(text: str, start: int, end: int) -> bool:
+    """Tell whether a stretch can be a host with an optional numeric port, alone or before parameters.
+
+    Returns:
+        Whether the stretch is a host with an optional numeric port, or one followed by a `;` that
+        starts a parameter.
+    """
+    return _HOST_AND_PORT.fullmatch(text, start, end) is not None or _parameters_after_host(text, start, end) < end
 
 
 def _parameters_after_host(text: str, authority_start: int, authority_end: int) -> int:

@@ -367,10 +367,56 @@ def test_the_last_at_sign_a_host_follows_is_found(text: str, after: str | None) 
     assert (text[at + 1 :] if at >= 0 else None) == after
 
 
+def userinfo(text: str) -> str | None:
+    at = userinfo_end(text, 0, len(text))
+    return text[text.index('://') + 3 : at] if at >= 0 else None
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('postgresql://app:Xy@7!q/w@db.example.com:5432/orders', 'app:Xy@7!q/w'),
+        ('postgresql://app:Xy@7!q?w#e@db_primary/orders', 'app:Xy@7!q?w#e'),
+        ('redis://:a@b@!c#d@[::1]:6379', ':a@b@!c#d'),
+        ('mysql://app:a@!b/c@db.example.com;user=x', 'app:a@!b/c'),
+        ('postgresql://app:a@/b@db.example.com/orders', 'app:a@/b'),
+        ('postgresql://app:a@b!c/d@db.example.com/e@f', 'app:a@b!c/d@db.example.com/e'),
+    ],
+)
+def test_a_userinfo_holding_a_password_runs_to_the_last_at_sign_a_host_follows_when_its_host_cannot_be_one(
+    text: str, expected: str
+) -> None:
+    assert userinfo(text) == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('git+ssh://git@github.com:org/repo.git@v1.2', 'git'),
+        ('ssh://git@github.com:org/repo.git', 'git'),
+        ('postgresql://app:Ab@!c/d@h1:5432,h2:5432/orders', 'app:Ab'),
+        ('postgresql://app:Xy7@db2/rest@db.example.com:5432/orders', 'app:Xy7'),
+        ('postgresql://app:Xy7@db2:5432/rest@db.example.com/orders', 'app:Xy7'),
+        ('mysql://app:pw@db.example.com:3306;user=x/z@h.example', 'app:pw'),
+        ('https://user:pw@example.com/?email=a@b.example', 'user:pw'),
+        ('https://user:pw@example.com:8443/@scope/pkg', 'user:pw'),
+        ('https://user:pw@[::1]:8443/@scope/pkg', 'user:pw'),
+        ('s://a:b@!c', 'a:b'),
+    ],
+)
+def test_a_userinfo_keeps_its_standard_at_sign_without_a_password_a_host_that_cannot_be_one_or_a_later_host(
+    text: str, expected: str
+) -> None:
+    assert userinfo(text) == expected
+
+
 @pytest.mark.parametrize(
     'text',
     [
         'Endpoint=sb://user:Xy7/c#9?Q2@ns.example.net/;Key=abc;Url=redis://a:b/c@d.example.net;x=1',
+        'A=s://a:b@!/;B=s://c:d@x!/@e.example.net;C=s://f:g@h/i@j',
+        'A=s://a:b@!/@;B=s://a:b@!/@;C=s://a:b@!/@x',
+        'A=s://g@h:o/r@v;B=s://a:b@!c/d@h1:1,h2:2/e',
         'A=s://a:b/;B=s://c:d/@e.example.net;C=s://f.example.net/@g',
         'A=s://h;B=s://h;C=postgres://app:Xy?7;Ab=c@db.example.com/orders?a=1;b=2',
         'A=s://a:b/@;B=s://a:b/@;C=s://a:b/@x',

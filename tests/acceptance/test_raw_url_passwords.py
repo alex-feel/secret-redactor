@@ -20,18 +20,22 @@ CONTEXTS = {
 }
 
 
+SYMBOLS = '!$%*+=~'
+"""Punctuation that no host name holds."""
+
+
 def generated_passwords() -> list[str]:
     """Make passwords that hold `/`, `?`, `#` or `@`, alone and together.
 
     Each opens with a letter, so the part before its first mark never reads as a port, and an `@`
-    stands only after the first `/`, `?` or `#` of a password that holds one, because an `@` before
-    it ends the userinfo by the standard reading of a URL.
+    stands only after the first `/`, `?` or `#` of a password that holds one;
+    `passwords_with_an_at_sign_before_a_mark` makes the passwords that hold one before it.
 
     Returns:
         The passwords.
     """
     rng = random.Random(SEED)
-    alphabet = synth.ALNUM + '!$%*+=~'
+    alphabet = synth.ALNUM + SYMBOLS
     passwords = []
     for marks in ('/', '?', '#', '@', '/@', '?@', '#@', '/?#', '/?#@', '@@/'):
         for length in (12, 20, 32):
@@ -44,15 +48,55 @@ def generated_passwords() -> list[str]:
     return passwords
 
 
+def first_mark(password: str) -> int:
+    return min((password.index(mark) for mark in '/?#' if mark in password), default=len(password))
+
+
+def passwords_with_an_at_sign_before_a_mark() -> list[str]:
+    """Make passwords that hold an `@` before their first `/`, `?` or `#`.
+
+    Each opens with a letter and holds one or two `@` before its first mark; the piece between the
+    last of them and the mark holds a symbol that no host name holds, so it cannot be a host. After
+    the mark come more characters, at times with more marks and `@`.
+
+    Returns:
+        The passwords.
+    """
+    rng = random.Random(SEED + 3)
+    alphabet = synth.ALNUM + SYMBOLS
+    passwords = []
+    for at_signs in (1, 2):
+        for mark in '/?#':
+            for later in ('', '@', '/?#@'):
+                for length in (4, 9, 16):
+                    head = rng.choice(synth.LETTERS) + synth.random_string(rng, alphabet, rng.randint(0, 5))
+                    for _ in range(at_signs - 1):
+                        head += '@' + synth.random_string(rng, alphabet, rng.randint(0, 4))
+                    piece = list(synth.random_string(rng, alphabet, rng.randint(0, 5)))
+                    piece.insert(rng.randint(0, len(piece)), rng.choice(SYMBOLS))
+                    tail = synth.random_string(rng, alphabet + later, length)
+                    passwords.append(f'{head}@{"".join(piece)}{mark}{tail}')
+    return passwords
+
+
 def test_the_generated_passwords_hold_every_mark() -> None:
     passwords = generated_passwords()
 
     assert all(any(mark in password for password in passwords) for mark in '/?#@')
+    assert all('@' not in password[: first_mark(password)] for password in passwords if set(password) & set('/?#'))
+
+
+def test_the_generated_passwords_hold_an_at_sign_before_a_mark_that_no_host_follows() -> None:
+    passwords = passwords_with_an_at_sign_before_a_mark()
+
+    assert all(password[0] in synth.LETTERS for password in passwords)
+    assert all('@' in password[: first_mark(password)] for password in passwords)
     assert all(
-        '@' not in password[: min((password.index(mark) for mark in '/?#' if mark in password), default=len(password))]
+        set(password[password.rindex('@', 0, first_mark(password)) + 1 : first_mark(password)]) & set(SYMBOLS)
         for password in passwords
-        if set(password) & set('/?#')
     )
+    assert {password[first_mark(password)] for password in passwords} == set('/?#')
+    assert any(password.count('@') > 1 for password in passwords)
 
 
 @pytest.mark.parametrize('context', sorted(CONTEXTS))
@@ -71,9 +115,62 @@ def test_a_password_pasted_as_typed_is_masked_whole_and_nothing_else(context: st
         assert redactor.redact(redaction.text) == redaction.text
 
 
+@pytest.mark.parametrize('context', sorted(CONTEXTS))
+def test_a_password_holding_an_at_sign_before_a_mark_that_no_host_follows_is_masked_whole(context: str) -> None:
+    rng = random.Random(SEED + 4)
+    redactor = Redactor(default_rules())
+    for password in passwords_with_an_at_sign_before_a_mark():
+        url, start, end = synth.make_credential_url(rng, password, percent_encode=False)
+        text = CONTEXTS[context].format(url=url)
+
+        redaction = redactor.redact_with_findings(text)
+
+        check_redaction(text, redaction)
+        expected = f'{url[:start]}[redacted password 1]{url[end:]}'
+        assert redaction.text == CONTEXTS[context].format(url=expected), text
+        assert redactor.redact(redaction.text) == redaction.text
+
+
+def plain_password(rng: random.Random) -> str:
+    return rng.choice(synth.LETTERS) + synth.random_string(rng, synth.ALNUM + SYMBOLS, 15)
+
+
+@pytest.mark.parametrize(
+    ('head', 'tail'),
+    [
+        ('postgresql://app:', '@h1:5432,h2:5432/orders'),
+        ('https://user:', '@example.com/?email=a@b.example'),
+        ('https://user:', '@example.com:8443/@scope/pkg'),
+    ],
+)
+def test_a_password_before_a_host_list_or_an_at_sign_after_the_host_is_masked_alone(head: str, tail: str) -> None:
+    rng = random.Random(SEED + 5)
+    redactor = Redactor(default_rules())
+    for _ in range(20):
+        password = plain_password(rng)
+
+        assert redactor.redact(head + password + tail) == f'{head}[redacted password 1]{tail}', password
+
+
+def test_a_password_holding_an_at_sign_before_a_mark_ends_at_it_when_a_host_can_follow_it() -> None:
+    text = 'postgresql://app:Xy7@db2/rest@db.example.com:5432/orders'
+
+    assert Redactor(default_rules()).redact(text) == (
+        'postgresql://app:[redacted password 1]@db2/rest@db.example.com:5432/orders'
+    )
+
+
+def test_a_password_holding_an_at_sign_before_a_mark_ends_there_when_no_later_at_sign_a_host_follows() -> None:
+    text = 'postgresql://app:Xy7@!q/w@h1:5432,h2:5432/orders'
+
+    assert Redactor(default_rules()).redact(text) == ('postgresql://app:[redacted password 1]@!q/w@h1:5432,h2:5432/orders')
+
+
 @pytest.mark.parametrize(
     'url',
     [
+        'git+ssh://git@github.com:org/repo.git@v1.2',
+        'ssh://git@github.com:org/repo.git',
         'https://registry.example.com/@scope/pkg',
         'https://registry.example.com:8443/@scope/pkg',
         'https://example.com/?email=a@b.example',

@@ -112,6 +112,9 @@ def test_parse_url_password_without_a_user() -> None:
         ('mysql://app:a/b@db.example.com/orders?note=@!x', 'a/b', 'db.example.com', None, ['orders']),
         ('postgresql://app:Xy/7?Q#2@db_primary:5432/orders', 'Xy/7?Q#2', 'db_primary', '5432', ['orders']),
         ('postgresql://app:a/b@\u0431\u0434.example.com/orders', 'a/b', '\u0431\u0434.example.com', None, ['orders']),
+        ('postgresql://app:Xy@7!q/w@db.example.com:5432/orders', 'Xy@7!q/w', 'db.example.com', '5432', ['orders']),
+        ('redis://:a@b@!c#d@[::1]:6379', 'a@b@!c#d', '[::1]', '6379', []),
+        ('mysql://app:a@!b?c@db_primary/orders?ssl=true', 'a@!b?c', 'db_primary', None, ['orders']),
     ],
 )
 def test_a_password_pasted_as_typed_is_read_whole_when_the_authority_cannot_be_a_host(
@@ -169,6 +172,35 @@ def test_the_costs_of_reading_a_password_pasted_as_typed(text: str, host: str, p
     assert url.host is not None
     assert texts(text, [url.host]) == [host]
     assert (None if url.port is None else texts(text, [url.port])[0]) == port
+
+
+@pytest.mark.parametrize(
+    ('text', 'password', 'host', 'path'),
+    [
+        ('postgresql://app:Xy7@db2/rest@db.example.com:5432/orders', 'Xy7', 'db2', ['rest@db.example.com:5432', 'orders']),
+        ('postgresql://app:Xy7@!q/w@h1:5432,h2:5432/orders', 'Xy7', '!q', ['w@h1:5432,h2:5432', 'orders']),
+    ],
+)
+def test_the_costs_of_reading_a_password_holding_an_at_sign_before_a_mark(
+    text: str, password: str, host: str, path: list[str]
+) -> None:
+    url = parse_url(text, 0, len(text))
+
+    assert url.password is not None
+    assert url.host is not None
+    assert texts(text, [url.password, url.host]) == [password, host]
+    assert texts(text, url.path) == path
+
+
+def test_a_userinfo_without_a_password_keeps_the_standard_reading() -> None:
+    text = 'git+ssh://git@github.com:org/repo.git@v1.2'
+    url = parse_url(text, 0, len(text))
+
+    assert url.user is not None
+    assert url.host is not None
+    assert texts(text, [url.user, url.host]) == ['git', 'github.com:org']
+    assert url.password is None
+    assert texts(text, url.path) == ['repo.git@v1.2']
 
 
 def test_parse_url_user_without_a_password() -> None:
