@@ -381,6 +381,7 @@ def userinfo(text: str) -> str | None:
         ('mysql://app:a@!b/c@db.example.com;user=x', 'app:a@!b/c'),
         ('postgresql://app:a@/b@db.example.com/orders', 'app:a@/b'),
         ('postgresql://app:a@b!c/d@db.example.com/e@f', 'app:a@b!c/d@db.example.com/e'),
+        ('mongodb://app:pw@h1:27017,h2:27017/db?appName=x@y.example', 'app:pw@h1:27017,h2:27017/db?appName=x'),
     ],
 )
 def test_a_userinfo_holding_a_password_runs_to_the_last_at_sign_a_host_follows_when_its_host_cannot_be_one(

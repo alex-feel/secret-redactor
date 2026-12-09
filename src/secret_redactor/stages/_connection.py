@@ -200,8 +200,10 @@ def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None
 
     The costs: a raw password whose part before its first such mark, or before a `;` that starts a
     parameter, is all digits reads as a port; one whose piece between an `@` and that mark can be a
-    host ends the userinfo at that `@`; and an authority with an empty port, as in
-    `https://example.com:/a@b.example.org`, reads as holding a userinfo.
+    host ends the userinfo at that `@`; an authority with an empty port, as in
+    `https://example.com:/a@b.example.org`, reads as holding a userinfo; and a password before a list
+    of hosts, an empty host or a host with an empty or non-numeric port takes in everything up to a
+    later `@` that a host follows, as in `mongodb://app:pw@h1:27017,h2:27017/db?appName=x@y.example`.
 
     Args:
         text: The text holding the URL.
