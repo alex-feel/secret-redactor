@@ -233,6 +233,7 @@ class TestProviderPrefixes:
     def test_every_prefix_of_the_webhook_shape_is_marked(self) -> None:
         assert ('hooks.slack.com/...', 'provider prefix') in marked('post to hooks.slack.com/...')
         assert ('http://hooks.slack.com/...', 'provider prefix') in marked('post to http://hooks.slack.com/...')
+        assert ('https://hooks.slack.com/...', 'provider prefix') in marked('post to https://hooks.slack.com/...')
 
     def test_a_prefix_with_a_body_or_glued_to_a_word_is_not_marked(self) -> None:
         value = token('github-pat', 13)
