@@ -109,6 +109,7 @@ def test_parse_url_password_without_a_user() -> None:
         ('mysql://app:a?b@[::1]:3306', 'a?b', '[::1]', '3306', []),
         ('mysql://app:a#b@db.example.com?ssl=true', 'a#b', 'db.example.com', None, []),
         ('mysql://app:a/b@db.example.com;user=x', 'a/b', 'db.example.com', None, []),
+        ('mysql://app:a/b@db.example.com/orders?note=@!x', 'a/b', 'db.example.com', None, ['orders']),
     ],
 )
 def test_a_password_pasted_as_typed_is_read_whole_when_the_authority_cannot_be_a_host(
@@ -373,6 +374,7 @@ def test_parameters_after_a_host_end_the_userinfo_only_in_a_jdbc_url() -> None:
         ('jdbc:jtds:sqlserver://db.example.com:1433;user=app;password=Xy7@c9Q2kL', 10),
         ('JDBC:sqlserver://db.example.com:1433;user=app;password=Xy7@c9Q2kL', 5),
         ('jdbc:sqlserver://db.example.com:1433;user=app;password=Xy7@c9Q2kL', 0),
+        ('jdbc:sqlserver://db.example.com:1433;user=app;password=Xy/7@c9Q2kL.example.net', 5),
     ],
 )
 def test_an_at_sign_in_the_parameters_of_a_jdbc_url_is_no_userinfo(text: str, start: int) -> None:
