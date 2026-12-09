@@ -47,9 +47,12 @@ class ClosedTokens:
 
     Attributes:
         regions: The closed regions, as a sorted set of intervals that neither overlap nor touch.
+        name_runs: Each parameter name that could start at a `;` and run into a placeholder, as the
+            offset just past the `;` and the start of the placeholder, sorted
+            (`could_start_parameter_name`).
     """
 
-    __slots__ = ('_view', 'regions')
+    __slots__ = ('_view', 'name_runs', 'regions')
 
     def __init__(self, view: TextView) -> None:
         """Find the closed regions of a scanned text.
@@ -58,8 +61,10 @@ class ClosedTokens:
             view: The scanned text.
         """
         self._view = view
+        self.name_runs: tuple[Interval, ...] = tuple(_name_runs(view))
         closed = [*view.placeholders, *(token for token in view.tokens if in_cut_token(view, token[0]))]
-        self.regions: tuple[Interval, ...] = tuple(union([*closed, *_name_tokens(view)]))
+        closed += (view.tokens[bisect_right(view.tokens, (start - 1, len(view.text) + 1)) - 1] for start, _ in self.name_runs)
+        self.regions: tuple[Interval, ...] = tuple(union(closed))
 
     @classmethod
     def of(cls, text: str, placeholder: PlaceholderFormat) -> Self:
@@ -125,14 +130,15 @@ class ClosedTokens:
         return subtract((start, end), self.regions)
 
 
-def _name_tokens(view: TextView) -> list[Interval]:
-    """Find every token holding a `;` that could start a parameter name that runs into a placeholder.
+def _name_runs(view: TextView) -> list[Interval]:
+    """Find every parameter name that could start at a `;` and run into a placeholder.
 
     Each `;` outside a placeholder is read once, and its name stretch ends at the next `;`, so the scan
     is linear in the length of the text.
 
     Returns:
-        The tokens, sorted.
+        The offset just past each such `;`, with the start of the placeholder its name runs into,
+        sorted.
     """
     if not view.placeholders:
         return []
@@ -143,6 +149,6 @@ def _name_tokens(view: TextView) -> list[Interval]:
         index = bisect_right(starts, semicolon)
         inside = index > 0 and view.placeholders[index - 1][1] > semicolon
         if not inside and index < len(starts) and could_start_parameter_name(text, semicolon + 1, starts[index]):
-            found.append(view.tokens[bisect_right(view.tokens, (semicolon, len(text) + 1)) - 1])
+            found.append((semicolon + 1, starts[index]))
         semicolon = text.find(';', semicolon + 1)
     return found

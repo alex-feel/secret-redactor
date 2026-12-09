@@ -1,6 +1,7 @@
 """Tests of how the rules read connection strings: parameter boundaries, URL values, positions and assignments."""
 
 import re
+import time
 import tomllib
 from importlib.resources import files
 
@@ -8,6 +9,7 @@ import pytest
 
 from secret_redactor._types import Kind
 from secret_redactor.stages._connection import closing_semicolon_end
+from secret_redactor.stages._connection import equals_behind_replaced_text
 from secret_redactor.stages._connection import last_host_at
 from secret_redactor.stages._connection import parameter_boundaries
 from secret_redactor.stages._connection import starts_documented_parameter
@@ -646,3 +648,78 @@ def test_a_later_url_of_the_same_list_item_is_a_parameter_value_only_by_its_own_
 
     assert urls(text) == ['s://h', 't://u:p@x;B=1']
     assert assigned(text) == [('A', 's://h'), ('Key', 'v/t://u:p@x')]
+
+
+def equals_behind(text: str) -> str | None:
+    """Read a parameter name that runs from the first `;` into the first `#` run, each `#` run standing for replaced text.
+
+    Returns:
+        The rest of the text from the `=` the name could reach behind the replaced text, or `None`.
+    """
+    replaced = {match.start(): match.end() for match in re.finditer('#+', text)}
+    start = text.index(';') + 1
+    cut = min(offset for offset in replaced if offset >= start)
+    equals = equals_behind_replaced_text(text, start, cut, replaced)
+    return None if equals is None else text[equals:]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'X;h ## Source=v',
+        'X;## Source=v',
+        'X;h ## Info Source=v',
+        'X;h ## ## Source=v',
+        'X;h So## Source=v',
+        'X;h ##ab Source=v',
+        'X;h ##ab## Source=v',
+        'X;h ## Ab## Source=v',
+        'X;h ## ##b Source=v',
+        'X;A B ## Source=v',
+        'X;A ## C Source=v;more=1',
+        'X;_a## Source=v',
+    ],
+)
+def test_a_parameter_name_could_go_on_behind_replaced_text_to_a_capitalized_word_and_its_equals_sign(text: str) -> None:
+    assert equals_behind(text) == text[text.index('Source=') + len('Source') :]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'X;h ## info Source=v',
+        'X;h ## ab## Source=v',
+        'X;h ## 1a Source=v',
+        'X;h ## _a Source=v',
+        'X;A B C ## Source=v',
+        'X;A B ## Info Source=v',
+        'X;A ## ## ## Source=v',
+        'X;h ##  Source=v',
+        'X;h ## Source =v',
+        'X;h ## Source',
+        'X;h ##=v Source=v',
+        'X;h ##, Source=v',
+        'X;h ##\nSource=v',
+        'X;h lo## Source=v',
+        'X;persist security ## Info=v',
+        'X;User ID=## Source=v',
+        'X; h ## Source=v',
+        'X;h ## So-urce;x=v',
+    ],
+)
+def test_a_name_goes_on_behind_replaced_text_only_by_the_name_grammar(text: str) -> None:
+    assert equals_behind(text) is None
+
+
+def test_the_word_after_replaced_text_ends_where_the_next_word_starts() -> None:
+    text = 'X;h ## Info Data Source=v'
+
+    assert equals_behind(text) is None
+    assert equals_behind(text.replace('Info ', '')) == '=v'
+
+
+def test_reading_behind_many_runs_of_replaced_text_stays_linear() -> None:
+    text = 'X;h ' + '##a' * 200_000 + ' Source=v'
+    started = time.perf_counter()
+    assert equals_behind(text) == '=v'
+    assert time.perf_counter() - started < 5

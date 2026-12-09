@@ -1,6 +1,7 @@
 """A Hypothesis strategy for chat-like texts that mix prose, configuration, commands, secrets and placeholders."""
 
 import random
+import re
 
 from hypothesis import strategies as st
 
@@ -114,11 +115,12 @@ GLUED_ANCHORS = (
 )
 """Anchors a text may hold glued behind a provider token, so the token's placeholder borders them."""
 
+PLACEHOLDER_KINDS = ('password', 'token', 'api key', 'secret', 'private key')
 PLACEHOLDERS = st.builds(
-    lambda kind, number: f'[redacted {kind} {number}]',
-    st.sampled_from(['password', 'token', 'api key', 'secret', 'private key']),
-    st.integers(1, 9),
+    lambda kind, number: f'[redacted {kind} {number}]', st.sampled_from(PLACEHOLDER_KINDS), st.integers(1, 9)
 )
+SHORT_ALPHABET = synth.ALNUM + '._-:=/!?,;()<>'
+"""The characters of the short random fragments of a chat text."""
 
 
 def make_secret(seed: int) -> str:
@@ -260,15 +262,19 @@ def make_key_block(seed: int) -> str:
     return synth.make_pem_block(rng, rng.choice(synth.PEM_LABELS), size=rng.choice([48, 96]), terminated=rng.random() < 0.7)
 
 
+SEEDED_FRAGMENTS = (
+    make_secret,
+    make_provider_token,
+    make_glued,
+    make_link,
+    lambda seed: make_connection_string(seed)[0],
+)
+"""The fragments of a chat text that are made from a seed."""
 FRAGMENTS = st.one_of(
     st.sampled_from(WORDS),
-    st.integers(0, 2**32).map(make_secret),
-    st.integers(0, 2**32).map(make_provider_token),
-    st.integers(0, 2**32).map(make_glued),
-    st.integers(0, 2**32).map(make_link),
-    st.integers(0, 2**32).map(lambda seed: make_connection_string(seed)[0]),
+    *(st.integers(0, 2**32).map(make) for make in SEEDED_FRAGMENTS),
     PLACEHOLDERS,
-    st.text(synth.ALNUM + '._-:=/!?,;()<>', min_size=1, max_size=10),
+    st.text(SHORT_ALPHABET, min_size=1, max_size=10),
 )
 
 
@@ -321,6 +327,112 @@ def make_value_before_a_spaced_name(seed: int) -> str:
     words.insert(rng.randint(0, len(words)), make_name_secret(rng))
     text = f'{rng.choice(NAME_LEADS)}{rng.choice(NAMED_VALUE_NAMES)}={value};{" ".join(words)}{rng.choice(NAME_TAILS)}'
     return rng.choice(NAME_WRAPS).format(text)
+
+
+LATER_NAME_WORDS = ('Info', 'Access', 'Security', 'Data', 'Initial')
+LAST_NAME_WORDS = ('Source', 'Id', 'Catalog', 'Name', 'Key', 'Password')
+CONTINUED_TAILS = ('', '', ';', ';Timeout=30', '&b=', ' and more', ';Port=5432;Pwd=x')
+
+
+def make_word_secret(rng: random.Random) -> str:
+    """Make a secret that may stand as a word of a parameter name, a capitalized hexadecimal string among them.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        A secret of `make_name_secret`, or a capital letter and 39 hexadecimal digits.
+    """
+    if rng.randrange(5) == 0:
+        return rng.choice(synth.UPPER) + synth.make_hex(rng, 39)
+    return make_name_secret(rng)
+
+
+def make_value_after_a_name_through_a_secret(seed: int) -> str:
+    """Make a parameter name of several words that runs through one or two secrets to a capitalized word and `=`.
+
+    A named value and a `;` come first, then zero to two words with the secrets at word positions,
+    zero or one capitalized word, and a capitalized name with `=` and 8 to 40 random letters and
+    digits. When the secrets read as words of the name, the first pass reads the last name as a
+    parameter of the connection string and scores its value alone, while a second pass meets the
+    placeholders of the secrets in place of those words.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        The text, sometimes after a lead and sometimes quoted.
+    """
+    rng = random.Random(seed)
+    value = synth.random_string(rng, synth.ALNUM, rng.randint(3, 14))
+    words = [rng.choice(NAME_WORDS) for _ in range(rng.randint(0, 2))]
+    for _ in range(rng.randint(1, 2)):
+        words.insert(rng.randint(0, len(words)), make_word_secret(rng))
+    words += [rng.choice(LATER_NAME_WORDS) for _ in range(rng.randint(0, 1))]
+    last = f'{rng.choice(LAST_NAME_WORDS)}={synth.random_string(rng, synth.ALNUM, rng.randint(8, 40))}'
+    text = (
+        f'{rng.choice(NAME_LEADS)}{rng.choice(NAMED_VALUE_NAMES)}={value};{" ".join([*words, last])}'
+        f'{rng.choice(CONTINUED_TAILS)}'
+    )
+    return rng.choice(NAME_WRAPS).format(text)
+
+
+def make_chat_text(rng: random.Random) -> str:
+    """Make a chat-like text from the fragments and separators that `chat_texts` draws from.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        The text.
+    """
+    parts = []
+    for index in range(rng.randint(1, 14)):
+        if index:
+            parts.append(rng.choice(SEPARATORS))
+        choice = rng.randrange(len(SEEDED_FRAGMENTS) + 3)
+        if choice < len(SEEDED_FRAGMENTS):
+            parts.append(SEEDED_FRAGMENTS[choice](rng.randrange(2**32)))
+        elif choice == len(SEEDED_FRAGMENTS):
+            parts.append(rng.choice(WORDS))
+        elif choice == len(SEEDED_FRAGMENTS) + 1:
+            parts.append(f'[redacted {rng.choice(PLACEHOLDER_KINDS)} {rng.randint(1, 9)}]')
+        else:
+            parts.append(synth.random_string(rng, SHORT_ALPHABET, rng.randint(1, 10)))
+    return ''.join(parts)
+
+
+SUBSTITUTIONS = ('replace', 'replace', 'before', 'behind', 'cut', 'beside before', 'beside behind')
+"""How a secret takes a word's place: it replaces the word, is glued in front of it, behind it or behind its
+beginning, or stands beside it as a word of its own."""
+
+
+def make_substituted_text(seed: int) -> str:
+    """Make a chat text, sometimes with a connection string, in which one word gives way to a generated secret.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        The text.
+    """
+    rng = random.Random(seed)
+    text = make_chat_text(rng)
+    if rng.random() < 0.35:
+        line = make_connection_string(rng.randrange(2**32))[0]
+        text = f'{text}\n{line}' if rng.random() < 0.5 else f'conn: {line} {text}'
+    word = rng.choice(list(re.finditer(r'\S+', text)))
+    secret = make_word_secret(rng) if rng.random() < 0.8 else synth.make_password(rng, rng.choice((12, 24, 40)))
+    found = word.group()
+    new = {
+        'replace': secret,
+        'before': secret + found,
+        'behind': found + secret,
+        'cut': found[: rng.randint(0, len(found))] + secret,
+        'beside before': f'{secret} {found}',
+        'beside behind': f'{found} {secret}',
+    }[rng.choice(SUBSTITUTIONS)]
+    return text[: word.start()] + new + text[word.end() :]
 
 
 KEY_FRAGMENTS = FRAGMENTS | st.integers(0, 2**32).map(make_key_block)

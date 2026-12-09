@@ -4,6 +4,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
+from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages._candidates import Candidate
 from secret_redactor.stages._candidates import TokenCandidates
@@ -17,9 +19,9 @@ PLACEHOLDER = '[redacted token 1]'
 BUILTIN_WORDS = NamingWords.builtin()
 
 
-def pieces(text: str) -> list[tuple[str, str | None]]:
+def pieces(text: str, form: PlaceholderFormat = DEFAULT_PLACEHOLDER) -> list[tuple[str, str | None]]:
     result: list[tuple[str, str | None]] = []
-    for token in token_candidates(TextView(text), BUILTIN_WORDS):
+    for token in token_candidates(TextView(text, form), BUILTIN_WORDS):
         for candidate in token.pieces:
             value = None if candidate.value is None else text[candidate.value[0] : candidate.value[1]]
             result.append((text[candidate.piece[0] : candidate.piece[1]], value))
@@ -123,6 +125,52 @@ def test_a_token_that_a_placeholder_borders_gives_no_candidate(text: str) -> Non
 def test_a_closed_token_still_carries_a_parameter_name_of_several_words_to_the_token_after_it() -> None:
     assert pieces(f'{PLACEHOLDER}Server=db;User ID=app') == [('app', None)]
     assert pieces(f'{PLACEHOLDER} ID=app') == [('ID=app', 'app')]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'Pass=abc;h {PLACEHOLDER} Source=Xy7#mQ2',
+        f'Pass=abc;{PLACEHOLDER} Source=Xy7#mQ2',
+        f'Pass=abc;h {PLACEHOLDER} Info Source=Xy7#mQ2',
+        f'Pass=abc;h {PLACEHOLDER} {PLACEHOLDER} Source=Xy7#mQ2',
+        f'Pass=abc;h So{PLACEHOLDER} Source=Xy7#mQ2',
+        f'Pass=abc;h {PLACEHOLDER} Source=Xy7](mQ2',
+        f'Server=db;Pass=abc;h {PLACEHOLDER}x Info Source=Xy7#mQ2;Port=1',
+    ],
+)
+def test_the_token_that_would_hold_the_equals_sign_of_a_name_running_through_a_placeholder_gives_no_candidate(
+    text: str,
+) -> None:
+    assert [piece for piece, _ in pieces(text) if 'Xy7' in piece] == []
+    assert wholes(text) == []
+    assert [piece for piece, _ in pieces(text.replace(PLACEHOLDER, 'lo')) if 'Xy7' in piece]
+
+
+def test_the_ambiguity_outranks_a_name_carried_on_from_the_token_before() -> None:
+    form = PlaceholderFormat('Redacted{kind}No{n}x')
+    text = f'Pass=abc;h {form.render("token", 1)} Source=Xy7#mQ2'
+
+    assert pieces(text, form) == []
+    assert pieces(text)[-1] == ('Xy7#mQ2', None)
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'Pass=abc;h {PLACEHOLDER} info Source=Xy7#mQ2',
+        f'Pass=abc;h Data {PLACEHOLDER} Info Source=Xy7#mQ2',
+        f'Pass=abc;User ID={PLACEHOLDER} Source=Xy7#mQ2',
+        f'Pass=abc;h lo{PLACEHOLDER} Source=Xy7#mQ2',
+        f'Pass=abc;h {PLACEHOLDER}, Source=Xy7#mQ2',
+    ],
+)
+def test_a_name_that_cannot_go_on_behind_a_placeholder_leaves_the_token_after_it_as_it_reads(text: str) -> None:
+    assert pieces(text)[-1] == ('Source=Xy7#mQ2', 'Xy7#mQ2')
+
+
+def test_a_connection_string_without_a_placeholder_reads_as_before() -> None:
+    assert pieces('Server=db;User ID=app;Password=Xy7#mQ2') == [('db', None), ('User', None), ('app', None), ('Xy7#mQ2', None)]
 
 
 def test_a_token_of_two_parameters_otherwise_reads_as_one_assignment() -> None:

@@ -23,6 +23,8 @@ from tests.helpers import check_redaction
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 from tests.stages.chat_texts import make_connection_string
+from tests.stages.chat_texts import make_substituted_text
+from tests.stages.chat_texts import make_value_after_a_name_through_a_secret
 from tests.stages.chat_texts import make_value_before_a_spaced_name
 
 STAGES: dict[str, Callable[[], Stage]] = {
@@ -74,6 +76,8 @@ PAIR_PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
 REDACTORS = {name: Redactor(make()) for name, make in PIPELINES.items()}
 KEY_BLOCK_REDACTORS = {name: Redactor(make()) for name, make in KEY_BLOCK_PIPELINES.items()}
 PAIR_REDACTORS = {name: Redactor(make()) for name, make in PAIR_PIPELINES.items()}
+SUBSTITUTION_REDACTORS = {**PAIR_REDACTORS, **{name: REDACTORS[name] for name in REDACTORS if name.endswith(' alone')}}
+"""The default rules, every rule stage alone and every pairing of two rule stages."""
 
 
 KEY_KINDS = {'AccountKey': 'secret', 'SharedAccessKey': 'api key'}
@@ -119,6 +123,34 @@ def test_a_second_pass_changes_nothing_when_a_secret_stands_in_a_parameter_name_
 ) -> None:
     text = make_value_before_a_spaced_name(seed)
     redactor = PAIR_REDACTORS[pipeline]
+
+    redaction = redactor.redact_with_findings(text)
+
+    check_redaction(text, redaction)
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize('pipeline', sorted(PAIR_REDACTORS))
+@settings(max_examples=100, deadline=None)
+@given(seed=st.integers(0, 2**32))
+def test_a_second_pass_changes_nothing_when_a_parameter_name_runs_through_a_secret_to_a_later_word(
+    pipeline: str, seed: int
+) -> None:
+    text = make_value_after_a_name_through_a_secret(seed)
+    redactor = PAIR_REDACTORS[pipeline]
+
+    redaction = redactor.redact_with_findings(text)
+
+    check_redaction(text, redaction)
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize('pipeline', sorted(SUBSTITUTION_REDACTORS))
+@settings(max_examples=100, deadline=None)
+@given(seed=st.integers(0, 2**32))
+def test_a_second_pass_changes_nothing_when_a_word_of_a_chat_text_gives_way_to_a_secret(pipeline: str, seed: int) -> None:
+    text = make_substituted_text(seed)
+    redactor = SUBSTITUTION_REDACTORS[pipeline]
 
     redaction = redactor.redact_with_findings(text)
 

@@ -12,11 +12,13 @@ from collections.abc import Callable
 import pytest
 
 from benchmark import synth
+from secret_redactor import DEFAULT_PLACEHOLDER
 from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
 from secret_redactor import Redactor
 from secret_redactor import Span
 from secret_redactor import Stage
+from secret_redactor.stages import Entropy
 from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import TokenShapes
@@ -309,6 +311,91 @@ def test_a_placeholder_of_any_form_ends_the_parameter_name_that_runs_into_it(tem
     once = redactor.redact(template.format(key=key))
 
     assert once == template.format(key='Redactedapi keyNo1x')
+    assert redactor.redact(once) == once
+
+
+THROUGH_TEMPLATES = (
+    'Pass=abc;h {secret} Source={value}',
+    'Pass=abc;{secret} Source={value}',
+    'Pass=abc;h {secret} Info Source={value}',
+    'Pass=abc;h {secret} {other} Source={value}',
+)
+"""A parameter name whose earlier words hold a secret, and a value that alone is shorter than `Entropy`'s `min_length`."""
+WORD_LIKE_PLACEHOLDER = PlaceholderFormat('Redacted{kind}No{n}x')
+
+
+def through_values(*, kind: str) -> dict[str, str]:
+    """Make the secrets of a name and a value of 28 random letters and digits.
+
+    Returns:
+        Capitalized provider tokens for kind `token`, or capitalized random strings that `Entropy`
+        reports for kind `secret`, and the value.
+    """
+    rng = random.Random(SEED)
+    if kind == 'token':
+        secrets = [token_of('gitlab-rrt', rng), token_of('gitlab-rrt', rng)]
+    else:
+        secrets = ['Q' + synth.random_string(rng, synth.ALNUM, 39) for _ in range(2)]
+    return {'secret': secrets[0], 'other': secrets[1], 'value': synth.random_string(rng, synth.ALNUM, 28)}
+
+
+THROUGH_PIPELINES: dict[str, tuple[str, Callable[[PlaceholderFormat], list[Stage]]]] = {
+    'default rules': ('token', lambda form: default_rules(placeholder=form)),
+    'token shapes and entropy': ('token', lambda form: [TokenShapes(placeholder=form), Entropy(placeholder=form)]),
+    'entropy alone': ('secret', lambda form: [Entropy(placeholder=form)]),
+}
+
+
+@pytest.mark.parametrize('form', [DEFAULT_PLACEHOLDER, WORD_LIKE_PLACEHOLDER], ids=['default form', 'word-like form'])
+@pytest.mark.parametrize('pipeline', sorted(THROUGH_PIPELINES))
+@pytest.mark.parametrize('template', THROUGH_TEMPLATES)
+def test_a_parameter_name_that_runs_through_a_replaced_secret_reads_the_same_on_a_second_pass(
+    template: str, pipeline: str, form: PlaceholderFormat
+) -> None:
+    kind, make = THROUGH_PIPELINES[pipeline]
+    filled = through_values(kind=kind)
+    redactor = Redactor(make(form), placeholder=form)
+
+    once = redactor.redact(template.format(**filled))
+
+    assert once == template.format(secret=form.render(kind, 1), other=form.render(kind, 2), value=filled['value'])
+    assert redactor.redact(once) == once
+
+
+@pytest.mark.parametrize('pipeline', [lambda: [KeyValues()], default_rules], ids=['key values', 'default rules'])
+def test_a_named_value_behind_a_placeholder_in_a_parameter_name_is_still_found(pipeline: Callable[[], list[Stage]]) -> None:
+    password = synth.make_password(random.Random(SEED), 14, alphabet=synth.ALNUM)
+    redactor = Redactor(pipeline())
+
+    once = redactor.redact(f'Server=db.example.com;User [redacted token 1] Password={password}')
+
+    assert once == 'Server=db.example.com;User [redacted token 1] Password=[redacted password 1]'
+    assert redactor.redact(once) == once
+
+
+@pytest.mark.parametrize(
+    ('template', 'redacted'),
+    [
+        ('Pass=abc;h [redacted token 1] info Source={value}', 'Pass=abc;h [redacted token 1] info [redacted secret 1]'),
+        (
+            'Pass=abc;h Data [redacted token 1] Info Source={value}',
+            'Pass=abc;h Data [redacted token 1] Info [redacted secret 1]',
+        ),
+        ('Pass=abc;User ID=[redacted token 1] Source={value}', 'Pass=abc;User ID=[redacted token 1] [redacted secret 1]'),
+        (
+            'Server=db.example.com;User ID=app;Password={value}',
+            'Server=db.example.com;User ID=app;Password=[redacted password 1]',
+        ),
+        ('Data Source=db.example.com;User ID=app;Options={value}', 'Data Source=db.example.com;User ID=app;Options={value}'),
+    ],
+)
+def test_a_name_that_cannot_run_through_a_placeholder_reads_as_before(template: str, redacted: str) -> None:
+    value = through_values(kind='token')['value']
+    redactor = Redactor(default_rules())
+
+    once = redactor.redact(template.format(value=value))
+
+    assert once == redacted.format(value=value)
     assert redactor.redact(once) == once
 
 

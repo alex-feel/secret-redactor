@@ -259,6 +259,14 @@ def test_a_parameter_value_is_scored_without_the_semicolon_that_closes_the_conne
     assert found(f'Server=db.example.com;Uid=app;Pwd={SECRET[:32]};') == [SECRET[:32]]
 
 
+@pytest.mark.parametrize('name', ['h [redacted token 1]', '[redacted token 1]', 'h So[redacted token 1] Info'])
+def test_the_token_that_would_hold_the_equals_sign_of_a_name_running_through_a_placeholder_is_not_scored(name: str) -> None:
+    text = f'Pass=abc;{name} Source={SHORT}Xy7z9Q'
+
+    assert found(text) == []
+    assert found(text.replace(' Source=', ' source=')) == [f'source={SHORT}Xy7z9Q']
+
+
 def test_an_assignment_is_judged_by_its_value_without_the_trailing_mark() -> None:
     value = f'{synth.LOWER_ALNUM[10:25]}.'
     whole = f'ZQ9RW4KT8YP3VM7X={value}'
