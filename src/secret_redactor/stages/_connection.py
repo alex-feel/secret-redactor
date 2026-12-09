@@ -221,7 +221,7 @@ def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None
         standard = text.find(':', authority_start, at) < 0 or _can_be_host(text, at + 1, authority_end)
     else:
         standard = authority_start == authority_end or _can_be_host(text, authority_start, authority_end)
-    if standard or authority_end == end:
+    if standard:
         return at
     if host_at is None:
         host_at = last_host_at(text, authority_end, end)
