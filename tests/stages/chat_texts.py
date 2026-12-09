@@ -272,6 +272,57 @@ FRAGMENTS = st.one_of(
 )
 
 
+CAPITALIZED_SHAPES = tuple(shape for shape in SHAPES if shape.prefixes and all(p[0].isupper() for p in shape.prefixes))
+"""The shapes whose tokens open with a capital letter, as a later word of a spaced parameter name does."""
+LOWERCASE_SHAPES = tuple(shape for shape in SHAPES if shape.prefixes and all(p[0].islower() for p in shape.prefixes))
+
+NAMED_VALUE_NAMES = ('Pass', 'Password', 'pwd', 'DB_PASSWORD', 'api_key', 'token', 'secret', 'Server')
+NAME_WORDS = ('h', 'x', 'user', 'my', 'initial', 'persist', 'security', 'App', 'Initial', 'Data', 'Source', 'Security', 'ID')
+"""Words of a parameter name of several words: lowercase, capitalized, and the words of documented names."""
+NAME_LEADS = ('', 'see ', 'Server=db.example.com;', 'config: ')
+NAME_TAILS = ('=', '=x', '=1;', '', ' =', '= value', ' and more')
+NAME_WRAPS = ('{}', '{}', '"{}"', '`{}`')
+
+
+def make_name_secret(rng: random.Random) -> str:
+    """Make a secret that may stand as a word of a parameter name: a token or a key with `=` padding.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        A capitalized or lowercase provider token, or a capitalized or lowercase key that ends in `=`.
+    """
+    choice = rng.randrange(4)
+    if choice == 0:
+        return synth.make_token(rng.choice(CAPITALIZED_SHAPES), rng)
+    if choice == 1:
+        return synth.make_token(rng.choice(LOWERCASE_SHAPES), rng)
+    first = rng.choice(synth.UPPER if choice == 2 else 'abcdefghijklmnopqrstuvwxyz')
+    return first + synth.random_string(rng, rng.choice([synth.ALNUM, synth.BASE64]), 42) + '='
+
+
+def make_value_before_a_spaced_name(seed: int) -> str:
+    """Make a named value, a `;`, and a parameter name of one to three words with a secret at one word position.
+
+    The `;` starts a parameter when the words and the secret read as a name of several words and an
+    `=` follows, so the first pass ends the value there, while a second pass reads the placeholder of
+    the secret in place of that word.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        The text, sometimes quoted.
+    """
+    rng = random.Random(seed)
+    value = synth.random_string(rng, synth.ALNUM, rng.randint(3, 14))
+    words = [rng.choice(NAME_WORDS) for _ in range(rng.randint(1, 3))]
+    words.insert(rng.randint(0, len(words)), make_name_secret(rng))
+    text = f'{rng.choice(NAME_LEADS)}{rng.choice(NAMED_VALUE_NAMES)}={value};{" ".join(words)}{rng.choice(NAME_TAILS)}'
+    return rng.choice(NAME_WRAPS).format(text)
+
+
 KEY_FRAGMENTS = FRAGMENTS | st.integers(0, 2**32).map(make_key_block)
 """The fragments with private key blocks among them."""
 

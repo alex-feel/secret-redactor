@@ -13,8 +13,11 @@ import pytest
 
 from benchmark import synth
 from secret_redactor import Kind
+from secret_redactor import PlaceholderFormat
 from secret_redactor import Redactor
 from secret_redactor import Span
+from secret_redactor import Stage
+from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import builtin_token_shapes
@@ -226,6 +229,76 @@ def test_a_secret_glued_to_a_placeholder_is_left_to_other_stages() -> None:
 
     assert redactor.redact(f'see [redacted token 1]{token}') == f'see [redacted token 1]{token}'
     assert redactor.redact(f'see [redacted token 1] {token}') == 'see [redacted token 1] [redacted token 2]'
+
+
+NAME_PIPELINES: dict[str, Callable[[], list[Stage]]] = {
+    'default rules': default_rules,
+    'token shapes and keywords': lambda: [TokenShapes(), Keywords()],
+    'token shapes and key values': lambda: [TokenShapes(), KeyValues()],
+}
+
+
+@pytest.mark.parametrize('pipeline', sorted(NAME_PIPELINES))
+@pytest.mark.parametrize(
+    'template',
+    [
+        'Pass=chae;h {token}=',
+        'Pass=chae;h {token}=x',
+        'Pass=chae;h Source {token}=',
+        'secret=chae;App {token}= value',
+        '"Server=db.example.com;Pass=chae;h {token}=x"',
+        '`Server=db.example.com;Pass=chae;h {token}=x`',
+    ],
+)
+def test_a_value_before_a_parameter_name_that_holds_a_secret_keeps_its_first_pass(pipeline: str, template: str) -> None:
+    token = token_of('gitlab-rrt', random.Random(SEED))
+    redactor = Redactor(NAME_PIPELINES[pipeline]())
+
+    once = redactor.redact(template.format(token=token))
+
+    assert once == template.format(token='[redacted token 1]')
+    assert redactor.redact(once) == once
+
+
+def test_a_value_before_a_semicolon_whose_name_reaches_its_equals_sign_before_a_placeholder_is_found() -> None:
+    redactor = Redactor(default_rules())
+    text = 'Server=db.example.com;Password=Xy7pw9Kq2;User ID=[redacted password 1]'
+
+    once = redactor.redact(text)
+
+    assert once == 'Server=db.example.com;Password=[redacted password 2];User ID=[redacted password 1]'
+    assert redactor.redact(once) == once
+
+
+def test_a_value_before_a_semicolon_whose_name_runs_into_a_placeholder_is_left_to_other_stages() -> None:
+    redactor = Redactor(default_rules())
+    text = 'Server=db.example.com;Password=Xy7pw9Kq2;h [redacted token 1]=x'
+
+    assert redactor.redact(text) == text
+
+
+@pytest.mark.parametrize('template', ['Pass=chae;h {key}=', 'Pass=chae;h Source {key}=x', 'secret=chae;App {key}= value'])
+def test_a_placeholder_of_any_form_ends_the_parameter_name_that_runs_into_it(template: str) -> None:
+    form = PlaceholderFormat('Redacted{kind}No{n}x')
+    key = token_of('twilio-api-key', random.Random(SEED))
+    redactor = Redactor(default_rules(placeholder=form), placeholder=form)
+
+    once = redactor.redact(template.format(key=key))
+
+    assert once == template.format(key='Redactedapi keyNo1x')
+    assert redactor.redact(once) == once
+
+
+def test_the_words_that_continue_a_parameter_name_after_a_secret_keep_their_first_pass() -> None:
+    rng = random.Random(SEED)
+    token = token_of('gitlab-rrt', rng)
+    value = synth.make_password(rng, 24, alphabet=synth.ALNUM)
+    redactor = Redactor(default_rules())
+    for template in ('Pass=abc;h {token} Source=x{value}', 'Pass=abc;{token} Source=x{value}'):
+        once = redactor.redact(template.format(token=token, value=value))
+
+        assert once == template.format(token='[redacted token 1]', value=value)
+        assert redactor.redact(once) == once
 
 
 def block_and_password() -> tuple[str, str]:

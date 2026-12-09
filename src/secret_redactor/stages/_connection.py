@@ -23,6 +23,7 @@ __all__ = [
     'closing_semicolon_end',
     'last_host_at',
     'parameter_boundaries',
+    'parameter_name_reach',
     'starts_documented_parameter',
     'url_value_end',
     'userinfo_end',
@@ -39,7 +40,15 @@ _DOCUMENTED = _load_documented_names()
 
 _NAME = r'[A-Za-z_][A-Za-z0-9_.-]*='
 """A parameter name and its `=`."""
-_WORD = r'[A-Za-z0-9_.-]*'
+_WORD_CHARACTER = r'[A-Za-z0-9_.-]'
+_WORD = f'{_WORD_CHARACTER}*'
+_FIRST_WORD = f'[A-Za-z_]{_WORD}'
+"""The first word of a parameter name."""
+_LATER_WORD = f'[A-Z]{_WORD}'
+"""A later word of a parameter name of several words that the data does not list: a capitalized word."""
+_MOST_WORDS = 4
+"""The most words a parameter name the data does not list may hold."""
+_DOCUMENTED_WORDS = tuple(tuple(name.split(' ')) for name in sorted(_DOCUMENTED) if ' ' in name)
 _DOCUMENTED_SPACED = '|'.join(
     re.escape(name) for name in sorted((name for name in _DOCUMENTED if ' ' in name), key=len, reverse=True)
 )
@@ -47,7 +56,7 @@ _DOCUMENTED_NAME = re.compile(
     '(?i:' + '|'.join(re.escape(name) for name in sorted(_DOCUMENTED, key=len, reverse=True)) + ')=', re.ASCII
 )
 """A documented parameter name, in any case, and its `=`."""
-_SPACED_NAME = f'(?:(?i:{_DOCUMENTED_SPACED})|[A-Za-z_]{_WORD}(?: [A-Z]{_WORD}(?: [A-Z]{_WORD}(?: [A-Z]{_WORD})?)?)?)='
+_SPACED_NAME = f'(?:(?i:{_DOCUMENTED_SPACED})|{_FIRST_WORD}(?: {_LATER_WORD}(?: {_LATER_WORD}(?: {_LATER_WORD})?)?)?)='
 """A parameter name and its `=`: one word, a documented name of several words in any case, or up to four
 words joined by single spaces with each later word capitalized.
 
@@ -67,6 +76,14 @@ PARAMETER_BOUNDARY = re.compile(f'{QUERY_PARAMETER.pattern}|{_SEMICOLON_PARAMETE
 After a `;` the name may hold single spaces (`_SPACED_NAME`), as in `;Initial Catalog=`,
 `;User ID=` or `;user id=`, but none at its ends, so `; next=` and `;name =` start no parameter.
 """
+
+_FIRST_WORD_PATTERN = re.compile(_FIRST_WORD, re.ASCII)
+_LATER_WORD_PATTERN = re.compile(_LATER_WORD, re.ASCII)
+_MOST_SPACED_WORDS = max(_MOST_WORDS, *(len(words) for words in _DOCUMENTED_WORDS))
+_NAME_STRETCH = re.compile(f'(?:{_WORD_CHARACTER}| )*', re.ASCII)
+"""The characters of the words of a parameter name and the spaces between them."""
+_NAME_WORD = re.compile(f'{_WORD_CHARACTER}+(?=[ =])', re.ASCII)
+"""A word of a parameter name before the space that ends it or the `=` that ends the name."""
 
 _HOST_LIST = re.compile(f'(?<![^\\s`"\'=])[A-Za-z0-9][A-Za-z0-9.:,-]*:[0-9]+(?=,{_NAME})', re.ASCII)
 """The `host:port` list that opens the Redis client form, at the start of a token or after `=`."""
@@ -145,6 +162,66 @@ def starts_documented_parameter(text: str, start: int) -> bool:
         `=`, compared without regard to case.
     """
     return _DOCUMENTED_NAME.match(text, start) is not None
+
+
+def parameter_name_reach(text: str, start: int, cut: int, resume: int | None) -> int | None:
+    """Return how far a parameter name after a `;` could reach when one of its words holds replaced text.
+
+    No reading of the text can tell what the replaced text was, so it may have been any word. The
+    name could run into it when the text from `start` to `cut` is the beginning of a name that has
+    not reached its `=`: words of the name grammar joined by single spaces, the last of them either
+    cut short by the replaced text or ended by a space before it. It could run on past the word that
+    holds the replaced text through the words after it, joined by single spaces, up to the one an
+    `=` follows, when the words before and after it, with any word in its place, make a name.
+
+    Args:
+        text: The text.
+        start: The offset just past the `;`.
+        cut: The offset where the replaced text starts.
+        resume: The offset just past the word that holds the replaced text, or `None` when an `=`
+            outside the replaced text stands in that word, which then ends the name.
+
+    Returns:
+        `None` when the name cannot run into the replaced text; otherwise the offset just past the
+        `=` that the name could reach after the replaced text, or `cut` when it reaches none.
+    """
+    stretch = _NAME_STRETCH.match(text, start, cut)
+    if stretch is None or stretch.end() != cut:
+        return None
+    words = stretch.group().split(' ', _MOST_SPACED_WORDS)
+    before = words[:-1]
+    if len(words) > _MOST_SPACED_WORDS or not all(before) or not _could_be_name(before, [], complete=False):
+        return None
+    after: list[str] = []
+    position = resume
+    while position is not None and len(after) < _MOST_SPACED_WORDS and text.startswith(' ', position):
+        word = _NAME_WORD.match(text, position + 1)
+        if word is None:
+            break
+        position = word.end()
+        if text[position] == '=':
+            return position + 1 if _could_be_name(before, [*after, word.group()], complete=True) else cut
+        after.append(word.group())
+    return cut
+
+
+def _could_be_name(before: list[str], after: list[str], *, complete: bool) -> bool:
+    """Tell whether words before and after one unknown word make a parameter name, or the beginning of one.
+
+    Returns:
+        Whether, with some word in place of the unknown one, the words are a whole name when
+        `complete`, or the beginning of one otherwise.
+    """
+    count = len(before) + 1 + len(after)
+    known = [*enumerate(before), *enumerate(after, len(before) + 1)]
+    spaced = count <= _MOST_WORDS and all(
+        (_FIRST_WORD_PATTERN if index == 0 else _LATER_WORD_PATTERN).fullmatch(word) is not None for index, word in known
+    )
+    return spaced or any(
+        (len(words) == count if complete else len(words) >= count)
+        and all(words[index] == word.casefold() for index, word in known)
+        for words in _DOCUMENTED_WORDS
+    )
 
 
 def url_value_end(
