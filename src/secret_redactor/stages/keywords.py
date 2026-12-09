@@ -192,7 +192,7 @@ class Keywords:
             if not closed.reportable(*match.span()):
                 continue
             value = self._pair_value(view, match.end())
-            if value is not None:
+            if value is not None and closed.is_open(*value):
                 spans.add(Span(*value, Kind.PASSWORD))
         return sorted(spans, key=lambda span: (span.start, span.end, span.kind))
 

@@ -306,6 +306,22 @@ def test_pair_words_without_a_password_give_nothing(text: str) -> None:
     assert found(text) == []
 
 
+@pytest.mark.parametrize('separator', [':', ' / '])
+@pytest.mark.parametrize(
+    ('placeholder', 'stage'),
+    [
+        ('[redacted token 1]', Keywords()),
+        ('RedactedtokenNo1x', Keywords(placeholder=PlaceholderFormat('Redacted{kind}No{n}x'))),
+    ],
+)
+def test_a_pair_value_in_a_token_whose_semicolon_starts_a_name_that_runs_into_a_placeholder_is_not_reported(
+    separator: str, placeholder: str, stage: Keywords
+) -> None:
+    assert found(f'creds admin{separator}{VALUE};h {placeholder}=', stage) == []
+    assert found(f'creds admin{separator}{VALUE};h Source {placeholder}', stage) == []
+    assert found(f'creds admin{separator}{VALUE};User ID={placeholder}', stage) == [(f'{VALUE};User', Kind.PASSWORD)]
+
+
 def test_a_login_line_followed_by_a_password_line_gives_the_password() -> None:
     assert found(f'login: admin\npassword: {VALUE}') == [(VALUE, Kind.PASSWORD)]
 
