@@ -1,13 +1,13 @@
-"""Tests of how the text scanner finds URLs and splits them into components."""
+"""Tests of the URL reading: where a URL starts, the items of a list of URLs in one token and the components of one URL."""
 
 import pytest
 
 from secret_redactor._intervals import Interval
-from secret_redactor.stages._text import Parameter
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import find_url
-from secret_redactor.stages._text import parse_url
-from secret_redactor.stages._text import starts_url
+from secret_redactor.stages._urls import Parameter
+from secret_redactor.stages._urls import find_url
+from secret_redactor.stages._urls import parse_url
+from secret_redactor.stages._urls import starts_url
 
 PLACEHOLDER = '[redacted password 1]'
 
@@ -112,6 +112,9 @@ def test_parse_url_password_without_a_user() -> None:
         ('mysql://app:a/b@db.example.com/orders?note=@!x', 'a/b', 'db.example.com', None, ['orders']),
         ('postgresql://app:Xy/7?Q#2@db_primary:5432/orders', 'Xy/7?Q#2', 'db_primary', '5432', ['orders']),
         ('postgresql://app:a/b@\u0431\u0434.example.com/orders', 'a/b', '\u0431\u0434.example.com', None, ['orders']),
+        ('postgresql://app:Xy@7!q/w@db.example.com:5432/orders', 'Xy@7!q/w', 'db.example.com', '5432', ['orders']),
+        ('redis://:a@b@!c#d@[::1]:6379', 'a@b@!c#d', '[::1]', '6379', []),
+        ('mysql://app:a@!b?c@db_primary/orders?ssl=true', 'a@!b?c', 'db_primary', None, ['orders']),
     ],
 )
 def test_a_password_pasted_as_typed_is_read_whole_when_the_authority_cannot_be_a_host(
@@ -169,6 +172,35 @@ def test_the_costs_of_reading_a_password_pasted_as_typed(text: str, host: str, p
     assert url.host is not None
     assert texts(text, [url.host]) == [host]
     assert (None if url.port is None else texts(text, [url.port])[0]) == port
+
+
+@pytest.mark.parametrize(
+    ('text', 'password', 'host', 'path'),
+    [
+        ('postgresql://app:Xy7@db2/rest@db.example.com:5432/orders', 'Xy7', 'db2', ['rest@db.example.com:5432', 'orders']),
+        ('postgresql://app:Xy7@!q/w@h1:5432,h2:5432/orders', 'Xy7', '!q', ['w@h1:5432,h2:5432', 'orders']),
+    ],
+)
+def test_the_costs_of_reading_a_password_holding_an_at_sign_before_a_mark(
+    text: str, password: str, host: str, path: list[str]
+) -> None:
+    url = parse_url(text, 0, len(text))
+
+    assert url.password is not None
+    assert url.host is not None
+    assert texts(text, [url.password, url.host]) == [password, host]
+    assert texts(text, url.path) == path
+
+
+def test_a_userinfo_without_a_password_keeps_the_standard_reading() -> None:
+    text = 'git+ssh://git@github.com:org/repo.git@v1.2'
+    url = parse_url(text, 0, len(text))
+
+    assert url.user is not None
+    assert url.host is not None
+    assert texts(text, [url.user, url.host]) == ['git', 'github.com:org']
+    assert url.password is None
+    assert texts(text, url.path) == ['repo.git@v1.2']
 
 
 def test_parse_url_user_without_a_password() -> None:
@@ -393,3 +425,198 @@ def test_an_at_sign_in_the_parameters_after_a_host_name_with_an_underscore_is_no
     assert url.host is not None
     assert url.port is not None
     assert texts(text, [url.host, url.port]) == ['db_primary', '1433']
+
+
+# Lists of URLs in one token
+
+
+def url_parts(text: str) -> list[tuple[str | None, ...]]:
+    def part(interval: Interval | None) -> str | None:
+        return None if interval is None else text[slice(*interval)]
+
+    return [
+        (text[url.start : url.end], part(url.user), part(url.password), part(url.host), part(url.port))
+        for url in TextView(text).urls
+    ]
+
+
+def test_a_comma_that_a_url_start_follows_ends_the_url_before_it() -> None:
+    text = 'amqp://user:Xy7@host1:5672,amqp://user:Q2w@host2:5672,amqp://:Zr4@host3'
+
+    assert url_parts(text) == [
+        ('amqp://user:Xy7@host1:5672', 'user', 'Xy7', 'host1', '5672'),
+        ('amqp://user:Q2w@host2:5672', 'user', 'Q2w', 'host2', '5672'),
+        ('amqp://:Zr4@host3', None, 'Zr4', 'host3', None),
+    ]
+
+
+def test_a_semicolon_that_a_url_start_follows_ends_the_url_before_it() -> None:
+    text = "broker_url = 'amqp://u:Xy7@h1:5672//;amqp://u:Q2w@h2:5672//'"
+
+    assert url_parts(text) == [
+        ('amqp://u:Xy7@h1:5672//', 'u', 'Xy7', 'h1', '5672'),
+        ('amqp://u:Q2w@h2:5672//', 'u', 'Q2w', 'h2', '5672'),
+    ]
+
+
+def test_a_url_with_scheme_prefixes_starts_a_list_item() -> None:
+    text = 'jdbc:postgresql://a:Xy7@h1:5432/db,jdbc:postgresql://b:Q2w@h2:5432/db'
+
+    assert url_parts(text) == [
+        ('postgresql://a:Xy7@h1:5432/db', 'a', 'Xy7', 'h1', '5432'),
+        ('postgresql://b:Q2w@h2:5432/db', 'b', 'Q2w', 'h2', '5432'),
+    ]
+
+
+def test_each_url_of_a_list_reads_its_password_pasted_as_typed_by_itself() -> None:
+    text = 'amqp://user:p/w@host1:5672,amqp://user:a@!b/c@host2:5672;amqp://user:Q2w@host3:5672'
+
+    assert url_parts(text) == [
+        ('amqp://user:p/w@host1:5672', 'user', 'p/w', 'host1', '5672'),
+        ('amqp://user:a@!b/c@host2:5672', 'user', 'a@!b/c', 'host2', '5672'),
+        ('amqp://user:Q2w@host3:5672', 'user', 'Q2w', 'host3', '5672'),
+    ]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'mongodb://app:Xy7@h1:27017,h2:27017/db?replicaSet=rs0',
+        'https://example.com/login?next=https://other.example.com/path',
+        'https://example.com/login?a=1&next=https://other.example.com/path',
+        'https://example.com/archive/https://other.example.com/path',
+        'https://example.com/a|https://example.org/b',
+        'https://example.com/a,b;c=https://example.org/d',
+        'mysql://app:Xy7@db.example.com;password=Q2w',
+    ],
+)
+def test_a_url_after_any_other_separator_stays_part_of_the_url_around_it(text: str) -> None:
+    assert [part[0] for part in url_parts(text)] == [text]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token=Zr4',
+        'https://example.com/cb#next=https://a.example.com/x;https://b.example.com/y&token=Zr4',
+        'https://example.com/cb?scope=a,https://x.example/y&token=Zr4',
+        'https://example.com/cb?scope=a,b;https://x.example/y,https://z.example/w&token=Zr4&state=s',
+        'https://example.com/cb?scope=a,https://x.example/y?n=1,https://z.example/w&token=Zr4',
+    ],
+)
+def test_a_separator_in_a_query_or_fragment_that_a_later_parameter_continues_ends_no_list_item(text: str) -> None:
+    assert [part[0] for part in url_parts(text)] == [text]
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (
+            'redis://:Xy7@h1:6379/0?ssl=true,redis://:Q2w@h2:6379/0',
+            [
+                ('redis://:Xy7@h1:6379/0?ssl=true', None, 'Xy7', 'h1', '6379'),
+                ('redis://:Q2w@h2:6379/0', None, 'Q2w', 'h2', '6379'),
+            ],
+        ),
+        (
+            'rediss://:Xy7@h1:6380/0?ssl_cert_reqs=required;rediss://:Q2w@h2:6380/0?ssl_cert_reqs=required',
+            [
+                ('rediss://:Xy7@h1:6380/0?ssl_cert_reqs=required', None, 'Xy7', 'h1', '6380'),
+                ('rediss://:Q2w@h2:6380/0?ssl_cert_reqs=required', None, 'Q2w', 'h2', '6380'),
+            ],
+        ),
+        (
+            'amqp://user:p/w@h1/v?x=1,amqp://user:Q2w@h2',
+            [
+                ('amqp://user:p/w@h1/v?x=1', 'user', 'p/w', 'h1', None),
+                ('amqp://user:Q2w@h2', 'user', 'Q2w', 'h2', None),
+            ],
+        ),
+        (
+            'https://u:Xy7@h1/a#x,https://u:Q2w@h2/b?c=d;https://u:Zr4@h3',
+            [
+                ('https://u:Xy7@h1/a#x', 'u', 'Xy7', 'h1', None),
+                ('https://u:Q2w@h2/b?c=d', 'u', 'Q2w', 'h2', None),
+                ('https://u:Zr4@h3', 'u', 'Zr4', 'h3', None),
+            ],
+        ),
+    ],
+)
+def test_a_separator_after_a_query_or_fragment_that_holds_no_url_ends_the_list_item(
+    text: str, expected: list[tuple[str | None, ...]]
+) -> None:
+    assert url_parts(text) == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (
+            'https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y',
+            ['https://example.com/cb?next=https://a.example.com/x', 'https://b.example.com/y'],
+        ),
+        (
+            'https://example.com/cb?next=https://a.example.com/x,amqp://user:Q2w@h2.example.com',
+            ['https://example.com/cb?next=https://a.example.com/x', 'amqp://user:Q2w@h2.example.com'],
+        ),
+        (
+            'https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token=Zr4;amqp://user:Q2w@h2',
+            ['https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token=Zr4', 'amqp://user:Q2w@h2'],
+        ),
+        (
+            'https://example.com/a?k=1&cb=https://x.example/y,https://example.org/b?k=2',
+            ['https://example.com/a?k=1&cb=https://x.example/y', 'https://example.org/b?k=2'],
+        ),
+        (
+            'https://example.com/cb?scope=a,https://x.example/y?n=1&token=Zr4',
+            ['https://example.com/cb?scope=a', 'https://x.example/y?n=1&token=Zr4'],
+        ),
+        (
+            'https://example.com/cb?scope=a,https://x.example/y#n&token=Zr4',
+            ['https://example.com/cb?scope=a', 'https://x.example/y#n&token=Zr4'],
+        ),
+        (
+            'https://example.com/cb?scope=a,https://x.example/y&state,https://z.example/w',
+            ['https://example.com/cb?scope=a', 'https://x.example/y&state', 'https://z.example/w'],
+        ),
+        (
+            'mongodb://:Xy7@h2/0?x=1&s=https://s.example.com/q;amqp://u:Q2w@h3:4001/db',
+            ['mongodb://:Xy7@h2/0?x=1&s=https://s.example.com/q', 'amqp://u:Q2w@h3:4001/db'],
+        ),
+    ],
+)
+def test_a_separator_in_a_query_or_fragment_ends_the_list_item_unless_a_later_parameter_of_that_query_follows(
+    text: str, expected: list[str]
+) -> None:
+    assert [part[0] for part in url_parts(text)] == expected
+
+
+def test_the_cost_of_a_later_query_parameter_is_that_an_earlier_query_runs_on_to_it() -> None:
+    text = 'redis://:Xy7@h1/0?ssl=true,redis://:Q2w@h2/0,https://h3.example.com/cb?scope=a,https://x.example/y&token=Zr4'
+
+    assert [part[0] for part in url_parts(text)] == [text]
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (
+            'https://example.com/cb?scope=a,https://x.example/y;token=Zr4',
+            [
+                ('https://example.com/cb?scope=a', None, None, 'example.com', None),
+                ('https://x.example/y;token=Zr4', None, None, 'x.example', None),
+            ],
+        ),
+        (
+            'amqp://u:Xy7@h1.example.com?x=1,amqp://u:Q2w@h2.example.com;token=Zr4',
+            [
+                ('amqp://u:Xy7@h1.example.com?x=1', 'u', 'Xy7', 'h1.example.com', None),
+                ('amqp://u:Q2w@h2.example.com;token=Zr4', 'u', 'Q2w', 'h2.example.com', None),
+            ],
+        ),
+    ],
+)
+def test_a_semicolon_and_a_parameter_name_after_a_list_in_a_query_continue_no_query(
+    text: str, expected: list[tuple[str | None, ...]]
+) -> None:
+    assert url_parts(text) == expected

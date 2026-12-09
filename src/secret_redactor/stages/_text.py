@@ -2,9 +2,10 @@
 
 `TextView` prepares one text for the rule scans in a single linear pass: it finds the placeholders
 already in the text, splits the text into tokens, finds the URLs and indexes the positions that
-value lookups need, so every later lookup costs a binary search instead of a rescan. The free
-functions split a token further (Markdown links, assignments, URLs), test a value against the
-shapes that are no secret, strip a trailing sentence mark and score a value's Shannon entropy.
+value lookups need, so every later lookup costs a binary search instead of a rescan; the URLs are
+read by `urls_in_piece`. The free functions split a token further (Markdown links, assignments),
+test a value against the shapes that are no secret, strip a trailing sentence mark and score a
+value's Shannon entropy.
 
 Every offset is a code-point offset into the text, and every interval `(start, end)` is half-open.
 Recognized placeholders are hard delimiters throughout: no token, URL or value reaches into one.
@@ -17,27 +18,21 @@ from bisect import bisect_left
 from bisect import bisect_right
 from collections import Counter
 from collections.abc import Iterator
-from dataclasses import dataclass
 from importlib.resources import files
-from itertools import pairwise
 
 from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor.stages import _connection
+from secret_redactor.stages._urls import Url
+from secret_redactor.stages._urls import starts_url
+from secret_redactor.stages._urls import urls_in_piece
 
 _TOKEN = re.compile(r'[^\s`"\']+')
 """A token: a maximal run of characters other than whitespace, backticks and quotes."""
 
 _QUOTES = '`"\''
-_CONNECTION_PARAMETER = re.compile(r';(?=[A-Za-z_][A-Za-z0-9_.-]*=)', re.ASCII)
-"""A `;` that opens the `name=value` parameters of a connection URL after its host or path."""
-
 _IDENTIFIER = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*', re.ASCII)
-_SCHEME_CHARACTERS = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-')
-_LETTERS = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ')
-_URL_START = re.compile(r'(?:[A-Za-z][A-Za-z0-9+.-]*:)?[A-Za-z][A-Za-z0-9+.-]*:(?:[A-Za-z][A-Za-z0-9+.-]*:)?//', re.ASCII)
-"""A URL scheme and `://`, behind at most two `:`-joined scheme prefixes such as `jdbc:` or `jdbc:jtds:`."""
 _FLAG = re.compile(r'--?[A-Za-z]+(?:-[A-Za-z]+)*(?:=|\Z)', re.ASCII)
 _PATH = re.compile(r'(?:/|\./|\.\./|~/)[A-Za-z0-9._/-]*', re.ASCII)
 _LETTER_WORDS = re.compile(r'[^\W\d_]+(?:[-_.][^\W\d_]+)*')
@@ -211,207 +206,6 @@ def split_assignment(text: str, start: int, end: int) -> tuple[Interval, Interva
     return (start, separator), (value_start, end)
 
 
-def starts_url(text: str, start: int, end: int) -> bool:
-    """Tell whether a value opens with a URL scheme followed by `://`.
-
-    The scheme may follow up to two `:`-joined scheme prefixes, as in `jdbc:postgresql://` and
-    `jdbc:jtds:sqlserver://`, which `find_url` reads as URLs too.
-
-    Args:
-        text: The text holding the value.
-        start: The offset of the value's first character.
-        end: The offset just past the value.
-
-    Returns:
-        Whether the value starts like a URL.
-    """
-    return _URL_START.match(text, start, end) is not None
-
-
-def find_url(text: str, start: int, end: int) -> int | None:
-    """Find where the first URL in a piece starts.
-
-    A URL starts at a scheme, a letter followed by letters, digits, `+`, `.` or `-`, that stands
-    right before `://`. The scheme extends left as far as those characters reach, so in
-    `jdbc:postgresql://` it is `postgresql`.
-
-    Args:
-        text: The text holding the piece.
-        start: The offset of the piece's first character.
-        end: The offset just past the piece.
-
-    Returns:
-        The offset of the first scheme character, or `None` when the piece holds no URL.
-    """
-    position = start
-    while True:
-        separator = text.find('://', position, end)
-        if separator < 0:
-            return None
-        scheme = separator
-        while scheme > start and text[scheme - 1] in _SCHEME_CHARACTERS:
-            scheme -= 1
-        while scheme < separator and text[scheme] not in _LETTERS:
-            scheme += 1
-        if scheme < separator:
-            return scheme
-        position = separator + 1
-
-
-@dataclass(frozen=True, slots=True)
-class Parameter:
-    """One `name=value` parameter of a URL query or fragment.
-
-    Attributes:
-        name: The name, possibly empty.
-        value: The value, or `None` when the parameter holds no `=` or nothing after it.
-    """
-
-    name: Interval
-    value: Interval | None
-
-
-@dataclass(frozen=True, slots=True)
-class Url:
-    """A URL and its components, as offsets into the text that holds it.
-
-    An optional component is `None` when it is absent or empty.
-
-    Attributes:
-        start: The offset of the scheme's first character.
-        end: The offset just past the URL.
-        scheme: The scheme, such as `https`.
-        user: The user name of the userinfo.
-        password: The password of the userinfo, after the first `:` in it.
-        host: The host, with its brackets for an IPv6 address.
-        port: The port digits.
-        path: The non-empty path segments.
-        parameters: The `;`-separated `name=value` parameters that follow the authority or the path
-            in connection URLs such as `jdbc:sqlserver://host:1433;user=app`.
-        query: The parameters of the query.
-        fragment: The whole fragment, after `#`.
-        fragment_parameters: The fragment read as parameters, for fragments that carry them.
-    """
-
-    start: int
-    end: int
-    scheme: Interval
-    user: Interval | None
-    password: Interval | None
-    host: Interval | None
-    port: Interval | None
-    path: tuple[Interval, ...]
-    parameters: tuple[Parameter, ...]
-    query: tuple[Parameter, ...]
-    fragment: Interval | None
-    fragment_parameters: tuple[Parameter, ...]
-
-
-def _optional(start: int, end: int) -> Interval | None:
-    return (start, end) if start < end else None
-
-
-def _first_of(text: str, characters: str, start: int, end: int) -> int:
-    found = (text.find(character, start, end) for character in characters)
-    return min((position for position in found if position >= 0), default=end)
-
-
-def _parameters(text: str, start: int, end: int) -> tuple[Parameter, ...]:
-    if start >= end:
-        return ()
-    bounds = [start, *(match.start() + 1 for match in _connection.PARAMETER_BOUNDARY.finditer(text, start, end)), end + 1]
-    parameters: list[Parameter] = []
-    for part_start, next_start in pairwise(bounds):
-        part_end = next_start - 1
-        equals = text.find('=', part_start, part_end)
-        if equals < 0:
-            parameters.append(Parameter((part_start, part_end), None))
-        else:
-            parameters.append(Parameter((part_start, equals), _optional(equals + 1, part_end)))
-    return tuple(parameters)
-
-
-def _host_and_port(text: str, start: int, end: int) -> tuple[Interval | None, Interval | None]:
-    colon = text.rfind(':', start, end)
-    if colon >= 0 and colon + 1 < end and text[colon + 1 : end].isascii() and text[colon + 1 : end].isdigit():
-        return _optional(start, colon), (colon + 1, end)
-    return _optional(start, end), None
-
-
-def parse_url(text: str, start: int, end: int) -> Url:
-    """Split a URL into its components.
-
-    The userinfo ends at the `@` that `userinfo_end` reads, which keeps an `@` in a connection
-    parameter value out of it and reads a password pasted as typed whole, and splits at its first
-    `:` into user and password. The host, with an optional numeric port, runs from there to the
-    first `/`, `?` or `#`. After the userinfo, the first `;` that starts a `name=value` parameter
-    before the query or fragment ends the host or the path and opens the connection
-    parameters, as in `jdbc:sqlserver://host:1433;user=app`. Connection, query and fragment
-    parameters split at a `;` or `&` that starts the next `name=value`, so such values stay whole.
-
-    Args:
-        text: The text holding the URL.
-        start: The offset of the scheme's first character, as `find_url` returns it.
-        end: The offset just past the URL.
-
-    Returns:
-        The URL's components.
-    """
-    separator = text.index('://', start, end)
-    authority_start = separator + 3
-    user: Interval | None = None
-    password: Interval | None = None
-    host_start = authority_start
-    at = _connection.userinfo_end(text, start, end)
-    if at >= 0:
-        colon = text.find(':', authority_start, at)
-        if colon < 0:
-            user = _optional(authority_start, at)
-        else:
-            user = _optional(authority_start, colon)
-            password = _optional(colon + 1, at)
-        host_start = at + 1
-    authority_end = _first_of(text, '/?#', host_start, end)
-    query_start = _first_of(text, '?#', authority_end, end)
-    boundary = _CONNECTION_PARAMETER.search(text, host_start, query_start)
-    path_end = query_start if boundary is None else boundary.start()
-    parameters = _parameters(text, path_end + 1, query_start) if boundary is not None else ()
-    authority_end = min(authority_end, path_end)
-    host, port = _host_and_port(text, host_start, authority_end)
-    path: list[Interval] = []
-    segment_start = authority_end + 1
-    while segment_start <= path_end:
-        slash = text.find('/', segment_start, path_end)
-        segment_end = path_end if slash < 0 else slash
-        if segment_start < segment_end:
-            path.append((segment_start, segment_end))
-        segment_start = segment_end + 1
-    query: tuple[Parameter, ...] = ()
-    fragment_start = text.find('#', query_start, end)
-    query_end = end if fragment_start < 0 else fragment_start
-    if query_start < end and text[query_start] == '?':
-        query = _parameters(text, query_start + 1, query_end)
-    fragment: Interval | None = None
-    fragment_parameters: tuple[Parameter, ...] = ()
-    if fragment_start >= 0:
-        fragment = _optional(fragment_start + 1, end)
-        fragment_parameters = _parameters(text, fragment_start + 1, end)
-    return Url(
-        start=start,
-        end=end,
-        scheme=(start, separator),
-        user=user,
-        password=password,
-        host=host,
-        port=port,
-        path=tuple(path),
-        parameters=parameters,
-        query=query,
-        fragment=fragment,
-        fragment_parameters=fragment_parameters,
-    )
-
-
 def _positions_of(text: str, character: str) -> list[int]:
     positions: list[int] = []
     found = text.find(character)
@@ -437,8 +231,11 @@ class TextView:
         placeholders: The recognized placeholders, sorted and never overlapping.
         tokens: The tokens: maximal runs of characters other than whitespace, backticks, quotes and
             placeholder characters, sorted.
-        urls: The URLs, sorted. A URL starts at its scheme inside a token piece (`split_markdown`)
-            and runs to the end of that piece.
+        urls: The URLs of every token piece (`split_markdown`), sorted, as `urls_in_piece` reads
+            them: a URL runs to the end of its item in a list of URLs, which a `;` or `,` that a
+            URL start follows ends unless it stands in a query or fragment that a later `&name=` of
+            the piece continues, or to the end of the piece; a URL that is a connection-string
+            parameter value ends where the next parameter starts (`url_value_end`).
     """
 
     __slots__ = (
@@ -499,12 +296,7 @@ class TextView:
             if text.find('://', token_start, token_end) < 0:
                 continue
             for piece_start, piece_end in split_markdown(text, token_start, token_end):
-                url_start = find_url(text, piece_start, piece_end)
-                host_at = _connection.last_host_at(text, piece_start, piece_end)
-                while url_start is not None:
-                    url_end = _connection.url_value_end(text, piece_start, url_start, piece_end, host_at)
-                    yield parse_url(text, url_start, url_end)
-                    url_start = find_url(text, url_end, piece_end)
+                yield from urls_in_piece(text, piece_start, piece_end)
 
     def _in_placeholder(self, offset: int) -> bool:
         index = bisect_right(self._placeholder_starts, offset) - 1
@@ -642,7 +434,7 @@ class TextView:
             or self.touches_placeholder(start, end)
             or _FLAG.match(text, start, end) is not None
             or _PATH.fullmatch(text, start, end) is not None
-            or _URL_START.match(text, start, end) is not None
+            or starts_url(text, start, end)
             or _LETTER_WORDS.fullmatch(text, start, end) is not None
         )
 

@@ -11,7 +11,7 @@ from secret_redactor.stages._candidates import link_targets
 from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import find_url
+from secret_redactor.stages._urls import find_url
 
 PLACEHOLDER = '[redacted token 1]'
 BUILTIN_WORDS = NamingWords.builtin()
