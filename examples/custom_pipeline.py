@@ -1,6 +1,7 @@
 """A pipeline under full control: a custom rule, a second model, an order, a veto and a confirmation."""
 
 import re
+import sys
 
 from secret_redactor import Kind
 from secret_redactor import Redactor
@@ -54,4 +55,4 @@ def redact_with_two_models(text: str, base_dir: str, second_dir: str) -> str:
 
 
 if __name__ == '__main__':
-    print(redact_with_two_models(input(), 'models/pii-large', 'models/second-model'))
+    sys.stdout.write(redact_with_two_models(sys.stdin.read(), 'models/pii-large', 'models/second-model'))

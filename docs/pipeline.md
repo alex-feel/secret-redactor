@@ -94,6 +94,7 @@ When a value found somewhere occurs again elsewhere in the text, the other occur
 """A pipeline under full control: a custom rule, a second model, an order, a veto and a confirmation."""
 
 import re
+import sys
 
 from secret_redactor import Kind
 from secret_redactor import Redactor
@@ -147,7 +148,7 @@ def redact_with_two_models(text: str, base_dir: str, second_dir: str) -> str:
 
 
 if __name__ == '__main__':
-    print(redact_with_two_models(input(), 'models/pii-large', 'models/second-model'))
+    sys.stdout.write(redact_with_two_models(sys.stdin.read(), 'models/pii-large', 'models/second-model'))
 ```
 
 What each step does:
@@ -161,9 +162,9 @@ The second model is a `TransformersTokenClassifier`, which needs the `transforme
 
 The `with` statement closes both model stages when the function returns. A redactor leaves open every stage you pass to it, so the stages you build are yours to close. The function loads both models on every call so that it stands on its own; a service builds the stages and the redactor once and shares them across calls.
 
-To run the example as a script, fetch the default model into `models/pii-large`, save the second model into `models/second-model`, and pass a text on standard input:
+To run the example as a script, fetch the default model into `models/pii-large`, save the second model into `models/second-model`, and pass a text on standard input. The script reads the whole input, every line of it, and writes the redacted text to standard output:
 
 ```text
 python -m secret_redactor fetch-model models/pii-large
-python examples/custom_pipeline.py
+python examples/custom_pipeline.py < notes.txt > notes.redacted.txt
 ```

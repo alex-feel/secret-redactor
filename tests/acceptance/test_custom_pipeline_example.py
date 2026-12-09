@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import importlib.util
 import random
+import shutil
+import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
@@ -93,6 +96,21 @@ def test_documented_custom_pipeline_example(model_dir: Path, tmp_path: Path, mon
     assert closed_after_one_call == ['newmean', 'transformers']
     assert assigned not in named_result
     assert '[redacted api key ' in named_result
+
+
+@pytest.mark.model
+@pytest.mark.transformers
+def test_example_script_redacts_every_line_of_standard_input(model_dir: Path, tmp_path: Path) -> None:
+    models = tmp_path / 'models'
+    shutil.copytree(model_dir, models / 'pii-large')
+    write_random_model(models / 'second-model', WORDS, seed=SEED, tags=TAGS)
+    key = make_acme_key(random.Random(SEED))
+    text = f'the deploy notes from yesterday\n{key} was pasted into them\n'
+
+    run = subprocess.run([sys.executable, str(EXAMPLE)], input=text, capture_output=True, text=True, cwd=tmp_path, check=False)
+
+    assert run.returncode == 0, run.stderr
+    assert run.stdout == 'the deploy notes from yesterday\n[redacted api key 1] was pasted into them\n'
 
 
 def test_pipeline_doc_quotes_the_example_file() -> None:
