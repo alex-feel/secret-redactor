@@ -1,10 +1,12 @@
 """Tests of the default rule list and of the patterns every rule stage compiles."""
 
+import random
 import re
 from types import ModuleType
 
 import pytest
 
+from benchmark import synth
 from secret_redactor import PlaceholderFormat
 from secret_redactor import Redactor
 from secret_redactor.stages import Keywords
@@ -74,6 +76,15 @@ def test_default_rules_carry_the_placeholder_form_they_are_given() -> None:
 )
 def test_the_default_rules_keep_the_semicolon_that_ends_a_connection_string(text: str, redacted: str) -> None:
     assert Redactor(default_rules()).redact(text) == redacted
+
+
+def test_a_sentence_mark_after_a_value_one_character_short_of_the_entropy_length_is_masked_with_it() -> None:
+    value = synth.random_string(random.Random(7), synth.ALNUM, 31)
+    redactor = Redactor(default_rules())
+    masked = 'host=db.example.com password=[redacted password 1]'
+
+    assert redactor.redact(f'host=db.example.com password={value}; next') == f'{masked} next'
+    assert redactor.redact(f'host=db.example.com password={value}x; next') == f'{masked}; next'
 
 
 @pytest.mark.parametrize('module', RULE_MODULES, ids=lambda module: module.__name__)

@@ -214,6 +214,8 @@ def make_connection_string(seed: int) -> tuple[str, str, str]:
     """Make a connection string with a generated password or base64 key.
 
     A password opens with a letter and a digit, so it never reads as an inert value such as `$VAR`.
+    It never ends in `;`: at the end of a connection string that character closes the string and is
+    no part of the value, so a `;` drawn last stands right after the opening letter and digit.
 
     Args:
         seed: The seed of the generator.
@@ -226,7 +228,8 @@ def make_connection_string(seed: int) -> tuple[str, str, str]:
     if '{key}' in template:
         secret = synth.random_string(rng, synth.BASE64, rng.choice([43, 86])) + '='
         return template.format(key=secret), template.replace('{key}', '{secret}'), secret
-    secret = 'Q7' + synth.make_password(rng, rng.randint(6, 38), alphabet=synth.ALNUM + '!#$%*+@^~')
+    password = synth.make_password(rng, rng.randint(6, 38), alphabet=synth.ALNUM + '!#$%*+@^~')
+    secret = 'Q7' + (f';{password[:-1]}' if password.endswith(';') else password)
     return template.format(secret=secret), template, secret
 
 
