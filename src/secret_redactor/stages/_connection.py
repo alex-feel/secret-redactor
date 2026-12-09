@@ -170,8 +170,9 @@ def could_start_parameter_name(text: str, start: int, cut: int) -> bool:
     name. The name could run into it when the text from `start` to `cut` is the beginning of a name
     that has not reached its `=`: words of the name grammar joined by single spaces, the last of
     them either ended by a space before the replaced text or cut short by it, and then the beginning
-    of a word that can stand at its place, as `So` begins `Source`. The replaced text
-    ends the name wherever it begins, whatever stands in its place.
+    of a word that can stand at its place, as `So` begins `Source`. The test reads the text only up
+    to where the replaced text begins, and none of the replaced text's own characters, whatever
+    stands in its place, is read as part of the name.
 
     Args:
         text: The text.
