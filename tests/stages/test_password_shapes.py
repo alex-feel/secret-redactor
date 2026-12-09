@@ -18,6 +18,7 @@ from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._stage import Stage
 from secret_redactor._types import Kind
 from secret_redactor._types import Span
+from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages import PasswordShapes
 from tests.helpers import check_redaction
 
@@ -127,6 +128,13 @@ def test_a_custom_minimum_length_applies() -> None:
     assert found(f'value {value} here', stage) == []
     assert found(f'value {value}q here', stage) == [f'{value}q']
     assert found('value aD3!x here', PasswordShapes(min_length=5)) == ['aD3!x']
+
+
+@pytest.mark.parametrize('min_length', [0, -1])
+def test_a_minimum_length_below_one_is_rejected(min_length: int) -> None:
+    with pytest.raises(ConfigurationError, match='min_length'):
+        PasswordShapes(min_length=min_length)
+    assert PasswordShapes(min_length=1).min_length == 1
 
 
 def test_a_candidate_with_a_non_ascii_character_is_not_found() -> None:

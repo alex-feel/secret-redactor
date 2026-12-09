@@ -11,6 +11,7 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Kind
 from secret_redactor._types import Span
+from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._candidates import Candidate
 from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
@@ -54,11 +55,16 @@ class PasswordShapes:
         """Configure the stage.
 
         Args:
-            min_length: The shortest password the stage reports. Eight characters is the shortest
-                password common password policies accept, and below it ordinary short strings mix
-                the four classes more often.
+            min_length: The shortest password the stage reports. NIST SP 800-63B lets a service
+                accept passwords as short as eight characters, and only together with a second
+                factor; below that, ordinary short strings mix the four classes more often.
             placeholder: The placeholder form the redactor uses.
+
+        Raises:
+            ConfigurationError: When `min_length` is below 1.
         """
+        if min_length < 1:
+            raise ConfigurationError('min_length must be at least 1')
         self.min_length = min_length
         self.placeholder = placeholder
         self._naming_words = NamingWords.builtin()
