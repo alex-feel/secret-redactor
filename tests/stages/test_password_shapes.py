@@ -264,6 +264,43 @@ def test_a_connection_string_gives_its_parameter_values_one_at_a_time(template: 
     assert found(template.format(value='abcdefgh')) == []
 
 
+def padded_values(count: int) -> list[str]:
+    """Draw letters and digits of every case with one trailing `=`, the shape of padded base64 without `+` or `/`.
+
+    Returns:
+        The values, each opening with a letter so its start reads as an identifier-like name.
+    """
+    rng = random.Random(SEED)
+    values: list[str] = []
+    while len(values) < count:
+        body = ''.join(rng.choice(synth.ALNUM) for _ in range(rng.randint(7, 43)))
+        if body[0].isalpha() and not body.isalpha() and not body.isdigit() and body != body.lower() and body != body.upper():
+            values.append(f'{body}=')
+    return values
+
+
+@pytest.mark.parametrize(
+    'template',
+    [
+        'Server=db.example.com;Database=orders;Pwd={value};',
+        'Endpoint=sb://ns.example.net/;SharedAccessKeyName=Root;SharedAccessKey={value}',
+        'Host=db.example.com;Port=5432;Password={value};Database=orders',
+    ],
+)
+def test_a_parameter_value_ending_in_one_equals_sign_is_tested_whole(template: str) -> None:
+    for value in padded_values(50):
+        assert found(template.format(value=value)) == [value]
+
+
+def test_a_parameter_value_that_opens_with_a_name_and_a_colon_is_tested_whole() -> None:
+    assert found('Server=db.example.com;Database=orders;Password=ab:Xy9!zzzz;') == ['ab:Xy9!zzzz']
+    assert found('set ab:Xy9!zzzz now') == ['Xy9!zzzz']
+
+
+def test_the_label_of_a_link_to_a_url_is_tested() -> None:
+    assert found('see [Xy9!abcd](https://example.com/a) now') == ['Xy9!abcd']
+
+
 def test_a_url_in_a_connection_string_parameter_is_left_alone() -> None:
     password = passwords(1)[0]
     assert found(f'Endpoint=sb://Ns2!.example.net/;SharedAccessKeyName=Root;SharedAccessKey={password}') == [password]

@@ -18,7 +18,6 @@ from secret_redactor.stages._candidates import token_candidates
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import is_inert
-from secret_redactor.stages._text import split_assignment
 
 __all__ = ['PasswordShapes']
 
@@ -33,8 +32,9 @@ class PasswordShapes:
     The candidates are those of the entropy rule (`token_candidates`): the tokens, split at Markdown
     link syntax and at the parameters of a connection string, where a piece holding a URL, a link
     target, a token that a placeholder borders and a token that would hold the `=` of a parameter
-    name running through a placeholder give no candidate. A piece that opens with an identifier-like
-    name and `=`, `:` or `:=` gives its value alone, and nothing when the value is empty. A token
+    name running through a placeholder give no candidate. A parameter of a connection string gives
+    its value, tested whole. Any other piece that opens with an identifier-like name and `=`, `:` or
+    `:=` gives its value alone, and nothing when the value is empty. A token
     that holds `](` with no link around it is tested whole when none of its pieces is a finding.
     The tested form leaves out a leading `[` or `(` that is punctuation and one trailing sentence
     mark or unbalanced closer, each unless that makes it shorter than `min_length` (`scored_form`).
@@ -93,7 +93,7 @@ class PasswordShapes:
         text = view.text
         if candidate.value is not None:
             start, end = candidate.value
-        elif _value_is_empty(text, candidate.piece):
+        elif candidate.empty_value:
             return None
         else:
             start, end = candidate.piece
@@ -111,13 +111,3 @@ class PasswordShapes:
         ):
             return start, end
         return None
-
-
-def _value_is_empty(text: str, piece: Interval) -> bool:
-    """Tell whether a piece is an assignment whose value is empty, as `NAME=` is.
-
-    Returns:
-        Whether the piece ends right after its name and separator.
-    """
-    split = split_assignment(text, *piece)
-    return split is not None and split[1][0] == split[1][1]

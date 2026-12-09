@@ -296,9 +296,33 @@ def test_a_placeholder_opens_any_number_of_labels() -> None:
 
 
 def test_candidates_are_value_objects() -> None:
-    expected = TokenCandidates((0, 3), (Candidate((0, 3), (2, 3)),), None)
+    expected = TokenCandidates((0, 3), (Candidate((0, 3), (2, 3), empty_value=False),), None)
 
     assert next(token_candidates(TextView('a=b'), BUILTIN_WORDS)) == expected
+
+
+def empty_values(text: str) -> list[tuple[str, bool]]:
+    tokens = token_candidates(TextView(text), BUILTIN_WORDS)
+    return [(text[slice(*candidate.piece)], candidate.empty_value) for token in tokens for candidate in token.pieces]
+
+
+def test_a_piece_that_is_a_name_and_its_separator_alone_has_an_empty_value() -> None:
+    assert empty_values('NAME= Name2: x:= a=b 9x= plain') == [
+        ('NAME=', True),
+        ('Name2:', True),
+        ('x:=', True),
+        ('a=b', False),
+        ('9x=', False),
+        ('plain', False),
+    ]
+
+
+def test_a_parameter_value_of_a_connection_string_is_never_an_empty_assignment() -> None:
+    assert empty_values('Server=db.example.com;Database=orders;Pwd=Abc12xyz=;') == [
+        ('db.example.com', False),
+        ('orders', False),
+        ('Abc12xyz=', False),
+    ]
 
 
 @pytest.mark.parametrize(
