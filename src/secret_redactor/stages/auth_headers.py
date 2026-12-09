@@ -3,7 +3,7 @@
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
-from secret_redactor.stages._anchors import in_cut_token
+from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
@@ -19,9 +19,9 @@ class AuthHeaders:
     a password, and the headers `X-Api-Key`, `Api-Key`, `X-Auth-Token`, `Private-Token` and
     `X-Access-Token` an API key or a token. A header matches bare, inside `-H "..."` and in JSON-like
     `"Authorization": "Bearer ..."`, with any case, and its value runs to a quote, a backtick or
-    whitespace. A value that stands in for a secret, such as `$TOKEN` or `<token>`, and a value that
-    touches a placeholder are not reported, and a header name in a token that a placeholder borders,
-    or right after one, anchors nothing.
+    whitespace. A value that stands in for a secret, such as `$TOKEN` or `<token>`, is not reported,
+    nothing is reported in a token that a placeholder borders, and a header name in such a token, or
+    right after a placeholder, anchors nothing.
 
     Attributes:
         name: The stage name, `auth-headers`.
@@ -48,11 +48,11 @@ class AuthHeaders:
             One span per header value, sorted by start.
         """
         view = TextView(text, self.placeholder)
+        closed = ClosedTokens(view)
         return [
             Span(position.start, position.end, position.kind)
             for position in credential_positions(view)
             if position.source is CredentialSource.HEADER
             and not is_inert(text, position.start, position.end)
-            and not view.touches_placeholder(position.start, position.end)
-            and not any(in_cut_token(view, anchor) for anchor in position.anchors)
+            and closed.reportable(position.start, position.end, position.anchors)
         ]

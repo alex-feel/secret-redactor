@@ -10,7 +10,7 @@ from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
-from secret_redactor.stages._anchors import in_cut_token
+from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._positions import assigned_value
 from secret_redactor.stages._text import TextView
@@ -118,8 +118,8 @@ class Keywords:
     punctuation around it, only its part before `](` is judged, and a word or a tracker key such as
     `OPS-1234` is no candidate. A token of the third form that is no candidate does not end the search.
     The earliest candidate is the value slot: it is reported when it passes the value-shape test, and
-    otherwise the occurrence yields nothing. A naming word or pair word in a token that a placeholder
-    borders anchors nothing.
+    otherwise the occurrence yields nothing. Nothing is reported in a token that a placeholder
+    borders, and a naming word or pair word in such a token anchors nothing.
 
     After a pair word, such as `creds` or `login`, the password of `USER:PASSWORD` or
     `USER / PASSWORD` is reported when it passes the value-shape test.
@@ -180,18 +180,19 @@ class Keywords:
             One span per value found, sorted by start.
         """
         view = TextView(text, self.placeholder)
+        closed = ClosedTokens(view)
         spans: set[Span] = set()
         for match in self._naming.finditer(text) if self._naming else ():
-            if view.touches_placeholder(*match.span()) or in_cut_token(view, match.start()):
+            if not closed.reportable(*match.span()):
                 continue
             slot = self._value_slot(view, match.start(), match.end())
-            if slot is not None:
+            if slot is not None and closed.is_open(*slot):
                 spans.add(Span(*slot, self._naming_kinds[(match.lastindex or 1) - 1]))
         for match in self._pairs.finditer(text) if self._pairs else ():
-            if view.touches_placeholder(*match.span()) or in_cut_token(view, match.start()):
+            if not closed.reportable(*match.span()):
                 continue
             value = self._pair_value(view, match.end())
-            if value is not None:
+            if value is not None and closed.is_open(*value):
                 spans.add(Span(*value, Kind.PASSWORD))
         return sorted(spans, key=lambda span: (span.start, span.end, span.kind))
 

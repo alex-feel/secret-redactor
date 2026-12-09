@@ -17,7 +17,7 @@ from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages._harmless import is_harmless
-from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
+from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 
 RNG = random.Random(41)
@@ -344,7 +344,9 @@ def test_inert_values_are_left() -> None:
     assert found('${A_VERY_LONG_ENVIRONMENT_VARIABLE_NAME_2024}') == []
 
 
-def test_values_touching_a_placeholder_are_left() -> None:
+def test_values_in_a_token_a_placeholder_borders_are_left() -> None:
+    assert found(f'{SECRET}](notes.md)[redacted token 1]') == []
+    assert found(f'{SECRET}](notes.md) [redacted token 1]') == [SECRET]
     assert found(f'{SECRET}[redacted token 1]') == []
     assert found(f'NAME=[redacted token 1]{SECRET}') == []
     assert found(f'[redacted token 1]Password={SECRET}') == []
@@ -379,5 +381,5 @@ def test_the_stage_recognizes_its_own_placeholder_form() -> None:
 
 @settings(max_examples=200, deadline=None)
 @given(chat_texts())
-def test_no_span_touches_a_placeholder(text: str) -> None:
-    assert_no_span_touches_a_placeholder(Entropy(), text)
+def test_nothing_is_reported_beside_a_placeholder(text: str) -> None:
+    assert_nothing_reported_beside_a_placeholder(Entropy(), text)

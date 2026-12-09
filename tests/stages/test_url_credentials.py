@@ -12,7 +12,7 @@ from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
 from secret_redactor import Span
 from secret_redactor.stages import UrlCredentials
-from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
+from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 
 
@@ -104,6 +104,9 @@ def test_a_semicolon_inside_a_password_stays_in_it() -> None:
         'curl x[redacted token 1]--user admin:Pw-12345',
         '[redacted token 1];Password=Pw-12345',
         '[redacted token 1]a;Pwd=Pw-12345',
+        '[redacted token 1]password=Pw-12345',
+        'host=db [redacted token 1]password=Pw-12345',
+        'curl -u admin:Pw-12345@db.example.com/x[redacted token 1]',
         '[redacted token 1]postgres://app:Pw-12345@db.example.com',
         'x[redacted token 1]https://example.com/cb?token=Pw-12345',
     ],
@@ -197,5 +200,5 @@ def test_a_comma_password_outside_a_host_and_port_list_is_no_position() -> None:
 
 @settings(max_examples=200, deadline=None)
 @given(chat_texts())
-def test_no_span_touches_a_placeholder(text: str) -> None:
-    assert_no_span_touches_a_placeholder(UrlCredentials(), text)
+def test_nothing_is_reported_beside_a_placeholder(text: str) -> None:
+    assert_nothing_reported_beside_a_placeholder(UrlCredentials(), text)

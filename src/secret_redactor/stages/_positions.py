@@ -221,7 +221,7 @@ def _header_value(view: TextView, match: re.Match[str], kind: Kind) -> Iterator[
 
 def _connection_positions(view: TextView) -> Iterator[CredentialPosition]:
     text = view.text
-    anchors = [start for start, _ in view.tokens if not view.touches_placeholder(start, start)]
+    anchors = [start for start, _ in view.tokens]
     anchors += [match.end() for match in _SEPARATOR.finditer(text) if _separates_parameters(view, match.start())]
     for anchor in anchors:
         match = _CONNECTION_PASSWORD.match(text, anchor)

@@ -13,7 +13,7 @@ from secret_redactor import PlaceholderFormat
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from tests.stages import russian
-from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
+from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 
 RNG = random.Random(31)
@@ -264,6 +264,15 @@ def test_a_value_bordering_a_placeholder_is_not_reported() -> None:
     assert found('password: abcdefgh123[redacted token 1]') == []
 
 
+@pytest.mark.parametrize(
+    'template',
+    ['password: Ab9#kL4mQ2;Server=db{}', 'API_KEY: Xy7#mQ2kL4=cache.example.net:6380,password=Ab9#kL4,ssl=True{}'],
+)
+def test_a_value_in_a_token_a_placeholder_borders_is_not_reported(template: str) -> None:
+    assert found(template.format('[redacted token 1]')) == []
+    assert found(template.format(' [redacted token 1]'))
+
+
 # pair words
 
 
@@ -295,6 +304,22 @@ def test_pair_words_give_the_password_after_the_user(text: str) -> None:
 )
 def test_pair_words_without_a_password_give_nothing(text: str) -> None:
     assert found(text) == []
+
+
+@pytest.mark.parametrize('separator', [':', ' / '])
+@pytest.mark.parametrize(
+    ('placeholder', 'stage'),
+    [
+        ('[redacted token 1]', Keywords()),
+        ('RedactedtokenNo1x', Keywords(placeholder=PlaceholderFormat('Redacted{kind}No{n}x'))),
+    ],
+)
+def test_a_pair_value_in_a_token_whose_semicolon_starts_a_name_that_runs_into_a_placeholder_is_not_reported(
+    separator: str, placeholder: str, stage: Keywords
+) -> None:
+    assert found(f'creds admin{separator}{VALUE};h {placeholder}=', stage) == []
+    assert found(f'creds admin{separator}{VALUE};h Source {placeholder}', stage) == []
+    assert found(f'creds admin{separator}{VALUE};User ID={placeholder}', stage) == [(f'{VALUE};User', Kind.PASSWORD)]
 
 
 def test_a_login_line_followed_by_a_password_line_gives_the_password() -> None:
@@ -353,5 +378,5 @@ def test_a_naming_word_that_names_a_connection_string_parameter_gives_its_value_
 
 @settings(max_examples=200, deadline=None)
 @given(chat_texts())
-def test_no_span_touches_a_placeholder(text: str) -> None:
-    assert_no_span_touches_a_placeholder(Keywords(), text)
+def test_nothing_is_reported_beside_a_placeholder(text: str) -> None:
+    assert_nothing_reported_beside_a_placeholder(Keywords(), text)

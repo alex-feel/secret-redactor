@@ -4,7 +4,7 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
-from secret_redactor.stages._anchors import in_cut_token
+from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
@@ -30,9 +30,9 @@ class UrlCredentials:
     fragment value whose parameter name names a credential (`?token=...`), the `password=`, `pwd=` or
     `user password=` value of a connection string, the password of a `curl -u USER:...` argument, and
     the token of a `/bot<id>:<token>` URL path segment. A value that stands in for a secret, such as
-    `${DB_PASSWORD}` or `***`, a value that touches a placeholder, and a value shorter than
-    `min_length` are not reported, and nothing anchors in a token that a placeholder borders: such a
-    URL, connection-string parameter, `curl` or flag is the rest of a token whose earlier part a
+    `${DB_PASSWORD}` or `***` and a value shorter than `min_length` are not reported, and nothing
+    is reported in a token that a placeholder borders, nor anchors there: such a value, URL,
+    connection-string parameter, `curl` or flag is the rest of a token whose other part a
     placeholder replaced.
 
     Attributes:
@@ -69,12 +69,12 @@ class UrlCredentials:
             One span per credential, sorted by start.
         """
         view = TextView(text, self.placeholder)
+        closed = ClosedTokens(view)
         return [
             Span(position.start, position.end, position.kind)
             for position in credential_positions(view)
             if position.source in _SOURCES
             and position.end - position.start >= self.min_length
             and not is_inert(text, position.start, position.end)
-            and not view.touches_placeholder(position.start, position.end)
-            and not any(in_cut_token(view, anchor) for anchor in position.anchors)
+            and closed.reportable(position.start, position.end, position.anchors)
         ]

@@ -10,6 +10,7 @@ from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import KIND_GRAMMAR
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
+from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._token_shapes_data import TokenShape
 from secret_redactor.stages._token_shapes_data import builtin_token_shapes
 
@@ -43,7 +44,9 @@ class TokenShapes:
     """Finds provider tokens, such as access tokens and API keys, by their shape.
 
     Each shape is a pattern compiled with `re.ASCII`; a match is reported with the shape's kind. A match
-    that shares a character with a placeholder of the configured form is no token and is not reported.
+    that shares a character with a placeholder of the configured form is no token, and a match in a
+    token that such a placeholder borders is not reported: it is the rest of a token whose other part
+    a placeholder replaced.
 
     Attributes:
         name: The stage name, `token-shapes`.
@@ -79,8 +82,25 @@ class TokenShapes:
             text: The text to search.
 
         Returns:
-            One span per match of each shape, in no particular order; matches of different shapes may
-            overlap.
+            One span per match of each shape that lies in no token a placeholder borders, in no
+            particular order; matches of different shapes may overlap.
+        """
+        matches = self.matches(text)
+        closed = ClosedTokens.of(text, self.placeholder)
+        return [span for span in matches if closed.is_open(span.start, span.end)]
+
+    def matches(self, text: str, /) -> list[Span]:
+        """Find every match of every shape, also in a token that a placeholder borders.
+
+        A stage that judges what is harmless needs every match, while `detect` leaves out the
+        matches in a token that a placeholder borders, as every rule stage does.
+
+        Args:
+            text: The text to search.
+
+        Returns:
+            One span per match of each shape that shares no character with a placeholder, in no
+            particular order; matches of different shapes may overlap.
         """
         placeholders = union((start, end) for start, end, _, _ in self.placeholder.finditer(text))
         spans: list[Span] = []

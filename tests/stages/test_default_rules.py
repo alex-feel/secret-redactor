@@ -13,6 +13,7 @@ from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import _anchors
 from secret_redactor.stages import _candidates
+from secret_redactor.stages import _closed_tokens
 from secret_redactor.stages import _connection
 from secret_redactor.stages import _harmless
 from secret_redactor.stages import _setting_names
@@ -27,6 +28,7 @@ from tests.stages.pattern_lint import lint_violations
 RULE_MODULES = (
     _anchors,
     _candidates,
+    _closed_tokens,
     _connection,
     _harmless,
     _setting_names,

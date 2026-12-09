@@ -4,7 +4,7 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
-from secret_redactor.stages._anchors import in_cut_token
+from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._setting_names import secret_name_kind
@@ -26,7 +26,8 @@ class KeyValues:
     test. The kind is the kind of the last naming word in the name, the longer match first: an
     identifier word names the kind it is listed under, a two-component form the kind of the form, and
     `key` on its own the kind `secret`. So `SECRET_ACCESS_KEY` is an API key, `DB_PASS` a password and
-    `SECRET_KEY` a secret.
+    `SECRET_KEY` a secret. Nothing is reported in a token that a placeholder borders, and a name in
+    such a token anchors nothing.
 
     Attributes:
         name: The stage name, `key-values`.
@@ -83,11 +84,12 @@ class KeyValues:
             One span per value, sorted by the start of its name.
         """
         view = TextView(text, self.placeholder)
+        closed = ClosedTokens(view)
         spans: list[Span] = []
         for assignment in assignments(view):
             name_start, name_end = assignment.name
             start, end = assignment.value
-            if in_cut_token(view, name_start):
+            if not closed.reportable(start, end, [name_start]):
                 continue
             kind = self.name_kind(text[name_start:name_end])
             if kind is not None and view.is_value_shaped(start, end, min_length=self.min_length):

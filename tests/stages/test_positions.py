@@ -8,6 +8,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from benchmark import synth
 from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Kind
@@ -237,6 +238,56 @@ def test_user_flag_needs_curl_earlier_in_the_same_command() -> None:
     assert found('curling -u alice:Xy7') == []
 
 
+def key_block(label: str = 'RSA PRIVATE KEY') -> str:
+    return synth.make_pem_block(random.Random(label), label, size=96)
+
+
+def curl_passwords(text: str) -> list[str]:
+    return [value for value, _, source in found(text) if source is CredentialSource.CURL_USER]
+
+
+@pytest.mark.parametrize('form', ['{block}', '--key "{block}"', "--key '{block}'"])
+def test_a_user_flag_after_a_private_key_block_belongs_to_the_curl_before_it(form: str) -> None:
+    text = f'curl https://api.example.com {form.format(block=key_block())} -u admin:Xy7!pw'
+
+    assert curl_passwords(text) == ['Xy7!pw']
+
+
+def test_a_user_flag_after_a_private_key_block_needs_the_curl_on_the_begin_line_or_after_it() -> None:
+    assert curl_passwords(f'curl https://api.example.com\n{key_block()} -u admin:Xy7!pw') == []
+    assert curl_passwords(f'curl https://api.example.com {key_block()}\nsu -u admin:Xy7!pw') == []
+
+
+def test_a_block_whose_begin_line_a_placeholder_borders_ends_the_curl_command() -> None:
+    text = f'curl https://api.example.com {PLACEHOLDER}{key_block()} -u admin:Xy7!pw'
+
+    assert curl_passwords(text) == []
+
+
+def test_a_block_left_after_another_is_replaced_never_joins_more_lines_than_before() -> None:
+    label = 'EC PRIVATE KEY'
+    lines = key_block(label).split('\n')
+    begin, body, end = lines[0], lines[1:-1], lines[-1]
+    text = '\n'.join(
+        [
+            f'[redacted token 1]{begin}',
+            *body,
+            begin,
+            *body,
+            f'{end} curl https://api.example.com',
+            f'[redacted token 2]{begin}',
+            *body,
+            f'{end} -u admin:Xy7!pw',
+        ]
+    )
+    middle_start = text.index(begin, text.index(body[-1]))
+    middle_end = text.index(end) + len(end)
+    redacted = f'{text[:middle_start]}[redacted private key 1]{text[middle_end:]}'
+
+    assert curl_passwords(text) == []
+    assert curl_passwords(redacted) == []
+
+
 # Authorization headers
 
 
@@ -303,8 +354,12 @@ def test_a_placeholder_where_the_value_was_yields_no_position(text: str) -> None
     assert found(text) == []
 
 
-def test_a_connection_password_name_glued_to_a_placeholder_is_no_anchor() -> None:
-    assert found(f'{PLACEHOLDER}password=Xy7!pw') == []
+def test_a_connection_password_name_glued_to_a_placeholder_still_gives_its_position() -> None:
+    text = f'{PLACEHOLDER}password=Xy7!pw'
+    [position] = credential_positions(TextView(text))
+
+    assert text[position.start : position.end] == 'Xy7!pw'
+    assert position.anchors == (len(PLACEHOLDER),)
     assert found(f'{PLACEHOLDER} password=Xy7!pw') == [('Xy7!pw', Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
 
 

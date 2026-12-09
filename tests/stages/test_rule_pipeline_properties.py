@@ -1,5 +1,6 @@
 """Property tests of redaction pipelines made of the built-in rule stages, over generated chat texts."""
 
+import itertools
 from collections.abc import Callable
 from collections.abc import Sequence
 
@@ -19,21 +20,60 @@ from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import default_rules
 from tests.helpers import check_redaction
+from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 from tests.stages.chat_texts import make_connection_string
+from tests.stages.chat_texts import make_value_before_a_spaced_name
+
+STAGES: dict[str, Callable[[], Stage]] = {
+    'private keys': PrivateKeys,
+    'token shapes': TokenShapes,
+    'url credentials': UrlCredentials,
+    'headers': AuthHeaders,
+    'key values': KeyValues,
+    'keywords': Keywords,
+    'entropy': Entropy,
+}
+
+
+def alone(make: Callable[[], Stage]) -> Callable[[], Sequence[Stage]]:
+    return lambda: [make()]
+
+
+def after_private_keys(make: Callable[[], Stage]) -> Callable[[], Sequence[Stage]]:
+    return lambda: [PrivateKeys(), make()]
+
+
+def paired(first: Callable[[], Stage], second: Callable[[], Stage]) -> Callable[[], Sequence[Stage]]:
+    return lambda: [first(), second()]
+
 
 PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
     'default rules': default_rules,
+    **{f'{name} alone': alone(make) for name, make in STAGES.items()},
     'token shapes and keywords': lambda: [TokenShapes(), Keywords()],
     'token shapes and key values': lambda: [TokenShapes(), KeyValues()],
     'token shapes and headers': lambda: [TokenShapes(), AuthHeaders()],
     'token shapes and url credentials': lambda: [TokenShapes(), UrlCredentials()],
-    'private keys and entropy': lambda: [PrivateKeys(), Entropy()],
-    'keywords alone': lambda: [Keywords()],
-    'key values alone': lambda: [KeyValues()],
-    'entropy alone': lambda: [Entropy()],
+    'token shapes and entropy': lambda: [TokenShapes(), Entropy()],
 }
+KEY_BLOCK_PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
+    'default rules': default_rules,
+    'private keys alone': alone(PrivateKeys),
+    **{f'private keys and {name}': after_private_keys(make) for name, make in STAGES.items() if make is not PrivateKeys},
+}
+"""The pipelines a second pass is checked for over texts that hold private key blocks: every pairing of `PrivateKeys`."""
+PAIR_PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
+    'default rules': default_rules,
+    **{
+        f'{first} and {second}': paired(make_first, make_second)
+        for (first, make_first), (second, make_second) in itertools.combinations(STAGES.items(), 2)
+    },
+}
+"""The default rules and every pairing of two rule stages."""
 REDACTORS = {name: Redactor(make()) for name, make in PIPELINES.items()}
+KEY_BLOCK_REDACTORS = {name: Redactor(make()) for name, make in KEY_BLOCK_PIPELINES.items()}
+PAIR_REDACTORS = {name: Redactor(make()) for name, make in PAIR_PIPELINES.items()}
 
 
 KEY_KINDS = {'AccountKey': 'secret', 'SharedAccessKey': 'api key'}
@@ -57,6 +97,40 @@ def test_rule_pipelines_keep_the_invariants_and_a_second_pass_changes_nothing(pi
 
     check_redaction(text, redaction)
     assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize('pipeline', sorted(KEY_BLOCK_REDACTORS))
+@settings(max_examples=100, deadline=None)
+@given(text=chat_texts(key_blocks=True))
+def test_a_second_pass_changes_nothing_over_texts_with_private_key_blocks(pipeline: str, text: str) -> None:
+    redactor = KEY_BLOCK_REDACTORS[pipeline]
+
+    redaction = redactor.redact_with_findings(text)
+
+    check_redaction(text, redaction)
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize('pipeline', sorted(PAIR_REDACTORS))
+@settings(max_examples=100, deadline=None)
+@given(seed=st.integers(0, 2**32))
+def test_a_second_pass_changes_nothing_when_a_secret_stands_in_a_parameter_name_after_a_semicolon(
+    pipeline: str, seed: int
+) -> None:
+    text = make_value_before_a_spaced_name(seed)
+    redactor = PAIR_REDACTORS[pipeline]
+
+    redaction = redactor.redact_with_findings(text)
+
+    check_redaction(text, redaction)
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize('stage', sorted(STAGES))
+@settings(max_examples=100, deadline=None)
+@given(text=chat_texts(key_blocks=True))
+def test_no_rule_stage_reports_anything_beside_a_placeholder(stage: str, text: str) -> None:
+    assert_nothing_reported_beside_a_placeholder(STAGES[stage](), text)
 
 
 @settings(max_examples=300, deadline=None)

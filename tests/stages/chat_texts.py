@@ -95,7 +95,8 @@ WORDS = (
     russian.ADMINISTRATOR,
 )
 
-SEPARATORS = (' ', ' ', ' ', '\n', ', ', ': ', '=', ' - ', ' — ', '`', '"', "'", '. ', ':', ' / ')
+SEPARATORS = (' ', ' ', ' ', '\n', ', ', ': ', '=', ' - ', ' — ', '`', '"', "'", '. ', ':', ' / ', '', '', '')
+"""What stands between two fragments; the empty separator glues them, as pasted text sometimes has it."""
 
 GLUED_ANCHORS = (
     'Authorization: Bearer ',
@@ -233,9 +234,36 @@ def make_connection_string(seed: int) -> tuple[str, str, str]:
     return template.format(secret=secret), template, secret
 
 
+def make_provider_token(seed: int) -> str:
+    """Make a token of a built-in shape, so two glued fragments are often two glued provider tokens.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        The token.
+    """
+    rng = random.Random(seed)
+    return synth.make_token(rng.choice(SHAPES), rng)
+
+
+def make_key_block(seed: int) -> str:
+    """Make a private key block, with or without its END line.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        The block.
+    """
+    rng = random.Random(seed)
+    return synth.make_pem_block(rng, rng.choice(synth.PEM_LABELS), size=rng.choice([48, 96]), terminated=rng.random() < 0.7)
+
+
 FRAGMENTS = st.one_of(
     st.sampled_from(WORDS),
     st.integers(0, 2**32).map(make_secret),
+    st.integers(0, 2**32).map(make_provider_token),
     st.integers(0, 2**32).map(make_glued),
     st.integers(0, 2**32).map(make_link),
     st.integers(0, 2**32).map(lambda seed: make_connection_string(seed)[0]),
@@ -244,26 +272,122 @@ FRAGMENTS = st.one_of(
 )
 
 
-def assert_no_span_touches_a_placeholder(stage: Stage, text: str) -> None:
-    """Assert that a rule stage reports nothing that overlaps or borders a placeholder in a text.
+CAPITALIZED_SHAPES = tuple(shape for shape in SHAPES if shape.prefixes and all(p[0].isupper() for p in shape.prefixes))
+"""The shapes whose tokens open with a capital letter, as a later word of a spaced parameter name does."""
+LOWERCASE_SHAPES = tuple(shape for shape in SHAPES if shape.prefixes and all(p[0].islower() for p in shape.prefixes))
+
+NAMED_VALUE_NAMES = ('Pass', 'Password', 'pwd', 'DB_PASSWORD', 'api_key', 'token', 'secret', 'Server')
+NAME_WORDS = ('h', 'x', 'user', 'my', 'initial', 'persist', 'security', 'App', 'Initial', 'Data', 'Source', 'Security', 'ID')
+"""Words of a parameter name of several words: lowercase, capitalized, and the words of documented names."""
+NAME_LEADS = ('', 'see ', 'Server=db.example.com;', 'config: ')
+NAME_TAILS = ('=', '=x', '=1;', '', ' =', '= value', ' and more')
+NAME_WRAPS = ('{}', '{}', '"{}"', '`{}`')
+
+
+def make_name_secret(rng: random.Random) -> str:
+    """Make a secret that may stand as a word of a parameter name: a token or a key with `=` padding.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        A capitalized or lowercase provider token, or a capitalized or lowercase key that ends in `=`.
+    """
+    choice = rng.randrange(4)
+    if choice == 0:
+        return synth.make_token(rng.choice(CAPITALIZED_SHAPES), rng)
+    if choice == 1:
+        return synth.make_token(rng.choice(LOWERCASE_SHAPES), rng)
+    first = rng.choice(synth.UPPER if choice == 2 else 'abcdefghijklmnopqrstuvwxyz')
+    return first + synth.random_string(rng, rng.choice([synth.ALNUM, synth.BASE64]), 42) + '='
+
+
+def make_value_before_a_spaced_name(seed: int) -> str:
+    """Make a named value, a `;`, and a parameter name of one to three words with a secret at one word position.
+
+    The `;` starts a parameter when the words and the secret read as a name of several words and an
+    `=` follows, so the first pass ends the value there, while a second pass reads the placeholder of
+    the secret in place of that word.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        The text, sometimes quoted.
+    """
+    rng = random.Random(seed)
+    value = synth.random_string(rng, synth.ALNUM, rng.randint(3, 14))
+    words = [rng.choice(NAME_WORDS) for _ in range(rng.randint(1, 3))]
+    words.insert(rng.randint(0, len(words)), make_name_secret(rng))
+    text = f'{rng.choice(NAME_LEADS)}{rng.choice(NAMED_VALUE_NAMES)}={value};{" ".join(words)}{rng.choice(NAME_TAILS)}'
+    return rng.choice(NAME_WRAPS).format(text)
+
+
+KEY_FRAGMENTS = FRAGMENTS | st.integers(0, 2**32).map(make_key_block)
+"""The fragments with private key blocks among them."""
+
+_TOKEN_STOPS = frozenset(' \t\r\n\f\v`"\'')
+
+
+def closed_characters(text: str) -> set[int]:
+    """Return the offsets of the placeholders of a text and of the token characters glued to them.
+
+    The token characters glued to a placeholder are the run of characters other than whitespace,
+    backticks, quotes and placeholders that reaches it from either side.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The offsets.
+    """
+    placeholders = [(start, end) for start, end, _, _ in DEFAULT_PLACEHOLDER.finditer(text)]
+    inside = {offset for start, end in placeholders for offset in range(start, end)}
+    closed = set(inside)
+
+    def glued(offset: int) -> bool:
+        if not 0 <= offset < len(text) or offset in inside:
+            return False
+        return not text[offset].isspace() and text[offset] not in _TOKEN_STOPS
+
+    for start, end in placeholders:
+        before = start - 1
+        while glued(before):
+            closed.add(before)
+            before -= 1
+        after = end
+        while glued(after):
+            closed.add(after)
+            after += 1
+    return closed
+
+
+def assert_nothing_reported_beside_a_placeholder(stage: Stage, text: str) -> None:
+    """Assert that a rule stage reports nothing that touches a placeholder or lies in a token one borders.
 
     Args:
         stage: The stage.
         text: The text.
     """
     placeholders = [(start, end) for start, end, _, _ in DEFAULT_PLACEHOLDER.finditer(text)]
+    closed = closed_characters(text)
     for span in stage.detect(text):
         assert all(span.end < start or span.start > end for start, end in placeholders), (span, text)
+        assert not closed.intersection(range(span.start, span.end)), (span, text)
 
 
 @st.composite
-def chat_texts(draw: st.DrawFn) -> str:
-    """Draw a chat-like text: fragments joined by spaces, line breaks, separators and quotes.
+def chat_texts(draw: st.DrawFn, *, key_blocks: bool = False) -> str:
+    """Draw a chat-like text: fragments joined by spaces, line breaks, separators and quotes, or glued.
+
+    Args:
+        draw: The Hypothesis draw function.
+        key_blocks: Whether private key blocks are among the fragments.
 
     Returns:
         The text.
     """
-    fragments = draw(st.lists(FRAGMENTS, min_size=1, max_size=14))
+    fragments = draw(st.lists(KEY_FRAGMENTS if key_blocks else FRAGMENTS, min_size=1, max_size=14))
     parts = [fragments[0]]
     for fragment in fragments[1:]:
         parts.extend((draw(st.sampled_from(SEPARATORS)), fragment))

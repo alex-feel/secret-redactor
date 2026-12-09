@@ -12,7 +12,7 @@ from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
 from secret_redactor.stages import KeyValues
 from secret_redactor.stages import NamingWords
-from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
+from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 
 VALUE = synth.make_password(random.Random(21), 14)
@@ -128,6 +128,15 @@ def test_a_name_in_a_token_cut_by_a_placeholder_anchors_nothing() -> None:
     assert found(f'DB_PASSWORD=[redacted password 1] API_KEY={VALUE}') == [(VALUE, Kind.API_KEY)]
 
 
+@pytest.mark.parametrize(
+    'template',
+    ['password: Ab9#kL4mQ2;Server=db{}', 'API_KEY: Xy7#mQ2kL4=cache.example.net:6380,password=Ab9#kL4,ssl=True{}'],
+)
+def test_a_value_in_a_token_a_placeholder_borders_is_not_reported(template: str) -> None:
+    assert found(template.format('[redacted token 1]')) == []
+    assert found(template.format(' [redacted token 1]'))
+
+
 def test_min_length_is_a_setting() -> None:
     assert found('PASSWORD=abc12') == []
     assert found('PASSWORD=abc12', KeyValues(min_length=5)) == [('abc12', Kind.PASSWORD)]
@@ -166,5 +175,5 @@ def test_connection_string_parameters_give_their_value_alone(text: str, value: s
 
 @settings(max_examples=200, deadline=None)
 @given(chat_texts())
-def test_no_span_touches_a_placeholder(text: str) -> None:
-    assert_no_span_touches_a_placeholder(KeyValues(), text)
+def test_nothing_is_reported_beside_a_placeholder(text: str) -> None:
+    assert_nothing_reported_beside_a_placeholder(KeyValues(), text)

@@ -10,8 +10,8 @@ import pytest
 from benchmark import synth
 from secret_redactor._types import Kind
 from secret_redactor.stages import TokenShape
+from secret_redactor.stages import _key_blocks
 from secret_redactor.stages import builtin_token_shapes
-from secret_redactor.stages import private_keys
 from secret_redactor.stages._token_shapes_data import KIND_OVERRIDES
 from secret_redactor.stages._token_shapes_data import STRUCTURAL_SHAPES
 from secret_redactor.stages._token_shapes_data import shape_kind
@@ -132,7 +132,7 @@ def test_pattern_passes_the_shape_lint(shape: TokenShape) -> None:
 
 @pytest.mark.parametrize('name', ['_MARKER', '_BASE64_LINE', '_HEADER_LINE', '_GLUED_BODY'])
 def test_private_key_patterns_pass_the_shape_lint(name: str) -> None:
-    pattern: re.Pattern[str] = getattr(private_keys, name)
+    pattern: re.Pattern[str] = getattr(_key_blocks, name)
     assert lint_violations(pattern.pattern) == []
 
 

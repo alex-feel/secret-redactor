@@ -12,9 +12,14 @@ from collections.abc import Callable
 import pytest
 
 from benchmark import synth
+from secret_redactor import Kind
+from secret_redactor import PlaceholderFormat
 from secret_redactor import Redactor
 from secret_redactor import Span
+from secret_redactor import Stage
+from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
+from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import builtin_token_shapes
 from secret_redactor.stages import default_rules
 from tests.helpers import FakeStage
@@ -177,6 +182,187 @@ def test_second_pass_changes_nothing() -> None:
 
         assert redactor.redact(once) == once, text
     assert redactor.redact(texts[1]).startswith('password [redacted token 1] `')
+
+
+def token_of(shape_id: str, rng: random.Random) -> str:
+    return synth.make_token(next(shape for shape in builtin_token_shapes() if shape.id == shape_id), rng)
+
+
+def test_second_pass_changes_nothing_for_glued_provider_tokens() -> None:
+    shapes = builtin_token_shapes()
+    redactors = [Redactor(default_rules()), Redactor([TokenShapes()])]
+    for first in shapes:
+        for second in shapes:
+            rng = random.Random(f'{SEED}-{first.id}-{second.id}')
+            text = synth.make_token(first, rng) + synth.make_token(second, rng)
+            for redactor in redactors:
+                once = redactor.redact(text)
+
+                assert redactor.redact(once) == once, (first.id, second.id)
+
+
+def test_first_pass_over_glued_provider_tokens_is_pinned() -> None:
+    rng = random.Random(SEED)
+    access_key, bot_token = token_of('aws-access-token', rng), token_of('telegram-bot-token', rng)
+    first_pat, second_pat = token_of('github-pat', rng), token_of('github-pat', rng)
+    jwt, gitlab = token_of('jwt', rng), token_of('gitlab-pat', rng)
+    api_key, webhook = token_of('openai-api-key', rng), token_of('slack-webhook-url', rng)
+    redactor = Redactor(default_rules())
+    expected = {
+        f'{access_key}{bot_token}': f'{access_key}[redacted token 1]',
+        f'{api_key}{webhook}': f'{api_key}[redacted token 1]',
+        f'{first_pat}{second_pat}': '[redacted token 1]',
+        f'{jwt}{gitlab}': '[redacted token 1]',
+        f'key {access_key} then {bot_token}.': 'key [redacted token 1] then [redacted token 2].',
+        f'Authorization: Bearer {jwt}{gitlab}': 'Authorization: Bearer [redacted token 1]',
+    }
+
+    for text, redacted in expected.items():
+        assert redactor.redact(text) == redacted, text
+        assert redactor.redact(redacted) == redacted, text
+
+
+def test_a_secret_glued_to_a_placeholder_is_left_to_other_stages() -> None:
+    rng = random.Random(SEED)
+    token = token_of('github-pat', rng)
+    redactor = Redactor(default_rules())
+
+    assert redactor.redact(f'see [redacted token 1]{token}') == f'see [redacted token 1]{token}'
+    assert redactor.redact(f'see [redacted token 1] {token}') == 'see [redacted token 1] [redacted token 2]'
+
+
+NAME_PIPELINES: dict[str, Callable[[], list[Stage]]] = {
+    'default rules': default_rules,
+    'token shapes and keywords': lambda: [TokenShapes(), Keywords()],
+    'token shapes and key values': lambda: [TokenShapes(), KeyValues()],
+}
+
+
+@pytest.mark.parametrize('pipeline', sorted(NAME_PIPELINES))
+@pytest.mark.parametrize(
+    'template',
+    [
+        'Pass=chae;h {token}=',
+        'Pass=chae;h {token}=x',
+        'Pass=chae;h Source {token}=',
+        'secret=chae;App {token}= value',
+        '"Server=db.example.com;Pass=chae;h {token}=x"',
+        '`Server=db.example.com;Pass=chae;h {token}=x`',
+    ],
+)
+def test_a_value_before_a_parameter_name_that_holds_a_secret_keeps_its_first_pass(pipeline: str, template: str) -> None:
+    token = token_of('gitlab-rrt', random.Random(SEED))
+    redactor = Redactor(NAME_PIPELINES[pipeline]())
+
+    once = redactor.redact(template.format(token=token))
+
+    assert once == template.format(token='[redacted token 1]')
+    assert redactor.redact(once) == once
+
+
+def test_a_value_before_a_semicolon_whose_name_reaches_its_equals_sign_before_a_placeholder_is_found() -> None:
+    redactor = Redactor(default_rules())
+    text = 'Server=db.example.com;Password=Xy7pw9Kq2;User ID=[redacted password 1]'
+
+    once = redactor.redact(text)
+
+    assert once == 'Server=db.example.com;Password=[redacted password 2];User ID=[redacted password 1]'
+    assert redactor.redact(once) == once
+
+
+def test_a_value_before_a_semicolon_whose_name_runs_into_a_placeholder_is_left_to_other_stages() -> None:
+    redactor = Redactor(default_rules())
+    text = 'Server=db.example.com;Password=Xy7pw9Kq2;h [redacted token 1]=x'
+
+    assert redactor.redact(text) == text
+    assert redactor.redact(text.replace(';h ', ';h So')) == text.replace(';h ', ';h So')
+
+
+def test_a_value_before_a_semicolon_whose_words_cannot_begin_a_name_before_a_placeholder_is_found() -> None:
+    redactor = Redactor(default_rules())
+    text = 'Server=db.example.com;Password=Xy7pw9Kq2;h lo[redacted token 1]=x'
+
+    once = redactor.redact(text)
+
+    assert once == 'Server=db.example.com;Password=[redacted password 1] lo[redacted token 1]=x'
+    assert redactor.redact(once) == once
+
+
+@pytest.mark.parametrize('pipeline', sorted(NAME_PIPELINES))
+@pytest.mark.parametrize('glued', ['lo', 'So'])
+def test_a_secret_glued_behind_part_of_a_word_of_a_parameter_name_keeps_its_first_pass(pipeline: str, glued: str) -> None:
+    token = token_of('gitlab-rrt', random.Random(SEED))
+    redactor = Redactor(NAME_PIPELINES[pipeline]())
+
+    once = redactor.redact(f'Pass=Xy7pw9Kq2;h {glued}{token}=x')
+
+    assert token not in once
+    assert redactor.redact(once) == once
+
+
+@pytest.mark.parametrize('template', ['Pass=chae;h {key}=', 'Pass=chae;h Source {key}=x', 'secret=chae;App {key}= value'])
+def test_a_placeholder_of_any_form_ends_the_parameter_name_that_runs_into_it(template: str) -> None:
+    form = PlaceholderFormat('Redacted{kind}No{n}x')
+    key = token_of('twilio-api-key', random.Random(SEED))
+    redactor = Redactor(default_rules(placeholder=form), placeholder=form)
+
+    once = redactor.redact(template.format(key=key))
+
+    assert once == template.format(key='Redactedapi keyNo1x')
+    assert redactor.redact(once) == once
+
+
+def block_and_password() -> tuple[str, str]:
+    rng = random.Random(SEED)
+    return synth.make_pem_block(rng, 'RSA PRIVATE KEY', size=96), synth.make_password(rng, 14, alphabet=synth.ALNUM)
+
+
+@pytest.mark.parametrize('form', ['{block}', '--key "{block}"'])
+def test_a_private_key_block_counts_as_one_line_where_a_curl_command_starts(form: str) -> None:
+    block, password = block_and_password()
+    text = f'curl https://api.example.com {form.format(block=block)} -u admin:{password}'
+    redactor = Redactor(default_rules())
+
+    redaction = redactor.redact_with_findings(text)
+
+    found = [(text[finding.start : finding.end], finding.kind) for finding in redaction.findings]
+    assert found == [(block, Kind.PRIVATE_KEY), (password, Kind.PASSWORD)]
+    placeholder = form.format(block='[redacted private key 1]')
+    assert redaction.text == f'curl https://api.example.com {placeholder} -u admin:[redacted password 1]'
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize(
+    ('template', 'redacted'),
+    [
+        (
+            'curl https://api.example.com\n{block} -u admin:{password}',
+            'curl https://api.example.com\n[redacted private key 1] -u admin:[redacted secret 1]',
+        ),
+        ('SSH_KEY="{block}"\npassword {password}', 'SSH_KEY="[redacted private key 1]"\npassword [redacted password 1]'),
+        (
+            'export SSH_KEY="{block}" and the password {password}',
+            'export SSH_KEY="[redacted private key 1]" and the password [redacted password 1]',
+        ),
+        (
+            'here is the key:\n{block}\nthanks, the password is {password}',
+            'here is the key:\n[redacted private key 1]\nthanks, the password is [redacted password 1]',
+        ),
+        (
+            '[the key](https://example.com/{block}) password: {password}',
+            '[the key](https://example.com/[redacted private key 1]) password: [redacted password 1]',
+        ),
+        ('curl https://api.example.com\n-u admin:{password}', 'curl https://api.example.com\n-u admin:{password}'),
+    ],
+)
+def test_every_other_reading_around_a_private_key_block_keeps_its_lines(template: str, redacted: str) -> None:
+    block, password = block_and_password()
+    redactor = Redactor(default_rules())
+
+    once = redactor.redact(template.format(block=block, password=password))
+
+    assert once == redacted.format(password=password)
+    assert redactor.redact(once) == once
 
 
 def test_no_built_in_time_bound() -> None:
