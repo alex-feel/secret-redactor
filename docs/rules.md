@@ -185,7 +185,7 @@ The costs that remain:
 
 - a raw password whose part before its first `/`, `?` or `#`, or before a `;` that starts a parameter, is all digits reads as a port;
 - a raw password whose piece between an `@` and its first `/`, `?` or `#` can be a host ends the userinfo at that `@`, as `app:...@db2/...` does;
-- a URL with an empty port and an `@` later in its token, as in `https://example.com:/a@b.example.org`, reads as holding a userinfo;
+- a URL without a userinfo whose authority is a list of hosts or has an empty or non-numeric port reads as holding a userinfo when an `@` that a host follows stands later in its list item, so the finding covers its hosts, path and query up to that `@`, as in `https://example.com:/a@b.example.org` and `mongodb://h1:27017,h2:27017/db?appName=x@y.example`;
 - when the host after the `@` of a password is a list of hosts, is empty, or has an empty or non-numeric port, and an `@` that a host follows stands later in the same list item, the userinfo runs to that later `@`, so the finding also covers the hosts, path and query before it, as in `mongodb://app:...@h1:27017,h2:27017/db?appName=x@y.example`;
 - after a raw password, a later parameter of the same token whose value holds an `@` that a host follows is taken into the password, as in `NAME=scheme://app:...@db.example.com/orders;Contact=a@b.example.com`, where the finding runs to `Contact=a`. The search for the later `@` does not stop at a `;` that starts a parameter, because a raw password may hold `@word;name=`, as in `NAME=s://app:...@abc;x=1@db.example.com`, which is found whole; a password cut short leaves part of it in the text, while a wider mask hides a little more than it needs to.
 
