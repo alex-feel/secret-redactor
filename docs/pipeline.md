@@ -1,6 +1,6 @@
 # The pipeline
 
-A `Redactor` runs a list of steps over a text and replaces what they find. This page explains how the steps combine: their order, union, the three combinators `veto`, `confirm` and `widen`, how a region gets its kind, and what happens to a value that occurs more than once.
+A `Redactor` runs a list of steps over a text and replaces what they find. This page explains how the steps combine: their order, union, the three combinators `veto`, `confirm` and `widen`, how a region gets its kind, and what happens to a value that occurs more than once. It ends with a complete example that builds a pipeline of your own.
 
 ## Steps
 
@@ -85,3 +85,85 @@ So the list order decides between two specific kinds, and you control it. The re
 ## Repeated values
 
 When a value found somewhere occurs again elsewhere in the text, the other occurrences are replaced with the same placeholder, even where no stage flagged them. Such a copy region reports empty `stages`. A copy is taken only when it does not overlap a placeholder or another region, when no letter or digit touches it on either side, and when the value has at least `min_repeat_length` characters. Values are processed longest first, so a copy of a longer value is never cut by a copy of a shorter one. [Placeholders](placeholders.md) explains the setting and its default.
+
+## A pipeline under full control
+
+`Redactor.default` and `default_steps` cover the common case. When you need more, build the stages yourself and list them in the order you want. The example below adds a rule stage of your own and a second model to the default model and the built-in rules, and it uses the order, a veto and a confirmation. It ships with the repository as `examples/custom_pipeline.py`:
+
+```python
+"""A pipeline under full control: a custom rule, a second model, an order, a veto and a confirmation."""
+
+import re
+
+from secret_redactor import Kind
+from secret_redactor import Redactor
+from secret_redactor import Span
+from secret_redactor import confirm
+from secret_redactor import veto
+from secret_redactor import widen
+from secret_redactor.stages import Allowlist
+from secret_redactor.stages import NewmeanStage
+from secret_redactor.stages import default_rules
+from secret_redactor.stages.transformers import TransformersTokenClassifier
+
+
+class AcmeKeys:
+    """Finds keys of a made-up internal format: acme_live_ followed by 32 hex digits."""
+
+    name = 'acme-keys'
+    _pattern = re.compile(r'(?<![A-Za-z0-9_])acme_live_[0-9a-f]{32}(?![A-Za-z0-9_])', re.ASCII)
+
+    def detect(self, text: str) -> list[Span]:
+        """Find the keys in text.
+
+        Returns:
+            One span per key.
+        """
+        return [Span(m.start(), m.end(), Kind.API_KEY) for m in self._pattern.finditer(text)]
+
+
+def redact_with_two_models(text: str, base_dir: str, second_dir: str) -> str:
+    """Redact text with the default model, a second model it must confirm, a custom rule and the built-in rules.
+
+    Args:
+        text: The text to redact.
+        base_dir: The directory that holds the default model's files.
+        second_dir: The directory that holds a token-classification model saved by transformers.
+
+    Returns:
+        The text with every secret replaced by its placeholder.
+    """
+    labels = {'PASSWORD': Kind.PASSWORD, 'AUTH_TOKEN': Kind.TOKEN, 'SECRET_KEY': Kind.API_KEY}
+    with NewmeanStage(base_dir) as base, TransformersTokenClassifier(second_dir, labels=labels) as second:
+        redactor = Redactor(
+            [
+                AcmeKeys(),  # first: its kind wins ties between specific kinds
+                veto(widen(base), by=Allowlist()),  # harmless shapes are cut out of the model's findings
+                confirm(second, by=base),  # the second model counts only where the first agrees
+                *default_rules(),
+            ]
+        )
+        return redactor.redact(text)
+
+
+if __name__ == '__main__':
+    print(redact_with_two_models(input(), 'models/pii-large', 'models/second-model'))
+```
+
+What each step does:
+
+- `AcmeKeys` is a stage of your own: a `name` and a `detect` method that returns spans of the text it was given. The key format is made up for the example and belongs to no real provider. The stage is the first step, so when it and a later step name different specific kinds for one value, its kind wins. [Writing a stage](stages.md) describes the contract a stage keeps.
+- `veto(widen(base), by=Allowlist())` takes the default model's findings, grows each to the token components it touches, and cuts out the harmless shapes the allowlist marks, such as commit ids and the hosts and paths of URLs. The veto changes only this step, so it never removes what the custom stage or a rule stage finds.
+- `confirm(second, by=base)` keeps a finding of the second model only where the default model finds at least one of its characters too. The default model appears twice in the list and still runs once per call.
+- `*default_rules()` adds the built-in rule stages, each a step of its own.
+
+The second model is a `TransformersTokenClassifier`, which needs the `transformers` extra. The label names in `labels` are names a third-party token-classification model may carry; use the names its `config.json` gives in `id2label`, without the `B-` or `I-` prefix. The stage drops every label the mapping leaves out, so a model that also tags personal data reports only the labels you map. [Models](models.md#the-transformers-stage) describes the stage and its settings.
+
+The `with` statement closes both model stages when the function returns. A redactor closes only the stages `Redactor.default` created, so the stages you build are yours to close. The function loads both models on every call so that it stands on its own; a service builds the stages and the redactor once and shares them across calls.
+
+To run the example as a script, fetch the default model into `models/pii-large`, save the second model into `models/second-model`, and pass a text on standard input:
+
+```text
+python -m secret_redactor fetch-model models/pii-large
+python examples/custom_pipeline.py
+```
