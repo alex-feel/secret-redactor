@@ -202,9 +202,11 @@ def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None
     the userinfo runs to the last `@` that a host with an optional numeric port follows, the host
     running up to a `/`, `?`, `#`, `;` or `end`. The search for that `@` reaches from the end of the
     standard authority to `end` and no further: `TextView` passes the end of the URL's item in a list
-    of URLs, the next `;` or `,` that a URL start follows outside the URL's query and fragment, or
-    else the end of the token piece, so the search passes a `;` that starts a parameter and stops
-    only at the next URL of a list. When no such
+    of URLs, the next `;` or `,` that a URL start follows, or else the end of the token piece, so the
+    search passes a `;` that starts a parameter and stops at the next URL of a list. A separator in
+    a query or fragment that already holds a URL ends no item, so after such a query, as in
+    `amqp://user:p/w@h1/v?next=https://a.example.com/x,amqp://...`, the search reaches the end of
+    the token piece. When no such
     `@` stands after the authority, the standard reading stands. A userinfo without a password always
     keeps the standard reading, because a version or revision follows such URLs after an `@`, as in
     `git+ssh://git@github.com:org/repo.git@v1.2`.

@@ -518,6 +518,18 @@ def test_a_list_separator_in_the_query_of_a_url_starts_no_list(separator: str) -
     assert positions(text) == [('Zr4', Kind.TOKEN, CredentialSource.QUERY)]
 
 
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('REDIS_URLS=redis://:Xy7@h1:6379/0?ssl=true,redis://:Q2w@h2:6379/0', ['Xy7', 'Q2w']),
+        ('amqp://user:p/w@h1/v?x=1,amqp://user:Q2w@h2', ['p/w', 'Q2w']),
+        ('amqp://u:Xy7@h1/v#x;amqp://u:a@!b/c@h2/v?y=1,amqp://u:Zr4@h3', ['Xy7', 'a@!b/c', 'Zr4']),
+    ],
+)
+def test_a_separator_after_a_query_that_holds_no_url_ends_the_list_item_and_its_search(text: str, expected: list[str]) -> None:
+    assert positions(text) == [(password, Kind.PASSWORD, CredentialSource.USERINFO) for password in expected]
+
+
 def test_a_question_mark_in_a_password_pasted_as_typed_leaves_its_list_item_ending_at_the_separator() -> None:
     text = 'amqp://user:p?w@h1:5672,amqp://user:Q2w@h2:5672'
 

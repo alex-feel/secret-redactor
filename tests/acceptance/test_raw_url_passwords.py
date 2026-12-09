@@ -218,6 +218,9 @@ URL_LISTS = [
     'REDIS_URLS=redis://:{0}@h1:6379,redis://:{1}@h2:6379',
     'servers=nats://user:{0}@n1:4222,nats://user:{1}@n2:4222',
     'hosts: [https://u:{0}@h1:9200,https://u:{1}@h2:9200]',
+    'redis://:{0}@h1:6379/0?ssl=true,redis://:{1}@h2:6379/0',
+    "broker_url = 'rediss://:{0}@h1:6380/0?ssl_cert_reqs=required;rediss://:{1}@h2:6380/0?ssl_cert_reqs=required'",
+    'amqp://u:{0}@h1/v#x,amqp://u:{1}@h2/v?heartbeat=30;amqp://u:{2}@h3/v',
 ]
 """Tokens that hold a list of URLs joined by `,` or `;`, in the forms brokers and clients document."""
 
@@ -245,6 +248,7 @@ def test_every_password_of_a_list_of_urls_is_masked_and_nothing_else(template: s
     [
         'amqp://user:{0}@host1:5672,amqp://user:{1}@host2:5672',
         'amqp://u:{0}@h1:5672//;amqp://u:{1}@h2:5672//',
+        'amqp://user:{0}@h1/v?x=1,amqp://user:{1}@h2',
     ],
 )
 def test_a_password_pasted_as_typed_in_a_list_of_urls_is_masked_whole_in_its_own_item(template: str) -> None:
@@ -257,12 +261,21 @@ def test_a_password_pasted_as_typed_in_a_list_of_urls_is_masked_whole_in_its_own
             assert redactor.redact(text) == redacted_list(template), text
 
 
-def test_a_password_holding_a_slash_in_the_first_url_of_a_list_is_masked_alone() -> None:
-    text = 'amqp://user:p/w@host1:5672,amqp://user:Q2w8kLm4@host2:5672'
-
-    assert Redactor(default_rules()).redact(text) == (
-        'amqp://user:[redacted password 1]@host1:5672,amqp://user:[redacted password 2]@host2:5672'
-    )
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (
+            'amqp://user:p/w@host1:5672,amqp://user:Q2w8kLm4@host2:5672',
+            'amqp://user:[redacted password 1]@host1:5672,amqp://user:[redacted password 2]@host2:5672',
+        ),
+        (
+            'amqp://user:p/w@h1/v?x=1,amqp://user:Q2w8kLm4@h2',
+            'amqp://user:[redacted password 1]@h1/v?x=1,amqp://user:[redacted password 2]@h2',
+        ),
+    ],
+)
+def test_a_password_holding_a_slash_in_the_first_url_of_a_list_is_masked_alone(text: str, expected: str) -> None:
+    assert Redactor(default_rules()).redact(text) == expected
 
 
 @pytest.mark.parametrize(
@@ -303,6 +316,20 @@ def test_a_password_pasted_as_typed_holding_a_parameter_after_an_at_sign_is_mask
 def test_a_later_parameter_whose_value_holds_an_at_sign_a_host_follows_joins_a_password_pasted_as_typed(
     text: str, expected: str
 ) -> None:
+    assert Redactor(default_rules()).redact(text) == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (
+            'https://example.com/cb?next=https://a.example.com/x,amqp://user:Q2w8kLm4@h2',
+            'https://example.com/cb?next=https://a.example.com/x,amqp://user:Q2w8kLm4@h2',
+        ),
+        ('amqp://user:p/w@h1/v?next=https://a.example.com/x,amqp://user:Q2w8kLm4@h2', 'amqp://user:[redacted password 1]@h2'),
+    ],
+)
+def test_a_url_after_a_query_value_that_holds_a_url_stays_part_of_the_url_around_it(text: str, expected: str) -> None:
     assert Redactor(default_rules()).redact(text) == expected
 
 

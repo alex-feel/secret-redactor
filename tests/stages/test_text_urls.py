@@ -488,9 +488,49 @@ def test_each_url_of_a_list_reads_its_password_pasted_as_typed_by_itself() -> No
         'https://example.com/a|https://example.org/b',
         'https://example.com/a,b;c=https://example.org/d',
         'mysql://app:Xy7@db.example.com;password=Q2w',
-        'redis://:Xy7@h1:6379/0?ssl=true,redis://:Q2w@h2:6379/0',
+        'https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y',
         'https://example.com/cb#next=https://a.example.com/x;https://b.example.com/y',
     ],
 )
 def test_a_url_after_any_other_separator_stays_part_of_the_url_around_it(text: str) -> None:
     assert [part[0] for part in url_parts(text)] == [text]
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (
+            'redis://:Xy7@h1:6379/0?ssl=true,redis://:Q2w@h2:6379/0',
+            [
+                ('redis://:Xy7@h1:6379/0?ssl=true', None, 'Xy7', 'h1', '6379'),
+                ('redis://:Q2w@h2:6379/0', None, 'Q2w', 'h2', '6379'),
+            ],
+        ),
+        (
+            'rediss://:Xy7@h1:6380/0?ssl_cert_reqs=required;rediss://:Q2w@h2:6380/0?ssl_cert_reqs=required',
+            [
+                ('rediss://:Xy7@h1:6380/0?ssl_cert_reqs=required', None, 'Xy7', 'h1', '6380'),
+                ('rediss://:Q2w@h2:6380/0?ssl_cert_reqs=required', None, 'Q2w', 'h2', '6380'),
+            ],
+        ),
+        (
+            'amqp://user:p/w@h1/v?x=1,amqp://user:Q2w@h2',
+            [
+                ('amqp://user:p/w@h1/v?x=1', 'user', 'p/w', 'h1', None),
+                ('amqp://user:Q2w@h2', 'user', 'Q2w', 'h2', None),
+            ],
+        ),
+        (
+            'https://u:Xy7@h1/a#x,https://u:Q2w@h2/b?c=d;https://u:Zr4@h3',
+            [
+                ('https://u:Xy7@h1/a#x', 'u', 'Xy7', 'h1', None),
+                ('https://u:Q2w@h2/b?c=d', 'u', 'Q2w', 'h2', None),
+                ('https://u:Zr4@h3', 'u', 'Zr4', 'h3', None),
+            ],
+        ),
+    ],
+)
+def test_a_separator_after_a_query_or_fragment_that_holds_no_url_ends_the_list_item(
+    text: str, expected: list[tuple[str | None, ...]]
+) -> None:
+    assert url_parts(text) == expected

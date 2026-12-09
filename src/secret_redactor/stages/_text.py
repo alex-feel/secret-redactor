@@ -265,12 +265,15 @@ def _list_item(text: str, url_start: int, end: int) -> tuple[int, int]:
 
     A token may hold a list of URLs, as in the broker list
     `amqp://user:...@h1:5672//;amqp://user:...@h2:5672//` or a comma-separated address list. The
-    first `;` or `,` that a URL start (`starts_url`) follows right after ends the item, unless it
-    stands in the query or fragment of the item's URL, after the userinfo that `userinfo_end` reads
-    up to it: a URL there is part of a parameter value, as in
+    first `;` or `,` that a URL start (`starts_url`) follows right after ends the item, also after a
+    query or fragment of the item's URL, as in `redis://:...@h1:6379/0?ssl=true,redis://:...@h2:6379/0`,
+    unless that query or fragment, after the userinfo that `userinfo_end` reads up to the
+    separator, already holds a URL: the URLs after the separator then continue a list inside a
+    parameter value, as in
     `https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token=...`, so the
-    item then runs to `end`. A URL after any other character, such as `=`, `/`, `?` or `&` in a
-    redirect parameter or an archive path, stays part of the item around it.
+    item runs to `end`, and the URLs and any password after it are read as part of it. A URL after
+    any other character, such as `=`, `/`, `?` or `&` in a redirect parameter or an archive path,
+    stays part of the item around it.
 
     Args:
         text: The text holding the list.
@@ -287,7 +290,7 @@ def _list_item(text: str, url_start: int, end: int) -> tuple[int, int]:
         host_at = _connection.last_host_at(text, url_start, item_end)
         at = _connection.userinfo_end(text, url_start, item_end, host_at)
         after_userinfo = max(text.index('://', url_start, item_end) + 3, at + 1)
-        if _first_of(text, '?#', after_userinfo, item_end) == item_end:
+        if find_url(text, _first_of(text, '?#', after_userinfo, item_end), item_end) is None:
             return item_end, host_at
     return end, _connection.last_host_at(text, url_start, end)
 
@@ -473,7 +476,8 @@ class TextView:
             placeholder characters, sorted.
         urls: The URLs, sorted. A URL starts at its scheme inside a token piece (`split_markdown`)
             and runs to the end of its item in a list of URLs, which a `;` or `,` that a URL start
-            follows outside the URL's query and fragment ends, or to the end of the piece; a URL
+            follows ends unless it stands in a query or fragment that already holds a URL
+            (`_list_item`), or to the end of the piece; a URL
             that is a connection-string parameter value ends where the next parameter starts
             (`url_value_end`).
     """
