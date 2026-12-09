@@ -204,7 +204,7 @@ def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None
     and port followed by parameters; an authority with no `@` also counts as one when it is empty),
     the userinfo runs to the last `@` that a host with an optional numeric port follows, the host
     running up to a `/`, `?`, `#`, `;` or `end`. The search for that `@` reaches from the end of the
-    standard authority to `end` and no further: `TextView` passes the end of the URL's item in a list
+    standard authority to `end` and no further: `urls_in_piece` passes the end of the URL's item in a list
     of URLs, the next `;` or `,` that a URL start follows, or else the end of the token piece, so the
     search passes a `;` that starts a parameter and stops at the next URL of a list. A separator in
     a query or fragment that a later `&name=` of the piece continues ends no item, so before such
