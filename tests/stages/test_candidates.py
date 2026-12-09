@@ -255,6 +255,9 @@ def test_a_label_may_open_in_an_earlier_token(text: str, expected: list[str]) ->
         ('[a](b', ['a', 'b']),
         ('[a\nb](c)', ['a', 'b', 'c']),
         ('a] [b](c', ['a]', 'b', 'c']),
+        ('a](b(c)d)', ['a', 'b(c)d']),
+        ('a](b(c)d', ['a', 'b(c)d']),
+        ('a](b(c', ['a', 'b(c']),
     ],
 )
 def test_link_syntax_with_no_link_around_it_splits_and_keeps_the_whole_token(text: str, expected: list[str]) -> None:
