@@ -19,10 +19,12 @@ from secret_redactor._stage import Stage
 from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
+from secret_redactor.stages import NamingWords
 from secret_redactor.stages import PasswordShapes
 from tests.helpers import check_redaction
 
 SEED = 20261208
+GERMAN_WORDS = NamingWords(kinds={'password': ['kennwort']}, identifiers={'password': ['kennwort']})
 EXCLUDED_PUNCTUATION = '.-_/:#@'
 COUNTED_PUNCTUATION = ''.join(mark for mark in string.punctuation if mark not in EXCLUDED_PUNCTUATION)
 TOKEN_DELIMITERS = '`"\''
@@ -111,9 +113,17 @@ def test_the_counted_set_covers_every_symbol_the_password_maker_forces() -> None
     assert set(EXCLUDED_PUNCTUATION).isdisjoint(synth.COUNTED_SYMBOLS)
 
 
-def test_a_mixed_case_windows_share_path_with_a_digit_counts_its_backslashes() -> None:
-    value = '\\\\Files\\Share2\\out'
-    assert found(f'see {value} now') == [value]
+@pytest.mark.parametrize(
+    ('text', 'reported'),
+    [
+        ('see \\\\Files\\Share2\\out now', '\\\\Files\\Share2\\out'),
+        ('open D:\\Builds\\App2\\out now', '\\Builds\\App2\\out'),
+        ('set width=100;Height=200 here', '100;Height=200'),
+        ('built as Version=1.2.3+Build5 today', '1.2.3+Build5'),
+    ],
+)
+def test_an_ordinary_string_that_mixes_the_four_classes_is_reported(text: str, reported: str) -> None:
+    assert found(text) == [reported]
 
 
 @pytest.mark.parametrize(('length', 'expected'), [(7, False), (8, True)])
@@ -300,6 +310,17 @@ def test_a_parameter_value_that_opens_with_a_name_and_a_colon_is_tested_whole() 
 
 def test_the_label_of_a_link_to_a_url_is_tested() -> None:
     assert found('see [Xy9!abcd](https://example.com/a) now') == ['Xy9!abcd']
+
+
+def test_a_token_with_one_semicolon_is_split_by_the_naming_words_the_stage_is_given() -> None:
+    words = NamingWords.builtin().merged(GERMAN_WORDS)
+    stage = PasswordShapes(naming_words=words)
+    password = passwords(1)[0]
+    text = f'Server=db.example.com;Kennwort={password}'
+
+    assert stage.naming_words is words
+    assert found(text, stage) == [password]
+    assert found(text) == [f'db.example.com;Kennwort={password}']
 
 
 def test_a_url_in_a_connection_string_parameter_is_left_alone() -> None:

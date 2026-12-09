@@ -22,8 +22,9 @@ from secret_redactor.stages._text import is_inert
 __all__ = ['PasswordShapes']
 
 _COUNTED_PUNCTUATION = frozenset(string.punctuation) - frozenset('.-_/:#@')
-"""The punctuation that completes the classes: every printable ASCII punctuation mark except those
-that also occur in paths, flags, identifiers, addresses, times and anchors."""
+"""The punctuation that completes the classes: every printable ASCII punctuation mark except the
+seven that file names, URLs, flags, identifiers, addresses, times and anchors are written with. A
+backslash counts."""
 
 
 class PasswordShapes:
@@ -48,15 +49,26 @@ class PasswordShapes:
         name: The stage name, `password-shapes`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
         min_length: The shortest password the stage reports.
+        naming_words: The naming words that tell a parameter name that names a secret.
     """
 
     name = 'password-shapes'
 
-    def __init__(self, *, min_length: int = 8, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER) -> None:
+    def __init__(
+        self,
+        *,
+        naming_words: NamingWords | None = None,
+        min_length: int = 8,
+        placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
+    ) -> None:
         """Configure the stage.
 
         Args:
-            min_length: The shortest password the stage reports. NIST SP 800-63B lets a service
+            naming_words: The naming words that tell a parameter name that names a secret, which
+                decides whether a token with one `;` is split at it as a connection string; the
+                built-in English and Russian words when omitted. Give the stage the words
+                `KeyValues` and `Entropy` get, so all three read the same names.
+            min_length: The shortest password the stage reports. NIST SP 800-63B-4 lets a service
                 accept passwords as short as eight characters, and only together with a second
                 factor; below that, ordinary short strings mix the four classes more often.
             placeholder: The placeholder form the redactor uses.
@@ -68,7 +80,7 @@ class PasswordShapes:
             raise ConfigurationError('min_length must be at least 1')
         self.min_length = min_length
         self.placeholder = placeholder
-        self._naming_words = NamingWords.builtin()
+        self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
     def detect(self, text: str, /) -> list[Span]:
         """Find the passwords in a text.
@@ -81,7 +93,7 @@ class PasswordShapes:
         """
         view = TextView(text, self.placeholder)
         spans: list[Span] = []
-        for token in token_candidates(view, self._naming_words):
+        for token in token_candidates(view, self.naming_words):
             found = [found for candidate in token.pieces if (found := self._tested(view, token.token, candidate))]
             if not found and token.whole is not None:
                 whole = self._tested(view, token.token, token.whole)

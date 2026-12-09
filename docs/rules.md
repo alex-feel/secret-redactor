@@ -313,6 +313,8 @@ redactor.redact('das neue Kennwort lautet ...')
 redactor.redact('DB_KENNWORT=...')
 ```
 
+`PasswordShapes` and `Allowlist` read naming words too, so pass them the same words when you use them.
+
 ## Entropy
 
 Stage name `entropy`, kind `secret`. It finds long values whose characters are spread the way a random string's are.
@@ -350,7 +352,7 @@ from secret_redactor.stages import PasswordShapes, default_rules
 redactor = Redactor([*default_rules(), PasswordShapes()])
 ```
 
-**Why it is opt-in.** It targets the largest class of secrets the default rules miss: short passwords with no naming word and no structure. Its catch rate is known only for generated passwords that force its four character classes, and nobody has measured its false flags on real text, so it ships outside the defaults. Add it when catching such passwords matters more to you than masking an occasional ordinary string that mixes all four classes.
+**Why it is opt-in.** It targets the largest class of secrets the default rules miss: short passwords with no naming word and no structure. Its catch rate is known only for generated passwords that force its four character classes, and nobody has measured its false flags on real text, so it ships outside the defaults. Add it when catching such passwords matters more to you than masking an ordinary string that mixes all four classes. Such strings exist: the stage reports everything after `D:` in `D:\Builds\App2\out`, everything after `width=` in `width=100;Height=200`, and the value of `Version=1.2.3+Build5`.
 
 **Candidates.** The stage reads the candidates of `Entropy`: the tokens, split at Markdown link syntax and at the parameters of a connection string, as that section describes. A piece of a token that holds a URL gives no candidate, so a URL gives none, while the label of a link to a URL still does, and so do the other parameters of a connection string whose value is a URL, as `SharedAccessKey=...` after `Endpoint=sb://...;`. A link target, a token that a placeholder borders and a token that would hold the `=` of a parameter name running through a placeholder give no candidate. When a token holds `](` with no link around it and no URL, and none of its pieces is a finding, the stage tests the token whole. Each parameter of a connection string gives its value, and the stage tests that value whole, even when it ends in `=` or holds a `:`. Any other candidate that opens with an identifier-like name (a letter or `_`, then letters, digits, `_`, `.` or `-`) and `=`, `:` or `:=` is an assignment, and the stage tests its value alone, so the name stays visible; an assignment with an empty value gives nothing. Like `Entropy`, the stage leaves out a leading `[` or `(` that is punctuation, and one trailing `.`, `,`, `;`, `:`, `!` or `?`, or a closer `)`, `]`, `}` or `>` that has no opener in the candidate, before whitespace or the end of the text, unless leaving either out makes the form shorter than `min_length`.
 
@@ -359,14 +361,15 @@ redactor = Redactor([*default_rules(), PasswordShapes()])
 - it has at least `min_length` characters;
 - every character is printable ASCII;
 - it holds at least one lowercase letter, one uppercase letter and one digit;
-- it holds at least one of the punctuation marks ``!"$%&'()*+,;<=>?[\]^`{|}~``: every printable ASCII punctuation mark except `.`, `-`, `_`, `/`, `:`, `#` and `@`, which also occur in paths, flags, identifiers, addresses, times and anchors (quotes and the backtick end a token, so they never stand inside a candidate);
+- it holds at least one of the punctuation marks ``!"$%&'()*+,;<=>?[\]^`{|}~``: every printable ASCII punctuation mark except `.`, `-`, `_`, `/`, `:`, `#` and `@`, the marks that file names, URLs, flags, identifiers, addresses, times and anchors are written with, so a backslash counts (quotes and the backtick end a token, so they never stand inside a candidate);
 - it is not an inert value, such as `${...}`, `$NAME` or `{{...}}`.
 
 **What stays visible.** The candidate rules decide what the stage reports of a password that holds the characters they act on. A password whose last character is a sentence mark or an unbalanced closer comes back without that character when the rest is long enough, and the stage misses it when that character was its only counted punctuation mark. A password that opens with `(` or `[` and ends with the matching closer comes back without both brackets when the rest is long enough. Outside a connection string, a password that opens with a letter or `_`, then only letters, digits, `_`, `.` or `-` up to an `=` or `:`, reads as an assignment: the stage reports only the part after the separator, and misses the password when that part is shorter than `min_length` or lacks a class. A password inside a URL is left to `UrlCredentials`.
 
 **Settings.**
 
-- `min_length`, default 8: the shortest password reported. NIST SP 800-63B lets a service accept passwords as short as eight characters, and only for a password used together with a second factor. A lower setting catches shorter passwords and flags more ordinary strings that happen to mix the four classes.
+- `min_length`, default 8: the shortest password reported. NIST SP 800-63B-4 lets a service accept passwords as short as eight characters, and only for a password used together with a second factor. A lower setting catches shorter passwords and flags more ordinary strings that happen to mix the four classes.
+- `naming_words`, default the built-in English and Russian words: the words that tell a parameter name that names a secret. A token with one `;` is read as a connection string when the parameter after the `;` has such a name, so give the stage the words you give `KeyValues` and `Entropy`. Without your words it reads `Server=db.example.com;Kennwort=...` as one value and, when that value has the shape, reports it from `db.example.com` to the end of the token.
 - `placeholder`: the placeholder form the redactor uses.
 
 ## Allowlist
