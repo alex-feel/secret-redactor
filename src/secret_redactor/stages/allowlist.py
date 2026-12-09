@@ -29,10 +29,10 @@ from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import Url
 from secret_redactor.stages._text import split_markdown
-from secret_redactor.stages._text import starts_url
 from secret_redactor.stages._text import strip_trailing_mark
+from secret_redactor.stages._urls import Url
+from secret_redactor.stages._urls import starts_url
 from secret_redactor.stages.key_values import KeyValues
 from secret_redactor.stages.keywords import Keywords
 from secret_redactor.stages.token_shapes import TokenShape

@@ -9,19 +9,18 @@ import pytest
 from benchmark import synth
 from secret_redactor import PlaceholderFormat
 from secret_redactor import Redactor
-from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import _anchors
 from secret_redactor.stages import _candidates
 from secret_redactor.stages import _closed_tokens
 from secret_redactor.stages import _connection
 from secret_redactor.stages import _harmless
+from secret_redactor.stages import _naming_values
 from secret_redactor.stages import _setting_names
 from secret_redactor.stages import auth_headers
 from secret_redactor.stages import default_rules
 from secret_redactor.stages import entropy
 from secret_redactor.stages import key_values
-from secret_redactor.stages import keywords
 from secret_redactor.stages import url_credentials
 from tests.stages.pattern_lint import lint_violations
 
@@ -31,11 +30,11 @@ RULE_MODULES = (
     _closed_tokens,
     _connection,
     _harmless,
+    _naming_values,
     _setting_names,
     auth_headers,
     entropy,
     key_values,
-    keywords,
     url_credentials,
 )
 """The modules of the rule stages and their helpers whose patterns run over the text."""
@@ -99,13 +98,15 @@ def test_every_rule_pattern_passes_the_shape_lint(module: ModuleType) -> None:
 
 def test_the_rule_module_patterns_are_seen_by_the_lint() -> None:
     assert lint_violations('(?:a+)+') != []
-    assert keywords._PAIR_USER.pattern in {value.pattern for value in vars(keywords).values() if isinstance(value, re.Pattern)}
+    assert _naming_values._PAIR_USER.pattern in {
+        value.pattern for value in vars(_naming_values).values() if isinstance(value, re.Pattern)
+    }
     assert _setting_names._COMPONENT in vars(_setting_names).values()
 
 
 def test_the_naming_word_matchers_pass_the_shape_lint() -> None:
-    stage = Keywords(naming_words=NamingWords.builtin())
+    search = _naming_values.NamingValues(NamingWords.builtin(), max_gap=40, min_length=8)
 
-    for matcher in (stage._naming, stage._pairs, stage._connectors):
+    for matcher in (search._naming, search._pairs, search._connectors):
         assert matcher is not None
         assert lint_violations(matcher.pattern) == []
