@@ -1,0 +1,117 @@
+"""Tests of `Redactor.default`, with the newmean-pii package replaced by a double so no model files are needed."""
+
+from dataclasses import dataclass
+from dataclasses import field
+from pathlib import Path
+
+import newmean_pii
+import pytest
+
+from secret_redactor import ConfigurationError
+from secret_redactor import PlaceholderFormat
+from secret_redactor import Redactor
+from secret_redactor import RedactorClosedError
+from secret_redactor import default_steps
+from secret_redactor.stages import NewmeanStage
+
+FORM = PlaceholderFormat('<<{kind}:{n}>>')
+
+
+class VendorRedactor:
+    """Stands in for one `newmean_pii.Redactor`, reporting each configured value as a secret."""
+
+    def __init__(self, values: tuple[str, ...]) -> None:
+        self.values = values
+        self.close_calls = 0
+
+    def detect(self, text: str) -> list[newmean_pii.Span]:
+        spans = []
+        for value in self.values:
+            start = text.find(value)
+            if start >= 0:
+                spans.append(newmean_pii.Span(start, start + len(value), 'SECRET', 'model'))
+        return spans
+
+    def close(self) -> None:
+        self.close_calls += 1
+
+
+@dataclass
+class Vendor:
+    """Stands in for `newmean_pii.Redactor`, recording the options of every redactor it builds."""
+
+    values: tuple[str, ...] = ()
+    options: list[dict[str, object]] = field(default_factory=list[dict[str, object]])
+    built: list[VendorRedactor] = field(default_factory=list[VendorRedactor])
+
+    def build(self, size: str, **options: object) -> VendorRedactor:
+        assert size == 'large'
+        self.options.append(options)
+        redactor = VendorRedactor(self.values)
+        self.built.append(redactor)
+        return redactor
+
+
+@pytest.fixture
+def vendor(monkeypatch: pytest.MonkeyPatch) -> Vendor:
+    double = Vendor(values=('x7Kp2qZr',))
+    monkeypatch.setattr(newmean_pii, 'Redactor', double.build)
+    return double
+
+
+def test_loads_the_model_from_the_directory_and_redacts_with_the_default_steps(vendor: Vendor, tmp_path: Path) -> None:
+    with Redactor.default(tmp_path) as redactor:
+        redacted = redactor.redact('send x7Kp2qZr to the desk, DB_PASSWORD=hunter2hunter2')
+
+    assert redacted == 'send [redacted secret 1] to the desk, DB_PASSWORD=[redacted password 1]'
+    [options] = vendor.options
+    assert options['model_dir'] == tmp_path
+    assert options['sensitivity'] == 0.0
+
+
+def test_the_sensitivity_reaches_the_model(vendor: Vendor, tmp_path: Path) -> None:
+    Redactor.default(tmp_path, sensitivity=0.5).close()
+
+    assert [options['sensitivity'] for options in vendor.options] == [0.5]
+
+
+def test_an_invalid_sensitivity_fails_construction(tmp_path: Path) -> None:
+    with pytest.raises(ConfigurationError):
+        Redactor.default(tmp_path, sensitivity=float('nan'))
+
+
+def test_closing_the_redactor_closes_the_model_it_built_once(vendor: Vendor, tmp_path: Path) -> None:
+    redactor = Redactor.default(tmp_path)
+    [model] = vendor.built
+
+    redactor.close()
+    redactor.close()
+
+    assert model.close_calls == 1
+    with pytest.raises(RedactorClosedError):
+        redactor.redact('text')
+
+
+def test_leaving_the_with_block_closes_the_model(vendor: Vendor, tmp_path: Path) -> None:
+    with Redactor.default(tmp_path):
+        pass
+
+    assert [model.close_calls for model in vendor.built] == [1]
+
+
+def test_a_model_passed_to_the_default_steps_stays_open(vendor: Vendor, tmp_path: Path) -> None:
+    model = NewmeanStage(tmp_path)
+
+    with Redactor(default_steps(model)) as redactor:
+        assert redactor.redact('send x7Kp2qZr now') == 'send [redacted secret 1] now'
+
+    assert [built.close_calls for built in vendor.built] == [0]
+    model.close()
+
+
+@pytest.mark.usefixtures('vendor')
+def test_the_placeholder_form_reaches_every_stage(tmp_path: Path) -> None:
+    with Redactor.default(tmp_path, placeholder=FORM) as redactor:
+        redacted = redactor.redact('send x7Kp2qZr to <<secret:2>> and DB_PASSWORD=hunter2hunter2')
+
+    assert redacted == 'send <<secret:3>> to <<secret:2>> and DB_PASSWORD=<<password:1>>'

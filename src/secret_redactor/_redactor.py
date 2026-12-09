@@ -5,18 +5,21 @@ of each call local, so one redactor may serve any number of threads and tasks wh
 """
 
 import asyncio
+import os
 from collections.abc import Sequence
 from typing import Self
 
 from secret_redactor._combine import Combination
 from secret_redactor._combine import Pipeline
 from secret_redactor._combine import Step
+from secret_redactor._defaults import default_steps
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._stage import SupportsClose
 from secret_redactor._types import Finding
 from secret_redactor._types import Redaction
 from secret_redactor.errors import RedactorClosedError
+from secret_redactor.stages.newmean import NewmeanStage
 
 
 def _replace(text: str, combination: Combination, placeholder: PlaceholderFormat) -> Redaction:
@@ -78,6 +81,33 @@ class Redactor:
         self._placeholder = placeholder
         self._owned: list[SupportsClose] = []
         self._closed = False
+
+    @classmethod
+    def default(
+        cls,
+        model_dir: str | os.PathLike[str],
+        *,
+        placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
+        sensitivity: float = 0.0,
+    ) -> Self:
+        """Build the default redactor: the default model stage followed by the built-in rule stages.
+
+        The redactor runs `default_steps` around a `NewmeanStage` that it builds from the files in
+        `model_dir`, and it closes that stage when it closes. Nothing is downloaded: fetch the files
+        once with `fetch_model` or `python -m secret_redactor fetch-model DIR`.
+
+        Args:
+            model_dir: A directory holding the pinned model files, as `fetch_model` writes them.
+            placeholder: The form of the placeholders the redactor writes and protects.
+            sensitivity: The model's threshold setting, passed to `NewmeanStage` unchanged.
+
+        Returns:
+            A redactor that owns its model stage.
+        """
+        model = NewmeanStage(model_dir, sensitivity=sensitivity)
+        redactor = cls(default_steps(model, placeholder=placeholder), placeholder=placeholder)
+        redactor._take_ownership(model)
+        return redactor
 
     def _take_ownership(self, stage: SupportsClose) -> None:
         """Make the redactor close a stage it was built with when the redactor closes."""

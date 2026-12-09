@@ -1,0 +1,98 @@
+# Getting started
+
+This page takes you from installing the package to redacting your first text with the default pipeline: the default model followed by the built-in rules.
+
+## Install
+
+```text
+pip install secret-redactor
+```
+
+or, in a project managed with uv:
+
+```text
+uv add secret-redactor
+```
+
+The core install brings the default model stage and the rule stages, and no machine-learning framework. Two extras add stages that run a model of your own choice: `onnx` adds the ONNX Runtime stage and `transformers` adds the PyTorch one ([Models](models.md)). Install them only when you use those stages:
+
+```text
+pip install 'secret-redactor[onnx]'
+```
+
+## Fetch the model
+
+The package does not ship the default model's files. Download them once into a directory of your choice:
+
+```text
+python -m secret_redactor fetch-model models/pii-large
+```
+
+The command downloads the pinned files, checks the size and SHA-256 of each, and keeps a file already in the directory that passes the check. When a connection stops sending data for longer than the download timeout, the fetch fails instead of hanging; set the timeout with `--timeout SECONDS`, as [the download timeout](models.md#the-download-timeout) describes. In Python, `fetch_model('models/pii-large')` does the same.
+
+The download is the only network access in the library. Redacting reads the files from the directory you name and opens no connection, so a machine without network access runs the default pipeline once you copy the fetched directory onto it. Point every redactor at that directory: the library reads no environment variable to find it.
+
+## Redact a text
+
+```python
+from secret_redactor import Redactor
+
+redactor = Redactor.default('models/pii-large')
+clean = redactor.redact('the staging password is ..., rotate it')
+```
+
+`redact` returns the text with each secret replaced by a placeholder such as `[redacted password 1]`. The number counts secrets of one kind in one text, and a value that occurs twice gets the same placeholder both times ([Placeholders](placeholders.md)).
+
+To see what would be replaced without changing the text, call `find`:
+
+```python
+for finding in redactor.find(text):
+    print(finding.kind, finding.start, finding.end, finding.stages, finding.placeholder)
+```
+
+Each finding carries its kind, its offsets into the text, the stages that found it and the placeholder `redact` writes for it, and never the secret itself. `redact_with_findings` returns the redacted text and the findings from one run of the pipeline.
+
+Building the redactor loads the model and checks its files, so a missing or damaged file raises `ModelFilesError` here, with the fetch command in the message, rather than on the first call. Build one redactor and reuse it for every text.
+
+`Redactor.default` takes two settings. `placeholder` sets the form of the placeholders ([Placeholders](placeholders.md#the-form)). `sensitivity` is passed to the model unchanged: a value above 0 makes the model flag more text, a value below 0 less ([Models](models.md#the-default-model-stage)).
+
+## Close the redactor
+
+The redactor holds the loaded model until you close it. Call `close()`, or use the redactor as a context manager:
+
+```python
+with Redactor.default('models/pii-large') as redactor:
+    clean = redactor.redact(text)
+```
+
+Closing twice does nothing. After the redactor is closed, every call raises `RedactorClosedError`.
+
+## Share one redactor
+
+One redactor serves any number of threads at once: it keeps the state of each call local, and the default model stage releases the GIL while the model runs. In asyncio code, await `aredact`, `afind` or `aredact_with_findings`, which run the pipeline in a worker thread, so a slow call never blocks the event loop ([Using the redactor from asyncio](async.md)). The library sets no time limit on a call; wrap the call in `asyncio.timeout` when your service needs one.
+
+## What the default pipeline runs
+
+`Redactor.default(model_dir)` builds a `NewmeanStage` from the directory and runs `default_steps` around it:
+
+1. the model, widened to whole tokens and vetoed by the `Allowlist`;
+2. the rule stages of `default_rules()` in their default order: `PrivateKeys`, `TokenShapes`, `UrlCredentials`, `AuthHeaders`, `KeyValues`, `Keywords` and `Entropy`.
+
+The widening closes the gaps of a few characters that the model leaves at punctuation inside or at the edge of a password, and it makes the model's two routes report the same findings on the texts compared in [Models](models.md#the-default-model-through-onnx-runtime). The veto cuts harmless shapes out of the model's findings, such as the host of a URL, a link target or a commit id, and never a value a rule reads as a secret ([Rules](rules.md#allowlist)). The findings of all steps are united ([The pipeline](pipeline.md)).
+
+The redactor builds the model stage, so it closes it too. To add a stage of your own, build the model stage yourself and list the default steps before your stage; the model stays yours to close:
+
+```python
+from secret_redactor import Redactor, default_steps
+from secret_redactor.stages import NewmeanStage
+
+with NewmeanStage('models/pii-large') as model:
+    redactor = Redactor([*default_steps(model), AcmeKeys()])
+    clean = redactor.redact(text)
+```
+
+`AcmeKeys` stands for any stage you write ([Writing a stage](stages.md)). `default_steps(model, placeholder=form)` builds its stages with a placeholder form of your choice; give the redactor the same one.
+
+The opt-in `PasswordShapes` stage, which finds passwords with no naming word by the character classes they mix, is not among the default steps. Add it the same way, `Redactor([*default_steps(model), PasswordShapes()])`, after reading why it is opt-in ([Rules](rules.md#passwordshapes)).
+
+To change a setting of a rule, to use a second model or to set your own order, vetoes and confirmations, build the steps yourself ([A pipeline under full control](pipeline.md#a-pipeline-under-full-control)).
