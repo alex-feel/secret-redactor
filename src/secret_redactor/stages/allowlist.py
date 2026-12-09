@@ -4,13 +4,17 @@ A model reads context, and now and then it flags what only looks like a secret: 
 digest, the host and path of a link. The allowlist marks such shapes, and `veto(model, by=Allowlist())`
 removes their characters from the model's findings. It never marks a character a rule with its
 default settings could report by its position or shape: the credential positions, the token-shape
-matches, the values the keyword rule reports after a naming word, and the value of every assignment
-are cut out of every region it marks, computed by the same recognizers the rule stages use.
+matches, the values read after a naming word and the value side of every assignment are cut out of
+every region it marks, computed by the same recognizers and the same value end the rule stages use,
+also in a token that a placeholder borders, where the rules report nothing. Under a name that names
+no secret, a URL value is judged part by part and a prefixed digest is marked, because no rule
+reports either.
 """
 
 import re
 from collections.abc import Iterator
 from collections.abc import Sequence
+from itertools import pairwise
 
 from secret_redactor._intervals import Interval
 from secret_redactor._intervals import subtract
@@ -24,17 +28,21 @@ from secret_redactor.stages._harmless import HEADER_NAME
 from secret_redactor.stages._harmless import HEX_ID
 from secret_redactor.stages._harmless import PACKAGE_FILE
 from secret_redactor.stages._harmless import UUID
+from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
+from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
+from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._positions import Assignment
 from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._text import is_word
 from secret_redactor.stages._text import split_markdown
 from secret_redactor.stages._text import strip_trailing_mark
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import starts_url
 from secret_redactor.stages.key_values import KeyValues
-from secret_redactor.stages.keywords import Keywords
 from secret_redactor.stages.token_shapes import TokenShape
 from secret_redactor.stages.token_shapes import TokenShapes
 from secret_redactor.stages.token_shapes import builtin_token_shapes
@@ -103,13 +111,15 @@ class Allowlist:
     - `link target`: the target of a Markdown link or reference definition that names no URL
       scheme, such as `docs/setup.md` or `#installation`;
     - `url part`: every URL with its separators, its scheme, host, port, path segments, parameter
-      names and the values of query and fragment parameters whose name names no credential; the
-      user and password, the values of connection parameters such as `;user=app`, and the values
-      of credential-named parameters are never marked;
+      names and the values of query and fragment parameters whose name names no credential, and the
+      `;` or `,` that joins the URLs of a list; a user made only of letters joined by `-`, `_` or
+      `.`, such as `deploy`, is marked too, while any other user, the password, the values of
+      connection parameters such as `;user=app` and the values of credential-named parameters are
+      never marked;
     - `hex id`: a token of 32, 40 or 64 hexadecimal digits, set apart only by brackets around it and
       one trailing sentence mark, such as a commit id;
-    - `digest`: a `sha1:`, `sha256:` or `sha512:` digest, with the image name and `@`, or the option
-      and `=`, before it;
+    - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
+      the option and `=`, before it;
     - `uuid`: a uuid as a token of its own;
     - `package file`: a wheel or source archive file name as a token of its own;
     - `header name`: an HTTP header name in backticks, or the name of a header passed to `-H`;
@@ -119,12 +129,16 @@ class Allowlist:
 
     Every marked region is cut down by the exclusions: the credential positions (URL userinfo
     passwords, credential-named query and fragment values, connection-string passwords, `curl -u`
-    passwords, `/bot<id>:<token>` path segments and credential header values), the token-shape
-    matches, the values a `Keywords` stage with its default settings reports after a naming word or
-    a pair word, and the value of every assignment outside a URL, whatever its name. They come from
-    the same recognizers the rule stages use, so no part of a value the rule stages report with their
-    default settings is ever marked. A `Keywords` step with a wider window keeps its own findings,
-    because a veto cuts only the step it wraps.
+    passwords, `/bot<id>:<token>` path segments and credential header values), every token-shape
+    match, the values read after a naming word or a pair word with the default reach and length of
+    `Keywords`, and the value side of every assignment outside a URL. Under a name that names no
+    secret for `KeyValues`, two values are the exception: a URL value is judged part by part, as a
+    URL elsewhere is, and a prefixed digest value is marked; a bare hex id or uuid stays unmarked,
+    because a secret has that shape too. The exclusions come from the same recognizers and the same
+    value end the rule stages use, and they hold in a token that a placeholder borders too, where
+    the rule stages report nothing, so no part of a value the rule stages report with their default
+    settings is ever marked. A `Keywords` step with a wider window keeps its own findings, because a
+    veto cuts only the step it wraps.
 
     The stage sets `veto_only`, so a redactor accepts it only as the `by=` of a veto.
 
@@ -158,8 +172,8 @@ class Allowlist:
         self.placeholder = placeholder
         self.token_shapes = builtin_token_shapes() if token_shapes is None else tuple(token_shapes)
         self._token_shape_stage = TokenShapes(self.token_shapes, placeholder=placeholder)
-        self._keywords = Keywords(naming_words=naming_words, placeholder=placeholder)
-        self.naming_words = self._keywords.naming_words
+        self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
+        self._naming_values = NamingValues(self.naming_words, max_gap=DEFAULT_MAX_GAP, min_length=DEFAULT_MIN_LENGTH)
         self._key_values = KeyValues(naming_words=self.naming_words, placeholder=placeholder)
         sensitive = {prefix for shape in self.token_shapes if not _ignores_case(shape) for prefix in shape.prefixes}
         insensitive = {prefix for shape in self.token_shapes if _ignores_case(shape) for prefix in shape.prefixes}
@@ -179,27 +193,49 @@ class Allowlist:
             The marked regions, sorted by start, each cut down by the exclusions.
         """
         view = TextView(text, self.placeholder)
-        token_spans = self._token_shape_stage.detect(text)
+        separators = _list_separators(view)
+        urls = union([*((url.start, url.end) for url in view.urls), *separators])
         excluded = union(
             [
                 *((position.start, position.end) for position in credential_positions(view)),
-                *(assignment.value for assignment in assignments(view)),
-                *((span.start, span.end) for span in token_spans),
-                *((span.start, span.end) for span in self._keywords.detect(text)),
+                *(part for assignment in assignments(view) for part in self._assigned_value(view, assignment, urls)),
+                *((span.start, span.end) for span in self._token_shape_stage.matches(text)),
+                *((value.start, value.end) for value in self._naming_values.find(view)),
             ]
         )
         spans = [
             Span(start, end, kind)
-            for (region_start, region_end), kind in self._regions(view)
+            for (region_start, region_end), kind in self._regions(view, separators)
             for start, end in subtract((region_start, region_end), excluded)
         ]
         return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
 
-    def _regions(self, view: TextView) -> Iterator[tuple[Interval, str]]:
+    def _assigned_value(self, view: TextView, assignment: Assignment, urls: list[Interval]) -> list[Interval]:
+        """Return the parts of an assigned value that are never marked.
+
+        Under a name that names a secret for `KeyValues`, that is the whole value. Under any other
+        name, a value that is a URL, or a list of URLs, is left to the URL reading, which marks its
+        harmless parts and never its credential positions, and a value that is a prefixed digest,
+        such as `sha256:...` or `app@sha256:...`, is no secret; any other value, a bare hex id or
+        uuid included, is never marked, because a secret has that shape too.
+        """
+        text = view.text
+        start, end = assignment.value
+        if self._key_values.name_kind(text[assignment.name[0] : assignment.name[1]]) is not None:
+            return [(start, end)]
+        if starts_url(text, start, end):
+            return subtract((start, end), urls)
+        for form_end in dict.fromkeys((strip_trailing_mark(text, start, end), end)):
+            if DIGEST.fullmatch(text, start, form_end) is not None:
+                return subtract((start, end), [(start, form_end)])
+        return [(start, end)]
+
+    def _regions(self, view: TextView, separators: list[Interval]) -> Iterator[tuple[Interval, str]]:
         yield from ((placeholder, PLACEHOLDER) for placeholder in view.placeholders)
         for url in view.urls:
             kept = union(self._url_holes(view.text, url))
             yield from ((part, URL_PART) for part in subtract((url.start, url.end), kept))
+        yield from ((separator, URL_PART) for separator in separators)
         yield from ((target, LINK_TARGET) for target in _link_targets(view))
         yield from _whole_values(view)
         yield from ((name, HEADER_NAME_KIND) for name in _header_names(view.text))
@@ -209,11 +245,15 @@ class Allowlist:
     def _url_holes(self, text: str, url: Url) -> Iterator[Interval]:
         """Yield the parts of a URL that are never marked, whatever the exclusions say.
 
-        They are the userinfo, because a token is often passed as the user, alone or before a fixed
-        word as the password; the values of connection parameters; and the values of query and
-        fragment parameters whose name names a credential.
+        They are the password; the user, unless it is made only of letters joined by `-`, `_` or
+        `.` as a name is, because people pass a token as the user, alone or before a fixed word as
+        the password; the values of connection parameters; and the values of query and fragment
+        parameters whose name names a credential.
         """
-        yield from (part for part in (url.user, url.password) if part is not None)
+        if url.password is not None:
+            yield url.password
+        if url.user is not None and not is_word(text, *url.user):
+            yield url.user
         yield from (parameter.value for parameter in url.parameters if parameter.value is not None)
         for parameter in (*url.query, *url.fragment_parameters):
             if parameter.value is not None and self._names_credential(text[parameter.name[0] : parameter.name[1]]):
@@ -221,6 +261,20 @@ class Allowlist:
 
     def _names_credential(self, name: str) -> bool:
         return credential_parameter_kind(name) is not None or self._key_values.name_kind(name) is not None
+
+
+def _list_separators(view: TextView) -> list[Interval]:
+    """Return the `;` and `,` that join the URLs of a list in one token, as in `amqp://...//;amqp://...//`.
+
+    The URL reading ends each URL of such a list at the separator before the next one, so a
+    separator is the one character between a URL and the URL that starts right after it.
+    """
+    text = view.text
+    return [
+        (first.end, second.start)
+        for first, second in pairwise(view.urls)
+        if second.start == first.end + 1 and text[first.end] in ';,'
+    ]
 
 
 def _link_targets(view: TextView) -> Iterator[Interval]:

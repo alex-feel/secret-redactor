@@ -27,11 +27,25 @@ def test_allowlist_vetoes_harmless_shapes_and_keeps_every_credential() -> None:
 
     redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
 
-    assert [text[finding.start : finding.end] for finding in redaction.findings] == [named, user, password]
+    assert [text[finding.start : finding.end] for finding in redaction.findings] == [named, password]
     assert redaction.text == (
         f'Fixed in {commit}. Get {package}\nToken for the mirror: `[redacted secret 1]`\n'
-        f'Connect with {database.replace(userinfo, "[redacted secret 2]:[redacted secret 3]")}'
+        f'Connect with {database.replace(userinfo, f"{user}:[redacted secret 2]")}'
     )
+
+
+def test_harmless_values_under_plain_names_are_vetoed_and_secret_names_keep_theirs() -> None:
+    rng = random.Random(10)
+    digest = f'registry.example.com/team/app@sha256:{synth.make_hex(rng, 64)}'
+    docs = f'https://example.com/files/{synth.random_string(rng, synth.ALNUM, 64)}'
+    commit = synth.make_hex(rng, 40)
+    reset = f'https://example.com/reset/{synth.random_string(rng, synth.ALNUM, 40)}'
+    text = f'image: {digest}\nDocs: {docs}\nCOMMIT={commit}\nDB_PASSWORD={reset}'
+    model = FakeStage('model', values={value: Kind.SECRET for value in (digest, docs, commit, reset)})
+
+    redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
+
+    assert [text[finding.start : finding.end] for finding in redaction.findings] == [commit, reset]
 
 
 def test_a_whole_url_model_finding_is_cut_down_to_the_credential_value_a_rule_reports() -> None:

@@ -12,6 +12,7 @@ from secret_redactor.stages import AuthHeaders
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import TokenShape
+from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import allowlist
 from secret_redactor.stages import builtin_token_shapes
@@ -116,21 +117,56 @@ class TestUrlParts:
 
         assert marked(f'open {url} now') == [(url, 'url part')]
 
-    def test_only_the_userinfo_of_a_url_is_left_unmarked(self) -> None:
+    def test_only_the_password_of_a_url_with_a_named_user_is_left_unmarked(self) -> None:
         rng = random.Random(2)
         placed = synth.make_credential_url(rng, synth.make_password(rng, 20))
-        user_start = placed.text.index('://') + 3
 
-        assert unmarked_runs(placed.text) == [
-            placed.text[user_start : placed.start - 1],
-            placed.text[placed.start : placed.end],
-        ]
+        assert unmarked_runs(placed.text) == [placed.text[placed.start : placed.end]]
+
+    @pytest.mark.parametrize('user', ['app', 'deploy', 'svc-orders', 'data.reader', 'etl_job', 'админ'])
+    def test_a_user_made_of_words_is_marked(self, user: str) -> None:
+        password = synth.make_password(random.Random(24), 20)
+
+        assert unmarked_runs(f'postgresql://{user}:{password}@db.example.com:5432/orders') == [password]
+        assert unmarked_runs(f'https://{user}@git.example.com/team/repo.git') == []
+
+    @pytest.mark.parametrize('user', ['app1', 'svc_2', 'deploy-', '_app', 'a..b', 'x-oauth-basic2'])
+    def test_any_other_user_is_never_marked(self, user: str) -> None:
+        password = synth.make_password(random.Random(25), 20)
+
+        assert unmarked_runs(f'postgresql://{user}:{password}@db.example.com:5432/orders') == [user, password]
+        assert unmarked_runs(f'https://{user}@git.example.com/team/repo.git') == [user]
 
     def test_a_token_passed_as_the_user_is_never_marked(self) -> None:
         secret = hex_value(3)
+        generated = token('github-pat', 26)
 
         assert unmarked_runs(f'https://{secret}@git.example.com/team/repo.git') == [secret]
+        assert unmarked_runs(f'https://{generated}@git.example.com/team/repo.git') == [generated]
         assert unmarked_runs(f'https://{secret}:x-oauth-basic@git.example.com/team/repo.git') == [secret, 'x-oauth-basic']
+
+    @pytest.mark.parametrize('separator', [';', ','])
+    def test_both_passwords_of_a_list_of_urls_are_unmarked_and_the_rest_is_marked(self, separator: str) -> None:
+        rng = random.Random(27)
+        first, second = (synth.make_password(rng, 20, alphabet=synth.ALNUM) for _ in range(2))
+        text = f'amqp://app:{first}@h1.example.com:5672//{separator}amqp://app:{second}@h2.example.com:5672//'
+
+        assert unmarked_runs(text) == [first, second]
+        assert (separator, 'url part') in marked(text)
+
+    def test_a_url_in_a_query_value_stays_part_of_its_url(self) -> None:
+        value = hex_value(28, 32)
+        text = f'https://example.com/cb?scope=a,https://x.example/y&token={value}'
+
+        assert unmarked_runs(text) == [value]
+
+    @pytest.mark.parametrize('mark', ['@', '/', '?', '#'])
+    def test_a_password_pasted_as_typed_is_never_marked(self, mark: str) -> None:
+        rng = random.Random(29)
+        password = synth.random_string(rng, synth.LETTERS, 8) + mark + synth.random_string(rng, synth.ALNUM, 8)
+        placed = synth.make_credential_url(rng, password, percent_encode=False)
+
+        assert unmarked_runs(placed.text) == [password]
 
     def test_a_credential_query_value_is_never_marked(self) -> None:
         secret = hex_value(4, 32)
@@ -291,6 +327,78 @@ class TestExclusions:
 
         assert marked(template.format(value=value)) == []
 
+    @pytest.mark.parametrize('template', ['NAME={value}', 'build_ref: {value}', '"commit": "{value}"', 'export T={value}'])
+    def test_a_bare_hex_id_or_uuid_assigned_to_a_plain_name_is_never_marked(self, template: str) -> None:
+        rng = random.Random(32)
+        for value in (synth.make_hex(rng, 32), '-'.join(synth.make_hex(rng, length) for length in (8, 4, 4, 4, 12))):
+            assert marked(template.format(value=value)) == [], value
+
+    @pytest.mark.parametrize(
+        'value',
+        [
+            'registry.example.com/team/app@sha256:{hex64}',
+            'app@sha256:{hex64}',
+            'sha256:{hex64}',
+            'sha1:{hex40}',
+            'sha512:{hex64}{hex64}',
+        ],
+    )
+    @pytest.mark.parametrize('template', ['image: {value}', 'IMAGE={value}', '"digest": "{value}"'])
+    def test_a_prefixed_digest_assigned_to_a_plain_name_is_marked(self, template: str, value: str) -> None:
+        rng = random.Random(33)
+        digest = value.format(hex64=synth.make_hex(rng, 64), hex40=synth.make_hex(rng, 40))
+        text = template.format(value=digest)
+        start = text.index(digest)
+
+        assert {kind for _, kind in marked(text)} == {'digest'}
+        assert set(range(start, start + len(digest))) <= marked_characters(text)
+
+    @pytest.mark.parametrize('name', ['DB_TOKEN', 'api_key', 'Password', 'SECRET'])
+    def test_a_value_assigned_to_a_name_that_names_a_secret_is_never_marked(self, name: str) -> None:
+        rng = random.Random(34)
+        digest = f'sha256:{synth.make_hex(rng, 64)}'
+        url = f'https://example.com/files/{synth.random_string(rng, synth.ALNUM, 64)}'
+
+        for text in (f'{name}={digest}', f'{name}: {digest}', f'{name}={url}', f'{name}: {url}'):
+            value = digest if digest in text else url
+            start = text.index(value)
+
+            assert marked_characters(text).isdisjoint(range(start, start + len(value))), text
+
+    def test_a_url_assigned_to_a_plain_name_is_judged_part_by_part(self) -> None:
+        rng = random.Random(35)
+        segment = synth.random_string(rng, synth.ALNUM, 64)
+        url = f'https://example.com/files/{segment}'
+
+        assert TokenShapes().detect(segment) == []
+        assert marked(f'Docs: {url}') == [(url, 'url part')]
+        assert marked(f'DOCS_URL={url}') == [(url, 'url part')]
+
+    def test_the_credentials_of_a_url_assigned_to_a_plain_name_are_never_marked(self) -> None:
+        rng = random.Random(36)
+        password = synth.make_password(rng, 20)
+        placed = synth.make_credential_url(rng, password)
+        query = synth.make_query_url(rng, 'token', hex_value(37, 32))
+        key = hex_value(38, 64)
+        endpoint = f'Endpoint=sb://ns.example.net/;SharedAccessKeyName=root;SharedAccessKey={key}'
+
+        assert unmarked_runs(f'DATABASE={placed.text}') == ['DATABASE=', placed.text[placed.start : placed.end]]
+        assert unmarked_runs(f'CALLBACK={query.text}') == ['CALLBACK=', query.text[query.start : query.end]]
+        assert ('sb://ns.example.net/', 'url part') in marked(endpoint)
+        assert marked_characters(endpoint).isdisjoint(range(endpoint.index(key), len(endpoint)))
+
+    def test_a_digest_after_a_naming_word_is_never_marked(self) -> None:
+        rng = random.Random(39)
+        digest = f'sha256:{synth.make_hex(rng, 64)}'
+
+        assert Keywords().detect(f'Key: {digest}')
+        assert marked(f'Key: {digest}') == []
+
+    def test_a_db_password_assigned_a_url_leaves_the_whole_value_unmarked(self) -> None:
+        url = f'https://example.com/reset/{synth.random_string(random.Random(40), synth.ALNUM, 40)}'
+
+        assert marked(f'DB_PASSWORD={url}') == []
+
     @pytest.mark.parametrize(
         'template',
         [
@@ -315,6 +423,24 @@ class TestExclusions:
         assert marked(f'`{value}`') == []
         assert unmarked_runs(f'https://example.com/a/{value}') == [value]
 
+    @pytest.mark.parametrize(
+        'template',
+        [
+            'https://example.com/a/{value}[redacted token 1]',
+            'https://example.com/a/[redacted token 1]{value}',
+            'https://example.com/a/{value};Data [redacted token 1]',
+            'https://example.com/a/{value};Initial Catalog [redacted token 1]=x',
+        ],
+    )
+    @pytest.mark.parametrize('shape_id', ['github-pat', 'slack-bot-token', 'stripe-access-token', 'npm-access-token'])
+    def test_a_token_shape_match_in_a_closed_token_is_never_marked(self, template: str, shape_id: str) -> None:
+        value = token(shape_id, 31)
+        text = template.format(value=value)
+        start = text.index(value)
+
+        assert TokenShapes().detect(text) == []
+        assert marked_characters(text).isdisjoint(range(start, start + len(value))), text
+
     def test_a_credential_position_anchored_in_a_cut_token_stays_excluded(self) -> None:
         value = hex_value(18)
         text = f'[redacted token 1]Authorization: Bearer {value}'
@@ -324,12 +450,45 @@ class TestExclusions:
         assert UrlCredentials().detect(text) == []
         assert marked_characters(text).isdisjoint(range(start, start + len(value)))
 
-    def test_a_naming_word_in_a_cut_token_follows_the_keywords_rule(self) -> None:
+    def test_a_naming_word_glued_to_a_placeholder_still_excludes_its_value(self) -> None:
         value = hex_value(19)
         text = f'[redacted token 1]token `{value}`'
 
         assert Keywords().detect(text) == []
+        assert marked(text) == [('[redacted token 1]', 'placeholder')]
+
+    def test_a_naming_word_inside_a_placeholder_anchors_nothing(self) -> None:
+        value = hex_value(30)
+        text = f'[redacted password 1] `{value}`'
+
         assert (value, 'hex id') in marked(text)
+
+    @pytest.mark.parametrize(
+        'template',
+        [
+            'the password is {value}[redacted token 1]',
+            'password: {value}[redacted token 1] rotated',
+            'api key {value}[redacted token 1]',
+            'creds admin:{value}[redacted token 1]',
+            'the password is {value};Data [redacted token 1]=x',
+            'password: {value};Initial Catalog [redacted token 1]',
+            'api key {value};User [redacted token 1] ID=app',
+        ],
+    )
+    @pytest.mark.parametrize('seed', range(6))
+    def test_a_value_after_a_naming_word_in_a_closed_token_is_never_marked(self, template: str, seed: int) -> None:
+        rng = random.Random(seed)
+        values = (
+            synth.make_hex(rng, rng.choice([32, 40, 64])),
+            '-'.join(synth.make_hex(rng, length) for length in (8, 4, 4, 4, 12)),
+            synth.make_password(rng, 20, alphabet=synth.ALNUM + '!#$%*+=^~'),
+        )
+        for value in values:
+            text = template.format(value=value)
+            start = text.index(value)
+
+            assert Keywords().detect(text) == []
+            assert marked_characters(text).isdisjoint(range(start, start + len(value))), text
 
     def test_custom_naming_words_are_excluded_too(self) -> None:
         words = NamingWords.builtin().merged(
