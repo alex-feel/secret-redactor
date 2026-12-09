@@ -164,13 +164,15 @@ Stage name `private-keys`, kind `private key`. It finds PEM, OpenSSH and OpenPGP
 
 Stage name `url-credentials`. It finds credentials by their position, so a value there counts as a credential whatever it looks like:
 
-- the password of a URL userinfo, `scheme://user:...@host` and `scheme://:...@host`, kind `password`;
+- the password of a URL userinfo, `scheme://user:...@host` and `scheme://:...@host`, kind `password`, also when it is pasted as typed (below);
 - a URL query or fragment value whose parameter name, lowercased without `-` and `_`, is `password`, `passwd`, `pwd` or `pass` (kind `password`), `token`, `accesstoken`, `refreshtoken` or `idtoken` (kind `token`), `apikey` or `key` (kind `api key`), or `auth`, `secret`, `clientsecret`, `signature`, `sig` or `credential` (kind `secret`);
 - the `password=`, `pwd=` or `user password=` value of a connection string in ODBC, ADO, JDBC, Redis and libpq forms, after a `;`, after a Redis `,` or at the start of a token, kind `password`;
 - the password after the first colon of the `USER:PASSWORD` argument of `curl -u` or `curl --user`, kind `password`;
 - the `<id>:<token>` part of a `/bot<id>:<token>` URL path segment, kind `token`.
 
 An inert value, such as the one in `postgres://app:${DB_PASSWORD}@db.example.com`, is not reported, and neither is a value whose URL, connection-string parameter, `curl` or `-u` flag stands in a token that a placeholder borders.
+
+**A password pasted as typed.** A URL password should be percent-encoded, but people paste it as they typed it, and it may then hold `/`, `?` or `#`, which end the authority by the standard reading. When what the standard reading takes for the authority holds no `@` and cannot be a host with an optional numeric port, the userinfo runs to the last `@` of the URL that a host with an optional numeric port follows. So in `postgresql://app:...@db.example.com:5432/orders` a password holding `/`, `?`, `#` or a later `@` is found whole, and every other reader of the URL, the allowlist included, sees a userinfo there. A bracketed IPv6 address counts as a host, and so do an empty authority, as in `file:///...`, and the host of a JDBC URL before its `;` parameters. Ordinary URLs with an `@` after the host keep their reading and give no finding, as in `https://registry.example.com/@scope/pkg`, `https://example.com:8080?email=a@b.example`, `http://localhost:3000/#/@me`, `http://[::1]/@x` and `s3://bucket/key@version`. The costs: a raw password whose part before its first `/`, `?` or `#` is all digits still reads as a port, a raw password that holds an `@` before that mark ends the userinfo at that `@`, and a URL with an empty port and an `@` later in its token, as in `https://example.com:/a@b.example.org`, reads as holding a userinfo.
 
 **Settings.** `min_length`, default 1: the shortest value reported. The position alone makes a value a credential, and a one-character password is still a password, so the stage reports every value by default.
 

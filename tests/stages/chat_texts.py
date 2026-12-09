@@ -127,10 +127,11 @@ def make_secret(seed: int) -> str:
         seed: The seed of the generator.
 
     Returns:
-        A generated password, token, credential URL, hex id or harmless URL.
+        A generated password, token, credential URL (its password percent-encoded or pasted as
+        typed), hex id or harmless URL.
     """
     rng = random.Random(seed)
-    choice = rng.randrange(9)
+    choice = rng.randrange(10)
     if choice == 0:
         return synth.make_password(rng, rng.randint(8, 40))
     if choice == 1:
@@ -147,6 +148,9 @@ def make_secret(seed: int) -> str:
         return synth.make_package_url(rng)
     if choice == 7:
         return synth.make_signed_url(rng)
+    if choice == 8:
+        password = rng.choice(synth.LETTERS) + synth.make_password(rng, rng.randint(8, 24), alphabet=synth.ALNUM + '/?#@!$')
+        return synth.make_credential_url(rng, password, percent_encode=False).text
     return synth.random_string(rng, synth.ALNUM, rng.randint(6, 48))
 
 

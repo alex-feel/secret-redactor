@@ -23,7 +23,7 @@ __all__ = [
     'parameter_boundaries',
     'starts_documented_parameter',
     'url_value_end',
-    'userinfo_limit',
+    'userinfo_end',
 ]
 
 
@@ -70,6 +70,7 @@ _HOST_LIST = re.compile(f'(?<![^\\s`"\'=])[A-Za-z0-9][A-Za-z0-9.:,-]*:[0-9]+(?=,
 _COMMA_PARAMETER = re.compile(f',(?={_NAME})', re.ASCII)
 _HOST_AND_PORT = re.compile(r'(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?', re.ASCII)
 """A host name or a bracketed IPv6 address with an optional numeric port."""
+_SCHEME_CHARACTERS = frozenset('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-')
 _TOKEN_STOP = re.compile(r'[\s`"\']')
 _TOKEN_STOPS = '`"\''
 
@@ -143,7 +144,7 @@ def url_value_end(text: str, piece_start: int, url_start: int, end: int) -> int:
     `Endpoint=sb://ns.example.net/;SharedAccessKey=...`, ends at the first `;` that starts the next
     parameter after its userinfo and before its query or fragment, and a `;` that closes the
     connection string is no part of it either; the parameters after it are read as parameters. The
-    userinfo ends where `userinfo_limit` lets it, so a password holding `;name=`, as in
+    userinfo ends where `userinfo_end` reads it, so a password holding `;name=`, as in
     `DATABASE_URL=postgres://app:pa;x=1@db.example.com`, stays in the URL. Any other URL, such as a
     JDBC URL that opens its piece and owns the `;` parameters after its host, runs to the end of the
     piece.
@@ -159,36 +160,99 @@ def url_value_end(text: str, piece_start: int, url_start: int, end: int) -> int:
     """
     if url_start - 1 <= piece_start or text[url_start - 1] != '=' or not _is_name_character(text[url_start - 2]):
         return end
-    authority_start = text.find('://', url_start, end) + 3
-    authority_end = min((found for mark in '/?#' if (found := text.find(mark, authority_start, end)) >= 0), default=end)
-    at = text.rfind('@', authority_start, userinfo_limit(text, authority_start, authority_end))
-    marks = (text.find(mark, url_start, end) for mark in '?#')
+    at = userinfo_end(text, url_start, end)
+    after_userinfo = max(url_start, at + 1)
+    marks = (text.find(mark, after_userinfo, end) for mark in '?#')
     query = min((found for found in marks if found >= 0), default=end)
-    boundary = _SEMICOLON_PARAMETER.search(text, max(url_start, at + 1), query)
+    boundary = _SEMICOLON_PARAMETER.search(text, after_userinfo, query)
     return boundary.start() if boundary is not None else closing_semicolon_end(text, url_start, end)
 
 
-def userinfo_limit(text: str, authority_start: int, authority_end: int) -> int:
-    """Return how far into a URL authority the `@` that ends its userinfo may stand.
+def userinfo_end(text: str, url_start: int, end: int) -> int:
+    """Return the offset of the `@` that ends the userinfo of a URL.
 
-    When the authority opens with a host and an optional port followed by a `;` that starts a
-    parameter, as in `jdbc:sqlserver://db.example.com:1433;user=app;password=...`, the parameters
-    follow the host and an `@` among them belongs to a value, so the userinfo ends before them. In
-    any other authority, as in `https://user:pa;x=1@example.com`, the userinfo may run to its last
-    `@`.
+    By the standard reading the authority runs from `://` to the first `/`, `?` or `#`, and its
+    userinfo to the last `@` in it. In a JDBC URL whose authority opens with a host and an optional
+    port followed by a `;` that starts a parameter, as in
+    `jdbc:sqlserver://db.example.com:1433;user=app;password=...`, the parameters follow the host and
+    an `@` among them belongs to a value, so the userinfo ends before them.
+
+    A password pasted as typed, not percent-encoded, may hold `/`, `?` or `#`, which end the
+    authority by that reading, as in `postgresql://app:pa/ss@db.example.com/orders`. So when the
+    authority holds no `@` and cannot be a host with an optional numeric port (a bracketed IPv6 host
+    counts as a host, and so do an empty authority and the host of such a JDBC URL), the userinfo
+    runs to the last `@` of the URL that a host with an optional numeric port follows, up to a `/`,
+    `?`, `#`, `;` or the URL's end. The costs: a raw password whose part before its first such mark
+    is all digits reads as a port, one that holds an `@` before that mark ends the userinfo there,
+    and an authority with an empty port, as in `https://example.com:/a@b.example.org`, reads as
+    holding a userinfo.
 
     Args:
         text: The text holding the URL.
-        authority_start: The offset just past `://`.
-        authority_end: The offset of the first `/`, `?` or `#` after it, or the URL's end.
+        url_start: The offset of the URL's first scheme character.
+        end: The offset just past the URL.
 
     Returns:
-        The offset the search for the `@` stops at.
+        The offset of the `@`, or -1 when the URL holds no userinfo.
     """
+    authority_start = text.find('://', url_start, end) + 3
+    authority_end = min((found for mark in '/?#' if (found := text.find(mark, authority_start, end)) >= 0), default=end)
+    limit = _jdbc_parameters_start(text, url_start, authority_start, authority_end)
+    at = text.rfind('@', authority_start, limit)
+    if (
+        at >= 0
+        or limit < authority_end
+        or authority_end == end
+        or authority_start == authority_end
+        or _HOST_AND_PORT.fullmatch(text, authority_start, authority_end) is not None
+    ):
+        return at
+    at = text.rfind('@', authority_end, end)
+    while at >= 0 and not _host_follows(text, at + 1, end):
+        at = text.rfind('@', authority_end, at)
+    return at
+
+
+def _host_follows(text: str, start: int, end: int) -> bool:
+    host = _HOST_AND_PORT.match(text, start, end)
+    return host is not None and (host.end() == end or text[host.end()] in '/?#;')
+
+
+def _jdbc_parameters_start(text: str, url_start: int, authority_start: int, authority_end: int) -> int:
+    """Return where the parameters after the host of a JDBC URL start, or the authority's end.
+
+    Returns:
+        The offset of the `;` that opens the parameters when the URL follows a `jdbc:` prefix and its
+        authority opens with a host and an optional port before that `;`, otherwise `authority_end`.
+    """
+    if not _follows_jdbc(text, url_start):
+        return authority_end
     parameters = _SEMICOLON_PARAMETER.search(text, authority_start, authority_end)
     if parameters is not None and _HOST_AND_PORT.fullmatch(text, authority_start, parameters.start()) is not None:
         return parameters.start()
     return authority_end
+
+
+def _follows_jdbc(text: str, url_start: int) -> bool:
+    """Tell whether a URL is a JDBC URL.
+
+    Returns:
+        Whether the URL starts with `jdbc:`, or its scheme follows `jdbc:` directly or after a
+        subprotocol such as `jtds:`.
+    """
+    if text[url_start : url_start + 5].lower() == 'jdbc:':
+        return True
+    colon = url_start - 1
+    for _ in range(2):
+        if colon < 0 or text[colon] != ':':
+            return False
+        word = colon
+        while word > 0 and text[word - 1] in _SCHEME_CHARACTERS:
+            word -= 1
+        if text[word:colon].lower() == 'jdbc':
+            return True
+        colon = word - 1
+    return False
 
 
 def _is_name_character(character: str) -> bool:

@@ -341,11 +341,11 @@ def _host_and_port(text: str, start: int, end: int) -> tuple[Interval | None, In
 def parse_url(text: str, start: int, end: int) -> Url:
     """Split a URL into its components.
 
-    The authority runs from `://` to the first `/`, `?` or `#`. Its userinfo runs to the last `@`
-    in it that comes before the connection parameters (`userinfo_limit`), so an `@` in a parameter
-    value is no part of it, and splits at its first `:` into user and password; the rest is the host
-    with an optional numeric port. After the userinfo, the first `;` that starts a `name=value`
-    parameter before the query or fragment ends the host or the path and opens the connection
+    The userinfo ends at the `@` that `userinfo_end` reads, which keeps an `@` in a connection
+    parameter value out of it and reads a password pasted as typed whole, and splits at its first
+    `:` into user and password. The host, with an optional numeric port, runs from there to the
+    first `/`, `?` or `#`. After the userinfo, the first `;` that starts a `name=value` parameter
+    before the query or fragment ends the host or the path and opens the connection
     parameters, as in `jdbc:sqlserver://host:1433;user=app`. Connection, query and fragment
     parameters split at a `;` or `&` that starts the next `name=value`, so such values stay whole.
 
@@ -359,11 +359,10 @@ def parse_url(text: str, start: int, end: int) -> Url:
     """
     separator = text.index('://', start, end)
     authority_start = separator + 3
-    authority_end = _first_of(text, '/?#', authority_start, end)
     user: Interval | None = None
     password: Interval | None = None
     host_start = authority_start
-    at = text.rfind('@', authority_start, _connection.userinfo_limit(text, authority_start, authority_end))
+    at = _connection.userinfo_end(text, start, end)
     if at >= 0:
         colon = text.find(':', authority_start, at)
         if colon < 0:
@@ -372,6 +371,7 @@ def parse_url(text: str, start: int, end: int) -> Url:
             user = _optional(authority_start, colon)
             password = _optional(colon + 1, at)
         host_start = at + 1
+    authority_end = _first_of(text, '/?#', host_start, end)
     query_start = _first_of(text, '?#', authority_end, end)
     boundary = _CONNECTION_PARAMETER.search(text, host_start, query_start)
     path_end = query_start if boundary is None else boundary.start()

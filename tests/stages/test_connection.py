@@ -324,3 +324,19 @@ def test_a_value_before_a_lowercase_documented_name_ends_at_its_semicolon() -> N
         ('name', 'x'),
     ]
     assert positions(text) == [(PASSWORD, Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
+
+
+# passwords pasted as typed in a URL userinfo
+
+
+def test_a_parameter_value_url_whose_password_holds_a_slash_ends_at_the_next_parameter() -> None:
+    text = 'Endpoint=sb://user:Xy7/c#9?Q2@ns.example.net/;SharedAccessKey=abc'
+
+    assert url_value_end(text, 0, 9, len(text)) == text.index(';Shared')
+    assert positions(text) == [('Xy7/c#9?Q2', Kind.PASSWORD, CredentialSource.USERINFO)]
+
+
+def test_a_query_after_a_userinfo_holding_a_question_mark_keeps_its_semicolons() -> None:
+    text = 'Url=postgres://app:Xy?7;Ab=c@db.example.com/orders?a=1;b=2'
+
+    assert urls(text) == [text[len('Url=') :]]
