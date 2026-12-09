@@ -27,6 +27,7 @@ from tests.helpers import check_redaction
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 from tests.stages.chat_texts import make_connection_string
+from tests.stages.chat_texts import make_shaped_value
 from tests.stages.chat_texts import make_substituted_text
 from tests.stages.chat_texts import make_value_after_a_name_through_a_secret
 from tests.stages.chat_texts import make_value_before_a_spaced_name
@@ -187,6 +188,26 @@ def test_a_second_pass_changes_nothing_when_a_parameter_name_runs_through_a_secr
     form: PlaceholderFormat, redactors: dict[str, Redactor], pipeline: str, seed: int
 ) -> None:
     text = make_value_after_a_name_through_a_secret(seed)
+    redactor = redactors[pipeline]
+
+    redaction = redactor.redact_with_findings(text)
+
+    check_redaction(text, redaction, placeholder=form)
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize(
+    ('form', 'redactors'),
+    [(DEFAULT_PLACEHOLDER, PAIR_REDACTORS), (WORD_LIKE_PLACEHOLDER, WORD_LIKE_PAIR_REDACTORS)],
+    ids=['default form', 'word-like form'],
+)
+@pytest.mark.parametrize('pipeline', sorted(name for name in PAIR_REDACTORS if 'password shapes' in name))
+@settings(max_examples=100, deadline=None)
+@given(seed=st.integers(0, 2**32))
+def test_a_second_pass_changes_nothing_when_a_parameter_name_runs_through_a_secret_to_a_value_with_the_password_shape(
+    form: PlaceholderFormat, redactors: dict[str, Redactor], pipeline: str, seed: int
+) -> None:
+    text = make_value_after_a_name_through_a_secret(seed, make_value=make_shaped_value)
     redactor = redactors[pipeline]
 
     redaction = redactor.redact_with_findings(text)
