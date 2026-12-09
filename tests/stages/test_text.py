@@ -579,6 +579,9 @@ MEGABYTE = 1 << 20
         '(',
         '-a',
         '/a',
+        'n=s://h;',
+        'n=s://a:b/;',
+        'n=s://a:b/@;',
     ],
 )
 def test_every_scan_finishes_on_a_megabyte_of_repetition(unit: str) -> None:

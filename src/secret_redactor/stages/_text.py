@@ -500,8 +500,9 @@ class TextView:
                 continue
             for piece_start, piece_end in split_markdown(text, token_start, token_end):
                 url_start = find_url(text, piece_start, piece_end)
+                host_at = _connection.last_host_at(text, piece_start, piece_end)
                 while url_start is not None:
-                    url_end = _connection.url_value_end(text, piece_start, url_start, piece_end)
+                    url_end = _connection.url_value_end(text, piece_start, url_start, piece_end, host_at)
                     yield parse_url(text, url_start, url_end)
                     url_start = find_url(text, url_end, piece_end)
 

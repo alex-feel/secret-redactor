@@ -20,6 +20,7 @@ from importlib.resources import files
 __all__ = [
     'PARAMETER_BOUNDARY',
     'closing_semicolon_end',
+    'last_host_at',
     'parameter_boundaries',
     'starts_documented_parameter',
     'url_value_end',
@@ -75,6 +76,8 @@ A host name is made of letters, digits, `_`, `.` and `-`, letters beyond ASCII i
 URL standard admits `_` in a host, as in the service names of container networks (`db_primary`),
 and internationalized domain names are written in the letters of their own script.
 """
+_AUTHORITY_END = re.compile(r'[/?#]')
+_QUERY_START = re.compile(r'[?#]')
 _TOKEN_STOP = re.compile(r'[\s`"\']')
 _TOKEN_STOPS = '`"\''
 
@@ -141,7 +144,7 @@ def starts_documented_parameter(text: str, start: int) -> bool:
     return _DOCUMENTED_NAME.match(text, start) is not None
 
 
-def url_value_end(text: str, piece_start: int, url_start: int, end: int) -> int:
+def url_value_end(text: str, piece_start: int, url_start: int, end: int, host_at: int | None = None) -> int:
     """Return where a URL that starts inside a piece of a token ends.
 
     A URL that is the value of a parameter, with a name and `=` right before its scheme, as in
@@ -158,21 +161,21 @@ def url_value_end(text: str, piece_start: int, url_start: int, end: int) -> int:
         piece_start: The offset of the first character of the piece holding the URL.
         url_start: The offset of the URL's first scheme character.
         end: The offset just past the piece.
+        host_at: What `last_host_at` returns for the piece, when the caller reads several URLs of it.
 
     Returns:
         The offset just past the URL.
     """
     if url_start - 1 <= piece_start or text[url_start - 1] != '=' or not _is_name_character(text[url_start - 2]):
         return end
-    at = userinfo_end(text, url_start, end)
-    after_userinfo = max(url_start, at + 1)
-    marks = (text.find(mark, after_userinfo, end) for mark in '?#')
-    query = min((found for found in marks if found >= 0), default=end)
-    boundary = _SEMICOLON_PARAMETER.search(text, after_userinfo, query)
-    return boundary.start() if boundary is not None else closing_semicolon_end(text, url_start, end)
+    after_userinfo = max(url_start, userinfo_end(text, url_start, end, host_at) + 1)
+    boundary = _SEMICOLON_PARAMETER.search(text, after_userinfo, end)
+    if boundary is not None and _QUERY_START.search(text, after_userinfo, boundary.start()) is None:
+        return boundary.start()
+    return closing_semicolon_end(text, url_start, end)
 
 
-def userinfo_end(text: str, url_start: int, end: int) -> int:
+def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None) -> int:
     """Return the offset of the `@` that ends the userinfo of a URL.
 
     By the standard reading the authority runs from `://` to the first `/`, `?` or `#`, and its
@@ -196,12 +199,15 @@ def userinfo_end(text: str, url_start: int, end: int) -> int:
         text: The text holding the URL.
         url_start: The offset of the URL's first scheme character.
         end: The offset just past the URL.
+        host_at: What `last_host_at` returns for a stretch that starts at or before the URL and ends at
+            `end`, when the caller reads several URLs of one piece; read from the URL when not given.
 
     Returns:
         The offset of the `@`, or -1 when the URL holds no userinfo.
     """
     authority_start = text.find('://', url_start, end) + 3
-    authority_end = min((found for mark in '/?#' if (found := text.find(mark, authority_start, end)) >= 0), default=end)
+    mark = _AUTHORITY_END.search(text, authority_start, end)
+    authority_end = end if mark is None else mark.start()
     limit = _parameters_after_host(text, authority_start, authority_end)
     at = text.rfind('@', authority_start, limit)
     if (
@@ -212,9 +218,28 @@ def userinfo_end(text: str, url_start: int, end: int) -> int:
         or _HOST_AND_PORT.fullmatch(text, authority_start, authority_end) is not None
     ):
         return at
-    at = text.rfind('@', authority_end, end)
+    if host_at is None:
+        host_at = last_host_at(text, authority_end, end)
+    return host_at if host_at >= authority_end else -1
+
+
+def last_host_at(text: str, start: int, end: int) -> int:
+    """Return the offset of the last `@` of a stretch that a host with an optional numeric port follows.
+
+    The host runs up to a `/`, `?`, `#`, `;` or the end of the stretch. Reading this once for a piece
+    that holds several URLs keeps the scan of the piece linear in its length.
+
+    Args:
+        text: The text.
+        start: The offset of the stretch's first character.
+        end: The offset just past the stretch.
+
+    Returns:
+        The offset of the `@`, or -1 when no such `@` stands in the stretch.
+    """
+    at = text.rfind('@', start, end)
     while at >= 0 and not _host_follows(text, at + 1, end):
-        at = text.rfind('@', authority_end, at)
+        at = text.rfind('@', start, at)
     return at
 
 

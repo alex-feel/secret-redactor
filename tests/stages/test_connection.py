@@ -7,9 +7,11 @@ import pytest
 
 from secret_redactor._types import Kind
 from secret_redactor.stages._connection import closing_semicolon_end
+from secret_redactor.stages._connection import last_host_at
 from secret_redactor.stages._connection import parameter_boundaries
 from secret_redactor.stages._connection import starts_documented_parameter
 from secret_redactor.stages._connection import url_value_end
+from secret_redactor.stages._connection import userinfo_end
 from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._positions import credential_positions
@@ -347,3 +349,40 @@ def test_an_at_sign_in_a_parameter_after_the_host_of_a_url_value_is_no_userinfo(
 
     assert urls(text) == ['redis://cache.example.net:6380']
     assert positions(text) == [('Xy7@pw9Qk2', Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
+
+
+@pytest.mark.parametrize(
+    ('text', 'after'),
+    [
+        ('a@b.example.com/x@!y', 'b.example.com/x@!y'),
+        ('a@b.example.com;x=1@c_d:5432', 'c_d:5432'),
+        ('a:b/c@[::1]:8080/d', '[::1]:8080/d'),
+        ('a@!b@', None),
+        ('no at sign', None),
+    ],
+)
+def test_the_last_at_sign_a_host_follows_is_found(text: str, after: str | None) -> None:
+    at = last_host_at(text, 0, len(text))
+
+    assert (text[at + 1 :] if at >= 0 else None) == after
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'Endpoint=sb://user:Xy7/c#9?Q2@ns.example.net/;Key=abc;Url=redis://a:b/c@d.example.net;x=1',
+        'A=s://a:b/;B=s://c:d/@e.example.net;C=s://f.example.net/@g',
+        'A=s://h;B=s://h;C=postgres://app:Xy?7;Ab=c@db.example.com/orders?a=1;b=2',
+        'A=s://a:b/@;B=s://a:b/@;C=s://a:b/@x',
+        'A=s://a:b/@e.example.net;B=s://c:d/x;C=s://f:g/h',
+    ],
+)
+def test_the_userinfo_and_url_ends_read_once_per_piece_match_those_read_per_url(text: str) -> None:
+    host_at = last_host_at(text, 0, len(text))
+    url_start = find_url(text, 0, len(text))
+    while url_start is not None:
+        url_end = url_value_end(text, 0, url_start, len(text))
+
+        assert userinfo_end(text, url_start, len(text), host_at) == userinfo_end(text, url_start, len(text))
+        assert url_value_end(text, 0, url_start, len(text), host_at) == url_end
+        url_start = find_url(text, url_end, len(text))
