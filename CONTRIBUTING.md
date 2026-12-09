@@ -60,6 +60,10 @@ A `model` test reads the model directory from the `SECRET_REDACTOR_TEST_MODEL_DI
 
 The suite holds no skipped or expected-failure tests: a failing test is fixed, never marked to make a run pass.
 
+### Property tests
+
+The property tests run on [Hypothesis](https://hypothesis.readthedocs.io/). `tests/conftest.py` loads a profile that extends the active one and suppresses the `too_slow` health check, nothing else. Hypothesis looks for constants in the modules a test imports, inside the first draw of a later property. After a test that loads a model through `transformers` that draw can take over a second, and the check would fail a property for slow data generation it did not cause. In CI Hypothesis suppresses the same check by itself.
+
 ### Token-shaped strings
 
 The repository never contains a real secret or a string shaped like a real provider token, not even a fake one. Tests build such strings at run time with the seeded makers in `benchmark/synth.py`, which assemble every token from the prefix its shape declares and a random body. Documentation examples write `...` in place of every secret value and use the reserved hosts `example.com`, `example.net` and `example.org`.
