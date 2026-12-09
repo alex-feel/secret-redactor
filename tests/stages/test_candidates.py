@@ -147,6 +147,11 @@ def test_the_token_that_would_hold_the_equals_sign_of_a_name_running_through_a_p
     assert [piece for piece, _ in pieces(text.replace(PLACEHOLDER, 'lo')) if 'Xy7' in piece]
 
 
+def test_a_token_that_ends_with_the_equals_sign_of_such_a_name_gives_no_candidate_either() -> None:
+    assert pieces(f'Pass=abc;h {PLACEHOLDER} Source= next') == [('next', None)]
+    assert pieces('Pass=abc;h lo Source= next')[-2:] == [('Source=', None), ('next', None)]
+
+
 def test_the_ambiguity_outranks_a_name_carried_on_from_the_token_before() -> None:
     form = PlaceholderFormat('Redacted{kind}No{n}x')
     text = f'Pass=abc;h {form.render("token", 1)} Source=Xy7#mQ2'
