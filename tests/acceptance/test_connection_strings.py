@@ -18,6 +18,8 @@ FORMS = {
     'npgsql closed': ('Host=db.example.com;Port=5432;Database=orders;Username=app;Password={password};', 'password'),
     'ado': ('Server=db.example.com;Database=orders;User Id=app;Password={password};', 'password'),
     'two parameters': ('Server=db.example.com;Password={password}', 'password'),
+    'two parameters password first': ('Password={password};Server=db.example.com', 'password'),
+    'two parameters pwd first': ('Pwd={password};Data Source=db.example.com', 'password'),
     'ado password first': (
         'Password={password};Persist Security Info=False;User ID=sa;Data Source=db.example.com',
         'password',
@@ -30,6 +32,11 @@ FORMS = {
     'mysql': ('Server=db.example.com;Port=3306;Database=orders;Uid=app;Pwd={password};SslMode=Required', 'password'),
     'spaced names': (
         'Data Source=db.example.com,1433;Initial Catalog=orders;User ID=app;Password={password};TrustServerCertificate=True',
+        'password',
+    ),
+    'lowercase spaced names': (
+        'data source=db.example.com,1433;initial catalog=orders;user id=app;password={password};'
+        'multipleactiveresultsets=True;application name=EntityFramework',
         'password',
     ),
     'redis': ('cache.example.net:6380,password={password},ssl=True,abortConnect=False', 'password'),

@@ -26,12 +26,16 @@ A connection string is read one parameter at a time: a piece that is one splits 
 parameter starts, and each parameter gives its value alone, so a host, a port, a database name or
 a user name is never part of a candidate with the value next to it. A piece is a connection string
 when a `,` in it starts a parameter of the Redis client form, when a `;` in it starts a parameter
-whose name has several words, when it continues such a name from the token before it, or when it
-opens with a parameter name and `=` (or with the `};` that ends a braced value) and either two `;`
-in it start parameters or one `;` starts a parameter whose name names a secret, as `;Password=`
-does. Generated passwords hold `;` and `=`, so a piece with fewer such marks is read as one value:
-a token of two parameters whose second names no secret reads as an assignment whose value runs to
-the end of the token.
+whose name has several capitalized words, as `;Initial Catalog=` does, when it continues a name of
+several words from the token before it, or when it opens with a parameter name and `=` (or with
+the `};` that ends a braced value) and one of these holds: two `;` in it start parameters; one `;`
+starts a parameter whose name names a secret, as `;Password=` does; or one `;` that is the piece's
+only boundary starts a parameter whose name a client library documents, as `;Server=` or
+`;initial catalog=` does. A lowercase name of several words counts only by that last clause.
+Generated passwords hold `;`, `&`, letters and `=`, so any other piece is read as one value: a
+token of two parameters whose second name is neither documented nor secret-naming, or whose first
+value holds a `&` that starts a parameter, reads as an assignment whose value runs to the end of the
+token, which leaves no part of a value visible.
 
 A piece that a placeholder borders splits at no assignment name and no connection-string
 parameter, because no rule anchors in a token that a placeholder borders; it is a candidate whole.
@@ -44,6 +48,7 @@ from dataclasses import dataclass
 
 from secret_redactor._intervals import Interval
 from secret_redactor.stages._connection import closing_semicolon_end
+from secret_redactor.stages._connection import starts_documented_parameter
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
@@ -58,8 +63,10 @@ _CLOSERS = {'[': ']', '(': ')'}
 """The brackets a candidate sets aside when a token starts with one, with the closer of each."""
 _PLACEHOLDER_OPENER = -1
 """The mark a placeholder leaves among the open labels of a line: it opens any number of labels."""
-_SPACED_PARAMETER = re.compile(r';[A-Za-z_][A-Za-z0-9_.-]* [A-Z]', re.ASCII)
-"""A `;` before a parameter name of several words, which no value without whitespace holds."""
+_SPACED_PARAMETER = re.compile(r';[A-Za-z_][A-Za-z0-9_.-]* ', re.ASCII)
+"""At a `;` that starts a parameter, a name of several words, which no value without whitespace holds."""
+_CAPITALIZED_SPACED_PARAMETER = re.compile(r';[A-Za-z_][A-Za-z0-9_.-]* [A-Z]', re.ASCII)
+"""At a `;` that starts a parameter, a name of several words with its later words capitalized, as `;Initial Catalog=`."""
 _FIRST_PARAMETER = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?:=|\};)', re.ASCII)
 """How a token of a connection string opens: a parameter name and `=`, or the end of a braced value and `;`."""
 _NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?==)', re.ASCII)
@@ -228,14 +235,16 @@ def _connection_boundaries(
         if view.url_containing(boundary) is None:
             boundaries.append(boundary)
         boundary = view.parameter_boundary(boundary + 1, end)
-    semicolons = sum(text[offset] == ';' for offset in boundaries)
     commas = any(text[offset] == ',' for offset in boundaries)
-    spaced = any(_SPACED_PARAMETER.match(text, offset) is not None for offset in boundaries)
+    spaced = any(_CAPITALIZED_SPACED_PARAMETER.match(text, offset) is not None for offset in boundaries)
     if continued or commas or spaced:
         return boundaries
     if _FIRST_PARAMETER.match(text, start, end) is None:
         return None
+    semicolons = sum(text[offset] == ';' and _SPACED_PARAMETER.match(text, offset) is None for offset in boundaries)
     if semicolons >= 2 or (semicolons == 1 and any(_names_secret(text, offset + 1, naming_words) for offset in boundaries)):
+        return boundaries
+    if len(boundaries) == 1 and text[boundaries[0]] == ';' and starts_documented_parameter(text, boundaries[0] + 1):
         return boundaries
     return None
 

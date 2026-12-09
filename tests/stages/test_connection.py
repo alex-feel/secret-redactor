@@ -1,10 +1,14 @@
 """Tests of how the rules read connection strings: parameter boundaries, URL values, positions and assignments."""
 
+import tomllib
+from importlib.resources import files
+
 import pytest
 
 from secret_redactor._types import Kind
 from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._connection import parameter_boundaries
+from secret_redactor.stages._connection import starts_documented_parameter
 from secret_redactor.stages._connection import url_value_end
 from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import assignments
@@ -244,3 +248,79 @@ def test_spaced_and_comma_parameters_split_into_components() -> None:
         'ssl',
         'True',
     ]
+
+
+# documented parameter names
+
+
+def test_the_documented_parameter_names_ship_as_package_data() -> None:
+    data = tomllib.loads((files('secret_redactor') / 'data' / 'connection_parameters.toml').read_text(encoding='utf-8'))
+    clients = data['clients']
+
+    assert set(clients) == {
+        'sql-server',
+        'odbc',
+        'npgsql',
+        'mysqlconnector',
+        'mysql-connector-net',
+        'stackexchange-redis',
+        'storage-account',
+        'service-bus',
+    }
+    assert all(
+        names and all(isinstance(name, str) and name == name.strip() for name in names)
+        for names in (client['names'] for client in clients.values())
+    )
+
+
+@pytest.mark.parametrize(
+    ('name', 'documented'),
+    [
+        ('Data Source', True),
+        ('data source', True),
+        ('INITIAL CATALOG', True),
+        ('multipleactiveresultsets', True),
+        ('application name', True),
+        ('SharedAccessKey', True),
+        ('abortConnect', True),
+        ('Server', True),
+        ('Kennwort', False),
+        ('x dbname', False),
+        ('Note', False),
+        ('ServerX', False),
+        ('data  source', False),
+    ],
+)
+def test_a_documented_parameter_name_is_read_without_regard_to_case(name: str, documented: bool) -> None:
+    text = f'a=1;{name}=2'
+
+    assert starts_documented_parameter(text, 4) is documented
+    assert not starts_documented_parameter(f'a=1;{name}', 4)
+
+
+def test_a_lowercase_name_of_several_words_starts_a_parameter_when_documented() -> None:
+    text = (
+        'data source=db.example.com,1433;initial catalog=orders;user id=app;password=Xy7;'
+        'multipleactiveresultsets=True;application name=EntityFramework'
+    )
+
+    assert boundaries(text) == [';initi', ';user ', ';passw', ';multi', ';appli']
+    assert boundaries('a=1;SSL MODE=Require') == [';SSL M']
+
+
+@pytest.mark.parametrize('text', ['password=Xy7;rd dbname=main', 'a=1;foo bar=2', 'a=1;user  id=2'])
+def test_a_lowercase_name_of_several_words_the_data_does_not_list_starts_no_parameter(text: str) -> None:
+    assert parameter_boundaries(text) == []
+
+
+def test_a_value_before_a_lowercase_documented_name_ends_at_its_semicolon() -> None:
+    text = f'data source=db.example.com,1433;initial catalog=orders;user id=app;password={PASSWORD};application name=x'
+
+    assert assigned(text) == [
+        ('source', 'db.example.com,1433'),
+        ('catalog', 'orders'),
+        ('id', 'app'),
+        ('password', PASSWORD),
+        ('name', 'x'),
+    ]
+    assert positions(text) == [(PASSWORD, Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]

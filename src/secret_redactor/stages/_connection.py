@@ -7,30 +7,61 @@ a `host:port` (the Redis client form) or by spaces (libpq). A parameter name may
 parameter ends and the next starts, so every rule reads the same value and never runs across a
 parameter boundary.
 
+The parameter names the client libraries document ship as package data in
+`data/connection_parameters.toml` and are compared without regard to case.
+
 Every function reads plain text and returns offsets into it; none depends on the token scan.
 """
 
 import re
+import tomllib
+from importlib.resources import files
 
-__all__ = ['PARAMETER_BOUNDARY', 'closing_semicolon_end', 'parameter_boundaries', 'url_value_end', 'userinfo_limit']
+__all__ = [
+    'PARAMETER_BOUNDARY',
+    'closing_semicolon_end',
+    'parameter_boundaries',
+    'starts_documented_parameter',
+    'url_value_end',
+    'userinfo_limit',
+]
+
+
+def _load_documented_names() -> frozenset[str]:
+    source = (files('secret_redactor') / 'data' / 'connection_parameters.toml').read_text(encoding='utf-8')
+    clients = tomllib.loads(source)['clients']
+    return frozenset(str(name).casefold() for client in clients.values() for name in client['names'])
+
+
+_DOCUMENTED = _load_documented_names()
 
 _NAME = r'[A-Za-z_][A-Za-z0-9_.-]*='
 """A parameter name and its `=`."""
 _WORD = r'[A-Za-z0-9_.-]*'
-_SPACED_NAME = f'[A-Za-z_]{_WORD}(?: [A-Z]{_WORD}(?: [A-Z]{_WORD}(?: [A-Z]{_WORD})?)?)?='
-"""A parameter name of up to four words joined by single spaces, each later word capitalized, and its `=`.
+_DOCUMENTED_SPACED = '|'.join(
+    re.escape(name) for name in sorted((name for name in _DOCUMENTED if ' ' in name), key=len, reverse=True)
+)
+_DOCUMENTED_NAME = re.compile(
+    '(?i:' + '|'.join(re.escape(name) for name in sorted(_DOCUMENTED, key=len, reverse=True)) + ')=', re.ASCII
+)
+"""A documented parameter name, in any case, and its `=`."""
+_SPACED_NAME = f'(?:(?i:{_DOCUMENTED_SPACED})|[A-Za-z_]{_WORD}(?: [A-Z]{_WORD}(?: [A-Z]{_WORD}(?: [A-Z]{_WORD})?)?)?)='
+"""A parameter name and its `=`: one word, a documented name of several words in any case, or up to four
+words joined by single spaces with each later word capitalized.
 
-Names of several words are written that way in the connection strings that use them, as in
-`Initial Catalog` or `Persist Security Info`, while a lowercase word after a space is the next
-parameter of the space-separated form, as in `password=...;x dbname=orders`.
+Names of several words are written capitalized in the connection strings that use them, as in
+`Initial Catalog` or `Persist Security Info`, and lowercase in the ones generated configuration
+writes, as in `initial catalog`. A lowercase word after a space starts a name only when the whole
+name is documented, because otherwise it is the next parameter of the space-separated form, as in
+`password=...;x dbname=orders`.
 """
 
 _SEMICOLON_PARAMETER = re.compile(f';(?={_SPACED_NAME})', re.ASCII)
 PARAMETER_BOUNDARY = re.compile(f'&(?={_NAME})|{_SEMICOLON_PARAMETER.pattern}', re.ASCII)
 """A `&` or `;` that starts the next `name=value` parameter of a URL query or a connection string.
 
-After a `;` the name may hold spaces between capitalized words, as in `;Initial Catalog=` or
-`;User ID=`, but none at its ends, so `; next=` and `;name =` start no parameter.
+After a `;` the name may hold single spaces (`_SPACED_NAME`), as in `;Initial Catalog=`,
+`;User ID=` or `;user id=`, but none at its ends, so `; next=` and `;name =` start no parameter.
 """
 
 _HOST_LIST = re.compile(f'(?<![^\\s`"\'=])[A-Za-z0-9][A-Za-z0-9.:,-]*:[0-9]+(?=,{_NAME})', re.ASCII)
@@ -89,6 +120,20 @@ def closing_semicolon_end(text: str, start: int, end: int) -> int:
     if start < end and text[end - 1] == ';' and (end == len(text) or text[end] in _TOKEN_STOPS or text[end].isspace()):
         return end - 1
     return end
+
+
+def starts_documented_parameter(text: str, start: int) -> bool:
+    """Tell whether a parameter name that a client library documents, and its `=`, start at an offset.
+
+    Args:
+        text: The text.
+        start: The offset where the name would start.
+
+    Returns:
+        Whether `data/connection_parameters.toml` lists the name that runs from `start` to the next
+        `=`, compared without regard to case.
+    """
+    return _DOCUMENTED_NAME.match(text, start) is not None
 
 
 def url_value_end(text: str, piece_start: int, url_start: int, end: int) -> int:

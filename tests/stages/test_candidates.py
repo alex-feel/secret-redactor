@@ -110,8 +110,37 @@ def test_a_token_that_a_placeholder_borders_splits_at_no_assignment_or_parameter
 
 
 def test_a_token_of_two_parameters_otherwise_reads_as_one_assignment() -> None:
-    assert pieces('Server=db;Port=Xy7#mQ2') == [('Server=db;Port=Xy7#mQ2', 'db;Port=Xy7#mQ2')]
+    assert pieces('Server=db;Note=Xy7#mQ2') == [('Server=db;Note=Xy7#mQ2', 'db;Note=Xy7#mQ2')]
     assert pieces('Xy7#;Pwd=mQ2') == [('Xy7#;Pwd=mQ2', None)]
+    assert pieces('Xy7mQ2=ab;Note=c9') == [('Xy7mQ2=ab;Note=c9', 'ab;Note=c9')]
+    assert pieces('Password=Xy7&ab=c9;Server=db') == [('Password=Xy7&ab=c9;Server=db', 'Xy7&ab=c9;Server=db')]
+    assert pieces('password=Xy7;Ab=c9;data source=db')[0] == ('password=Xy7;Ab=c9;data', 'Xy7;Ab=c9;data')
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('Password=Xy7#mQ2;Server=db.example.com', ['Xy7#mQ2', 'db.example.com']),
+        ('Pwd=Xy7#mQ2;data source=db.example.com', ['Xy7#mQ2', 'data', 'db.example.com']),
+        ('password=Xy7#mQ2;HOST=db.example.com', ['Xy7#mQ2', 'db.example.com']),
+        ('Server=db;Port=Xy7#mQ2', ['db', 'Xy7#mQ2']),
+        ('AccountKey=ab+c/d=;EndpointSuffix=core.example.net', ['ab+c/d=', 'core.example.net']),
+    ],
+)
+def test_a_token_of_two_parameters_whose_second_is_a_documented_name_is_a_connection_string(
+    text: str, expected: list[str]
+) -> None:
+    assert pieces(text) == [(value, None) for value in expected]
+
+
+def test_a_lowercase_connection_string_with_documented_names_of_several_words_yields_each_value_alone() -> None:
+    text = (
+        'data source=db.example.com,1433;initial catalog=orders;user id=app;password=Xy7#mQ2;'
+        'multipleactiveresultsets=True;application name=EntityFramework'
+    )
+    expected = ['data', 'db.example.com,1433', 'initial', 'orders', 'user', 'app', 'Xy7#mQ2', 'True', 'application']
+
+    assert pieces(text) == [(value, None) for value in expected] + [('EntityFramework', None)]
 
 
 def test_a_token_of_two_parameters_whose_second_names_a_secret_is_a_connection_string() -> None:
