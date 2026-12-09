@@ -20,6 +20,13 @@ def test_the_tokens_a_placeholder_borders_and_the_placeholders_are_closed() -> N
     assert not closed.is_open(text.index(PLACEHOLDER) + 1, text.index(PLACEHOLDER) + 3)
 
 
+def test_a_token_of_one_character_beside_a_placeholder_is_closed() -> None:
+    text = f'a x{PLACEHOLDER}y b'
+    closed = ClosedTokens(TextView(text))
+
+    assert closed.regions == ((2, len(text) - 2),)
+
+
 def test_every_piece_of_a_token_cut_by_placeholders_is_closed() -> None:
     text = f'x {PLACEHOLDER}ab{PLACEHOLDER}cd y'
     closed = ClosedTokens(TextView(text))
