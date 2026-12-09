@@ -18,7 +18,7 @@ from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._positions import token_components
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import find_url
+from secret_redactor.stages._urls import find_url
 
 PASSWORD = 'Xy7!pw;9rd'
 """A password holding a `;` that starts no parameter."""

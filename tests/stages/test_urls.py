@@ -1,13 +1,13 @@
-"""Tests of how the text scanner finds URLs and splits them into components."""
+"""Tests of the URL reading: where a URL starts, the items of a list of URLs in one token and the components of one URL."""
 
 import pytest
 
 from secret_redactor._intervals import Interval
-from secret_redactor.stages._text import Parameter
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import find_url
-from secret_redactor.stages._text import parse_url
-from secret_redactor.stages._text import starts_url
+from secret_redactor.stages._urls import Parameter
+from secret_redactor.stages._urls import find_url
+from secret_redactor.stages._urls import parse_url
+from secret_redactor.stages._urls import starts_url
 
 PLACEHOLDER = '[redacted password 1]'
 

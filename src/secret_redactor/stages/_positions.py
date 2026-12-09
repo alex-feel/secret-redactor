@@ -28,10 +28,10 @@ from secret_redactor._intervals import Interval
 from secret_redactor._types import Kind
 from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import Url
-from secret_redactor.stages._text import find_url
 from secret_redactor.stages._text import split_assignment
 from secret_redactor.stages._text import split_markdown
+from secret_redactor.stages._urls import Url
+from secret_redactor.stages._urls import find_url
 
 CREDENTIAL_PARAMETERS: Mapping[str, Kind] = MappingProxyType(
     {
