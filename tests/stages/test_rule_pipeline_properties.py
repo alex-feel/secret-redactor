@@ -18,6 +18,7 @@ from secret_redactor.stages import AuthHeaders
 from secret_redactor.stages import Entropy
 from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
+from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import PrivateKeys
 from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import UrlCredentials
@@ -38,7 +39,9 @@ STAGES: dict[str, Callable[..., Stage]] = {
     'key values': KeyValues,
     'keywords': Keywords,
     'entropy': Entropy,
+    'password shapes': PasswordShapes,
 }
+"""Every built-in rule stage; `PasswordShapes` is the one `default_rules()` leaves out."""
 
 
 def alone(make: Callable[[], Stage]) -> Callable[[], Sequence[Stage]]:
@@ -49,31 +52,60 @@ def after_private_keys(make: Callable[[], Stage]) -> Callable[[], Sequence[Stage
     return lambda: [PrivateKeys(), make()]
 
 
+def before_password_shapes(make: Callable[[], Stage]) -> Callable[[], Sequence[Stage]]:
+    return lambda: [make(), PasswordShapes()]
+
+
+def default_rules_and_password_shapes() -> list[Stage]:
+    return [*default_rules(), PasswordShapes()]
+
+
+PASSWORD_SHAPES_PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
+    'password shapes alone': alone(PasswordShapes),
+    **{
+        f'{name} and password shapes': before_password_shapes(make)
+        for name, make in STAGES.items()
+        if make not in {PrivateKeys, PasswordShapes}
+    },
+    'default rules and password shapes': default_rules_and_password_shapes,
+}
+"""The opt-in `PasswordShapes` alone, after every other rule stage but `PrivateKeys`, and after the default rules."""
 PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
     'default rules': default_rules,
-    **{f'{name} alone': alone(make) for name, make in STAGES.items()},
+    **{f'{name} alone': alone(make) for name, make in STAGES.items() if make is not PasswordShapes},
     'token shapes and keywords': lambda: [TokenShapes(), Keywords()],
     'token shapes and key values': lambda: [TokenShapes(), KeyValues()],
     'token shapes and headers': lambda: [TokenShapes(), AuthHeaders()],
     'token shapes and url credentials': lambda: [TokenShapes(), UrlCredentials()],
     'token shapes and entropy': lambda: [TokenShapes(), Entropy()],
+    'private keys and password shapes': after_private_keys(PasswordShapes),
+    **PASSWORD_SHAPES_PIPELINES,
 }
 KEY_BLOCK_PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
     'default rules': default_rules,
     'private keys alone': alone(PrivateKeys),
     **{f'private keys and {name}': after_private_keys(make) for name, make in STAGES.items() if make is not PrivateKeys},
+    **PASSWORD_SHAPES_PIPELINES,
 }
-"""The pipelines a second pass is checked for over texts that hold private key blocks: every pairing of `PrivateKeys`."""
+"""The pipelines a second pass is checked for over texts that hold private key blocks: every pairing of `PrivateKeys`,
+and every pipeline with `PasswordShapes`."""
 
 
 def pair_redactors(form: PlaceholderFormat) -> dict[str, Redactor]:
-    """Build the default rules and every pairing of two rule stages with a placeholder form.
+    """Build the redactors of the parameter-name properties with a placeholder form.
+
+    They are the default rules, alone and with `PasswordShapes`, `PasswordShapes` alone, and every
+    pairing of two rule stages.
 
     Returns:
         The redactors by pipeline name.
     """
     return {
         'default rules': Redactor(default_rules(placeholder=form), placeholder=form),
+        'default rules and password shapes': Redactor(
+            [*default_rules(placeholder=form), PasswordShapes(placeholder=form)], placeholder=form
+        ),
+        'password shapes alone': Redactor([PasswordShapes(placeholder=form)], placeholder=form),
         **{
             f'{first} and {second}': Redactor([make_first(placeholder=form), make_second(placeholder=form)], placeholder=form)
             for (first, make_first), (second, make_second) in itertools.combinations(STAGES.items(), 2)
@@ -86,10 +118,10 @@ WORD_LIKE_PLACEHOLDER = PlaceholderFormat('Redacted{kind}No{n}x')
 REDACTORS = {name: Redactor(make()) for name, make in PIPELINES.items()}
 KEY_BLOCK_REDACTORS = {name: Redactor(make()) for name, make in KEY_BLOCK_PIPELINES.items()}
 PAIR_REDACTORS = pair_redactors(DEFAULT_PLACEHOLDER)
-"""The default rules and every pairing of two rule stages."""
+"""The default rules, alone and with `PasswordShapes`, `PasswordShapes` alone, and every pairing of two rule stages."""
 WORD_LIKE_PAIR_REDACTORS = pair_redactors(WORD_LIKE_PLACEHOLDER)
 SUBSTITUTION_REDACTORS = {**PAIR_REDACTORS, **{name: REDACTORS[name] for name in REDACTORS if name.endswith(' alone')}}
-"""The default rules, every rule stage alone and every pairing of two rule stages."""
+"""The default rules, alone and with `PasswordShapes`, every rule stage alone and every pairing of two rule stages."""
 
 
 KEY_KINDS = {'AccountKey': 'secret', 'SharedAccessKey': 'api key'}
