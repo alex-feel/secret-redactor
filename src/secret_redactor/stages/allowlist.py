@@ -84,7 +84,7 @@ _HEADER_FLAG = re.compile(
 _PREFIX_START = r'(?<![^\s`"\'(\[{<])'
 """A prefix starts a token, or follows one opening bracket at its start."""
 _PREFIX_END = r'(?:\.\.\.|(?=[\s`"\']|\Z))'
-"""A prefix with no body: `...` or the end of its token follows it."""
+"""A prefix with no body: `...` follows it, or whitespace, a backtick, a quote or the end of the text."""
 
 
 def _ignores_case(shape: TokenShape) -> bool:
@@ -124,7 +124,7 @@ class Allowlist:
     - `package file`: a wheel or source archive file name as a token of its own;
     - `header name`: an HTTP header name in backticks, or the name of a header passed to `-H`;
     - `provider prefix`: a prefix a token shape declares, standing alone at the start of a token and
-      followed by `...` or the end of its token, as in `ghp_...`;
+      followed by `...`, whitespace, a backtick, a quote or the end of the text, as in `ghp_...`;
     - `placeholder`: a placeholder already in the text.
 
     Every marked region is cut down by the exclusions: the credential positions (URL userinfo

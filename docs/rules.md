@@ -357,7 +357,7 @@ redactor = Redactor([veto(widen(model), by=Allowlist()), *default_rules()])
 - `uuid`: a uuid as a token.
 - `package file`: a wheel or source archive file name as a token.
 - `header name`: an HTTP header name in backticks, either an `X-` name or a standard one such as `Content-Type`, and the name of a header passed to `-H`. Its value stays unmarked.
-- `provider prefix`: a prefix a token shape declares, standing alone at the start of a token and followed by `...` or the end of the token, as in `ghp_...`. For a shape whose pattern ignores case, the prefixes match in any case.
+- `provider prefix`: a prefix a token shape declares, standing alone at the start of a token and followed by `...`, whitespace, a backtick, a quote or the end of the text, as in `ghp_...`. For a shape whose pattern ignores case, the prefixes match in any case.
 - `placeholder`: a placeholder already in the text.
 
 **What it never marks.** The allowlist cuts these out of every region it marks:
