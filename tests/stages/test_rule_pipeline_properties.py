@@ -36,6 +36,10 @@ PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
 REDACTORS = {name: Redactor(make()) for name, make in PIPELINES.items()}
 
 
+KEY_KINDS = {'AccountKey': 'secret', 'SharedAccessKey': 'api key'}
+"""The kind each key parameter name gives; every other connection-string secret is a password."""
+
+
 PROSE = st.lists(
     st.sampled_from(['the', 'staging', 'database', 'connection', 'string', 'is', 'password', 'token', 'key', 'use', 'it']),
     max_size=8,
@@ -69,9 +73,7 @@ def test_the_default_rules_mask_the_secret_of_a_connection_string_and_keep_every
     redaction = redactor.redact_with_findings(text)
 
     check_redaction(text, redaction)
-    assert secret not in redaction.text
-    position = redaction.text.index(before) + len(before)
-    for part in template.format(secret='\0').split('\0'):
-        position = redaction.text.index(part, position) + len(part)
-    assert redaction.text.endswith(after)
+    assert [text[finding.start : finding.end] for finding in redaction.findings] == [secret]
+    placeholder = f'[redacted {KEY_KINDS.get(template.partition("={secret}")[0].rpartition(";")[2], "password")} 1]'
+    assert redaction.text == f'{before}\n{wrap.format(template.format(secret=placeholder))}\n{after}'
     assert redactor.redact(redaction.text) == redaction.text
