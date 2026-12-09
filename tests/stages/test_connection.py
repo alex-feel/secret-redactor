@@ -518,3 +518,10 @@ def test_the_userinfo_and_url_ends_read_once_per_list_item_match_those_read_per_
             url_start = find_url(text, url_end, item_end)
         item_start = item_end + 1
     assert len(TextView(text).urls) >= len(separators) + 1
+
+
+def test_a_later_at_sign_in_the_next_list_item_leaves_a_parameter_value_url_ending_at_its_parameter() -> None:
+    text = 'A=s://a:p/w;Mode=x,s://c:d@h.example.net'
+
+    assert urls(text) == ['s://a:p/w', 's://c:d@h.example.net']
+    assert assigned(text)[0] == ('A', 's://a:p/w')
