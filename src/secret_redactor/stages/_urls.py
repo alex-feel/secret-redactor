@@ -79,7 +79,9 @@ def _last_query_continuation(text: str, start: int, end: int) -> int:
     The piece is cut at every `;` or `,` that a URL start follows (`_LIST_SEPARATOR`). A `&` that
     starts a `name=value` parameter in one of the parts after such a separator, before that part's
     own first `?` or `#`, belongs to no query of the URL that opens the part, so it continues the
-    query or fragment that the separator before it stands in.
+    query or fragment that the separator before it stands in. A `;` and a parameter name are no such
+    sign: after a list of URLs they start the next parameter of a connection string, as
+    `;SharedAccessKey=` does in `Endpoint=sb://a.example.net/?x=1,sb://b.example.net/;SharedAccessKey=...`.
 
     Args:
         text: The text holding the piece.
