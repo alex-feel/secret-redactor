@@ -7,7 +7,7 @@ import pytest
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor.stages._closed_tokens import ClosedTokens
-from secret_redactor.stages._connection import parameter_name_reach
+from secret_redactor.stages._connection import could_start_parameter_name
 from secret_redactor.stages._text import TextView
 
 PLACEHOLDER = '[redacted token 1]'
@@ -149,66 +149,34 @@ def test_a_semicolon_whose_name_reaches_its_equals_sign_or_cannot_reach_the_plac
     assert is_open(text, 'Pass=chae')
 
 
-def test_the_words_between_the_semicolon_and_the_placeholder_are_closed() -> None:
-    text = f'Pass=chae;h Source Data {PLACEHOLDER}= rest'
+def test_only_the_token_that_holds_the_semicolon_is_closed() -> None:
+    text = f'Pass=chae;h Source Data {PLACEHOLDER}= Source=x4abcdef rest'
 
-    assert not is_open(text, 'Source')
-    assert not is_open(text, 'Data')
-    assert is_open(text, 'rest')
-
-
-@pytest.mark.parametrize(
-    ('text', 'word', 'closed'),
-    [
-        (f'Pass=chae;h {PLACEHOLDER} Source=x4abcdef', 'Source=x4abcdef', True),
-        (f'Pass=chae;h {PLACEHOLDER} Data Source=x4abcdef', 'Data', True),
-        (f'Pass=chae;h {PLACEHOLDER} Data Source=x4abcdef', 'Source=x4abcdef', True),
-        (f'Pass=chae;persist {PLACEHOLDER} info=x4abcdef', 'info=x4abcdef', True),
-        (f'Pass=chae;h {PLACEHOLDER} lower=x4abcdef', 'lower=x4abcdef', False),
-        (f'Pass=chae;h {PLACEHOLDER} Source x4abcdef', 'x4abcdef', False),
-        (f'Pass=chae;h {PLACEHOLDER} Source', 'Source', False),
-        (f'Pass=chae;A B {PLACEHOLDER} C D=x4abcdef', 'D=x4abcdef', False),
-        (f'Pass=chae;h {PLACEHOLDER}= Source=x4abcdef', 'Source=x4abcdef', False),
-        (f'Pass=chae;h {PLACEHOLDER} Source=x4abcdef Data=1', 'Data=1', False),
-        (f'Pass=chae;User ID={PLACEHOLDER} Source=x4abcdef', 'Source=x4abcdef', False),
-    ],
-)
-def test_the_words_that_could_continue_the_name_after_the_placeholder_up_to_its_equals_sign_are_closed(
-    text: str, word: str, closed: bool
-) -> None:
-    assert is_open(text, word) is not closed
+    assert not is_open(text, 'Pass=chae')
+    assert is_open(text, 'Source')
+    assert is_open(text, 'Data')
+    assert is_open(text, 'Source=x4abcdef')
 
 
 @pytest.mark.parametrize(
-    ('text', 'glued_equals', 'reach'),
+    ('text', 'could'),
     [
-        ('X;h ## Source=v', False, 'past the equals sign'),
-        ('X;h ## Data Source=v', False, 'past the equals sign'),
-        ('X;persist ## info=v', False, 'past the equals sign'),
-        ('X;h ## Source=v', True, 'to the unknown word'),
-        ('X;h ## Source', False, 'to the unknown word'),
-        ('X;h ## lower=v', False, 'to the unknown word'),
-        ('X;A B C ## D=v', False, 'to the unknown word'),
-        ('X;##', False, 'to the unknown word'),
-        ('X;allow ## local=v', False, 'to the unknown word'),
-        ('X;allow ## local infile=v', False, 'past the equals sign'),
-        ('X;h  ## Source=v', False, 'nowhere'),
-        ('X; h ## Source=v', False, 'nowhere'),
-        ('X;A b ## C=v', False, 'nowhere'),
-        ('X;h=1 ## C=v', False, 'nowhere'),
+        ('X;h ##', True),
+        ('X;h Data Source ##', True),
+        ('X;h Da##', True),
+        ('X;##', True),
+        ('X;persist security ##', True),
+        ('X;allow load local infile in ##', True),
+        ('X;h lower ##', False),
+        ('X;A B C D ##', False),
+        ('X;h  ##', False),
+        ('X; h ##', False),
+        ('X;h=1 ##', False),
+        ('X;h, ##', False),
     ],
 )
-def test_a_parameter_name_reaches_past_the_unknown_word_only_up_to_an_equals_sign_it_could_take_in(
-    text: str, glued_equals: bool, reach: str
-) -> None:
-    cut = text.index('#')
-    expected = {
-        'past the equals sign': text.find('=', cut) + 1,
-        'to the unknown word': cut,
-        'nowhere': None,
-    }[reach]
-
-    assert parameter_name_reach(text, 2, cut, None if glued_equals else cut + 2) == expected
+def test_a_name_could_run_into_replaced_text_when_the_text_before_it_begins_a_name(text: str, *, could: bool) -> None:
+    assert could_start_parameter_name(text, 2, text.index('#')) is could
 
 
 def test_a_placeholder_is_a_hard_end_for_the_name_whatever_its_form() -> None:

@@ -289,18 +289,6 @@ def test_a_placeholder_of_any_form_ends_the_parameter_name_that_runs_into_it(tem
     assert redactor.redact(once) == once
 
 
-def test_the_words_that_continue_a_parameter_name_after_a_secret_keep_their_first_pass() -> None:
-    rng = random.Random(SEED)
-    token = token_of('gitlab-rrt', rng)
-    value = synth.make_password(rng, 24, alphabet=synth.ALNUM)
-    redactor = Redactor(default_rules())
-    for template in ('Pass=abc;h {token} Source=x{value}', 'Pass=abc;{token} Source=x{value}'):
-        once = redactor.redact(template.format(token=token, value=value))
-
-        assert once == template.format(token='[redacted token 1]', value=value)
-        assert redactor.redact(once) == once
-
-
 def block_and_password() -> tuple[str, str]:
     rng = random.Random(SEED)
     return synth.make_pem_block(rng, 'RSA PRIVATE KEY', size=96), synth.make_password(rng, 14, alphabet=synth.ALNUM)

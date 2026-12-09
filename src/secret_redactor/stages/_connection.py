@@ -21,9 +21,9 @@ __all__ = [
     'PARAMETER_BOUNDARY',
     'QUERY_PARAMETER',
     'closing_semicolon_end',
+    'could_start_parameter_name',
     'last_host_at',
     'parameter_boundaries',
-    'parameter_name_reach',
     'starts_documented_parameter',
     'url_value_end',
     'userinfo_end',
@@ -82,9 +82,6 @@ _LATER_WORD_PATTERN = re.compile(_LATER_WORD, re.ASCII)
 _MOST_SPACED_WORDS = max(_MOST_WORDS, *(len(words) for words in _DOCUMENTED_WORDS))
 _NAME_STRETCH = re.compile(f'(?:{_WORD_CHARACTER}| )*', re.ASCII)
 """The characters of the words of a parameter name and the spaces between them."""
-_NAME_WORD = re.compile(f'{_WORD_CHARACTER}+(?=[ =])', re.ASCII)
-"""A word of a parameter name before the space that ends it or the `=` that ends the name."""
-
 _HOST_LIST = re.compile(f'(?<![^\\s`"\'=])[A-Za-z0-9][A-Za-z0-9.:,-]*:[0-9]+(?=,{_NAME})', re.ASCII)
 """The `host:port` list that opens the Redis client form, at the start of a token or after `=`."""
 
@@ -164,63 +161,36 @@ def starts_documented_parameter(text: str, start: int) -> bool:
     return _DOCUMENTED_NAME.match(text, start) is not None
 
 
-def parameter_name_reach(text: str, start: int, cut: int, resume: int | None) -> int | None:
-    """Return how far a parameter name after a `;` could reach when one of its words holds replaced text.
+def could_start_parameter_name(text: str, start: int, cut: int) -> bool:
+    """Tell whether the text after a `;` is the beginning of a parameter name that runs into replaced text.
 
-    No reading of the text can tell what the replaced text was, so it may have been any word. The
-    name could run into it when the text from `start` to `cut` is the beginning of a name that has
-    not reached its `=`: words of the name grammar joined by single spaces, the last of them either
-    cut short by the replaced text or ended by a space before it. It could run on past the word that
-    holds the replaced text through the words after it, joined by single spaces, up to the one an
-    `=` follows, when the words before and after it, with any word in its place, make a name.
+    No reading of the text can tell what the replaced text was, so it may have been any word of a
+    name. The name could run into it when the text from `start` to `cut` is the beginning of a name
+    that has not reached its `=`: words of the name grammar joined by single spaces, the last of
+    them either cut short by the replaced text or ended by a space before it. The replaced text
+    ends the name wherever it begins, whatever stands in its place.
 
     Args:
         text: The text.
         start: The offset just past the `;`.
         cut: The offset where the replaced text starts.
-        resume: The offset just past the word that holds the replaced text, or `None` when an `=`
-            outside the replaced text stands in that word, which then ends the name.
 
     Returns:
-        `None` when the name cannot run into the replaced text; otherwise the offset just past the
-        `=` that the name could reach after the replaced text, or `cut` when it reaches none.
+        Whether some word in place of the replaced text could continue the name.
     """
     stretch = _NAME_STRETCH.match(text, start, cut)
     if stretch is None or stretch.end() != cut:
-        return None
+        return False
     words = stretch.group().split(' ', _MOST_SPACED_WORDS)
     before = words[:-1]
-    if len(words) > _MOST_SPACED_WORDS or not _could_be_name(before, [], complete=False):
-        return None
-    after: list[str] = []
-    position = resume
-    while position is not None and len(after) < _MOST_SPACED_WORDS and text.startswith(' ', position):
-        word = _NAME_WORD.match(text, position + 1)
-        if word is None:
-            break
-        position = word.end()
-        if text[position] == '=':
-            return position + 1 if _could_be_name(before, [*after, word.group()], complete=True) else cut
-        after.append(word.group())
-    return cut
-
-
-def _could_be_name(before: list[str], after: list[str], *, complete: bool) -> bool:
-    """Tell whether words before and after one unknown word make a parameter name, or the beginning of one.
-
-    Returns:
-        Whether, with some word in place of the unknown one, the words are a whole name when
-        `complete`, or the beginning of one otherwise.
-    """
-    count = len(before) + 1 + len(after)
-    known = [*enumerate(before), *enumerate(after, len(before) + 1)]
+    count = len(words)
     spaced = count <= _MOST_WORDS and all(
-        (_FIRST_WORD_PATTERN if index == 0 else _LATER_WORD_PATTERN).fullmatch(word) is not None for index, word in known
+        (_FIRST_WORD_PATTERN if index == 0 else _LATER_WORD_PATTERN).fullmatch(word) is not None
+        for index, word in enumerate(before)
     )
     return spaced or any(
-        (len(words) == count if complete else len(words) >= count)
-        and all(words[index] == word.casefold() for index, word in known)
-        for words in _DOCUMENTED_WORDS
+        len(names) >= count and all(names[index] == word.casefold() for index, word in enumerate(before))
+        for names in _DOCUMENTED_WORDS
     )
 
 
