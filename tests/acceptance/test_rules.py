@@ -362,6 +362,32 @@ def test_a_parameter_name_that_runs_through_a_replaced_secret_reads_the_same_on_
     assert redactor.redact(once) == once
 
 
+SPACED_KIND_SHAPES = {'api key': ('gcp-api-key', 'heroku-api-key-v2'), 'private key': ('age-secret-key', 'age-secret-key')}
+"""Capitalized provider tokens whose kind word holds a space, so a form that writes the kind word bare holds one too."""
+
+
+@pytest.mark.parametrize(
+    ('template', 'kind'), [*((template, 'api key') for template in THROUGH_TEMPLATES), (THROUGH_TEMPLATES[0], 'private key')]
+)
+@pytest.mark.parametrize('pipeline', ['default rules', 'token shapes and entropy'])
+def test_a_parameter_name_that_runs_through_a_placeholder_whose_own_text_holds_a_space_reads_the_same_on_a_second_pass(
+    template: str, kind: str, pipeline: str
+) -> None:
+    rng = random.Random(SEED)
+    secret, other = (token_of(shape, rng) for shape in SPACED_KIND_SHAPES[kind])
+    value = synth.random_string(rng, synth.ALNUM, 28)
+    form = WORD_LIKE_PLACEHOLDER
+    redactor = Redactor(THROUGH_PIPELINES[pipeline][1](form), placeholder=form)
+
+    once = redactor.redact(template.format(secret=secret, other=other, value=value))
+
+    written = [once[start:end] for start, end, _, _ in form.finditer(once)]
+    assert written
+    assert all(' ' in placeholder for placeholder in written)
+    assert once == template.format(secret=form.render(kind, 1), other=form.render(kind, 2), value=value)
+    assert redactor.redact(once) == once
+
+
 @pytest.mark.parametrize('pipeline', [lambda: [KeyValues()], default_rules], ids=['key values', 'default rules'])
 def test_a_named_value_behind_a_placeholder_in_a_parameter_name_is_still_found(pipeline: Callable[[], list[Stage]]) -> None:
     password = synth.make_password(random.Random(SEED), 14, alphabet=synth.ALNUM)

@@ -355,7 +355,9 @@ def make_value_after_a_name_through_a_secret(seed: int) -> str:
     zero or one capitalized word, and a capitalized name with `=` and 8 to 40 random letters and
     digits. When the secrets read as words of the name, the first pass reads the last name as a
     parameter of the connection string and scores its value alone, while a second pass meets the
-    placeholders of the secrets in place of those words.
+    placeholders of the secrets in place of those words. Among the secrets are capitalized provider
+    tokens whose kind word holds a space (`api key`, `private key`), so a placeholder form that writes
+    the kind word bare puts a space inside such a placeholder.
 
     Args:
         seed: The seed of the generator.

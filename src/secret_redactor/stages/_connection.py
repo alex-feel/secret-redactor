@@ -81,7 +81,6 @@ After a `;` the name may hold single spaces (`_SPACED_NAME`), as in `;Initial Ca
 
 _FIRST_WORD_PATTERN = re.compile(_FIRST_WORD, re.ASCII)
 _LATER_WORD_PATTERN = re.compile(_LATER_WORD, re.ASCII)
-_WORD_PATTERN = re.compile(_WORD, re.ASCII)
 _MOST_SPACED_WORDS = max(_MOST_WORDS, *(len(words) for words in _DOCUMENTED_WORDS))
 _NAME_STRETCH = re.compile(f'(?:{_WORD_CHARACTER}| )*', re.ASCII)
 """The characters of the words of a parameter name and the spaces between them."""
@@ -229,13 +228,15 @@ def equals_behind_replaced_text(text: str, start: int, cut: int, replaced: Mappi
     it, through further words or replaced text, to a word and its `=`, as `Source=` may follow
     `;h <replaced> `. The words follow the grammar of a name of several words that the data does not
     list: at most `_MOST_WORDS` words in all, counted from the `;`, each word after the first
-    capitalized and the words joined by single spaces. Replaced text counts as one word, alone or
-    glued to word characters on either side; a word that opens with replaced text may stand for a
-    capitalized word, while one that opens with any other character than a capital letter ends the
-    name. A lowercase name of several words is a name only when the data lists it whole, and replaced
-    text stands for no word of such a name, so its words never go on behind replaced text.
+    capitalized and the words joined by single spaces. Replaced text counts as one word whatever its
+    own text is, alone or glued to word characters on either side, and none of its characters is read
+    as a word character, a space, a capital letter or an `=`; a word that opens with replaced text may
+    stand for a capitalized word, while one that opens with any other character than a capital letter
+    ends the name. A lowercase name of several words is a name only when the data lists it whole, and
+    replaced text stands for no word of such a name, so its words never go on behind replaced text.
 
-    The scan reads at most `_MOST_WORDS` words after the replaced text, each character once.
+    The scan reads at most `_MOST_WORDS` words after the replaced text, each character outside
+    replaced text once.
 
     Args:
         text: The text.
@@ -257,7 +258,7 @@ def equals_behind_replaced_text(text: str, start: int, cut: int, replaced: Mappi
     while count < _MOST_WORDS and text.startswith(' ', position):
         word_start = position + 1
         position = _word_end(text, word_start, replaced)
-        if position == word_start or (word_start not in replaced and _LATER_WORD_PATTERN.match(text, word_start) is None):
+        if position == word_start or (word_start not in replaced and not text[word_start].isupper()):
             return None
         count += 1
         if text.startswith('=', position):
@@ -266,14 +267,20 @@ def equals_behind_replaced_text(text: str, start: int, cut: int, replaced: Mappi
 
 
 def _word_end(text: str, start: int, replaced: Mapping[int, int]) -> int:
-    """Return where a word that may hold replaced text ends: past its word characters and replaced text."""
+    """Return where a word that may hold replaced text ends: past its word characters and replaced text.
+
+    Replaced text is read before word characters at every offset and passed whole, so none of its own
+    characters, whatever the placeholder form puts there, is read as a word character, a space or an
+    `=`.
+    """
     position = start
     while True:
-        word = _WORD_PATTERN.match(text, position)
-        position = position if word is None else word.end()
-        if position not in replaced:
+        if position in replaced:
+            position = replaced[position]
+        elif position < len(text) and _is_name_character(text[position]):
+            position += 1
+        else:
             return position
-        position = replaced[position]
 
 
 def url_value_end(
