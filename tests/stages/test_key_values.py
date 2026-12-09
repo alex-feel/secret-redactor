@@ -12,7 +12,6 @@ from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
 from secret_redactor.stages import KeyValues
 from secret_redactor.stages import NamingWords
-from secret_redactor.stages.key_values import name_components
 from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
 from tests.stages.chat_texts import chat_texts
 
@@ -21,21 +20,6 @@ VALUE = synth.make_password(random.Random(21), 14)
 
 def found(text: str, stage: KeyValues | None = None) -> list[tuple[str, str]]:
     return [(text[span.start : span.end], span.kind) for span in (stage or KeyValues()).detect(text)]
-
-
-@pytest.mark.parametrize(
-    ('name', 'components'),
-    [
-        ('DB_PASSWORD', ['db', 'password']),
-        ('db.password', ['db', 'password']),
-        ('api-key', ['api', 'key']),
-        ('dbPassword', ['db', 'password']),
-        ('APIKey', ['api', 'key']),
-        ('clientSecret2', ['client', 'secret', '2']),
-    ],
-)
-def test_names_split_at_separators_and_camel_case(name: str, components: list[str]) -> None:
-    assert name_components(name) == components
 
 
 @pytest.mark.parametrize(
@@ -165,6 +149,19 @@ def test_the_stage_recognizes_its_own_placeholder_form() -> None:
     stage = KeyValues(placeholder=PlaceholderFormat('<<{kind}#{n}>>'))
 
     assert found(f'<<token#1>>DB_PASSWORD={VALUE}', stage) == []
+
+
+@pytest.mark.parametrize(
+    ('text', 'value', 'kind'),
+    [
+        ('cache.example.net:6380,password=Xy7!pw9,ssl=True', 'Xy7!pw9', Kind.PASSWORD),
+        ('Data Source=db,1433;Initial Catalog=x;Password=Xy7;pw9;User ID=app', 'Xy7;pw9', Kind.PASSWORD),
+        ('AccountName=acct;AccountKey=ab+cd/ef==;EndpointSuffix=core.example.net', 'ab+cd/ef==', Kind.SECRET),
+        ('Endpoint=sb://ns.example.net/;SharedAccessKeyName=Root;SharedAccessKey=ab+cd/ef=', 'ab+cd/ef=', Kind.API_KEY),
+    ],
+)
+def test_connection_string_parameters_give_their_value_alone(text: str, value: str, kind: Kind) -> None:
+    assert found(text) == [(value, kind)]
 
 
 @settings(max_examples=200, deadline=None)

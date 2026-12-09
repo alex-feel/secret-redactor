@@ -130,6 +130,16 @@ def test_a_credential_url_places_its_encoded_password() -> None:
     assert parts.hostname.split('.')[-2:][0] == 'example'
 
 
+def test_a_credential_url_places_its_password_as_typed_on_request() -> None:
+    password = 'Xy/7?Q#2@k'
+    url, start, end = synth.make_credential_url(random.Random(SEED), password, percent_encode=False)
+    encoded = synth.make_credential_url(random.Random(SEED), password)
+
+    assert url[start:end] == password
+    assert (url[:start], url[end:]) == (encoded.text[: encoded.start], encoded.text[encoded.end :])
+    assert encoded.text[encoded.start : encoded.end] != password
+
+
 def test_a_query_url_places_its_encoded_value() -> None:
     rng = random.Random(SEED)
     url, start, end = synth.make_query_url(rng, 'access_token', 'a b/c&d')

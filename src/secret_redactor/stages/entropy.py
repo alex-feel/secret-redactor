@@ -12,9 +12,12 @@ from secret_redactor.stages._candidates import Candidate
 from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
 from secret_redactor.stages._harmless import is_harmless
+from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import is_inert
 from secret_redactor.stages._text import shannon_entropy
+from secret_redactor.stages._text import split_assignment
 from secret_redactor.stages._text import trailing_mark_end
 
 __all__ = ['Entropy']
@@ -49,11 +52,14 @@ class Entropy:
     `](` with no link around it is scored whole when none of its pieces passes, so a password with
     `](` inside is found. A piece that opens with an identifier-like name and `=`, `:` or `:=` is
     scored twice: its value first, and when the value passes it is the finding, so a name is never
-    masked with a long value; otherwise the whole piece, which is the finding when it passes. The
+    masked with a long value; otherwise the whole piece, which is the finding when it passes. When
+    the name names a secret for `KeyValues` with the stage's naming words, as `DB_PASSWORD` does,
+    the finding of a passing whole piece is its value alone, so the setting name stays visible. The
     whole piece is not scored when the value, without one trailing mark, is excluded by its shape
     (listed below), so `COMMIT=<commit id>` stays as it is, nor when that value stays below
     `min_bits_per_char`, which makes the piece read as an ordinary assignment such as
-    `LONG_SETTING_NAME=10`.
+    `LONG_SETTING_NAME=10`. A connection string is scored one parameter value at a time, never
+    across a parameter boundary (`token_candidates`).
 
     A form is scored without one trailing sentence mark or unbalanced closer, unless that leaves it
     shorter than `min_length`, and with a leading `[` or `(` only when that bracket is part of the
@@ -68,6 +74,7 @@ class Entropy:
         placeholder: The placeholder form whose placeholders are hard delimiters.
         min_length: The shortest value scored.
         min_bits_per_char: The lowest entropy, in bits per character, of a value reported.
+        naming_words: The naming words that tell a setting or parameter name that names a secret.
     """
 
     name = 'entropy'
@@ -75,6 +82,7 @@ class Entropy:
     def __init__(
         self,
         *,
+        naming_words: NamingWords | None = None,
         min_length: int = 32,
         min_bits_per_char: float = 4.0,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
@@ -82,6 +90,9 @@ class Entropy:
         """Set the stage up.
 
         Args:
+            naming_words: The naming words that tell a setting or parameter name that names a
+                secret, read as `KeyValues` reads them; the built-in English and Russian words when
+                omitted. Give the stage the words `KeyValues` gets, so both read the same names.
             min_length: The shortest value scored. Thirty-two characters is the length of the
                 shortest common generated keys and tokens, and below it ordinary long words,
                 identifiers and file names reach high entropy too often.
@@ -100,6 +111,7 @@ class Entropy:
         self.min_length = min_length
         self.min_bits_per_char = min_bits_per_char
         self.placeholder = placeholder
+        self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
     def detect(self, text: str, /) -> list[Span]:
         """Find the high-entropy values in a text.
@@ -112,7 +124,7 @@ class Entropy:
         """
         view = TextView(text, self.placeholder)
         spans: list[Span] = []
-        for token in token_candidates(view):
+        for token in token_candidates(view, self.naming_words):
             found = [found for candidate in token.pieces if (found := self._scored(view, token.token, candidate))]
             if not found and token.whole is not None:
                 whole = self._scored(view, token.token, token.whole)
@@ -121,20 +133,33 @@ class Entropy:
         return spans
 
     def _scored(self, view: TextView, token: Interval, candidate: Candidate) -> Interval | None:
-        """Return the finding a candidate gives: its value when that passes, else the whole piece when it passes."""
+        """Return the finding a candidate gives: its value when that passes, else the whole piece when it passes.
+
+        When the whole piece passes and its name names a secret, the finding is the value alone.
+        """
         text = view.text
-        if candidate.value is not None:
-            value = self._passing(view, token, *candidate.value)
-            if value is not None:
-                return value
-            value_start, value_end = candidate.value
-            value_end = trailing_mark_end(text, value_start, value_end, min_length=1)
-            if (
-                _excluded(text, value_start, value_end)
-                or shannon_entropy(text[value_start:value_end]) < self.min_bits_per_char
-            ):
-                return None
-        return self._passing(view, token, *candidate.piece)
+        if candidate.value is None:
+            return self._passing(view, token, *candidate.piece)
+        value = self._passing(view, token, *candidate.value)
+        if value is not None:
+            return value
+        value_start, value_end = candidate.value
+        value_end = trailing_mark_end(text, value_start, value_end, min_length=1)
+        if _excluded(text, value_start, value_end) or shannon_entropy(text[value_start:value_end]) < self.min_bits_per_char:
+            return None
+        whole = self._passing(view, token, *candidate.piece)
+        if whole is not None and self._names_secret(text, candidate):
+            return value_start, whole[1]
+        return whole
+
+    def _names_secret(self, text: str, candidate: Candidate) -> bool:
+        """Tell whether the name before a candidate's value names a secret for `KeyValues`.
+
+        Returns:
+            Whether the candidate opens with a name that names a secret.
+        """
+        split = split_assignment(text, *candidate.piece)
+        return split is not None and secret_name_kind(self.naming_words, text[slice(*split[0])]) is not None
 
     def _passing(self, view: TextView, token: Interval, start: int, end: int) -> Interval | None:
         """Return the form of a candidate that the score is taken on, when it passes."""

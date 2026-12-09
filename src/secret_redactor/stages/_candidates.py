@@ -15,18 +15,42 @@ link's label is a piece of its
 own, and a link target is no candidate at all: a relative target is a path in the same document set,
 and an absolute one is a URL, which the URL rules judge. A `](` with no link around it splits the
 token too, but the token is also scored whole when none of its pieces passes, because generated
-passwords hold brackets.
+passwords hold brackets; the whole token carries its value when it opens with an assignment, and a
+token of a connection string is never scored whole.
 
 A leading `[` or `(` is set aside as punctuation only when the token holds link syntax or the
 bracket's matching closer ends the token, and even then it is taken back when leaving it out would
 make the form shorter than the rule's minimum length.
+
+A connection string is read one parameter at a time: a piece that is one splits where each
+parameter starts, and each parameter gives its value alone, so a host, a port, a database name or
+a user name is never part of a candidate with the value next to it. A piece is a connection string
+when a `,` in it starts a parameter of the Redis client form, when a `;` in it starts a parameter
+whose name has several capitalized words, as `;Initial Catalog=` does, when it continues a name of
+several words from the token before it, or when it opens with a parameter name and `=` (or with
+the `};` that ends a braced value) and one of these holds: two `;` in it start parameters; one `;`
+starts a parameter whose name names a secret, as `;Password=` does; or every boundary of the piece
+is a `;` before a name a client library documents, as `;Server=` or `;initial catalog=` is. A
+lowercase name of several words counts only by that last clause.
+Generated passwords hold `;`, `&`, letters and `=`, so any other piece is read as one value: a
+token of two parameters whose second name is neither documented nor secret-naming, or whose first
+value holds a `&` that starts a parameter, reads as an assignment whose value runs to the end of the
+token, which leaves no part of a value visible.
+
+A piece that a placeholder borders splits at no assignment name and no connection-string
+parameter, because no rule anchors in a token that a placeholder borders; it is a candidate whole.
 """
 
+import re
 from bisect import bisect_left
 from collections.abc import Iterator
 from dataclasses import dataclass
 
 from secret_redactor._intervals import Interval
+from secret_redactor.stages._connection import closing_semicolon_end
+from secret_redactor.stages._connection import starts_documented_parameter
+from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import find_url
 from secret_redactor.stages._text import split_assignment
@@ -39,6 +63,13 @@ _CLOSERS = {'[': ']', '(': ')'}
 """The brackets a candidate sets aside when a token starts with one, with the closer of each."""
 _PLACEHOLDER_OPENER = -1
 """The mark a placeholder leaves among the open labels of a line: it opens any number of labels."""
+_SPACED_PARAMETER = re.compile(r';[A-Za-z_][A-Za-z0-9_.-]* ', re.ASCII)
+"""At a `;` that starts a parameter, a name of several words, which no value without whitespace holds."""
+_CAPITALIZED_SPACED_PARAMETER = re.compile(r';[A-Za-z_][A-Za-z0-9_.-]* [A-Z]', re.ASCII)
+"""At a `;` that starts a parameter, a name of several words with its later words capitalized, as `;Initial Catalog=`."""
+_FIRST_PARAMETER = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?:=|\};)', re.ASCII)
+"""How a token of a connection string opens: a parameter name and `=`, or the end of a braced value and `;`."""
+_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?==)', re.ASCII)
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,7 +92,8 @@ class TokenCandidates:
 
     Attributes:
         token: The token.
-        pieces: The pieces to score, left to right.
+        pieces: The pieces to score, left to right; a parameter value of a connection string is a
+            piece of its own.
         whole: The token as one candidate, to score when no piece passes; set only when the token
             holds `](` with no link around it and no URL.
     """
@@ -184,27 +216,139 @@ def _candidate(text: str, start: int, end: int) -> Candidate:
     return Candidate((start, end), value)
 
 
-def token_candidates(view: TextView) -> Iterator[TokenCandidates]:
+def _connection_boundaries(
+    view: TextView, start: int, end: int, naming_words: NamingWords, *, continued: bool
+) -> list[int] | None:
+    """Return where the parameters of a piece start, when the piece is a connection string.
+
+    A piece that continues a parameter name of several words from the token before it, as `ID=app`
+    does in `;User ID=app`, belongs to that connection string whatever it holds.
+
+    Returns:
+        The offsets of the `;`, `&` and `,` outside URLs that start a parameter, or `None` when the
+        piece is no connection string.
+    """
+    text = view.text
+    boundaries: list[int] = []
+    boundary = view.parameter_boundary(start, end)
+    while boundary is not None:
+        if view.url_containing(boundary) is None:
+            boundaries.append(boundary)
+        boundary = view.parameter_boundary(boundary + 1, end)
+    commas = any(text[offset] == ',' for offset in boundaries)
+    spaced = any(_CAPITALIZED_SPACED_PARAMETER.match(text, offset) is not None for offset in boundaries)
+    if continued or commas or spaced:
+        return boundaries
+    if _FIRST_PARAMETER.match(text, start, end) is None:
+        return None
+    semicolons = sum(text[offset] == ';' and _SPACED_PARAMETER.match(text, offset) is None for offset in boundaries)
+    if semicolons >= 2 or (semicolons == 1 and any(_names_secret(text, offset + 1, naming_words) for offset in boundaries)):
+        return boundaries
+    if boundaries and all(text[offset] == ';' and starts_documented_parameter(text, offset + 1) for offset in boundaries):
+        return boundaries
+    return None
+
+
+def _names_secret(text: str, start: int, naming_words: NamingWords) -> bool:
+    """Tell whether the parameter whose name starts at an offset names a secret, as `Password=` does.
+
+    Returns:
+        Whether the name names a secret with the naming words given.
+    """
+    name = _NAME.match(text, start)
+    return name is not None and secret_name_kind(naming_words, name.group()) is not None
+
+
+def _piece_candidates(
+    view: TextView, start: int, end: int, naming_words: NamingWords, *, continued: bool
+) -> tuple[Candidate, ...]:
+    """Return the candidates of a piece: the piece itself, or the parameter values of a connection string."""
+    text = view.text
+    if view.touches_placeholder(start, end):
+        return () if find_url(text, start, end) is not None else (Candidate((start, end), None),)
+    boundaries = _connection_boundaries(view, start, end, naming_words, continued=continued)
+    if boundaries is None:
+        return () if find_url(text, start, end) is not None else (_candidate(text, start, end),)
+    candidates: list[Candidate] = []
+    for part_start, part_end in zip([start, *(offset + 1 for offset in boundaries)], [*boundaries, end], strict=True):
+        if find_url(text, part_start, part_end) is not None:
+            continue
+        split = split_assignment(text, part_start, part_end)
+        value_start, value_end = (part_start, part_end) if split is None else split[1]
+        value_end = closing_semicolon_end(text, value_start, value_end)
+        if value_start < value_end:
+            candidates.append(Candidate((value_start, value_end), None))
+    return tuple(candidates)
+
+
+def _whole(view: TextView, start: int, end: int, naming_words: NamingWords, *, continued: bool) -> Candidate | None:
+    """Return a token holding `](` with no link around it as one candidate, when it is no connection string.
+
+    The candidate carries its value when the token opens with an assignment, so a rule judges the
+    value by itself and never masks a name with it.
+
+    Returns:
+        The candidate, or `None` for a token of a connection string.
+    """
+    if view.touches_placeholder(start, end):
+        return Candidate((start, end), None)
+    if _connection_boundaries(view, start, end, naming_words, continued=continued) is not None:
+        return None
+    return _candidate(view.text, start, end)
+
+
+def _continues_a_name(view: TextView, start: int, end: int, *, continued: bool) -> bool:
+    """Tell whether the token after this one continues a parameter name of several words.
+
+    It does when a `;` in this token starts such a name, or when this token itself continues one and
+    holds no `=`, as the middle word of `;Persist Security Info=` does.
+
+    Returns:
+        Whether the next token continues a parameter name.
+    """
+    text = view.text
+    if continued and text.find('=', start, end) < 0:
+        return True
+    boundary = view.parameter_boundary(start, end)
+    while boundary is not None:
+        if _SPACED_PARAMETER.match(text, boundary) is not None:
+            return True
+        boundary = view.parameter_boundary(boundary + 1, end)
+    return False
+
+
+def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[TokenCandidates]:
     """Yield the candidates of every token of a text, left to right.
 
     A piece holding a URL is no candidate, because each URL component is judged by its position. A
     piece that opens with an identifier-like name and `=`, `:` or `:=` carries the part after the
-    separator as its value, so a rule can score the value and the whole piece separately.
+    separator as its value, so a rule can score the value and the whole piece separately. A piece
+    that is a connection string gives the value of each of its parameters as a piece of its own,
+    without the `;` that closes the connection string, and a parameter whose value is a URL gives
+    nothing. A piece that a placeholder borders splits at no assignment name and no connection-string
+    parameter, as no rule anchors there, so it is a candidate whole.
 
     Args:
         view: The scanned text.
+        naming_words: The naming words that tell a parameter whose name names a secret.
 
     Yields:
         The candidates of each token that has any.
     """
     text = view.text
     links = link_targets(view)
+    continued = False
     for start, end in view.tokens:
         pieces, linked = _pieces(text, start, end, links)
-        candidates = tuple(_candidate(text, *piece) for piece in pieces if find_url(text, *piece) is None)
+        candidates = tuple(
+            candidate
+            for index, piece in enumerate(pieces)
+            for candidate in _piece_candidates(view, *piece, naming_words, continued=continued and index == 0)
+        )
         whole = None
         if not linked and text.find('](', start, end) >= 0 and find_url(text, start, end) is None:
-            whole = Candidate((start + 1 if text[start] in _CLOSERS else start, end), None)
+            whole = _whole(view, start + 1 if text[start] in _CLOSERS else start, end, naming_words, continued=continued)
+        continued = _continues_a_name(view, start, end, continued=continued)
         if candidates or whole is not None:
             yield TokenCandidates((start, end), candidates, whole)
 

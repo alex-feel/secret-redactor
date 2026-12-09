@@ -346,20 +346,23 @@ def _base64(data: bytes) -> str:
     return base64.b64encode(data).decode('ascii')
 
 
-def make_credential_url(rng: random.Random, password: str) -> Placed:
+def make_credential_url(rng: random.Random, password: str, *, percent_encode: bool = True) -> Placed:
     """Make a URL whose userinfo carries a password, such as a database connection URL.
 
     The password is percent-encoded as a URL requires, and the placed secret is its encoded form.
+    With `percent_encode` off, the password is placed as typed, as people paste it, so it may hold
+    `/`, `?`, `#` or `@`; the rest of the URL is the same for the same random state.
 
     Args:
         rng: The source of randomness.
         password: The password to embed.
+        percent_encode: Whether to percent-encode the password.
 
     Returns:
-        The URL and where its encoded password lies.
+        The URL and where its password lies.
     """
     head = f'{rng.choice(_URL_SCHEMES)}://{rng.choice(_USERS)}:'
-    secret = quote(password, safe='')
+    secret = quote(password, safe='') if percent_encode else password
     tail = f'@{rng.choice(_HOSTS)}:{rng.randint(1024, 65535)}/{rng.choice(_PATH_WORDS)}'
     return Placed(head + secret + tail, len(head), len(head) + len(secret))
 

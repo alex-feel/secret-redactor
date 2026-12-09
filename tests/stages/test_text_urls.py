@@ -1,5 +1,7 @@
 """Tests of how the text scanner finds URLs and splits them into components."""
 
+import pytest
+
 from secret_redactor._intervals import Interval
 from secret_redactor.stages._text import Parameter
 from secret_redactor.stages._text import TextView
@@ -98,13 +100,75 @@ def test_parse_url_password_without_a_user() -> None:
     assert texts(text, [url.password]) == ['Xy7!mQ2']
 
 
-def test_a_number_sign_in_the_userinfo_ends_the_authority() -> None:
-    text = 'redis://:Xy7#mQ2@example.com'
+@pytest.mark.parametrize(
+    ('text', 'password', 'host', 'port', 'path'),
+    [
+        ('redis://:Xy7#mQ2@example.com', 'Xy7#mQ2', 'example.com', None, []),
+        ('postgresql://app:Xy/7?Q#2@db.example.com:5432/orders', 'Xy/7?Q#2', 'db.example.com', '5432', ['orders']),
+        ('postgresql://app:Xy/7@Q@2@db.example.com:5432/orders', 'Xy/7@Q@2', 'db.example.com', '5432', ['orders']),
+        ('mysql://app:a?b@[::1]:3306', 'a?b', '[::1]', '3306', []),
+        ('mysql://app:a#b@db.example.com?ssl=true', 'a#b', 'db.example.com', None, []),
+        ('mysql://app:a/b@db.example.com;user=x', 'a/b', 'db.example.com', None, []),
+        ('mysql://app:a/b@db.example.com/orders?note=@!x', 'a/b', 'db.example.com', None, ['orders']),
+        ('postgresql://app:Xy/7?Q#2@db_primary:5432/orders', 'Xy/7?Q#2', 'db_primary', '5432', ['orders']),
+        ('postgresql://app:a/b@\u0431\u0434.example.com/orders', 'a/b', '\u0431\u0434.example.com', None, ['orders']),
+    ],
+)
+def test_a_password_pasted_as_typed_is_read_whole_when_the_authority_cannot_be_a_host(
+    text: str, password: str, host: str, port: str | None, path: list[str]
+) -> None:
     url = parse_url(text, 0, len(text))
 
-    assert url.password is None
+    assert (None if url.user is None else texts(text, [url.user])[0]) == (None if text.startswith('redis') else 'app')
+    assert url.password is not None
     assert url.host is not None
-    assert texts(text, [url.host]) == [':Xy7']
+    assert texts(text, [url.password, url.host]) == [password, host]
+    assert (None if url.port is None else texts(text, [url.port])[0]) == port
+    assert texts(text, url.path) == path
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'https://registry.example.com/@scope/pkg',
+        'https://registry.example.com:8443/@scope/pkg',
+        'https://example.com/?email=a@b.example',
+        'https://example.com:8080?email=a@b.example',
+        'https://app.example.com/#/@me',
+        'http://localhost:3000/#/@me',
+        'http://[::1]/@x',
+        'http://[::1]:8080/path?x=a@b.example',
+        's3://bucket/key@version',
+        'file:///home/user@host.example',
+        'http://mail_api:3000/send/ops@example.com',
+        'http://npm_registry:4873/@scope/pkg',
+        'https://\u0441\u0430\u0439\u0442.\u0440\u0444/u/ivan@example.org',
+        'https://\u0441\u0430\u0439\u0442.\u0440\u0444:8080/u/ivan@example.org',
+    ],
+)
+def test_an_authority_that_can_be_a_host_keeps_the_standard_reading(text: str) -> None:
+    url = parse_url(text, 0, len(text))
+    authority_end = min(found for mark in '/?#' if (found := text.find(mark, text.index('://') + 3)) >= 0)
+    host_text = text[text.index('://') + 3 : authority_end]
+
+    assert (url.user, url.password) == (None, None)
+    assert ':'.join(texts(text, [part for part in (url.host, url.port) if part is not None])) == host_text
+
+
+@pytest.mark.parametrize(
+    ('text', 'host', 'port'),
+    [
+        ('postgresql://app:123/ab@db.example.com:5432/orders', 'app', '123'),
+        ('postgresql://app:/ab@db.example.com/orders', 'db.example.com', None),
+        ('postgresql://app:9;gx=T7u@db.example.com:5432/orders', 'app', '9'),
+    ],
+)
+def test_the_costs_of_reading_a_password_pasted_as_typed(text: str, host: str, port: str | None) -> None:
+    url = parse_url(text, 0, len(text))
+
+    assert url.host is not None
+    assert texts(text, [url.host]) == [host]
+    assert (None if url.port is None else texts(text, [url.port])[0]) == port
 
 
 def test_parse_url_user_without_a_password() -> None:
@@ -299,3 +363,33 @@ def test_url_lookup_by_offset() -> None:
     assert view.url_containing(len(text) - 1) is None
     assert view.url_containing(view.urls[0].end - 1) is view.urls[0]
     assert view.url_containing(view.urls[0].end) is None
+
+
+@pytest.mark.parametrize(
+    ('text', 'start'),
+    [
+        ('jdbc:sqlserver://db.example.com:1433;user=app;password=Xy7@c9Q2kL', 5),
+        ('jdbc:jtds:sqlserver://db.example.com:1433;user=app;password=Xy7@c9Q2kL', 10),
+        ('JDBC:sqlserver://db.example.com:1433;user=app;password=Xy7@c9Q2kL', 5),
+        ('jdbc:sqlserver://db.example.com:1433;user=app;password=Xy7@c9Q2kL', 0),
+        ('jdbc:sqlserver://db.example.com:1433;user=app;password=Xy/7@c9Q2kL.example.net', 5),
+        ('redis://db.example.com:6380;password=Xy7@c9Q2kL', 0),
+        ('sqlserver://db.example.com;password=Xy/7@c9Q2kL.example.net', 0),
+    ],
+)
+def test_an_at_sign_in_the_parameters_after_a_host_is_no_userinfo(text: str, start: int) -> None:
+    url = parse_url(text, start, len(text))
+
+    assert (url.user, url.password) == (None, None)
+    assert url.host is not None
+    assert texts(text, [url.host]) == ['db.example.com']
+
+
+def test_an_at_sign_in_the_parameters_after_a_host_name_with_an_underscore_is_no_userinfo() -> None:
+    text = 'jdbc:sqlserver://db_primary:1433;user=app;password=Xy7@c9Q2kL;encrypt=true'
+    url = parse_url(text, 5, len(text))
+
+    assert (url.user, url.password) == (None, None)
+    assert url.host is not None
+    assert url.port is not None
+    assert texts(text, [url.host, url.port]) == ['db_primary', '1433']

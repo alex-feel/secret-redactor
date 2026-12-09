@@ -11,7 +11,11 @@ from benchmark import synth
 from secret_redactor import ConfigurationError
 from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
+from secret_redactor import Redactor
 from secret_redactor.stages import Entropy
+from secret_redactor.stages import KeyValues
+from secret_redactor.stages import Keywords
+from secret_redactor.stages import NamingWords
 from secret_redactor.stages._harmless import is_harmless
 from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
 from tests.stages.chat_texts import chat_texts
@@ -21,6 +25,8 @@ SECRET = ''.join(RNG.sample(synth.ALNUM, 24)) + synth.random_string(RNG, synth.A
 """A 40-character random value with inner punctuation; its entropy is well above 4 bits per character."""
 SHORT = ''.join(RNG.sample(synth.ALNUM, 24))
 """Twenty-four distinct characters: entropy above 4 bits per character, length below the default minimum."""
+GERMAN_WORDS = NamingWords(kinds={'password': ['kennwort']}, identifiers={'password': ['kennwort']})
+"""Naming words of a language the built-in words do not cover."""
 
 
 def found(text: str, stage: Entropy | None = None) -> list[str]:
@@ -194,6 +200,65 @@ def test_a_long_name_with_a_short_random_value_is_found_whole() -> None:
     assert found(f'SOME_SETTING_NAME={SHORT}') == [f'SOME_SETTING_NAME={SHORT}']
 
 
+@pytest.mark.parametrize('name', ['DB_PASSWORD', 'apiToken', 'app.secret', 'SECRET_KEY', 'AWS_SECRET_ACCESS_KEY'])
+def test_an_assignment_whose_name_names_a_secret_is_never_reported_whole(name: str) -> None:
+    assert found(f'{name}={SHORT}') == [SHORT]
+    assert found(f'{name}={SHORT}.') == [SHORT]
+    assert found(f'{name}={SECRET}') == [SECRET]
+    assert found(f'{name}=LONG_SETTING_VALUE_FOR_THE_SERVICE_10') == []
+
+
+@pytest.mark.parametrize('middle', [4, 12])
+def test_a_secret_named_value_holding_link_syntax_keeps_its_name_out(middle: int) -> None:
+    value = f'{SHORT[:middle]}]({SHORT[middle:20]}'
+
+    assert found(f'DB_PASSWORD={value}') == [value]
+    assert found(f'Server=db.example.com;Database=orders;Uid=app;Pwd={value};') == []
+
+
+def test_an_assignment_whose_name_names_no_secret_is_still_scored_whole() -> None:
+    assert found(f'API_KEY_PROD={SHORT}') == [f'API_KEY_PROD={SHORT}']
+
+
+def test_names_that_name_a_secret_follow_the_naming_words_setting() -> None:
+    words = NamingWords.builtin().merged(GERMAN_WORDS)
+    stage = Entropy(naming_words=words)
+
+    assert stage.naming_words is words
+    assert found(f'DB_KENNWORT={SHORT}', stage) == [SHORT]
+    assert found(f'DB_KENNWORT={SHORT}') == [f'DB_KENNWORT={SHORT}']
+    assert found(f'Server=db.example.com;Kennwort={SECRET}', stage) == [SECRET]
+
+
+def test_a_pipeline_with_added_naming_words_masks_only_the_value() -> None:
+    words = NamingWords.builtin().merged(GERMAN_WORDS)
+    redactor = Redactor([KeyValues(naming_words=words), Keywords(naming_words=words), Entropy(naming_words=words)])
+
+    assert redactor.redact(f'DB_KENNWORT={SHORT}') == 'DB_KENNWORT=[redacted password 1]'
+    assert redactor.redact(f'Server=db.example.com;Kennwort={SHORT}') == (
+        'Server=db.example.com;Kennwort=[redacted password 1]'
+    )
+
+
+@pytest.mark.parametrize(
+    'template',
+    [
+        'Host=db.example.com;Port=5432;Database=orders;Username=app;Password={value}',
+        'Server=db.example.com;Database=orders;Uid=app;Pwd={value};',
+        'cache.example.net:6380,password={value},ssl=True,abortConnect=False',
+        'Data Source=db.example.com,1433;Initial Catalog=orders;User ID=app;Password={value};Encrypt=True',
+    ],
+)
+def test_a_connection_string_is_scored_one_parameter_value_at_a_time(template: str) -> None:
+    assert found(template.format(value=SHORT)) == []
+    assert found(template.format(value=SECRET)) == [SECRET]
+
+
+def test_a_parameter_value_is_scored_without_the_semicolon_that_closes_the_connection_string() -> None:
+    assert found(f'Server=db.example.com;Uid=app;Pwd={SECRET[:31]};') == []
+    assert found(f'Server=db.example.com;Uid=app;Pwd={SECRET[:32]};') == [SECRET[:32]]
+
+
 def test_an_assignment_is_judged_by_its_value_without_the_trailing_mark() -> None:
     value = f'{synth.LOWER_ALNUM[10:25]}.'
     whole = f'ZQ9RW4KT8YP3VM7X={value}'
@@ -282,6 +347,18 @@ def test_inert_values_are_left() -> None:
 def test_values_touching_a_placeholder_are_left() -> None:
     assert found(f'{SECRET}[redacted token 1]') == []
     assert found(f'NAME=[redacted token 1]{SECRET}') == []
+    assert found(f'[redacted token 1]Password={SECRET}') == []
+    assert found(f'x [redacted token 1]=Host=db;Port=1;Options={SECRET}') == []
+
+
+def test_a_second_pass_finds_nothing_new_beside_a_replaced_link_target() -> None:
+    redactor = Redactor([Entropy()])
+    text = f'{SHORT}{SHORT}_DB_PASSWORD=amWXX<aWOJy2pN=](notes.md#version-2-stable-channel-build)'
+
+    once = redactor.redact(text)
+
+    assert once.endswith('](' + '[redacted secret 1])')
+    assert redactor.redact(once) == once
 
 
 def test_thresholds_are_settings() -> None:

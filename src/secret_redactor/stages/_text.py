@@ -24,14 +24,12 @@ from itertools import pairwise
 from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
+from secret_redactor.stages import _connection
 
 _TOKEN = re.compile(r'[^\s`"\']+')
 """A token: a maximal run of characters other than whitespace, backticks and quotes."""
 
 _QUOTES = '`"\''
-_PARAMETER_BOUNDARY = re.compile(r'[;&](?=[A-Za-z_][A-Za-z0-9_.-]*=)', re.ASCII)
-"""A `;` or `&` that starts the next `name=value` parameter of a connection string or a URL query."""
-
 _CONNECTION_PARAMETER = re.compile(r';(?=[A-Za-z_][A-Za-z0-9_.-]*=)', re.ASCII)
 """A `;` that opens the `name=value` parameters of a connection URL after its host or path."""
 
@@ -117,8 +115,7 @@ def strip_trailing_mark(text: str, start: int, end: int) -> int:
     last = text[end - 1]
     if last in _SENTENCE_MARKS:
         return end - 1
-    opener = _OPENERS.get(last)
-    if opener is not None and text.count(opener, start, end) < text.count(last, start, end):
+    if (opener := _OPENERS.get(last)) is not None and text.count(opener, start, end) < text.count(last, start, end):
         return end - 1
     return end
 
@@ -322,7 +319,7 @@ def _first_of(text: str, characters: str, start: int, end: int) -> int:
 def _parameters(text: str, start: int, end: int) -> tuple[Parameter, ...]:
     if start >= end:
         return ()
-    bounds = [start, *(match.start() + 1 for match in _PARAMETER_BOUNDARY.finditer(text, start, end)), end + 1]
+    bounds = [start, *(match.start() + 1 for match in _connection.PARAMETER_BOUNDARY.finditer(text, start, end)), end + 1]
     parameters: list[Parameter] = []
     for part_start, next_start in pairwise(bounds):
         part_end = next_start - 1
@@ -344,13 +341,13 @@ def _host_and_port(text: str, start: int, end: int) -> tuple[Interval | None, In
 def parse_url(text: str, start: int, end: int) -> Url:
     """Split a URL into its components.
 
-    The authority runs from `://` to the first `/`, `?` or `#`. Its userinfo runs to the last `@`
-    in it and splits at its first `:` into user and password; the rest is the host with an optional
-    numeric port. After the userinfo, the first `;` that starts a `name=value` parameter before the
-    query or fragment ends the host or the path and opens the connection parameters, as in
-    `jdbc:sqlserver://host:1433;user=app;password=...`. Connection, query and fragment parameters
-    split at a `;` or `&` that starts the next `name=value`, so a value holding `&` or `;` stays
-    whole.
+    The userinfo ends at the `@` that `userinfo_end` reads, which keeps an `@` in a connection
+    parameter value out of it and reads a password pasted as typed whole, and splits at its first
+    `:` into user and password. The host, with an optional numeric port, runs from there to the
+    first `/`, `?` or `#`. After the userinfo, the first `;` that starts a `name=value` parameter
+    before the query or fragment ends the host or the path and opens the connection
+    parameters, as in `jdbc:sqlserver://host:1433;user=app`. Connection, query and fragment
+    parameters split at a `;` or `&` that starts the next `name=value`, so such values stay whole.
 
     Args:
         text: The text holding the URL.
@@ -362,11 +359,10 @@ def parse_url(text: str, start: int, end: int) -> Url:
     """
     separator = text.index('://', start, end)
     authority_start = separator + 3
-    authority_end = _first_of(text, '/?#', authority_start, end)
     user: Interval | None = None
     password: Interval | None = None
     host_start = authority_start
-    at = text.rfind('@', authority_start, authority_end)
+    at = _connection.userinfo_end(text, start, end)
     if at >= 0:
         colon = text.find(':', authority_start, at)
         if colon < 0:
@@ -375,6 +371,7 @@ def parse_url(text: str, start: int, end: int) -> Url:
             user = _optional(authority_start, colon)
             password = _optional(colon + 1, at)
         host_start = at + 1
+    authority_end = _first_of(text, '/?#', host_start, end)
     query_start = _first_of(text, '?#', authority_end, end)
     boundary = _CONNECTION_PARAMETER.search(text, host_start, query_start)
     path_end = query_start if boundary is None else boundary.start()
@@ -474,7 +471,7 @@ class TextView:
         self._newlines = _positions_of(text, '\n')
         self._command_breaks = [newline for newline in self._newlines if not _continues(text, newline)]
         self._quotes = {quote: _positions_of(text, quote) for quote in _QUOTES}
-        self._boundaries = [match.start() for match in _PARAMETER_BOUNDARY.finditer(text)]
+        self._boundaries = _connection.parameter_boundaries(text)
         self.tokens: tuple[Interval, ...] = tuple(self._scan_tokens())
         self.urls: tuple[Url, ...] = tuple(self._scan_urls())
         self._url_starts = [url.start for url in self.urls]
@@ -503,8 +500,11 @@ class TextView:
                 continue
             for piece_start, piece_end in split_markdown(text, token_start, token_end):
                 url_start = find_url(text, piece_start, piece_end)
-                if url_start is not None:
-                    yield parse_url(text, url_start, piece_end)
+                host_at = _connection.last_host_at(text, piece_start, piece_end)
+                while url_start is not None:
+                    url_end = _connection.url_value_end(text, piece_start, url_start, piece_end, host_at)
+                    yield parse_url(text, url_start, url_end)
+                    url_start = find_url(text, url_end, piece_end)
 
     def _in_placeholder(self, offset: int) -> bool:
         index = bisect_right(self._placeholder_starts, offset) - 1
@@ -661,7 +661,7 @@ class TextView:
         return None
 
     def parameter_boundary(self, start: int, end: int) -> int | None:
-        """Return the first `;` or `&` in a range that starts the next `name=value` parameter.
+        """Return the first `;`, `&` or Redis `,` in a range that starts the next parameter (`parameter_boundaries`).
 
         Args:
             start: The range's start.

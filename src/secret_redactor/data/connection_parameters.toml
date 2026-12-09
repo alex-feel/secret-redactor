@@ -1,0 +1,151 @@
+# Connection-string parameter names, as the client libraries document them, aliases included.
+# The rules compare a name without regard to case. A name of several words is read as one parameter
+# name only when this file lists it, so `data source=` and `initial catalog=` start parameters in the
+# lowercase form that generated configuration writes. A single `;` in a token splits it into
+# parameters when the name after the `;` is listed here or names a secret.
+# Names only: each list holds the keywords of one client, in the order its documentation gives them.
+
+# Microsoft.Data.SqlClient: SqlConnection.ConnectionString keywords.
+[clients.sql-server]
+names = [
+  'Addr', 'Address', 'App', 'Application Intent', 'ApplicationIntent', 'Application Name',
+  'AttachDBFilename', 'Extended Properties', 'Initial File Name', 'Attestation Protocol', 'Authentication',
+  'Column Encryption Setting', 'Command Timeout', 'Connect Retry Count', 'ConnectRetryCount',
+  'Connect Retry Interval', 'ConnectRetryInterval', 'Connect Timeout', 'Connection Timeout', 'Timeout',
+  'Current Language', 'Language', 'Data Source', 'Server', 'Network Address', 'Enclave Attestation Url',
+  'Encrypt', 'Enlist', 'Failover Partner', 'Failover Partner SPN', 'FailoverPartnerSPN',
+  'Host Name In Certificate', 'HostNameInCertificate', 'Server Certificate', 'ServerCertificate',
+  'Initial Catalog', 'Database', 'Integrated Security', 'Trusted_Connection', 'IP Address Preference',
+  'IPAddressPreference', 'Load Balance Timeout', 'Connection Lifetime', 'Max Pool Size', 'Min Pool Size',
+  'Multiple Active Result Sets', 'MultipleActiveResultSets', 'Multi Subnet Failover', 'MultiSubnetFailover',
+  'Network Library', 'Network', 'Net', 'Packet Size', 'Password', 'PWD', 'Persist Security Info',
+  'PersistSecurityInfo', 'Pool Blocking Period', 'PoolBlockingPeriod', 'Pooling', 'Replication', 'Server SPN',
+  'ServerSPN', 'Transaction Binding', 'Transparent Network IP Resolution', 'TransparentNetworkIPResolution',
+  'Trust Server Certificate', 'TrustServerCertificate', 'Type System Version', 'User ID', 'UID', 'User',
+  'User Instance', 'Workstation ID', 'WSID',
+]
+
+# Microsoft ODBC Driver for SQL Server: DSN and connection string keywords.
+[clients.odbc]
+names = [
+  'Addr', 'Address', 'AnsiNPW', 'APP', 'ApplicationIntent', 'AttachDBFileName', 'Authentication',
+  'AutoTranslate', 'ClientCertificate', 'ClientKey', 'ColumnEncryption', 'ConcatNullYieldsNull',
+  'ConnectRetryCount', 'ConnectRetryInterval', 'ConnectTimeout', 'Database', 'Description', 'Driver', 'DSN',
+  'Encrypt', 'Failover_Partner', 'FailoverPartner', 'FailoverPartnerSPN', 'FileDSN', 'GetDataExtensions',
+  'HostnameInCertificate', 'IpAddressPreference', 'KeepAlive', 'KeepAliveInterval', 'KeystoreAuthentication',
+  'KeystorePrincipalId', 'KeystoreSecret', 'Language', 'LongAsMax', 'MARS_Connection',
+  'MultipleActiveResultSets', 'MultiSubnetFailover', 'Net', 'Network', 'PacketSize', 'PWD', 'QueryLog_On',
+  'QueryLogFile', 'QueryLogTime', 'QuotedId', 'Regional', 'Replication', 'RetryExec', 'SaveFile', 'Server',
+  'ServerCertificate', 'ServerSPN', 'StatsLog_On', 'StatsLogFile', 'TransparentNetworkIPResolution',
+  'Trusted_Connection', 'TrustServerCertificate', 'UID', 'UseFMTONLY', 'vectorTypeSupport', 'WorkstationID',
+  'WSID',
+]
+
+# Npgsql: connection string parameters.
+[clients.npgsql]
+names = [
+  'Host', 'Port', 'Database', 'Username', 'Password', 'Passfile', 'GSS Encryption Mode', 'SSL Mode',
+  'Trust Server Certificate', 'SSL Certificate', 'SSL Key', 'SSL Password', 'Root Certificate',
+  'Check Certificate Revocation', 'SSL Negotiation', 'Channel Binding', 'Persist Security Info',
+  'Kerberos Service Name', 'Include Realm', 'Include Error Detail', 'Log Parameters', 'Pooling',
+  'Minimum Pool Size', 'Maximum Pool Size', 'Connection Idle Lifetime', 'Connection Pruning Interval',
+  'Connection Lifetime', 'Timeout', 'Command Timeout', 'Cancellation Timeout', 'Keepalive', 'Tcp Keepalive',
+  'Tcp Keepalive Time', 'Tcp Keepalive Interval', 'Max Auto Prepare', 'Auto Prepare Min Usages',
+  'Read Buffer Size', 'Write Buffer Size', 'Socket Receive Buffer Size', 'Socket Send Buffer Size',
+  'No Reset On Close', 'Target Session Attributes', 'Load Balance Hosts', 'Host Recheck Seconds', 'Options',
+  'Application Name', 'Enlist', 'Search Path', 'Client Encoding', 'Encoding', 'Timezone',
+  'Array Nullability Mode', 'Load Table Composites', 'Server Compatibility Mode', 'Internal Command Timeout',
+  'EF Template Database', 'EF Admin Database',
+]
+
+# MySqlConnector: connection string options.
+[clients.mysqlconnector]
+names = [
+  'Server', 'Host', 'Data Source', 'DataSource', 'Address', 'Addr', 'Network Address', 'Port', 'User ID',
+  'UserID', 'Username', 'Uid', 'User name', 'User', 'Password', 'pwd', 'Database', 'Initial Catalog',
+  'Load Balance', 'LoadBalance', 'Connection Protocol', 'ConnectionProtocol', 'Protocol', 'Pipe Name', 'Pipe',
+  'PipeName', 'SSL Mode', 'SslMode', 'Certificate File', 'CertificateFile', 'Certificate Password',
+  'CertificatePassword', 'Certificate Store Location', 'CertificateStoreLocation', 'Certificate Thumbprint',
+  'CertificateThumbprint', 'SSL Cert', 'SslCert', 'Ssl-Cert', 'SSL Key', 'SslKey', 'Ssl-Key', 'SSL CA',
+  'CA Certificate File', 'CACertificateFile', 'SslCa', 'Ssl-Ca', 'Skip Certificate Revocation Check',
+  'SkipCertificateRevocationCheck', 'TLS Version', 'TlsVersion', 'Tls-Version', 'TLS Cipher Suites',
+  'TlsCipherSuites', 'Pooling', 'Connection Lifetime', 'ConnectionLifeTime', 'Connection Reset',
+  'ConnectionReset', 'Defer Connection Reset', 'DeferConnectionReset', 'Connection Idle Timeout',
+  'ConnectionIdleTimeout', 'Minimum Pool Size', 'Min Pool Size', 'MinimumPoolSize', 'minpoolsize',
+  'Maximum Pool Size', 'Max Pool Size', 'MaximumPoolSize', 'maxpoolsize', 'DNS Check Interval',
+  'DnsCheckInterval', 'Allow Load Local Infile', 'AllowLoadLocalInfile', 'Allow Public Key Retrieval',
+  'AllowPublicKeyRetrieval', 'Allow User Variables', 'AllowUserVariables', 'Allow Zero DateTime',
+  'AllowZeroDateTime', 'Application Name', 'ApplicationName', 'Auto Enlist', 'AutoEnlist',
+  'Cancellation Timeout', 'CancellationTimeout', 'Character Set', 'CharSet', 'CharacterSet',
+  'Connection Timeout', 'Connect Timeout', 'ConnectionTimeout', 'Convert Zero DateTime', 'ConvertZeroDateTime',
+  'DateTime Kind', 'DateTimeKind', 'Default Command Timeout', 'Command Timeout', 'DefaultCommandTimeout',
+  'GUID Format', 'GuidFormat', 'Ignore Command Transaction', 'IgnoreCommandTransaction', 'Ignore Prepare',
+  'IgnorePrepare', 'Interactive Session', 'Interactive', 'InteractiveSession', 'Keep Alive', 'Keepalive',
+  'No Backslash Escapes', 'NoBackslashEscapes', 'Old Guids', 'OldGuids', 'Persist Security Info',
+  'PersistSecurityInfo', 'Pipelining', 'Server Redirection Mode', 'ServerRedirectionMode',
+  'Server RSA Public Key File', 'ServerRsaPublicKeyFile', 'Server SPN', 'ServerSPN', 'Treat Tiny As Boolean',
+  'TreatTinyAsBoolean', 'Use Affected Rows', 'UseAffectedRows', 'Use Compression', 'Compress',
+  'UseCompression', 'Use XA Transactions', 'UseXaTransactions',
+]
+
+# MySQL Connector/NET: connection options.
+[clients.mysql-connector-net]
+names = [
+  'AllowLoadLocalInfile', 'CertificateFile', 'Certificate File', 'CertificatePassword', 'Certificate Password',
+  'CertificateStoreLocation', 'Certificate Store Location', 'CertificateThumbprint', 'Certificate Thumbprint',
+  'CharacterSet', 'Character Set', 'CharSet', 'ConnectionProtocol', 'Protocol', 'Connection Protocol',
+  'Database', 'Initial Catalog', 'dns-srv', 'dnssrv', 'Keepalive', 'Keep Alive', 'Password', 'Password1', 'pwd',
+  'pwd1', 'Password2', 'pwd2', 'Password3', 'pwd3', 'Port', 'Server', 'Host', 'Data Source', 'DataSource',
+  'SslCa', 'Ssl-Ca', 'SslCert', 'Ssl-Cert', 'SslKey', 'Ssl-Key', 'SslMode', 'Ssl Mode', 'Ssl-Mode', 'tlsversion',
+  'tls-version', 'tls version', 'UserID', 'User Id', 'Username', 'Uid', 'User name', 'User', 'AllowBatch',
+  'Allow Batch', 'Allow Load Local Infile', 'AllowLoadLocalInfileInPath', 'Allow Load Local Infile In Path',
+  'AllowPublicKeyRetrieval', 'AllowUserVariables', 'Allow User Variables', 'AllowZeroDateTime',
+  'Allow Zero Datetime', 'AutoEnlist', 'Auto Enlist', 'BlobAsUTF8ExcludePattern', 'BlobAsUTF8IncludePattern',
+  'CheckParameters', 'Check Parameters', 'CommandInterceptors', 'Command Interceptors', 'ConnectionTimeout',
+  'Connect Timeout', 'Connection Timeout', 'ConvertZeroDateTime', 'Convert Zero Datetime',
+  'DefaultAuthenticationPlugin', 'DefaultCommandTimeout', 'Default Command Timeout', 'DefaultTableCacheAge',
+  'Default Table Cache Age', 'ExceptionInterceptors', 'Exception Interceptors', 'FunctionsReturnString',
+  'Functions Return String', 'Includesecurityasserts', 'Include security asserts', 'InteractiveSession',
+  'Interactive', 'Interactive Session', 'IntegratedSecurity', 'Integrated Security', 'KerberosAuthMode',
+  'kerberos auth mode', 'Logging', 'ociConfigFile', 'OCI Config File', 'OciConfigProfile', 'OCI Config Profile',
+  'OldGuids', 'Old Guids', 'OldGetStringBehavior', 'OpenIdIdentityToken', 'PersistSecurityInfo',
+  'Persist Security Info', 'PipeName', 'Pipe Name', 'Pipe', 'ProcedureCacheSize', 'Procedure Cache Size',
+  'procedure cache', 'procedurecache', 'Replication', 'rewritebatchedstatements', 'Rewrite batched statements',
+  'RespectBinaryFlags', 'Respect Binary Flags', 'SharedMemoryName', 'Shared Memory Name', 'SqlServerMode',
+  'Sql Server Mode', 'TableCaching', 'Table Cache', 'TableCache', 'TreatBlobsAsUTF8', 'Treat BLOBs as UTF8',
+  'TreatTinyAsBoolean', 'Treat Tiny As Boolean', 'UseAffectedRows', 'Use Affected Rows', 'UseCompression',
+  'Compress', 'Use Compression', 'UseDefaultCommandTimeoutForEF', 'Use Default Command Timeout For EF',
+  'UsePerformanceMonitor', 'Use Performance Monitor', 'UserPerfMon', 'PerfMon', 'UseUsageAdvisor',
+  'Use Usage Advisor', 'Usage Advisor', 'CacheServerProperties', 'Cache Server Properties', 'ConnectionLifeTime',
+  'Connection Lifetime', 'ConnectionReset', 'Connection Reset', 'MaximumPoolsize', 'Max Pool Size',
+  'Maximum Pool Size', 'MaxPoolSize', 'MinimumPoolSize', 'Min Pool Size', 'Minimum Pool Size', 'MinPoolSize',
+  'Pooling', 'Auth', 'Authentication', 'Authentication Mode', 'Compression', 'use-compression',
+  'compression-algorithms', 'CompressionAlgorithms', 'connection-attributes', 'ConnectionAttributes',
+  'Connect-Timeout', 'ConnectTimeout', 'SslCrl', 'Ssl-Crl',
+]
+
+# StackExchange.Redis: configuration string options, written after the `host:port` list.
+[clients.stackexchange-redis]
+names = [
+  'abortConnect', 'allowAdmin', 'channelPrefix', 'checkCertificateRevocation', 'connectRetry', 'connectTimeout',
+  'configChannel', 'configCheckSeconds', 'topologyRefreshSeconds', 'defaultDatabase', 'keepAlive',
+  'tcpKeepAlive', 'name', 'password', 'sentinelPassword', 'user', 'sentinelUser', 'proxy', 'resolveDns',
+  'serviceName', 'ssl', 'sslHost', 'sslProtocols', 'syncTimeout', 'asyncTimeout', 'tiebreaker', 'version',
+  'tunnel', 'setlib', 'protocol', 'sharedSubscriptionConnection', 'highIntegrity', 'defaults',
+  'maintNotifications', 'maintRelaxedTimeout', 'maintRelaxedWindowMax', 'maintPostEventRelaxed',
+  'responseTimeout', 'writeBuffer',
+]
+
+# Azure Storage: account connection strings.
+[clients.storage-account]
+names = [
+  'DefaultEndpointsProtocol', 'AccountName', 'AccountKey', 'EndpointSuffix', 'BlobEndpoint', 'QueueEndpoint',
+  'TableEndpoint', 'FileEndpoint', 'SharedAccessSignature', 'UseDevelopmentStorage',
+]
+
+# Azure Service Bus: namespace and entity connection strings.
+[clients.service-bus]
+names = [
+  'Endpoint', 'EntityPath', 'SharedAccessKeyName', 'SharedAccessKey', 'SharedAccessSignature',
+  'UseDevelopmentEmulator',
+]

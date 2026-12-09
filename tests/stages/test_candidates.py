@@ -4,6 +4,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from secret_redactor.stages import NamingWords
 from secret_redactor.stages._candidates import Candidate
 from secret_redactor.stages._candidates import TokenCandidates
 from secret_redactor.stages._candidates import link_targets
@@ -13,11 +14,12 @@ from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import find_url
 
 PLACEHOLDER = '[redacted token 1]'
+BUILTIN_WORDS = NamingWords.builtin()
 
 
 def pieces(text: str) -> list[tuple[str, str | None]]:
     result: list[tuple[str, str | None]] = []
-    for token in token_candidates(TextView(text)):
+    for token in token_candidates(TextView(text), BUILTIN_WORDS):
         for candidate in token.pieces:
             value = None if candidate.value is None else text[candidate.value[0] : candidate.value[1]]
             result.append((text[candidate.piece[0] : candidate.piece[1]], value))
@@ -25,7 +27,8 @@ def pieces(text: str) -> list[tuple[str, str | None]]:
 
 
 def wholes(text: str) -> list[str]:
-    return [text[slice(*token.whole.piece)] for token in token_candidates(TextView(text)) if token.whole is not None]
+    tokens = token_candidates(TextView(text), BUILTIN_WORDS)
+    return [text[slice(*token.whole.piece)] for token in tokens if token.whole is not None]
 
 
 def links(text: str) -> list[tuple[int, int]]:
@@ -48,6 +51,110 @@ def test_a_piece_with_an_identifier_like_name_carries_its_value() -> None:
 
 def test_pieces_holding_a_url_are_no_candidates() -> None:
     assert pieces('LINK=https://example.com/x jdbc:mysql://example.org [label](https://example.com/x)') == [('label', None)]
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('Host=db.example.com;Port=5432;Password=Xy7#mQ2;', ['db.example.com', '5432', 'Xy7#mQ2']),
+        ('Server};Server=db;Pwd=Xy7#mQ2', ['Server}', 'db', 'Xy7#mQ2']),
+        ('Source=db,1433;Initial Catalog=orders;User ID=app;Pwd=x', ['db,1433', 'Initial', 'orders', 'User', 'app', 'x']),
+        ('cache.example.net:6380,password=Xy7#mQ2,ssl=True', ['6380', 'Xy7#mQ2', 'True']),
+        ('Endpoint=sb://ns.example.net/;SharedAccessKeyName=Root;SharedAccessKey=ab+c/d=;', ['Root', 'ab+c/d=']),
+        ('`Server=db;Uid=app;Pwd=Xy7&mQ2;`', ['db', 'app', 'Xy7&mQ2']),
+        ('Server=db;Uid=app;Pwd=Xy7#mQ2;;', ['db', 'app', 'Xy7#mQ2;']),
+        ('Server=db;Port=1;Note=a&b=c', ['db', '1', 'a', 'c']),
+    ],
+)
+def test_a_connection_string_yields_each_parameter_value_alone(text: str, expected: list[str]) -> None:
+    assert pieces(text) == [(value, None) for value in expected]
+    assert wholes(text) == []
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'Xy7#mQ2;ab=cd',
+        'a;b=c',
+        'Xy7#;ab=c;de=f',
+        'jdbc:sqlserver://db:1433;user=app;password=Xy7#mQ2',
+        'list a,b=c',
+    ],
+)
+def test_a_token_with_one_semicolon_parameter_and_no_name_at_its_start_is_no_connection_string(text: str) -> None:
+    assert pieces(text) == [(token, None) for token in text.split() if '://' not in token]
+
+
+def test_the_tokens_after_a_parameter_name_of_several_words_stay_in_the_connection_string() -> None:
+    text = 'Data Source=db;Persist Security Info=False;User ID=app;Password=Xy7#mQ2 next=Xy7#mQ2;b=c'
+    expected = ['Data', 'db', 'Persist', 'Security', 'False', 'User', 'app', 'Xy7#mQ2']
+
+    assert pieces(text) == [(value, None) for value in expected] + [('next=Xy7#mQ2;b=c', 'Xy7#mQ2;b=c')]
+    continued = ['Data', 'db', 'User', 'app', 'Xy7#mQ2']
+    assert pieces('Data Source=db;User ID=app;Options=Xy7#mQ2') == [(value, None) for value in continued]
+
+
+def test_a_name_of_three_words_carries_the_connection_string_to_the_token_after_it() -> None:
+    expected = ['Data', 'db', 'Persist', 'Security', 'False', 'Xy7#mQ2']
+
+    assert pieces('Data Source=db;Persist Security Info=False;Options=Xy7#mQ2') == [(value, None) for value in expected]
+
+
+def test_parameters_inside_a_url_make_no_connection_string() -> None:
+    assert pieces('LINK=https://example.com/p?a=1;b=2;token=Xy7#mQ2') == []
+
+
+def test_a_token_that_a_placeholder_borders_splits_at_no_assignment_or_parameter() -> None:
+    assert pieces(f'{PLACEHOLDER}Password=Xy7#mQ2') == [('Password=Xy7#mQ2', None)]
+    assert pieces(f'Host=db;Port=1;Pwd=Xy7#mQ2{PLACEHOLDER}') == [('Host=db;Port=1;Pwd=Xy7#mQ2', None)]
+
+
+def test_a_token_of_two_parameters_otherwise_reads_as_one_assignment() -> None:
+    assert pieces('Server=db;Note=Xy7#mQ2') == [('Server=db;Note=Xy7#mQ2', 'db;Note=Xy7#mQ2')]
+    assert pieces('Xy7#;Pwd=mQ2') == [('Xy7#;Pwd=mQ2', None)]
+    assert pieces('Xy7mQ2=ab;Note=c9') == [('Xy7mQ2=ab;Note=c9', 'ab;Note=c9')]
+    assert pieces('Password=Xy7&ab=c9;Server=db') == [('Password=Xy7&ab=c9;Server=db', 'Xy7&ab=c9;Server=db')]
+    assert pieces('password=Xy7;Ab=c9;data source=db')[0] == ('password=Xy7;Ab=c9;data', 'Xy7;Ab=c9;data')
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('Password=Xy7#mQ2;Server=db.example.com', ['Xy7#mQ2', 'db.example.com']),
+        ('Pwd=Xy7#mQ2;data source=db.example.com', ['Xy7#mQ2', 'data', 'db.example.com']),
+        ('password=Xy7#mQ2;HOST=db.example.com', ['Xy7#mQ2', 'db.example.com']),
+        ('Server=db;Port=Xy7#mQ2', ['db', 'Xy7#mQ2']),
+        ('AccountKey=ab+c/d=;EndpointSuffix=core.example.net', ['ab+c/d=', 'core.example.net']),
+        ('server=db.example.com;port=3306;user id=app', ['db.example.com', '3306', 'user', 'app']),
+    ],
+)
+def test_a_token_of_two_parameters_whose_second_is_a_documented_name_is_a_connection_string(
+    text: str, expected: list[str]
+) -> None:
+    assert pieces(text) == [(value, None) for value in expected]
+
+
+def test_a_lowercase_connection_string_with_documented_names_of_several_words_yields_each_value_alone() -> None:
+    text = (
+        'data source=db.example.com,1433;initial catalog=orders;user id=app;password=Xy7#mQ2;'
+        'multipleactiveresultsets=True;application name=EntityFramework'
+    )
+    expected = ['data', 'db.example.com,1433', 'initial', 'orders', 'user', 'app', 'Xy7#mQ2', 'True', 'application']
+
+    assert pieces(text) == [(value, None) for value in expected] + [('EntityFramework', None)]
+
+
+def test_a_token_of_two_parameters_whose_second_names_a_secret_is_a_connection_string() -> None:
+    assert pieces('Server=db;Pwd=Xy7#mQ2;') == [('db', None), ('Xy7#mQ2', None)]
+    assert pieces('Host=db;SharedAccessKey=Xy7#mQ2') == [('db', None), ('Xy7#mQ2', None)]
+
+
+def test_the_naming_words_given_tell_a_parameter_that_names_a_secret() -> None:
+    words = NamingWords.builtin().merged(NamingWords(identifiers={'password': ['kennwort']}))
+    tokens = list(token_candidates(TextView('Server=db;Kennwort=Xy7#mQ2'), words))
+
+    assert [candidate.piece for token in tokens for candidate in token.pieces] == [(7, 9), (19, 26)]
+    assert pieces('Server=db;Kennwort=Xy7#mQ2') == [('Server=db;Kennwort=Xy7#mQ2', 'db;Kennwort=Xy7#mQ2')]
 
 
 def test_a_link_target_is_no_candidate() -> None:
@@ -117,7 +224,9 @@ def test_a_placeholder_opens_any_number_of_labels() -> None:
 
 
 def test_candidates_are_value_objects() -> None:
-    assert next(token_candidates(TextView('a=b'))) == TokenCandidates((0, 3), (Candidate((0, 3), (2, 3)),), None)
+    expected = TokenCandidates((0, 3), (Candidate((0, 3), (2, 3)),), None)
+
+    assert next(token_candidates(TextView('a=b'), BUILTIN_WORDS)) == expected
 
 
 @pytest.mark.parametrize(
@@ -146,7 +255,7 @@ MEGABYTE = 1 << 20
 def test_the_candidate_scan_finishes_on_a_megabyte_of_repetition(unit: str) -> None:
     text = unit * (MEGABYTE // len(unit))
 
-    tokens = list(token_candidates(TextView(text)))
+    tokens = list(token_candidates(TextView(text), BUILTIN_WORDS))
 
     assert sum(len(token.pieces) for token in tokens) <= len(text)
 
@@ -157,7 +266,7 @@ hostile_texts = st.lists(st.sampled_from(UNITS), max_size=30).map(''.join)
 
 @given(hostile_texts)
 def test_candidates_never_touch_a_url_or_leave_their_token(text: str) -> None:
-    for token in token_candidates(TextView(text)):
+    for token in token_candidates(TextView(text), BUILTIN_WORDS):
         start, end = token.token
         for candidate in (*token.pieces, *([token.whole] if token.whole else [])):
             assert start <= candidate.piece[0] < candidate.piece[1] <= end

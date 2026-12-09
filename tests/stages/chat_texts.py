@@ -127,10 +127,11 @@ def make_secret(seed: int) -> str:
         seed: The seed of the generator.
 
     Returns:
-        A generated password, token, credential URL, hex id or harmless URL.
+        A generated password, token, credential URL (its password percent-encoded or pasted as
+        typed), hex id or harmless URL.
     """
     rng = random.Random(seed)
-    choice = rng.randrange(9)
+    choice = rng.randrange(10)
     if choice == 0:
         return synth.make_password(rng, rng.randint(8, 40))
     if choice == 1:
@@ -147,6 +148,9 @@ def make_secret(seed: int) -> str:
         return synth.make_package_url(rng)
     if choice == 7:
         return synth.make_signed_url(rng)
+    if choice == 8:
+        password = rng.choice(synth.LETTERS) + synth.make_password(rng, rng.randint(8, 24), alphabet=synth.ALNUM + '/?#@!$')
+        return synth.make_credential_url(rng, password, percent_encode=False).text
     return synth.random_string(rng, synth.ALNUM, rng.randint(6, 48))
 
 
@@ -190,11 +194,51 @@ def make_link(seed: int) -> str:
     return f'{opener}[{value} release notes]({target})'
 
 
+CONNECTION_STRINGS = (
+    'Host=db.example.com;Port=5432;Database=orders;Username=app;Password={secret}',
+    'Server=db.example.com;Database=orders;User Id=app;Password={secret};',
+    'Driver={{ODBC Driver 18 for SQL Server}};Server=db.example.com;Database=orders;Uid=app;Pwd={secret};',
+    'Data Source=db.example.com,1433;Initial Catalog=orders;User ID=app;Password={secret};TrustServerCertificate=True',
+    'data source=db.example.com,1433;initial catalog=orders;user id=app;password={secret};application name=EntityFramework',
+    'Password={secret};Server=db.example.com',
+    'cache.example.net:6380,password={secret},ssl=True,abortConnect=False',
+    'host=db.example.com port=5432 dbname=orders user=app password={secret}',
+    'jdbc:sqlserver://db.example.com:1433;databaseName=orders;user=app;password={secret};',
+    'DefaultEndpointsProtocol=https;AccountName=acct;AccountKey={key};EndpointSuffix=core.example.net',
+    'Endpoint=sb://ns.example.net/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey={key}',
+)
+"""Connection strings in the forms vendors document, with a slot for the password or the key."""
+
+
+def make_connection_string(seed: int) -> tuple[str, str, str]:
+    """Make a connection string with a generated password or base64 key.
+
+    A password opens with a letter and a digit, so it never reads as an inert value such as `$VAR`.
+    It never ends in `;`: at the end of a connection string that character closes the string and is
+    no part of the value, so a `;` drawn last stands right after the opening letter and digit.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        The connection string, its template, and the secret in it.
+    """
+    rng = random.Random(seed)
+    template = rng.choice(CONNECTION_STRINGS)
+    if '{key}' in template:
+        secret = synth.random_string(rng, synth.BASE64, rng.choice([43, 86])) + '='
+        return template.format(key=secret), template.replace('{key}', '{secret}'), secret
+    password = synth.make_password(rng, rng.randint(6, 38), alphabet=synth.ALNUM + '!#$%*+@^~')
+    secret = 'Q7' + (f';{password[:-1]}' if password.endswith(';') else password)
+    return template.format(secret=secret), template, secret
+
+
 FRAGMENTS = st.one_of(
     st.sampled_from(WORDS),
     st.integers(0, 2**32).map(make_secret),
     st.integers(0, 2**32).map(make_glued),
     st.integers(0, 2**32).map(make_link),
+    st.integers(0, 2**32).map(lambda seed: make_connection_string(seed)[0]),
     PLACEHOLDERS,
     st.text(synth.ALNUM + '._-:=/!?,;()<>', min_size=1, max_size=10),
 )
