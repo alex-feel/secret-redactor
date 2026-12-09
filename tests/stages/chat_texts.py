@@ -2,6 +2,7 @@
 
 import random
 import re
+from collections.abc import Callable
 
 from hypothesis import strategies as st
 
@@ -348,30 +349,66 @@ def make_word_secret(rng: random.Random) -> str:
     return make_name_secret(rng)
 
 
-def make_value_after_a_name_through_a_secret(seed: int) -> str:
+SHAPED_ALPHABETS = (synth.ALNUM + '!$%*+^~', synth.ALNUM + '!$%*+^~=:', synth.PASSWORD_ALPHABET)
+"""The alphabets of a value with the password shape: plain marks, the same with `=` and `:`, and every password symbol."""
+
+
+def make_alnum_value(rng: random.Random, low: int, high: int) -> str:
+    """Make a value of random letters and digits.
+
+    Args:
+        rng: The source of randomness.
+        low: The shortest length.
+        high: The longest length.
+
+    Returns:
+        The value.
+    """
+    return synth.random_string(rng, synth.ALNUM, rng.randint(low, high))
+
+
+def make_shaped_value(rng: random.Random, low: int, high: int) -> str:
+    """Make a value with the password shape: a lowercase letter, an uppercase letter, a digit and a counted symbol.
+
+    Args:
+        rng: The source of randomness.
+        low: The shortest length, raised to eight, the shortest password `PasswordShapes` reports.
+        high: The longest length, raised to eight.
+
+    Returns:
+        The value, which may hold `=`, `:` or `;`.
+    """
+    return synth.make_password(rng, rng.randint(max(low, 8), max(high, 8)), alphabet=rng.choice(SHAPED_ALPHABETS))
+
+
+def make_value_after_a_name_through_a_secret(
+    seed: int, *, make_value: Callable[[random.Random, int, int], str] = make_alnum_value
+) -> str:
     """Make a parameter name of several words that runs through one or two secrets to a capitalized word and `=`.
 
     A named value and a `;` come first, then zero to two words with the secrets at word positions,
-    zero or one capitalized word, and a capitalized name with `=` and 8 to 40 random letters and
-    digits. When the secrets read as words of the name, the first pass reads the last name as a
-    parameter of the connection string and scores its value alone, while a second pass meets the
-    placeholders of the secrets in place of those words. Among the secrets are capitalized provider
-    tokens whose kind word holds a space (`api key`, `private key`), so a placeholder form that writes
-    the kind word bare puts a space inside such a placeholder.
+    zero or one capitalized word, and a capitalized name with `=` and a value of 8 to 40 characters,
+    random letters and digits unless `make_value` says otherwise. When the secrets read as words of the
+    name, the first pass reads the last name as a parameter of the connection string and scores its
+    value alone, while a second pass meets the placeholders of the secrets in place of those words.
+    Among the secrets are capitalized provider tokens whose kind word holds a space (`api key`,
+    `private key`), so a placeholder form that writes the kind word bare puts a space inside such a
+    placeholder.
 
     Args:
         seed: The seed of the generator.
+        make_value: The maker of the two values, given the shortest and the longest length.
 
     Returns:
         The text, sometimes after a lead and sometimes quoted.
     """
     rng = random.Random(seed)
-    value = synth.random_string(rng, synth.ALNUM, rng.randint(3, 14))
+    value = make_value(rng, 3, 14)
     words = [rng.choice(NAME_WORDS) for _ in range(rng.randint(0, 2))]
     for _ in range(rng.randint(1, 2)):
         words.insert(rng.randint(0, len(words)), make_word_secret(rng))
     words += [rng.choice(LATER_NAME_WORDS) for _ in range(rng.randint(0, 1))]
-    last = f'{rng.choice(LAST_NAME_WORDS)}={synth.random_string(rng, synth.ALNUM, rng.randint(8, 40))}'
+    last = f'{rng.choice(LAST_NAME_WORDS)}={make_value(rng, 8, 40)}'
     text = (
         f'{rng.choice(NAME_LEADS)}{rng.choice(NAMED_VALUE_NAMES)}={value};{" ".join([*words, last])}'
         f'{rng.choice(CONTINUED_TAILS)}'

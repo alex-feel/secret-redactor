@@ -87,10 +87,13 @@ class Candidate:
         piece: The piece: a token, the end of a link label, or text around link syntax.
         value: The non-empty part after the first `=`, `:` or `:=` when an identifier-like name
             stands before it, otherwise `None`.
+        empty_value: Whether the piece is such a name and its separator with nothing after them,
+            as `NAME=` is. A parameter value of a connection string is a value already, so it never is.
     """
 
     piece: Interval
     value: Interval | None
+    empty_value: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -219,8 +222,12 @@ def _pieces(text: str, start: int, end: int, links: dict[int, int]) -> tuple[lis
 
 def _candidate(text: str, start: int, end: int) -> Candidate:
     split = split_assignment(text, start, end)
-    value = None if split is None or split[1][0] == split[1][1] else split[1]
-    return Candidate((start, end), value)
+    if split is None:
+        return Candidate((start, end), None, empty_value=False)
+    value_start, value_end = split[1]
+    if value_start == value_end:
+        return Candidate((start, end), None, empty_value=True)
+    return Candidate((start, end), (value_start, value_end), empty_value=False)
 
 
 def _connection_boundaries(
@@ -282,7 +289,7 @@ def _piece_candidates(
         value_start, value_end = (part_start, part_end) if split is None else split[1]
         value_end = closing_semicolon_end(text, value_start, value_end)
         if value_start < value_end:
-            candidates.append(Candidate((value_start, value_end), None))
+            candidates.append(Candidate((value_start, value_end), None, empty_value=False))
     return tuple(candidates)
 
 
