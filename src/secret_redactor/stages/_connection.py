@@ -190,7 +190,7 @@ def parameter_name_reach(text: str, start: int, cut: int, resume: int | None) ->
         return None
     words = stretch.group().split(' ', _MOST_SPACED_WORDS)
     before = words[:-1]
-    if len(words) > _MOST_SPACED_WORDS or not all(before) or not _could_be_name(before, [], complete=False):
+    if len(words) > _MOST_SPACED_WORDS or not _could_be_name(before, [], complete=False):
         return None
     after: list[str] = []
     position = resume
