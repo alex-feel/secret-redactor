@@ -198,6 +198,7 @@ def test_a_markdown_link_is_split_into_its_label_and_target() -> None:
 
 def test_a_token_holding_link_syntax_with_no_link_around_it_is_tested_whole() -> None:
     assert found('use aB3!x](yZ9 now') == ['aB3!x](yZ9']
+    assert found('use aB3!x](https://example.com/Zq9 now') == []
 
 
 def test_a_url_is_left_alone() -> None:

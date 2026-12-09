@@ -35,7 +35,8 @@ class PasswordShapes:
     name running through a placeholder give no candidate. A parameter of a connection string gives
     its value, tested whole. Any other piece that opens with an identifier-like name and `=`, `:` or
     `:=` gives its value alone, and nothing when the value is empty. A token
-    that holds `](` with no link around it is tested whole when none of its pieces is a finding.
+    that holds `](` with no link around it and no URL is tested whole when none of its pieces is a
+    finding.
     The tested form leaves out a leading `[` or `(` that is punctuation and one trailing sentence
     mark or unbalanced closer, each unless that makes it shorter than `min_length` (`scored_form`).
 
