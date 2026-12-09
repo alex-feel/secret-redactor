@@ -13,7 +13,9 @@ from secret_redactor._types import Redaction
 from secret_redactor._types import Span
 
 
-def check_redaction(text: str, redaction: Redaction, *, min_repeat_length: int = 4) -> None:
+def check_redaction(
+    text: str, redaction: Redaction, *, min_repeat_length: int = 4, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER
+) -> None:
     """Assert the invariants every redaction keeps, whatever its stages returned.
 
     The findings lie inside the text, are sorted and never overlap, and replacing each one with its
@@ -28,6 +30,7 @@ def check_redaction(text: str, redaction: Redaction, *, min_repeat_length: int =
         text: The input text.
         redaction: What the redactor returned for it.
         min_repeat_length: The redactor's setting.
+        placeholder: The redactor's placeholder form.
     """
     findings = redaction.findings
     position = 0
@@ -38,7 +41,7 @@ def check_redaction(text: str, redaction: Redaction, *, min_repeat_length: int =
         position = finding.end
     parts.append(text[position:])
     assert ''.join(parts) == redaction.text
-    existing = list(DEFAULT_PLACEHOLDER.finditer(text))
+    existing = list(placeholder.finditer(text))
     taken = [(f.start, f.end) for f in findings] + [(start, end) for start, end, _, _ in existing]
     for finding in findings:
         assert all(finding.end <= start or finding.start >= end for start, end, _, _ in existing)
@@ -52,8 +55,8 @@ def check_redaction(text: str, redaction: Redaction, *, min_repeat_length: int =
         assert placeholders.setdefault(value, finding.placeholder) == finding.placeholder
         assert values.setdefault(finding.placeholder, value) == value
     numbers: dict[str, list[int]] = {}
-    for placeholder in placeholders.values():
-        [(_, _, kind, number)] = DEFAULT_PLACEHOLDER.finditer(placeholder)
+    for written in placeholders.values():
+        [(_, _, kind, number)] = placeholder.finditer(written)
         numbers.setdefault(kind, []).append(number)
     for kind, run in numbers.items():
         first = highest.get(kind, 0) + 1

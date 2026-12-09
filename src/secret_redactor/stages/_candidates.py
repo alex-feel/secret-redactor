@@ -38,7 +38,12 @@ value holds a `&` that starts a parameter, reads as an assignment whose value ru
 token, which leaves no part of a value visible.
 
 A token that a placeholder borders gives no candidate at all, because no rule reports anything in
-such a token (`ClosedTokens`).
+such a token (`ClosedTokens`). Neither does a token that would hold the `=` of a parameter name
+that runs through a placeholder (`equals_behind_replaced_text`): the name may have gone on behind
+the replaced text, in which case the first pass read the token as a parameter of the connection
+string and scored its values one at a time, or it did not, and the redacted text cannot tell which.
+That ambiguity outranks whatever the scan carries over from the token before. The other rules read
+such a token the same on both passes, so a named value in it is still found.
 """
 
 import re
@@ -49,6 +54,7 @@ from dataclasses import dataclass
 from secret_redactor._intervals import Interval
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._connection import closing_semicolon_end
+from secret_redactor.stages._connection import equals_behind_replaced_text
 from secret_redactor.stages._connection import starts_documented_parameter
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._setting_names import secret_name_kind
@@ -314,6 +320,27 @@ def _continues_a_name(view: TextView, start: int, end: int, *, continued: bool) 
     return False
 
 
+def _equals_through_placeholders(view: TextView, closed: ClosedTokens) -> list[int]:
+    """Find the `=` signs that parameter names running into placeholders could reach behind them.
+
+    A `;` whose following words run into a placeholder may have started a name that went on behind
+    the replaced text to a word and its `=` (`equals_behind_replaced_text`). The token holding that
+    `=` was a parameter of the connection string on the first pass, so its values were scored one at a
+    time, or it was not, and the redacted text cannot tell which.
+
+    Returns:
+        The offsets of the `=` signs, sorted.
+    """
+    replaced = dict(view.placeholders)
+    found = (equals_behind_replaced_text(view.text, start, cut, replaced) for start, cut in closed.name_runs)
+    return sorted(offset for offset in found if offset is not None)
+
+
+def _holds_any(offsets: list[int], start: int, end: int) -> bool:
+    index = bisect_left(offsets, start)
+    return index < len(offsets) and offsets[index] < end
+
+
 def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[TokenCandidates]:
     """Yield the candidates of every token of a text, left to right.
 
@@ -324,7 +351,8 @@ def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[Toke
     without the `;` that closes the connection string, and a parameter whose value is a URL gives
     nothing. A token that a placeholder borders gives no candidate (`ClosedTokens`), though a
     parameter name of several words that starts in it still carries the connection string to the
-    token after it.
+    token after it, and neither does a token that would hold the `=` of a parameter name running
+    through a placeholder, whatever the token before it carries over.
 
     Args:
         view: The scanned text.
@@ -336,9 +364,10 @@ def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[Toke
     text = view.text
     links = link_targets(view)
     closed = ClosedTokens(view)
+    ambiguous = _equals_through_placeholders(view, closed)
     continued = False
     for start, end in view.tokens:
-        if not closed.is_open(start, end):
+        if not closed.is_open(start, end) or _holds_any(ambiguous, start, end):
             continued = _continues_a_name(view, start, end, continued=continued)
             continue
         pieces, linked = _pieces(text, start, end, links)

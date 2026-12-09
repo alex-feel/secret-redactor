@@ -68,7 +68,8 @@ class Entropy:
     name, is not identifier-like (at least three parts joined by one or more of `_`, `-`, `.`, `/`,
     `:` and `@`, each made of letters, digits, or letters followed by digits), is no inert value, and
     its Shannon entropy is at least `min_bits_per_char` bits per character. A token that a placeholder
-    borders gives no candidate at all.
+    borders gives no candidate at all, and neither does a token that would hold the `=` of a
+    parameter name that runs through a placeholder (`token_candidates`).
 
     Attributes:
         name: The stage name, `entropy`.

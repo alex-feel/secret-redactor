@@ -218,3 +218,13 @@ def test_many_semicolons_before_a_far_placeholder_are_read_in_linear_time() -> N
     closed = ClosedTokens(TextView(text))
     assert time.perf_counter() - started < 5
     assert closed.is_open(0, 3)
+
+
+def test_each_parameter_name_that_runs_into_a_placeholder_is_kept_with_the_placeholder_it_runs_into() -> None:
+    text = f'Pass=chae;h {PLACEHOLDER} Source=x;User ID={PLACEHOLDER} a;Data So{PLACEHOLDER}'
+    second = text.rindex(PLACEHOLDER)
+
+    runs = ClosedTokens(TextView(text)).name_runs
+
+    assert runs == ((text.index(';h') + 1, text.index(PLACEHOLDER)), (text.index(';Data') + 1, second))
+    assert ClosedTokens(TextView('Pass=chae;h Source=x')).name_runs == ()

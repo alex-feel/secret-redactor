@@ -5,10 +5,13 @@ from collections.abc import Callable
 from collections.abc import Sequence
 
 import pytest
+from hypothesis import example
 from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
 
+from secret_redactor import DEFAULT_PLACEHOLDER
+from secret_redactor import PlaceholderFormat
 from secret_redactor import Redactor
 from secret_redactor import Stage
 from secret_redactor.stages import AuthHeaders
@@ -23,9 +26,11 @@ from tests.helpers import check_redaction
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 from tests.stages.chat_texts import make_connection_string
+from tests.stages.chat_texts import make_substituted_text
+from tests.stages.chat_texts import make_value_after_a_name_through_a_secret
 from tests.stages.chat_texts import make_value_before_a_spaced_name
 
-STAGES: dict[str, Callable[[], Stage]] = {
+STAGES: dict[str, Callable[..., Stage]] = {
     'private keys': PrivateKeys,
     'token shapes': TokenShapes,
     'url credentials': UrlCredentials,
@@ -44,10 +49,6 @@ def after_private_keys(make: Callable[[], Stage]) -> Callable[[], Sequence[Stage
     return lambda: [PrivateKeys(), make()]
 
 
-def paired(first: Callable[[], Stage], second: Callable[[], Stage]) -> Callable[[], Sequence[Stage]]:
-    return lambda: [first(), second()]
-
-
 PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
     'default rules': default_rules,
     **{f'{name} alone': alone(make) for name, make in STAGES.items()},
@@ -63,17 +64,32 @@ KEY_BLOCK_PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
     **{f'private keys and {name}': after_private_keys(make) for name, make in STAGES.items() if make is not PrivateKeys},
 }
 """The pipelines a second pass is checked for over texts that hold private key blocks: every pairing of `PrivateKeys`."""
-PAIR_PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
-    'default rules': default_rules,
-    **{
-        f'{first} and {second}': paired(make_first, make_second)
-        for (first, make_first), (second, make_second) in itertools.combinations(STAGES.items(), 2)
-    },
-}
-"""The default rules and every pairing of two rule stages."""
+
+
+def pair_redactors(form: PlaceholderFormat) -> dict[str, Redactor]:
+    """Build the default rules and every pairing of two rule stages with a placeholder form.
+
+    Returns:
+        The redactors by pipeline name.
+    """
+    return {
+        'default rules': Redactor(default_rules(placeholder=form), placeholder=form),
+        **{
+            f'{first} and {second}': Redactor([make_first(placeholder=form), make_second(placeholder=form)], placeholder=form)
+            for (first, make_first), (second, make_second) in itertools.combinations(STAGES.items(), 2)
+        },
+    }
+
+
+WORD_LIKE_PLACEHOLDER = PlaceholderFormat('Redacted{kind}No{n}x')
+"""A placeholder form that reads like a capitalized word, and like two words for a kind word that holds a space."""
 REDACTORS = {name: Redactor(make()) for name, make in PIPELINES.items()}
 KEY_BLOCK_REDACTORS = {name: Redactor(make()) for name, make in KEY_BLOCK_PIPELINES.items()}
-PAIR_REDACTORS = {name: Redactor(make()) for name, make in PAIR_PIPELINES.items()}
+PAIR_REDACTORS = pair_redactors(DEFAULT_PLACEHOLDER)
+"""The default rules and every pairing of two rule stages."""
+WORD_LIKE_PAIR_REDACTORS = pair_redactors(WORD_LIKE_PLACEHOLDER)
+SUBSTITUTION_REDACTORS = {**PAIR_REDACTORS, **{name: REDACTORS[name] for name in REDACTORS if name.endswith(' alone')}}
+"""The default rules, every rule stage alone and every pairing of two rule stages."""
 
 
 KEY_KINDS = {'AccountKey': 'secret', 'SharedAccessKey': 'api key'}
@@ -119,6 +135,40 @@ def test_a_second_pass_changes_nothing_when_a_secret_stands_in_a_parameter_name_
 ) -> None:
     text = make_value_before_a_spaced_name(seed)
     redactor = PAIR_REDACTORS[pipeline]
+
+    redaction = redactor.redact_with_findings(text)
+
+    check_redaction(text, redaction)
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize(
+    ('form', 'redactors'),
+    [(DEFAULT_PLACEHOLDER, PAIR_REDACTORS), (WORD_LIKE_PLACEHOLDER, WORD_LIKE_PAIR_REDACTORS)],
+    ids=['default form', 'word-like form'],
+)
+@pytest.mark.parametrize('pipeline', sorted(PAIR_REDACTORS))
+@settings(max_examples=100, deadline=None)
+@given(seed=st.integers(0, 2**32))
+@example(seed=5)
+def test_a_second_pass_changes_nothing_when_a_parameter_name_runs_through_a_secret_to_a_later_word(
+    form: PlaceholderFormat, redactors: dict[str, Redactor], pipeline: str, seed: int
+) -> None:
+    text = make_value_after_a_name_through_a_secret(seed)
+    redactor = redactors[pipeline]
+
+    redaction = redactor.redact_with_findings(text)
+
+    check_redaction(text, redaction, placeholder=form)
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize('pipeline', sorted(SUBSTITUTION_REDACTORS))
+@settings(max_examples=100, deadline=None)
+@given(seed=st.integers(0, 2**32))
+def test_a_second_pass_changes_nothing_when_a_word_of_a_chat_text_gives_way_to_a_secret(pipeline: str, seed: int) -> None:
+    text = make_substituted_text(seed)
+    redactor = SUBSTITUTION_REDACTORS[pipeline]
 
     redaction = redactor.redact_with_findings(text)
 

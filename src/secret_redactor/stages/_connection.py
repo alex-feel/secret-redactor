@@ -15,6 +15,7 @@ Every function reads plain text and returns offsets into it; none depends on the
 
 import re
 import tomllib
+from collections.abc import Mapping
 from importlib.resources import files
 
 __all__ = [
@@ -22,6 +23,7 @@ __all__ = [
     'QUERY_PARAMETER',
     'closing_semicolon_end',
     'could_start_parameter_name',
+    'equals_behind_replaced_text',
     'last_host_at',
     'parameter_boundaries',
     'starts_documented_parameter',
@@ -168,8 +170,9 @@ def could_start_parameter_name(text: str, start: int, cut: int) -> bool:
     name. The name could run into it when the text from `start` to `cut` is the beginning of a name
     that has not reached its `=`: words of the name grammar joined by single spaces, the last of
     them either ended by a space before the replaced text or cut short by it, and then the beginning
-    of a word that can stand at its place, as `So` begins `Source`. The replaced text
-    ends the name wherever it begins, whatever stands in its place.
+    of a word that can stand at its place, as `So` begins `Source`. The test reads the text only up
+    to where the replaced text begins, and none of the replaced text's own characters, whatever
+    stands in its place, is read as part of the name.
 
     Args:
         text: The text.
@@ -185,20 +188,100 @@ def could_start_parameter_name(text: str, start: int, cut: int) -> bool:
     words = stretch.group().split(' ', _MOST_SPACED_WORDS)
     before, last = words[:-1], words[-1]
     count = len(words)
-    spaced = (
-        count <= _MOST_WORDS
-        and all(
-            (_FIRST_WORD_PATTERN if index == 0 else _LATER_WORD_PATTERN).fullmatch(word) is not None
-            for index, word in enumerate(before)
-        )
-        and (not last or (_FIRST_WORD_PATTERN if count == 1 else _LATER_WORD_PATTERN).match(last) is not None)
-    )
-    return spaced or any(
+    return _spaced_words(words) is not None or any(
         len(names) >= count
         and all(names[index] == word.casefold() for index, word in enumerate(before))
         and names[count - 1].startswith(last.casefold())
         for names in _DOCUMENTED_WORDS
     )
+
+
+def _spaced_words(words: list[str]) -> int | None:
+    """Count the words of a name of capitalized later words that runs into replaced text.
+
+    Args:
+        words: The text between the `;` and the replaced text, split at single spaces; the last item
+            is the beginning of the word the replaced text stands in, empty when a space ends the
+            item before it.
+
+    Returns:
+        The number of words up to and including the one the replaced text stands in, when every
+        word before it is a word of the name grammar, the first in any case and every later one
+        capitalized, the beginning of that word can begin a word at its place, and the count stays
+        within `_MOST_WORDS`; otherwise `None`.
+    """
+    before, last = words[:-1], words[-1]
+    count = len(words)
+    if count > _MOST_WORDS or not all(
+        (_FIRST_WORD_PATTERN if index == 0 else _LATER_WORD_PATTERN).fullmatch(word) is not None
+        for index, word in enumerate(before)
+    ):
+        return None
+    if last and (_FIRST_WORD_PATTERN if count == 1 else _LATER_WORD_PATTERN).match(last) is None:
+        return None
+    return count
+
+
+def equals_behind_replaced_text(text: str, start: int, cut: int, replaced: Mapping[int, int]) -> int | None:
+    """Return where a parameter name that runs into replaced text could reach its `=` behind it.
+
+    No reading of the text can tell what the replaced text was, so the name may have gone on behind
+    it, through further words or replaced text, to a word and its `=`, as `Source=` may follow
+    `;h <replaced> `. The words follow the grammar of a name of several words that the data does not
+    list: at most `_MOST_WORDS` words in all, counted from the `;`, each word after the first
+    capitalized and the words joined by single spaces. Replaced text counts as one word whatever its
+    own text is, alone or glued to word characters on either side, and none of its characters is read
+    as a word character, a space, a capital letter or an `=`; a word that opens with replaced text may
+    stand for a capitalized word, while one that opens with any other character than a capital letter
+    ends the name. A lowercase name of several words is a name only when the data lists it whole, and
+    replaced text stands for no word of such a name, so its words never go on behind replaced text.
+
+    The scan reads at most `_MOST_WORDS` words after the replaced text, each character outside
+    replaced text once.
+
+    Args:
+        text: The text.
+        start: The offset just past the `;`.
+        cut: The offset where the first replaced text after the `;` starts.
+        replaced: The start of every stretch of replaced text in the text, with its end.
+
+    Returns:
+        The offset of the `=` that ends the last word of such a name, or `None` when no word and `=`
+        can follow.
+    """
+    stretch = _NAME_STRETCH.match(text, start, cut)
+    if stretch is None or stretch.end() != cut:
+        return None
+    count = _spaced_words(stretch.group().split(' ', _MOST_WORDS))
+    if count is None:
+        return None
+    position = _word_end(text, cut, replaced)
+    while count < _MOST_WORDS and text.startswith(' ', position):
+        word_start = position + 1
+        position = _word_end(text, word_start, replaced)
+        if position == word_start or (word_start not in replaced and not text[word_start].isupper()):
+            return None
+        count += 1
+        if text.startswith('=', position):
+            return position
+    return None
+
+
+def _word_end(text: str, start: int, replaced: Mapping[int, int]) -> int:
+    """Return where a word that may hold replaced text ends: past its word characters and replaced text.
+
+    Replaced text is read before word characters at every offset and passed whole, so none of its own
+    characters, whatever the placeholder form puts there, is read as a word character, a space or an
+    `=`.
+    """
+    position = start
+    while True:
+        if position in replaced:
+            position = replaced[position]
+        elif position < len(text) and _is_name_character(text[position]):
+            position += 1
+        else:
+            return position
 
 
 def url_value_end(
