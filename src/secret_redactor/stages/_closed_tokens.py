@@ -20,7 +20,7 @@ placeholder reads as on the first pass.
 Redacting a redacted text again therefore changes nothing. The cost is that what the first pass
 leaves of a glued run stays visible on later passes too, and that in a text that already holds a
 placeholder, a new secret glued into the same token as the placeholder, or standing before a `;`
-whose following words run into it, is not found by the rules.
+whose following words could begin a parameter name that runs into it, is not found by the rules.
 """
 
 from bisect import bisect_right

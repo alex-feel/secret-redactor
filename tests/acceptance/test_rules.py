@@ -275,6 +275,29 @@ def test_a_value_before_a_semicolon_whose_name_runs_into_a_placeholder_is_left_t
     text = 'Server=db.example.com;Password=Xy7pw9Kq2;h [redacted token 1]=x'
 
     assert redactor.redact(text) == text
+    assert redactor.redact(text.replace(';h ', ';h So')) == text.replace(';h ', ';h So')
+
+
+def test_a_value_before_a_semicolon_whose_words_cannot_begin_a_name_before_a_placeholder_is_found() -> None:
+    redactor = Redactor(default_rules())
+    text = 'Server=db.example.com;Password=Xy7pw9Kq2;h lo[redacted token 1]=x'
+
+    once = redactor.redact(text)
+
+    assert once == 'Server=db.example.com;Password=[redacted password 1] lo[redacted token 1]=x'
+    assert redactor.redact(once) == once
+
+
+@pytest.mark.parametrize('pipeline', sorted(NAME_PIPELINES))
+@pytest.mark.parametrize('glued', ['lo', 'So'])
+def test_a_secret_glued_behind_part_of_a_word_of_a_parameter_name_keeps_its_first_pass(pipeline: str, glued: str) -> None:
+    token = token_of('gitlab-rrt', random.Random(SEED))
+    redactor = Redactor(NAME_PIPELINES[pipeline]())
+
+    once = redactor.redact(f'Pass=Xy7pw9Kq2;h {glued}{token}=x')
+
+    assert token not in once
+    assert redactor.redact(once) == once
 
 
 @pytest.mark.parametrize('template', ['Pass=chae;h {key}=', 'Pass=chae;h Source {key}=x', 'secret=chae;App {key}= value'])

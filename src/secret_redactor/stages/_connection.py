@@ -167,7 +167,8 @@ def could_start_parameter_name(text: str, start: int, cut: int) -> bool:
     No reading of the text can tell what the replaced text was, so it may have been any word of a
     name. The name could run into it when the text from `start` to `cut` is the beginning of a name
     that has not reached its `=`: words of the name grammar joined by single spaces, the last of
-    them either cut short by the replaced text or ended by a space before it. The replaced text
+    them either ended by a space before the replaced text or cut short by it, and then the beginning
+    of a word that can stand at its place, as `So` begins `Source`. The replaced text
     ends the name wherever it begins, whatever stands in its place.
 
     Args:
@@ -182,14 +183,20 @@ def could_start_parameter_name(text: str, start: int, cut: int) -> bool:
     if stretch is None or stretch.end() != cut:
         return False
     words = stretch.group().split(' ', _MOST_SPACED_WORDS)
-    before = words[:-1]
+    before, last = words[:-1], words[-1]
     count = len(words)
-    spaced = count <= _MOST_WORDS and all(
-        (_FIRST_WORD_PATTERN if index == 0 else _LATER_WORD_PATTERN).fullmatch(word) is not None
-        for index, word in enumerate(before)
+    spaced = (
+        count <= _MOST_WORDS
+        and all(
+            (_FIRST_WORD_PATTERN if index == 0 else _LATER_WORD_PATTERN).fullmatch(word) is not None
+            for index, word in enumerate(before)
+        )
+        and (not last or (_FIRST_WORD_PATTERN if count == 1 else _LATER_WORD_PATTERN).match(last) is not None)
     )
     return spaced or any(
-        len(names) >= count and all(names[index] == word.casefold() for index, word in enumerate(before))
+        len(names) >= count
+        and all(names[index] == word.casefold() for index, word in enumerate(before))
+        and names[count - 1].startswith(last.casefold())
         for names in _DOCUMENTED_WORDS
     )
 
