@@ -262,6 +262,17 @@ class TestProviderPrefixes:
         ]
         assert marked('the prefix xoxb-') == [('xoxb-', 'provider prefix')]
 
+    @pytest.mark.parametrize(
+        'text',
+        ['the prefix ghp_ is known', 'the prefix `ghp_` is known', 'the prefix "ghp_" is known', "the prefix 'ghp_' is known"],
+    )
+    def test_a_bare_prefix_ends_at_whitespace_a_backtick_or_a_quote(self, text: str) -> None:
+        assert marked(text) == [('ghp_', 'provider prefix')]
+
+    def test_a_bare_prefix_before_any_other_character_is_not_marked(self) -> None:
+        assert marked('the prefix ghp_, is public') == []
+        assert marked('the old key ghp_[redacted token 1] expired') == [('[redacted token 1]', 'placeholder')]
+
     def test_a_prefix_of_a_case_insensitive_shape_is_compared_without_case(self) -> None:
         assert marked('XAPP-... and NPM_...') == [('XAPP-...', 'provider prefix'), ('NPM_...', 'provider prefix')]
         assert marked('GHP_...') == []
