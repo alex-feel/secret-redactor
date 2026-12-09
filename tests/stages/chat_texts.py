@@ -95,7 +95,8 @@ WORDS = (
     russian.ADMINISTRATOR,
 )
 
-SEPARATORS = (' ', ' ', ' ', '\n', ', ', ': ', '=', ' - ', ' — ', '`', '"', "'", '. ', ':', ' / ')
+SEPARATORS = (' ', ' ', ' ', '\n', ', ', ': ', '=', ' - ', ' — ', '`', '"', "'", '. ', ':', ' / ', '', '', '')
+"""What stands between two fragments; the empty separator glues them, as pasted text sometimes has it."""
 
 GLUED_ANCHORS = (
     'Authorization: Bearer ',
@@ -233,9 +234,36 @@ def make_connection_string(seed: int) -> tuple[str, str, str]:
     return template.format(secret=secret), template, secret
 
 
+def make_provider_token(seed: int) -> str:
+    """Make a token of a built-in shape, so two glued fragments are often two glued provider tokens.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        The token.
+    """
+    rng = random.Random(seed)
+    return synth.make_token(rng.choice(SHAPES), rng)
+
+
+def make_key_block(seed: int) -> str:
+    """Make a private key block, with or without its END line.
+
+    Args:
+        seed: The seed of the generator.
+
+    Returns:
+        The block.
+    """
+    rng = random.Random(seed)
+    return synth.make_pem_block(rng, rng.choice(synth.PEM_LABELS), size=rng.choice([48, 96]), terminated=rng.random() < 0.7)
+
+
 FRAGMENTS = st.one_of(
     st.sampled_from(WORDS),
     st.integers(0, 2**32).map(make_secret),
+    st.integers(0, 2**32).map(make_provider_token),
     st.integers(0, 2**32).map(make_glued),
     st.integers(0, 2**32).map(make_link),
     st.integers(0, 2**32).map(lambda seed: make_connection_string(seed)[0]),
@@ -244,26 +272,71 @@ FRAGMENTS = st.one_of(
 )
 
 
-def assert_no_span_touches_a_placeholder(stage: Stage, text: str) -> None:
-    """Assert that a rule stage reports nothing that overlaps or borders a placeholder in a text.
+KEY_FRAGMENTS = FRAGMENTS | st.integers(0, 2**32).map(make_key_block)
+"""The fragments with private key blocks among them."""
+
+_TOKEN_STOPS = frozenset(' \t\r\n\f\v`"\'')
+
+
+def closed_characters(text: str) -> set[int]:
+    """Return the offsets of the placeholders of a text and of the token characters glued to them.
+
+    The token characters glued to a placeholder are the run of characters other than whitespace,
+    backticks, quotes and placeholders that reaches it from either side.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The offsets.
+    """
+    placeholders = [(start, end) for start, end, _, _ in DEFAULT_PLACEHOLDER.finditer(text)]
+    inside = {offset for start, end in placeholders for offset in range(start, end)}
+    closed = set(inside)
+
+    def glued(offset: int) -> bool:
+        if not 0 <= offset < len(text) or offset in inside:
+            return False
+        return not text[offset].isspace() and text[offset] not in _TOKEN_STOPS
+
+    for start, end in placeholders:
+        before = start - 1
+        while glued(before):
+            closed.add(before)
+            before -= 1
+        after = end
+        while glued(after):
+            closed.add(after)
+            after += 1
+    return closed
+
+
+def assert_nothing_reported_beside_a_placeholder(stage: Stage, text: str) -> None:
+    """Assert that a rule stage reports nothing that touches a placeholder or lies in a token one borders.
 
     Args:
         stage: The stage.
         text: The text.
     """
     placeholders = [(start, end) for start, end, _, _ in DEFAULT_PLACEHOLDER.finditer(text)]
+    closed = closed_characters(text)
     for span in stage.detect(text):
         assert all(span.end < start or span.start > end for start, end in placeholders), (span, text)
+        assert not closed.intersection(range(span.start, span.end)), (span, text)
 
 
 @st.composite
-def chat_texts(draw: st.DrawFn) -> str:
-    """Draw a chat-like text: fragments joined by spaces, line breaks, separators and quotes.
+def chat_texts(draw: st.DrawFn, *, key_blocks: bool = False) -> str:
+    """Draw a chat-like text: fragments joined by spaces, line breaks, separators and quotes, or glued.
+
+    Args:
+        draw: The Hypothesis draw function.
+        key_blocks: Whether private key blocks are among the fragments.
 
     Returns:
         The text.
     """
-    fragments = draw(st.lists(FRAGMENTS, min_size=1, max_size=14))
+    fragments = draw(st.lists(KEY_FRAGMENTS if key_blocks else FRAGMENTS, min_size=1, max_size=14))
     parts = [fragments[0]]
     for fragment in fragments[1:]:
         parts.extend((draw(st.sampled_from(SEPARATORS)), fragment))

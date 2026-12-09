@@ -66,8 +66,9 @@ class Entropy:
     value (`scored_form`). A form passes when it has at least `min_length` characters, holds both a
     letter and a digit, is not made only of hexadecimal digits, is no digest, uuid or package file
     name, is not identifier-like (at least three parts joined by one or more of `_`, `-`, `.`, `/`,
-    `:` and `@`, each made of letters, digits, or letters followed by digits), is no inert value, touches no
-    placeholder, and its Shannon entropy is at least `min_bits_per_char` bits per character.
+    `:` and `@`, each made of letters, digits, or letters followed by digits), is no inert value, and
+    its Shannon entropy is at least `min_bits_per_char` bits per character. A token that a placeholder
+    borders gives no candidate at all.
 
     Attributes:
         name: The stage name, `entropy`.
@@ -165,7 +166,7 @@ class Entropy:
         """Return the form of a candidate that the score is taken on, when it passes."""
         text = view.text
         start, end = scored_form(text, token, start, end, min_length=self.min_length)
-        if end - start < self.min_length or view.touches_placeholder(start, end):
+        if end - start < self.min_length:
             return None
         value = text[start:end]
         if (

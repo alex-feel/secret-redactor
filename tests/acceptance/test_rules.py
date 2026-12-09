@@ -15,6 +15,7 @@ from benchmark import synth
 from secret_redactor import Redactor
 from secret_redactor import Span
 from secret_redactor.stages import Keywords
+from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import builtin_token_shapes
 from secret_redactor.stages import default_rules
 from tests.helpers import FakeStage
@@ -177,6 +178,53 @@ def test_second_pass_changes_nothing() -> None:
 
         assert redactor.redact(once) == once, text
     assert redactor.redact(texts[1]).startswith('password [redacted token 1] `')
+
+
+def token_of(shape_id: str, rng: random.Random) -> str:
+    return synth.make_token(next(shape for shape in builtin_token_shapes() if shape.id == shape_id), rng)
+
+
+def test_second_pass_changes_nothing_for_glued_provider_tokens() -> None:
+    shapes = builtin_token_shapes()
+    redactors = [Redactor(default_rules()), Redactor([TokenShapes()])]
+    for first in shapes:
+        for second in shapes:
+            rng = random.Random(f'{SEED}-{first.id}-{second.id}')
+            text = synth.make_token(first, rng) + synth.make_token(second, rng)
+            for redactor in redactors:
+                once = redactor.redact(text)
+
+                assert redactor.redact(once) == once, (first.id, second.id)
+
+
+def test_first_pass_over_glued_provider_tokens_is_pinned() -> None:
+    rng = random.Random(SEED)
+    access_key, bot_token = token_of('aws-access-token', rng), token_of('telegram-bot-token', rng)
+    first_pat, second_pat = token_of('github-pat', rng), token_of('github-pat', rng)
+    jwt, gitlab = token_of('jwt', rng), token_of('gitlab-pat', rng)
+    api_key, webhook = token_of('openai-api-key', rng), token_of('slack-webhook-url', rng)
+    redactor = Redactor(default_rules())
+    expected = {
+        f'{access_key}{bot_token}': f'{access_key}[redacted token 1]',
+        f'{api_key}{webhook}': f'{api_key}[redacted token 1]',
+        f'{first_pat}{second_pat}': '[redacted token 1]',
+        f'{jwt}{gitlab}': '[redacted token 1]',
+        f'key {access_key} then {bot_token}.': 'key [redacted token 1] then [redacted token 2].',
+        f'Authorization: Bearer {jwt}{gitlab}': 'Authorization: Bearer [redacted token 1]',
+    }
+
+    for text, redacted in expected.items():
+        assert redactor.redact(text) == redacted, text
+        assert redactor.redact(redacted) == redacted, text
+
+
+def test_a_secret_glued_to_a_placeholder_is_left_to_other_stages() -> None:
+    rng = random.Random(SEED)
+    token = token_of('github-pat', rng)
+    redactor = Redactor(default_rules())
+
+    assert redactor.redact(f'see [redacted token 1]{token}') == f'see [redacted token 1]{token}'
+    assert redactor.redact(f'see [redacted token 1] {token}') == 'see [redacted token 1] [redacted token 2]'
 
 
 def test_no_built_in_time_bound() -> None:

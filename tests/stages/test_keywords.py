@@ -13,7 +13,7 @@ from secret_redactor import PlaceholderFormat
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from tests.stages import russian
-from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
+from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 
 RNG = random.Random(31)
@@ -353,5 +353,5 @@ def test_a_naming_word_that_names_a_connection_string_parameter_gives_its_value_
 
 @settings(max_examples=200, deadline=None)
 @given(chat_texts())
-def test_no_span_touches_a_placeholder(text: str) -> None:
-    assert_no_span_touches_a_placeholder(Keywords(), text)
+def test_nothing_is_reported_beside_a_placeholder(text: str) -> None:
+    assert_nothing_reported_beside_a_placeholder(Keywords(), text)

@@ -37,8 +37,8 @@ token of two parameters whose second name is neither documented nor secret-namin
 value holds a `&` that starts a parameter, reads as an assignment whose value runs to the end of the
 token, which leaves no part of a value visible.
 
-A piece that a placeholder borders splits at no assignment name and no connection-string
-parameter, because no rule anchors in a token that a placeholder borders; it is a candidate whole.
+A token that a placeholder borders gives no candidate at all, because no rule reports anything in
+such a token (`ClosedTokens`).
 """
 
 import re
@@ -47,6 +47,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from secret_redactor._intervals import Interval
+from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._connection import starts_documented_parameter
 from secret_redactor.stages._naming_words import NamingWords
@@ -264,8 +265,6 @@ def _piece_candidates(
 ) -> tuple[Candidate, ...]:
     """Return the candidates of a piece: the piece itself, or the parameter values of a connection string."""
     text = view.text
-    if view.touches_placeholder(start, end):
-        return () if find_url(text, start, end) is not None else (Candidate((start, end), None),)
     boundaries = _connection_boundaries(view, start, end, naming_words, continued=continued)
     if boundaries is None:
         return () if find_url(text, start, end) is not None else (_candidate(text, start, end),)
@@ -290,8 +289,6 @@ def _whole(view: TextView, start: int, end: int, naming_words: NamingWords, *, c
     Returns:
         The candidate, or `None` for a token of a connection string.
     """
-    if view.touches_placeholder(start, end):
-        return Candidate((start, end), None)
     if _connection_boundaries(view, start, end, naming_words, continued=continued) is not None:
         return None
     return _candidate(view.text, start, end)
@@ -325,8 +322,9 @@ def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[Toke
     separator as its value, so a rule can score the value and the whole piece separately. A piece
     that is a connection string gives the value of each of its parameters as a piece of its own,
     without the `;` that closes the connection string, and a parameter whose value is a URL gives
-    nothing. A piece that a placeholder borders splits at no assignment name and no connection-string
-    parameter, as no rule anchors there, so it is a candidate whole.
+    nothing. A token that a placeholder borders gives no candidate (`ClosedTokens`), though a
+    parameter name of several words that starts in it still carries the connection string to the
+    token after it.
 
     Args:
         view: The scanned text.
@@ -337,8 +335,12 @@ def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[Toke
     """
     text = view.text
     links = link_targets(view)
+    closed = ClosedTokens(view)
     continued = False
     for start, end in view.tokens:
+        if not closed.is_open(start, end):
+            continued = _continues_a_name(view, start, end, continued=continued)
+            continue
         pieces, linked = _pieces(text, start, end, links)
         candidates = tuple(
             candidate

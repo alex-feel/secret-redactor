@@ -104,9 +104,25 @@ def test_parameters_inside_a_url_make_no_connection_string() -> None:
     assert pieces('LINK=https://example.com/p?a=1;b=2;token=Xy7#mQ2') == []
 
 
-def test_a_token_that_a_placeholder_borders_splits_at_no_assignment_or_parameter() -> None:
-    assert pieces(f'{PLACEHOLDER}Password=Xy7#mQ2') == [('Password=Xy7#mQ2', None)]
-    assert pieces(f'Host=db;Port=1;Pwd=Xy7#mQ2{PLACEHOLDER}') == [('Host=db;Port=1;Pwd=Xy7#mQ2', None)]
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'{PLACEHOLDER}Password=Xy7#mQ2',
+        f'Host=db;Port=1;Pwd=Xy7#mQ2{PLACEHOLDER}',
+        f'Xy7#mQ2{PLACEHOLDER}Ab9#kL4',
+        f'[Xy7#mQ2](a.md){PLACEHOLDER}',
+        f'Xy7](mQ2{PLACEHOLDER}',
+    ],
+)
+def test_a_token_that_a_placeholder_borders_gives_no_candidate(text: str) -> None:
+    assert pieces(text) == []
+    assert wholes(text) == []
+    assert pieces(text.replace(PLACEHOLDER, f' {PLACEHOLDER} '))
+
+
+def test_a_closed_token_still_carries_a_parameter_name_of_several_words_to_the_token_after_it() -> None:
+    assert pieces(f'{PLACEHOLDER}Server=db;User ID=app') == [('app', None)]
+    assert pieces(f'{PLACEHOLDER} ID=app') == [('ID=app', 'app')]
 
 
 def test_a_token_of_two_parameters_otherwise_reads_as_one_assignment() -> None:

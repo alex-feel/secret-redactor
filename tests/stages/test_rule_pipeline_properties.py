@@ -19,21 +19,39 @@ from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import default_rules
 from tests.helpers import check_redaction
+from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 from tests.stages.chat_texts import make_connection_string
 
+STAGES: dict[str, Callable[[], Stage]] = {
+    'private keys': PrivateKeys,
+    'token shapes': TokenShapes,
+    'url credentials': UrlCredentials,
+    'headers': AuthHeaders,
+    'key values': KeyValues,
+    'keywords': Keywords,
+    'entropy': Entropy,
+}
+
+
+def alone(make: Callable[[], Stage]) -> Callable[[], Sequence[Stage]]:
+    return lambda: [make()]
+
+
 PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
     'default rules': default_rules,
+    **{f'{name} alone': alone(make) for name, make in STAGES.items()},
     'token shapes and keywords': lambda: [TokenShapes(), Keywords()],
     'token shapes and key values': lambda: [TokenShapes(), KeyValues()],
     'token shapes and headers': lambda: [TokenShapes(), AuthHeaders()],
     'token shapes and url credentials': lambda: [TokenShapes(), UrlCredentials()],
+    'token shapes and entropy': lambda: [TokenShapes(), Entropy()],
     'private keys and entropy': lambda: [PrivateKeys(), Entropy()],
-    'keywords alone': lambda: [Keywords()],
-    'key values alone': lambda: [KeyValues()],
-    'entropy alone': lambda: [Entropy()],
+    'private keys and token shapes': lambda: [PrivateKeys(), TokenShapes()],
 }
 REDACTORS = {name: Redactor(make()) for name, make in PIPELINES.items()}
+KEY_BLOCK_PIPELINES = ('private keys alone', 'private keys and entropy', 'private keys and token shapes')
+"""The pipelines a second pass is checked for over texts that hold private key blocks."""
 
 
 KEY_KINDS = {'AccountKey': 'secret', 'SharedAccessKey': 'api key'}
@@ -57,6 +75,25 @@ def test_rule_pipelines_keep_the_invariants_and_a_second_pass_changes_nothing(pi
 
     check_redaction(text, redaction)
     assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize('pipeline', KEY_BLOCK_PIPELINES)
+@settings(max_examples=100, deadline=None)
+@given(text=chat_texts(key_blocks=True))
+def test_a_second_pass_changes_nothing_over_texts_with_private_key_blocks(pipeline: str, text: str) -> None:
+    redactor = REDACTORS[pipeline]
+
+    redaction = redactor.redact_with_findings(text)
+
+    check_redaction(text, redaction)
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize('stage', sorted(STAGES))
+@settings(max_examples=100, deadline=None)
+@given(text=chat_texts(key_blocks=True))
+def test_no_rule_stage_reports_anything_beside_a_placeholder(stage: str, text: str) -> None:
+    assert_nothing_reported_beside_a_placeholder(STAGES[stage](), text)
 
 
 @settings(max_examples=300, deadline=None)

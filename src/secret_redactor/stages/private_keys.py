@@ -5,12 +5,12 @@ from bisect import bisect_left
 from collections import defaultdict
 
 from secret_redactor._intervals import Interval
-from secret_redactor._intervals import subtract
 from secret_redactor._intervals import union
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Kind
 from secret_redactor._types import Span
+from secret_redactor.stages._closed_tokens import ClosedTokens
 
 __all__ = ['PrivateKeys']
 
@@ -25,6 +25,8 @@ A line holding five dashes in a row is no header, so a header run ends at the ne
 _GLUED_BODY = re.compile(r'([A-Za-z0-9+/]+={0,2}|=[A-Za-z0-9+/]{4})?[ \t\r]*(\n|\Z)', re.ASCII)
 """The rest of a BEGIN line: optionally a base64 body glued straight onto it, then only spaces."""
 _LINE_SPACE = ' \t\r'
+_CUT_EDGE = '`"\''
+"""The characters besides whitespace that end a token and that a cut leaves out of a piece's edge."""
 
 
 class _Lines:
@@ -90,7 +92,9 @@ class PrivateKeys:
     Each BEGIN line pairs with the next END line of the same label, and the block from one to the other,
     armor lines included, is one finding. A BEGIN line with no such END line covers through the base64
     body lines that follow it, so a key pasted without its last line is still found. Placeholders of the
-    configured form are cut out of a block.
+    configured form, and the tokens they border, are cut out of a block, each piece without the
+    whitespace, quotes and backticks the cut leaves at its edges, and a block whose BEGIN line stands
+    in a token that a placeholder borders is not reported.
 
     Attributes:
         name: The stage name, `private-keys`.
@@ -114,9 +118,10 @@ class PrivateKeys:
             text: The text to search.
 
         Returns:
-            One span per block, or per piece of a block that a placeholder cuts, sorted by start.
+            One span per block, or per piece of a block that a placeholder and the tokens it borders
+            cut, sorted by start.
         """
-        placeholders = union((start, end) for start, end, _, _ in self.placeholder.finditer(text))
+        closed = ClosedTokens.of(text, self.placeholder)
         begins: list[re.Match[str]] = []
         ends: defaultdict[str, list[int]] = defaultdict(list)
         end_offsets: defaultdict[str, list[int]] = defaultdict(list)
@@ -128,10 +133,27 @@ class PrivateKeys:
                 end_offsets[marker.group(2)].append(marker.end())
         blocks: list[Interval] = []
         for marker in begins:
+            if not closed.anchors_open([marker.start()]):
+                continue
             label = marker.group(2)
             starts = ends[label]
             index = bisect_left(starts, marker.end())
             stop = end_offsets[label][index] if index < len(starts) else _unterminated_end(text, marker.end())
             blocks.append((marker.start(), stop))
-        pieces = [piece for block in union(blocks) for piece in subtract(block, placeholders)]
+        pieces = [_trimmed(text, block, piece) for block in union(blocks) for piece in closed.open_parts(*block)]
         return [Span(start, end, Kind.PRIVATE_KEY) for start, end in pieces if any(c.isalnum() for c in text[start:end])]
+
+
+def _trimmed(text: str, block: Interval, piece: Interval) -> Interval:
+    """Return a piece of a block without the whitespace, quotes and backticks a cut leaves at its edges.
+
+    An edge where the block itself starts or ends is kept as it is.
+    """
+    start, end = piece
+    if start > block[0]:
+        while start < end and (text[start].isspace() or text[start] in _CUT_EDGE):
+            start += 1
+    if end < block[1]:
+        while end > start and (text[end - 1].isspace() or text[end - 1] in _CUT_EDGE):
+            end -= 1
+    return start, end

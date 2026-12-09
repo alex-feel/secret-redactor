@@ -1,13 +1,10 @@
-"""Where a rule may anchor: never in a token that a placeholder borders.
+"""The one definition of a token that a placeholder borders, where no rule anchors or reports anything.
 
 Replacing a secret inside a token, such as a provider token typed straight before a header name, leaves
 the rest of that token glued to the placeholder, and the rest no longer reads as what the whole token
-was: the remainder of a URL holds no scheme, and a header name glued behind the token now stands at a
-boundary it did not have. A rule that anchored there on redacted text would find what it did not find
-in the original, so a naming word, a pair word, an assignment name, a URL, a connection-string
-parameter, a header name and a command flag in such a token anchor nothing, and redacting a redacted
-text again changes nothing. The cost is that in a text that already holds a placeholder, a new secret
-glued into the same token as the placeholder is not found by the rules.
+was. A naming word, a pair word, an assignment name, a URL, a connection-string parameter, a header
+name and a command flag in such a token anchor nothing, and `ClosedTokens` builds on this definition
+the rule that no built-in rule stage reports anything there.
 """
 
 from bisect import bisect_right

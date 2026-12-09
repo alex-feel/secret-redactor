@@ -10,7 +10,7 @@ from benchmark import synth
 from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
 from secret_redactor.stages import AuthHeaders
-from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
+from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 
 VALUE = synth.random_string(random.Random(11), synth.ALNUM, 24)
@@ -100,5 +100,5 @@ def test_the_stage_recognizes_its_own_placeholder_form() -> None:
 
 @settings(max_examples=200, deadline=None)
 @given(chat_texts())
-def test_no_span_touches_a_placeholder(text: str) -> None:
-    assert_no_span_touches_a_placeholder(AuthHeaders(), text)
+def test_nothing_is_reported_beside_a_placeholder(text: str) -> None:
+    assert_nothing_reported_beside_a_placeholder(AuthHeaders(), text)

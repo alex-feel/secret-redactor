@@ -12,7 +12,7 @@ from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
 from secret_redactor.stages import KeyValues
 from secret_redactor.stages import NamingWords
-from tests.stages.chat_texts import assert_no_span_touches_a_placeholder
+from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 
 VALUE = synth.make_password(random.Random(21), 14)
@@ -166,5 +166,5 @@ def test_connection_string_parameters_give_their_value_alone(text: str, value: s
 
 @settings(max_examples=200, deadline=None)
 @given(chat_texts())
-def test_no_span_touches_a_placeholder(text: str) -> None:
-    assert_no_span_touches_a_placeholder(KeyValues(), text)
+def test_nothing_is_reported_beside_a_placeholder(text: str) -> None:
+    assert_nothing_reported_beside_a_placeholder(KeyValues(), text)

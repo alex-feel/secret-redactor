@@ -303,8 +303,12 @@ def test_a_placeholder_where_the_value_was_yields_no_position(text: str) -> None
     assert found(text) == []
 
 
-def test_a_connection_password_name_glued_to_a_placeholder_is_no_anchor() -> None:
-    assert found(f'{PLACEHOLDER}password=Xy7!pw') == []
+def test_a_connection_password_name_glued_to_a_placeholder_still_gives_its_position() -> None:
+    text = f'{PLACEHOLDER}password=Xy7!pw'
+    [position] = credential_positions(TextView(text))
+
+    assert text[position.start : position.end] == 'Xy7!pw'
+    assert position.anchors == (len(PLACEHOLDER),)
     assert found(f'{PLACEHOLDER} password=Xy7!pw') == [('Xy7!pw', Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
 
 

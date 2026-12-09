@@ -167,8 +167,28 @@ def test_a_block_is_cut_around_a_placeholder_inside_it() -> None:
     placeholder = '[redacted secret 1]'
     text = '\n'.join([begin('PRIVATE KEY'), lines[0], placeholder, lines[1], end('PRIVATE KEY')])
     pieces = found(text)
-    assert pieces == [text[: text.index(placeholder)], text[text.index(placeholder) + len(placeholder) :]]
+    assert pieces == [text[: text.index(placeholder) - 1], text[text.index(placeholder) + len(placeholder) + 1 :]]
     assert all(placeholder not in piece for piece in pieces)
+
+
+def test_a_block_leaves_out_the_tokens_a_placeholder_borders() -> None:
+    lines = body_lines(15, count=4)
+    placeholder = '[redacted secret 1]'
+    middle = f'{lines[1][:20]}{placeholder}{lines[1][20:]}'
+    text = '\n'.join([begin('PRIVATE KEY'), lines[0], middle, lines[2], end('PRIVATE KEY')])
+
+    pieces = found(text)
+
+    assert pieces == [text[: text.index(middle) - 1], text[text.index(middle) + len(middle) + 1 :]]
+
+
+def test_a_block_whose_begin_line_a_placeholder_borders_is_not_reported() -> None:
+    lines = body_lines(16)
+    block = '\n'.join([begin('RSA PRIVATE KEY'), *lines, end('RSA PRIVATE KEY')])
+
+    assert found(f'[redacted token 1]{block}') == []
+    assert found(f'x{block}') == [block]
+    assert found(f'[redacted token 1] {block}') == [block]
 
 
 def test_an_unterminated_block_stops_at_a_placeholder_line() -> None:

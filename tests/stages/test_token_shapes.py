@@ -219,10 +219,36 @@ def test_a_match_that_shares_a_character_with_a_placeholder_is_not_reported() ->
     assert spans_of(stage, 'K12 [redacted token 1]') == [('K12', Kind.TOKEN)]
 
 
-def test_a_token_glued_to_a_placeholder_is_still_reported() -> None:
+@pytest.mark.parametrize('template', ['[redacted token 1]{token}', '{token}[redacted token 1]', 'x[redacted token 1]y{token}'])
+def test_a_token_in_a_token_a_placeholder_borders_is_not_reported(template: str) -> None:
     token = token_for(shape_named('github-pat'))
-    text = f'[redacted token 1]{token}[redacted token 2]'
-    assert spans_of(TokenShapes(), text) == [(token, Kind.TOKEN)]
+    text = template.format(token=token)
+    assert TokenShapes().detect(text) == []
+    assert spans_of(TokenShapes(), text.replace('[redacted token 1]', ' [redacted token 1] ')) == [(token, Kind.TOKEN)]
+
+
+def test_a_token_glued_in_front_of_a_placeholder_stays_unreported_on_every_pass() -> None:
+    first = token_for(shape_named('aws-access-token'))
+    second = token_for(shape_named('telegram-bot-token'))
+    stage = TokenShapes()
+    text = first + second
+
+    [span] = stage.detect(text)
+    assert span.end == len(text)
+    assert text[span.start :].endswith(second)
+    assert stage.detect(f'{text[: span.start]}[redacted token 1]') == []
+    assert stage.detect(f'{first} [redacted token 1]') == [Span(0, len(first), Kind.TOKEN)]
+
+
+def test_matches_returns_every_match_a_placeholder_does_not_overlap() -> None:
+    first = token_for(shape_named('aws-access-token'))
+    stage = TokenShapes()
+    text = f'{first}[redacted token 1] K12[redacted token 2]'
+
+    assert stage.detect(text) == []
+    assert [text[span.start : span.end] for span in stage.matches(text)] == [first]
+    assert stage.matches('no tokens here') == []
+    assert stage.matches(f'a {first} b') == stage.detect(f'a {first} b')
 
 
 def test_placeholders_of_a_custom_form_are_respected() -> None:
@@ -287,8 +313,10 @@ def test_no_reported_span_overlaps_a_placeholder(pieces: list[str], seed: int) -
     text = ''.join(synth.make_token(rng.choice(SHAPES), rng) if piece == 'TOKEN' else piece for piece in pieces)
     placeholders = [(start, end) for start, end, _, _ in DEFAULT_PLACEHOLDER.finditer(text)]
     for span in TokenShapes().detect(text):
-        assert all(span.end <= start or span.start >= end for start, end in placeholders)
+        assert all(span.end < start or span.start > end for start, end in placeholders)
         assert re.search(r'\S', text[span.start : span.end])
+    for span in TokenShapes().matches(text):
+        assert all(span.end <= start or span.start >= end for start, end in placeholders)
 
 
 def test_an_empty_shape_list_finds_nothing() -> None:
