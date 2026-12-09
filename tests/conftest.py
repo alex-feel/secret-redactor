@@ -1,13 +1,39 @@
-"""Fixtures shared by the whole test suite."""
+"""Fixtures and the Hypothesis profile shared by the whole test suite."""
 
 import os
 from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+from hypothesis import HealthCheck
+from hypothesis import settings
 
 MODEL_DIR_VARIABLE = 'SECRET_REDACTOR_TEST_MODEL_DIR'
 FETCH_COMMAND = 'python -m secret_redactor fetch-model DIR'
+HYPOTHESIS_PROFILE = 'secret-redactor'
+
+
+def without_too_slow(parent: settings) -> settings:
+    """Return settings like `parent` that also suppress the `too_slow` health check.
+
+    Hypothesis looks for constants in the modules a test imports, and it does so inside the first
+    draw of a later property that asks for a constant. After a test that loads a model through
+    `transformers`, which imports a few thousand modules, that one draw can take over a second, and
+    `too_slow` then fails the property for slow data generation it did not cause. The profile that
+    Hypothesis loads in CI suppresses the same check.
+
+    Args:
+        parent: The settings to extend.
+
+    Returns:
+        Settings equal to `parent` in everything but the suppressed health checks.
+    """
+    suppressed = [*dict.fromkeys([*parent.suppress_health_check, HealthCheck.too_slow])]
+    return settings(parent, suppress_health_check=suppressed)
+
+
+settings.register_profile(HYPOTHESIS_PROFILE, without_too_slow(settings()))
+settings.load_profile(HYPOTHESIS_PROFILE)
 
 
 def find_model_dir(environ: Mapping[str, str]) -> Path:
