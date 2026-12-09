@@ -5,6 +5,7 @@ from collections.abc import Callable
 from collections.abc import Sequence
 
 import pytest
+from hypothesis import example
 from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
@@ -149,6 +150,7 @@ def test_a_second_pass_changes_nothing_when_a_secret_stands_in_a_parameter_name_
 @pytest.mark.parametrize('pipeline', sorted(PAIR_REDACTORS))
 @settings(max_examples=100, deadline=None)
 @given(seed=st.integers(0, 2**32))
+@example(seed=5)
 def test_a_second_pass_changes_nothing_when_a_parameter_name_runs_through_a_secret_to_a_later_word(
     form: PlaceholderFormat, redactors: dict[str, Redactor], pipeline: str, seed: int
 ) -> None:
