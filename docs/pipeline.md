@@ -159,7 +159,7 @@ What each step does:
 
 The second model is a `TransformersTokenClassifier`, which needs the `transformers` extra. The label names in `labels` are names a third-party token-classification model may carry; use the names its `config.json` gives in `id2label`, without the `B-` or `I-` prefix. The stage drops every label the mapping leaves out, so a model that also tags personal data reports only the labels you map. [Models](models.md#the-transformers-stage) describes the stage and its settings.
 
-The `with` statement closes both model stages when the function returns. A redactor closes only the stages `Redactor.default` created, so the stages you build are yours to close. The function loads both models on every call so that it stands on its own; a service builds the stages and the redactor once and shares them across calls.
+The `with` statement closes both model stages when the function returns. A redactor leaves open every stage you pass to it, so the stages you build are yours to close. The function loads both models on every call so that it stands on its own; a service builds the stages and the redactor once and shares them across calls.
 
 To run the example as a script, fetch the default model into `models/pii-large`, save the second model into `models/second-model`, and pass a text on standard input:
 

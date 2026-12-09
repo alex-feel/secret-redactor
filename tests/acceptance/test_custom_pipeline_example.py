@@ -75,15 +75,24 @@ def test_documented_custom_pipeline_example(model_dir: Path, tmp_path: Path, mon
     monkeypatch.setattr(NewmeanStage, 'close', recording_close(NewmeanStage.close, closed))
     monkeypatch.setattr(TransformersTokenClassifier, 'close', recording_close(TransformersTokenClassifier.close, closed))
     second_dir = write_random_model(tmp_path / 'second-model', WORDS, seed=SEED, tags=TAGS)
-    key = make_acme_key(random.Random(SEED))
+    example = load_example()
+    rng = random.Random(SEED)
+    pasted, assigned = make_acme_key(rng), make_acme_key(rng)
 
-    text = f'{key} was pasted into the deploy notes yesterday'
+    alone = f'{pasted} was pasted into the deploy notes yesterday'
+    # The built-in rules read a value assigned to a password-named variable as a password; the custom
+    # stage comes first, so its kind wins.
+    named = f'export DB_PASSWORD={assigned}'
 
-    result = load_example().redact_with_two_models(text, str(model_dir), str(second_dir))
+    alone_result = example.redact_with_two_models(alone, str(model_dir), str(second_dir))
+    closed_after_one_call = sorted(closed)
+    named_result = example.redact_with_two_models(named, str(model_dir), str(second_dir))
 
-    assert key not in result
-    assert result.startswith('[redacted api key 1]')
-    assert sorted(closed) == ['newmean', 'transformers']
+    assert pasted not in alone_result
+    assert alone_result.startswith('[redacted api key 1]')
+    assert closed_after_one_call == ['newmean', 'transformers']
+    assert assigned not in named_result
+    assert '[redacted api key ' in named_result
 
 
 def test_pipeline_doc_quotes_the_example_file() -> None:
