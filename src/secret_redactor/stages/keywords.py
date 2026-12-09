@@ -1,106 +1,17 @@
 """The stage that finds the value people write after a naming word, such as `password` or `пароль`."""
 
-import re
-from bisect import bisect_left
-from collections.abc import Iterable
-
-from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
-from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
+from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
+from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
-from secret_redactor.stages._positions import assigned_value
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import trailing_mark_end
 
 __all__ = ['Keywords']
-
-_QUOTES = '`"\''
-_BLANKS = ' \t'
-_PAIR_USER = re.compile(r'[^\s`"\':/]+(?::(?!//)(?=\S)|[ \t]+/[ \t]+)')
-"""A user name followed by the separator before its password: a `:` glued to both, or a `/` between blanks.
-
-A `:` followed by `//` ends a URL scheme, not a user name.
-"""
-
-_OPENING_MARKS = '([{<*_~'
-"""The openers and Markdown emphasis marks set aside at the start of a token before its core is judged."""
-_CLOSING_MARKS = '.,;:!?)]}>*_~'
-"""The sentence marks, closers and Markdown emphasis marks set aside at the end of a token before its core is judged."""
-_WORD = re.compile(r'[^\W\d_](?:[-_.]?[^\W\d_])*')
-"""Letters joined by `-`, `_` or `.`; Unicode letters, so a word in any alphabet is a word."""
-_TRACKER_KEY = re.compile(r'[A-Z][A-Z0-9_]+-[0-9]+', re.ASCII)
-"""An issue-tracker reference: an uppercase project key, a hyphen and a number, as in `OPS-1234`."""
-
-
-def _ordered(words: Iterable[str]) -> list[str]:
-    """Order words longest first, so a form is tried before every shorter form it begins with.
-
-    Returns:
-        The words, longest first and alphabetically among equal lengths.
-    """
-    return sorted(words, key=lambda word: (-len(word), word))
-
-
-def _words_matcher(words: Iterable[str], *, capture: bool = False) -> re.Pattern[str] | None:
-    """Compile a matcher of whole words: a literal alternation, longest first, between Unicode word boundaries.
-
-    With `capture`, each word is a group of its own, numbered in the order `_ordered` gives, so a match
-    tells which word it is without reading the matched text, whose letters case-insensitive matching
-    may have taken from other alphabets, as it takes the dotted capital I for `i`.
-
-    Returns:
-        The matcher, or `None` when there are no words.
-    """
-    ordered = _ordered(words)
-    if not ordered:
-        return None
-    template = '({})' if capture else '{}'
-    alternation = '|'.join(template.format(re.escape(word)) for word in ordered)
-    return re.compile(r'(?<!\w)(?:' + alternation + r')(?!\w)', re.IGNORECASE)
-
-
-def _is_no_value(text: str, start: int, end: int) -> bool:
-    """Tell whether a token is no value by its core: a word or a tracker reference inside punctuation.
-
-    The core is the token without its leading openers and emphasis marks and its trailing sentence
-    marks, closers and emphasis marks, because punctuation around a word never makes the word a
-    value.
-
-    Returns:
-        Whether the core is empty, made only of letters joined by `-`, `_` or `.`, or a tracker key.
-    """
-    while start < end and text[start] in _OPENING_MARKS:
-        start += 1
-    while end > start and text[end - 1] in _CLOSING_MARKS:
-        end -= 1
-    return start == end or any(pattern.fullmatch(text, start, end) is not None for pattern in (_WORD, _TRACKER_KEY))
-
-
-def _skip_blanks(text: str, position: int) -> int:
-    while position < len(text) and text[position] in _BLANKS:
-        position += 1
-    return position
-
-
-def _separator_length(text: str, position: int) -> int:
-    """Return the length of the value separator at an offset: `:`, `:=`, `=`, `—` or a `-` between blanks.
-
-    Returns:
-        The separator's length, or 0 when none stands there.
-    """
-    character = text[position]
-    if character == ':':
-        return 2 if text.startswith('=', position + 1) else 1
-    if character in '=—':
-        return 1
-    blank_before = position > 0 and text[position - 1] in _BLANKS
-    if character == '-' and blank_before and text[position + 1 : position + 2] in {' ', '\t'}:
-        return 1
-    return 0
 
 
 class Keywords:
@@ -138,8 +49,8 @@ class Keywords:
         self,
         *,
         naming_words: NamingWords | None = None,
-        max_gap: int = 40,
-        min_length: int = 8,
+        max_gap: int = DEFAULT_MAX_GAP,
+        min_length: int = DEFAULT_MIN_LENGTH,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -165,10 +76,7 @@ class Keywords:
         self.max_gap = max_gap
         self.min_length = min_length
         self.placeholder = placeholder
-        self._naming = _words_matcher(self.naming_words.kinds, capture=True)
-        self._naming_kinds = [self.naming_words.kinds[form] for form in _ordered(self.naming_words.kinds)]
-        self._pairs = _words_matcher(self.naming_words.pairs)
-        self._connectors = _words_matcher(self.naming_words.connectors)
+        self._values = NamingValues(self.naming_words, max_gap=max_gap, min_length=min_length)
 
     def detect(self, text: str, /) -> list[Span]:
         """Find the values after naming words and pair words in a text.
@@ -181,112 +89,9 @@ class Keywords:
         """
         view = TextView(text, self.placeholder)
         closed = ClosedTokens(view)
-        spans: set[Span] = set()
-        for match in self._naming.finditer(text) if self._naming else ():
-            if not closed.reportable(*match.span()):
-                continue
-            slot = self._value_slot(view, match.start(), match.end())
-            if slot is not None and closed.is_open(*slot):
-                spans.add(Span(*slot, self._naming_kinds[(match.lastindex or 1) - 1]))
-        for match in self._pairs.finditer(text) if self._pairs else ():
-            if not closed.reportable(*match.span()):
-                continue
-            value = self._pair_value(view, match.end())
-            if value is not None and closed.is_open(*value):
-                spans.add(Span(*value, Kind.PASSWORD))
+        spans = {
+            Span(value.start, value.end, value.kind)
+            for value in self._values.find(view)
+            if closed.is_open(*value.word) and closed.is_open(value.start, value.end)
+        }
         return sorted(spans, key=lambda span: (span.start, span.end, span.kind))
-
-    def _window_end(self, view: TextView, position: int) -> int:
-        text = view.text
-        line_end = text.find('\n', position)
-        end = min(position + self.max_gap + 1, len(text) if line_end < 0 else line_end)
-        index = bisect_left(view.placeholders, (position, position))
-        return min(end, view.placeholders[index][0]) if index < len(view.placeholders) else end
-
-    def _value_slot(self, view: TextView, word_start: int, position: int) -> Interval | None:
-        limit = self._window_end(view, position)
-        direct = self._direct_value(view, position, limit)
-        return direct if direct is not None else self._delimited_value(view, word_start, position, limit)
-
-    def _direct_value(self, view: TextView, position: int, limit: int) -> Interval | None:
-        """Return the unquoted token right after a naming word or its connector, when it is a candidate.
-
-        A token holding Markdown link syntax `](` is the end of a link label glued to its target, so
-        only the part before `](` is judged. That part is no candidate when its core is a word or a
-        tracker key (`_is_no_value`), and otherwise when it fails the value-shape test.
-        """
-        text = view.text
-        start = _skip_blanks(text, position)
-        if start == position or start >= limit:
-            return None
-        connector = self._connectors.match(text, start, limit) if self._connectors else None
-        if connector is not None:
-            after = _skip_blanks(text, connector.end())
-            if after == connector.end() or after >= limit:
-                return None
-            start = after
-        if text[start] in _QUOTES or _separator_length(text, start):
-            return None
-        token_end = view.token_end(start)
-        link = text.find('](', start, token_end)
-        if link >= 0:
-            token_end = link
-        if _is_no_value(text, start, token_end):
-            return None
-        end = trailing_mark_end(text, start, token_end, min_length=self.min_length)
-        return (start, end) if view.is_value_shaped(start, end, min_length=self.min_length) else None
-
-    def _delimited_value(self, view: TextView, word_start: int, position: int, limit: int) -> Interval | None:
-        """Return the earliest quoted value or value after a separator, when it passes the value-shape test.
-
-        A separator inside a URL or a Markdown link target counts for nothing, and a value after `=`
-        or `:` takes the connection-string value end when the naming word is a connection-string
-        parameter (`assigned_value`).
-        """
-        text = view.text
-        at = position
-        while at < limit:
-            url = view.url_containing(at)
-            if url is not None:
-                at = url.end
-                continue
-            if text.startswith('](', at):
-                at = view.token_end(at)
-                continue
-            character = text[at]
-            if character in _QUOTES:
-                start, end = view.value_at(at)
-                closed = start == at + 1 and end < len(text) and text[end] == character
-                if closed and not (at > 0 and text[at - 1].isalnum()):
-                    if end - start >= self.min_length:
-                        return self._checked(view, start, end)
-                    at = end + 1
-                    continue
-                at += 1
-                continue
-            length = _separator_length(text, at)
-            if length:
-                start, end = assigned_value(view, word_start, _skip_blanks(text, at + length))
-                if end - start >= self.min_length:
-                    return self._checked(view, start, end)
-                at += length
-                continue
-            at += 1
-        return None
-
-    def _checked(self, view: TextView, start: int, end: int) -> Interval | None:
-        return (start, end) if view.is_value_shaped(start, end, min_length=self.min_length) else None
-
-    def _pair_value(self, view: TextView, position: int) -> Interval | None:
-        text = view.text
-        limit = self._window_end(view, position)
-        start = _skip_blanks(text, position)
-        if start < limit and (text[start] in ':=-' or text[start] == '—'):
-            start = _skip_blanks(text, start + 1)
-        user = _PAIR_USER.match(text, start, limit)
-        if user is None:
-            return None
-        value_start, value_end = view.value_at(user.end())
-        if value_start == user.end():
-            value_end = trailing_mark_end(text, value_start, value_end, min_length=self.min_length)
-        return self._checked(view, value_start, value_end)

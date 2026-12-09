@@ -1,12 +1,90 @@
-"""Recognizers of long values that look random but are no secret: digests, uuids and package file names.
+"""Recognizers of values that look like a secret but are none: digests, uuids, package file names, hex ids, header names.
 
 The shapes are written to match a whole value, so a secret that merely contains such a shape is not
-taken for one.
+taken for one. `is_harmless` tests the long values the entropy rule leaves alone; the allowlist uses
+every shape.
 """
 
 import re
 
-__all__ = ['DIGEST', 'PACKAGE_FILE', 'UUID', 'is_harmless']
+__all__ = ['DIGEST', 'HEADER_NAME', 'HEX_ID', 'PACKAGE_FILE', 'UUID', 'is_harmless']
+
+_STANDARD_HEADERS = (
+    'Accept',
+    'Accept-Charset',
+    'Accept-Encoding',
+    'Accept-Language',
+    'Access-Control-Allow-Credentials',
+    'Access-Control-Allow-Headers',
+    'Access-Control-Allow-Methods',
+    'Access-Control-Allow-Origin',
+    'Access-Control-Expose-Headers',
+    'Access-Control-Max-Age',
+    'Access-Control-Request-Headers',
+    'Access-Control-Request-Method',
+    'Age',
+    'Allow',
+    'Api-Key',
+    'Authorization',
+    'Cache-Control',
+    'Connection',
+    'Content-Disposition',
+    'Content-Encoding',
+    'Content-Language',
+    'Content-Length',
+    'Content-Location',
+    'Content-Range',
+    'Content-Security-Policy',
+    'Content-Type',
+    'Cookie',
+    'Date',
+    'ETag',
+    'Expect',
+    'Expires',
+    'Forwarded',
+    'From',
+    'Host',
+    'If-Match',
+    'If-Modified-Since',
+    'If-None-Match',
+    'If-Range',
+    'If-Unmodified-Since',
+    'Last-Modified',
+    'Link',
+    'Location',
+    'Max-Forwards',
+    'Origin',
+    'Pragma',
+    'Private-Token',
+    'Proxy-Authenticate',
+    'Proxy-Authorization',
+    'Range',
+    'Referer',
+    'Retry-After',
+    'Server',
+    'Set-Cookie',
+    'Strict-Transport-Security',
+    'TE',
+    'Trailer',
+    'Transfer-Encoding',
+    'Upgrade',
+    'User-Agent',
+    'Vary',
+    'Via',
+    'WWW-Authenticate',
+)
+"""The standard HTTP header names, and the common credential headers without the `X-` prefix."""
+
+HEADER_NAME = re.compile(
+    r'X-[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?|(?i:'
+    + '|'.join(re.escape(name) for name in sorted(_STANDARD_HEADERS, key=len, reverse=True))
+    + ')',
+    re.ASCII,
+)
+"""An HTTP header name: an `X-` name of words joined by `-`, or a standard header name, without regard to case."""
+
+HEX_ID = re.compile(r'[0-9a-fA-F]{64}|[0-9a-fA-F]{40}|[0-9a-fA-F]{32}', re.ASCII)
+"""A hexadecimal id of 32, 40 or 64 digits, such as an MD5 checksum, a commit id or a SHA-256 digest."""
 
 DIGEST = re.compile(r'(?:[A-Za-z0-9._/:=-]*[@=])?sha(?:1|256|512):[0-9a-fA-F]+', re.ASCII)
 """A `sha1:`, `sha256:` or `sha512:` digest: alone, after an image name and `@`, as in `app@sha256:...`,

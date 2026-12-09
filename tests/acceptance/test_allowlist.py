@@ -1,0 +1,76 @@
+"""Acceptance test of a model's findings vetoed by the built-in allowlist, through the public API."""
+
+import random
+
+from benchmark import synth
+from secret_redactor import Kind
+from secret_redactor import Redactor
+from secret_redactor import veto
+from secret_redactor import widen
+from secret_redactor.stages import Allowlist
+from secret_redactor.stages import Keywords
+from secret_redactor.stages import default_rules
+from tests.helpers import FakeStage
+
+
+def test_allowlist_vetoes_harmless_shapes_and_keeps_every_credential() -> None:
+    rng = random.Random(7)
+    commit = synth.make_hex(rng, 40)
+    named = synth.make_hex(rng, 40)
+    package = synth.make_package_url(rng)
+    placed = synth.make_credential_url(rng, synth.make_password(rng, 20))
+    database = placed.text
+    userinfo = database[database.index('://') + 3 : placed.end]
+    user, password = userinfo.split(':', 1)
+    text = f'Fixed in {commit}. Get {package}\nToken for the mirror: `{named}`\nConnect with {database}'
+    model = FakeStage('model', values={commit: Kind.SECRET, named: Kind.SECRET, package: Kind.SECRET, database: Kind.SECRET})
+
+    redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
+
+    assert [text[finding.start : finding.end] for finding in redaction.findings] == [named, password]
+    assert redaction.text == (
+        f'Fixed in {commit}. Get {package}\nToken for the mirror: `[redacted secret 1]`\n'
+        f'Connect with {database.replace(userinfo, f"{user}:[redacted secret 2]")}'
+    )
+
+
+def test_harmless_values_under_plain_names_are_vetoed_and_secret_names_keep_theirs() -> None:
+    rng = random.Random(10)
+    digest = f'registry.example.com/team/app@sha256:{synth.make_hex(rng, 64)}'
+    docs = f'https://example.com/files/{synth.random_string(rng, synth.ALNUM, 64)}'
+    commit = synth.make_hex(rng, 40)
+    reset = f'https://example.com/reset/{synth.random_string(rng, synth.ALNUM, 40)}'
+    text = f'image: {digest}\nDocs: {docs}\nCOMMIT={commit}\nDB_PASSWORD={reset}'
+    model = FakeStage('model', values={value: Kind.SECRET for value in (digest, docs, commit, reset)})
+
+    redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
+
+    assert [text[finding.start : finding.end] for finding in redaction.findings] == [commit, reset]
+
+
+def test_a_whole_url_model_finding_is_cut_down_to_the_credential_value_a_rule_reports() -> None:
+    rng = random.Random(8)
+    value = synth.make_hex(rng, 32)
+    text = f'see https://example.com/cb?state=1&sig={value}'
+    model = FakeStage('model', values={text[4:]: Kind.SECRET})
+
+    redaction = Redactor([veto(model, by=Allowlist()), *default_rules()]).redact_with_findings(text)
+
+    assert redaction.text == f'see {text[4:].replace(value, "[redacted secret 1]")}'
+    assert redaction.findings[0].stages == ('model', 'url-credentials')
+
+
+def test_a_rule_finding_survives_the_veto_of_the_model_step() -> None:
+    rng = random.Random(9)
+    value = synth.make_hex(rng, 40)
+    text = f'token for the staging database mirror in region two - {value}'
+    model = FakeStage('model', values={value: Kind.SECRET})
+    keywords = Keywords(max_gap=60)
+
+    assert (value, 'hex id') in [(text[span.start : span.end], span.kind) for span in Allowlist().detect(text)]
+    assert [text[span.start : span.end] for span in keywords.detect(text)] == [value]
+
+    redaction = Redactor([veto(model, by=Allowlist()), keywords]).redact_with_findings(text)
+
+    assert redaction.text == text.replace(value, '[redacted token 1]')
+    assert [finding.stages for finding in redaction.findings] == [('keywords',)]

@@ -78,6 +78,23 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
     return _INERT_PATTERN.fullmatch(text, start, stop) is not None
 
 
+def is_word(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is made only of letters joined by `-`, `_` or `.`, as a name is.
+
+    The letters may be of any alphabet, so `app`, `svc-orders` and `админ` are words, while a value
+    holding a digit, two marks in a row or a mark at either end is none.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        Whether the whole value is such a word.
+    """
+    return _LETTER_WORDS.fullmatch(text, start, end) is not None
+
+
 def shannon_entropy(value: str) -> float:
     """Return the Shannon entropy of a value in bits per character.
 
@@ -448,15 +465,30 @@ class TextView:
         Returns:
             Whether the value passes every clause.
         """
+        return not self.touches_placeholder(start, end) and self.has_value_shape(start, end, min_length=min_length)
+
+    def has_value_shape(self, start: int, end: int, *, min_length: int) -> bool:
+        """Tell whether a value has the shape of a secret by every clause of `is_value_shaped` but the placeholder one.
+
+        A stage that judges what is harmless reads the values a rule would report beside a
+        placeholder too, so it tests the shape of a value apart from where it stands.
+
+        Args:
+            start: The offset of the value's first character.
+            end: The offset just past the value.
+            min_length: The shortest value the rule accepts.
+
+        Returns:
+            Whether the value passes every clause but the one about placeholders.
+        """
         text = self.text
         return not (
             end - start < min_length
             or is_inert(text, start, end)
-            or self.touches_placeholder(start, end)
             or _FLAG.match(text, start, end) is not None
             or _PATH.fullmatch(text, start, end) is not None
             or starts_url(text, start, end)
-            or _LETTER_WORDS.fullmatch(text, start, end) is not None
+            or is_word(text, start, end)
         )
 
     def url_containing(self, offset: int) -> Url | None:
