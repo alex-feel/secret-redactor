@@ -413,3 +413,37 @@ def test_a_secret_after_a_list_of_urls_in_a_parameter_value_or_a_query_value_is_
         text = template.format(synth.random_string(rng, synth.ALNUM, 24))
 
         assert redactor.redact(text) == template.format(f'[redacted {kind} 1]'), text
+
+
+@pytest.mark.parametrize(
+    ('template', 'expected'),
+    [
+        (
+            'https://example.com/cb?scope=a,https://x.example/y;token={T}',
+            'https://example.com/cb?scope=a,https://x.example/y;token={T}',
+        ),
+        (
+            'CB=https://example.com/cb?scope=a,https://x.example/y;token={T}',
+            'CB=https://example.com/cb?scope=a,https://x.example/y;token={t1}',
+        ),
+        (
+            'amqp://u:{P1}@h1.example.com?x=1,amqp://u:{P2}@h2.example.com;token={T}',
+            'amqp://u:{p1}@h1.example.com?x=1,amqp://u:{p2}@h2.example.com;token={T}',
+        ),
+    ],
+)
+def test_the_cost_of_a_semicolon_and_a_name_after_a_list_in_a_query_is_that_its_value_is_found_only_after_a_name_in_front(
+    template: str, expected: str
+) -> None:
+    rng = random.Random(SEED + 11)
+    redactor = Redactor(default_rules())
+    for _ in range(20):
+        secrets = {name: plain_password(rng) for name in ('P1', 'P2')}
+        secrets['T'] = synth.random_string(rng, synth.ALNUM, 24)
+        text = template.format(**secrets)
+
+        redaction = redactor.redact_with_findings(text)
+
+        check_redaction(text, redaction)
+        assert redaction.text == expected.format(**secrets, **QUERY_LIST_FINDINGS), text
+        assert redactor.redact(redaction.text) == redaction.text

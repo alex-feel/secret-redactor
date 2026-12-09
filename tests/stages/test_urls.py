@@ -595,3 +595,28 @@ def test_the_cost_of_a_later_query_parameter_is_that_an_earlier_query_runs_on_to
     text = 'redis://:Xy7@h1/0?ssl=true,redis://:Q2w@h2/0,https://h3.example.com/cb?scope=a,https://x.example/y&token=Zr4'
 
     assert [part[0] for part in url_parts(text)] == [text]
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (
+            'https://example.com/cb?scope=a,https://x.example/y;token=Zr4',
+            [
+                ('https://example.com/cb?scope=a', None, None, 'example.com', None),
+                ('https://x.example/y;token=Zr4', None, None, 'x.example', None),
+            ],
+        ),
+        (
+            'amqp://u:Xy7@h1.example.com?x=1,amqp://u:Q2w@h2.example.com;token=Zr4',
+            [
+                ('amqp://u:Xy7@h1.example.com?x=1', 'u', 'Xy7', 'h1.example.com', None),
+                ('amqp://u:Q2w@h2.example.com;token=Zr4', 'u', 'Q2w', 'h2.example.com', None),
+            ],
+        ),
+    ],
+)
+def test_a_semicolon_and_a_parameter_name_after_a_list_in_a_query_continue_no_query(
+    text: str, expected: list[tuple[str | None, ...]]
+) -> None:
+    assert url_parts(text) == expected
