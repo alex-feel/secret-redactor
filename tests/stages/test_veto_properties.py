@@ -95,15 +95,18 @@ def raw_credential_url(rng: random.Random) -> Segment:
     A password pasted as typed may hold `/`, `?`, `#` or `@`, and the shared URL reading reads most
     such passwords whole. Where it does not, as for a password whose part before its first mark is
     all digits and so reads as a port, the protected interval is the password the reading gives,
-    which is what a rule reports and what the allowlist never marks; `test_most_raw_passwords_are_read_whole`
-    bounds how often that happens.
+    which is what a rule reports and what the allowlist never marks, unless it holds no letter or
+    digit, as a piece the veto drops by its own rule; `test_most_raw_passwords_are_read_whole`
+    bounds how often the reading cuts a password.
 
     Returns:
-        The line, with the offsets of the password the allowlist must never mark.
+        The line, with the offsets of the password the veto must keep.
     """
     placed = synth.make_credential_url(rng, synth.make_password(rng, rng.randint(8, 32)), percent_encode=False)
     read = read_password(placed.text)
-    return Segment(placed.text, () if read is None else (read,))
+    if read is None or not any(character.isalnum() for character in placed.text[read[0] : read[1]]):
+        return Segment(placed.text)
+    return Segment(placed.text, (read,))
 
 
 def glued_token(rng: random.Random) -> Segment:
@@ -221,11 +224,18 @@ def found_characters(redactor: Redactor, text: str) -> set[int]:
 
 
 def assert_veto_keeps_protected_and_removes_harmless(redactor: Redactor, drawn: Text) -> None:
+    """Assert that every protected value is found and every harmless shape is left.
+
+    A harmless shape whose text equals a protected value, as when two lines draw the same hex id, is
+    a copy of a found value, and the redactor replaces such a copy by design.
+    """
     characters = found_characters(redactor, drawn.text)
     for start, end in drawn.protected:
         assert set(range(start, end)) <= characters, drawn.text[start:end]
+    copies = {drawn.text[start:end] for start, end in drawn.protected}
     for start, end in drawn.harmless:
-        assert characters.isdisjoint(range(start, end)), drawn.text[start:end]
+        if drawn.text[start:end] not in copies:
+            assert characters.isdisjoint(range(start, end)), drawn.text[start:end]
 
 
 ALLOWLIST = Allowlist()

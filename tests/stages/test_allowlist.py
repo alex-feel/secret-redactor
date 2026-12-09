@@ -457,6 +457,16 @@ class TestExclusions:
         assert Keywords().detect(text) == []
         assert marked(text) == [('[redacted token 1]', 'placeholder')]
 
+    @pytest.mark.parametrize(
+        'template',
+        ['the password is [redacted token 1]{value}', 'DB_PASSWORD=[redacted token 1]{value}'],
+    )
+    def test_a_hex_id_glued_behind_the_placeholder_in_the_value_slot_is_marked(self, template: str) -> None:
+        value = hex_value(41)
+        text = template.format(value=value)
+
+        assert (value, 'hex id') in marked(text)
+
     def test_a_naming_word_inside_a_placeholder_anchors_nothing(self) -> None:
         value = hex_value(30)
         text = f'[redacted password 1] `{value}`'
