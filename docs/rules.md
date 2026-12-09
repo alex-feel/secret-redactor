@@ -167,7 +167,7 @@ Stage name `url-credentials`. It finds credentials by their position, so a value
 - the password of a URL userinfo, `scheme://user:...@host` and `scheme://:...@host`, kind `password`, also when it is pasted as typed (below);
 - a URL query or fragment value whose parameter name, lowercased without `-` and `_`, is `password`, `passwd`, `pwd` or `pass` (kind `password`), `token`, `accesstoken`, `refreshtoken` or `idtoken` (kind `token`), `apikey` or `key` (kind `api key`), or `auth`, `secret`, `clientsecret`, `signature`, `sig` or `credential` (kind `secret`);
 - the `password=`, `pwd=` or `user password=` value of a connection string in ODBC, ADO, JDBC, Redis and libpq forms, after a `;`, after a Redis `,` or at the start of a token, kind `password`;
-- the password after the first colon of the `USER:PASSWORD` argument of `curl -u` or `curl --user`, kind `password`;
+- the password after the first colon of the `USER:PASSWORD` argument of `curl -u` or `curl --user`, kind `password`, when `curl` stands earlier in the same command; a line that ends in `\` continues the command onto the next line, and a private key block counts as one line, so a flag after the block's END line belongs to a `curl` on its BEGIN line, as it does once the block's placeholder replaces it;
 - the `<id>:<token>` part of a `/bot<id>:<token>` URL path segment, kind `token`.
 
 An inert value, such as the one in `postgres://app:${DB_PASSWORD}@db.example.com`, is not reported, and neither is a value that stands in a token a placeholder borders, or whose URL, connection-string parameter, `curl` or `-u` flag stands in one.

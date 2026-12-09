@@ -38,6 +38,10 @@ def alone(make: Callable[[], Stage]) -> Callable[[], Sequence[Stage]]:
     return lambda: [make()]
 
 
+def after_private_keys(make: Callable[[], Stage]) -> Callable[[], Sequence[Stage]]:
+    return lambda: [PrivateKeys(), make()]
+
+
 PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
     'default rules': default_rules,
     **{f'{name} alone': alone(make) for name, make in STAGES.items()},
@@ -46,12 +50,15 @@ PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
     'token shapes and headers': lambda: [TokenShapes(), AuthHeaders()],
     'token shapes and url credentials': lambda: [TokenShapes(), UrlCredentials()],
     'token shapes and entropy': lambda: [TokenShapes(), Entropy()],
-    'private keys and entropy': lambda: [PrivateKeys(), Entropy()],
-    'private keys and token shapes': lambda: [PrivateKeys(), TokenShapes()],
 }
+KEY_BLOCK_PIPELINES: dict[str, Callable[[], Sequence[Stage]]] = {
+    'default rules': default_rules,
+    'private keys alone': alone(PrivateKeys),
+    **{f'private keys and {name}': after_private_keys(make) for name, make in STAGES.items() if make is not PrivateKeys},
+}
+"""The pipelines a second pass is checked for over texts that hold private key blocks: every pairing of `PrivateKeys`."""
 REDACTORS = {name: Redactor(make()) for name, make in PIPELINES.items()}
-KEY_BLOCK_PIPELINES = ('private keys alone', 'private keys and entropy', 'private keys and token shapes')
-"""The pipelines a second pass is checked for over texts that hold private key blocks."""
+KEY_BLOCK_REDACTORS = {name: Redactor(make()) for name, make in KEY_BLOCK_PIPELINES.items()}
 
 
 KEY_KINDS = {'AccountKey': 'secret', 'SharedAccessKey': 'api key'}
@@ -77,11 +84,11 @@ def test_rule_pipelines_keep_the_invariants_and_a_second_pass_changes_nothing(pi
     assert redactor.redact(redaction.text) == redaction.text
 
 
-@pytest.mark.parametrize('pipeline', KEY_BLOCK_PIPELINES)
+@pytest.mark.parametrize('pipeline', sorted(KEY_BLOCK_REDACTORS))
 @settings(max_examples=100, deadline=None)
 @given(text=chat_texts(key_blocks=True))
 def test_a_second_pass_changes_nothing_over_texts_with_private_key_blocks(pipeline: str, text: str) -> None:
-    redactor = REDACTORS[pipeline]
+    redactor = KEY_BLOCK_REDACTORS[pipeline]
 
     redaction = redactor.redact_with_findings(text)
 

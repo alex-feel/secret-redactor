@@ -21,9 +21,12 @@ from collections.abc import Iterator
 from importlib.resources import files
 
 from secret_redactor._intervals import Interval
+from secret_redactor._intervals import union
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor.stages import _connection
+from secret_redactor.stages._anchors import in_cut_token
+from secret_redactor.stages._key_blocks import find_blocks
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import starts_url
 from secret_redactor.stages._urls import urls_in_piece
@@ -236,6 +239,9 @@ class TextView:
             URL start follows ends unless it stands in a query or fragment that a later `&name=` of
             the piece continues, or to the end of the piece; a URL that is a connection-string
             parameter value ends where the next parameter starts (`url_value_end`).
+        key_blocks: The private key blocks a rule may report, merged and sorted: every block
+            (`find_blocks`) whose BEGIN line stands in no token that a placeholder borders
+            (`in_cut_token`).
     """
 
     __slots__ = (
@@ -247,6 +253,7 @@ class TextView:
         '_quotes',
         '_stops',
         '_url_starts',
+        'key_blocks',
         'placeholders',
         'text',
         'tokens',
@@ -266,10 +273,13 @@ class TextView:
         self._placeholder_ends = [end for _, end in self.placeholders]
         self._stops = [match.start() for match in re.finditer(r'[\s`"\']', text)]
         self._newlines = _positions_of(text, '\n')
-        self._command_breaks = [newline for newline in self._newlines if not _continues(text, newline)]
         self._quotes = {quote: _positions_of(text, quote) for quote in _QUOTES}
         self._boundaries = _connection.parameter_boundaries(text)
         self.tokens: tuple[Interval, ...] = tuple(self._scan_tokens())
+        self.key_blocks: tuple[Interval, ...] = tuple(
+            union(block for block in find_blocks(text) if not in_cut_token(self, block[0]))
+        )
+        self._command_breaks = self._scan_command_breaks()
         self.urls: tuple[Url, ...] = tuple(self._scan_urls())
         self._url_starts = [url.start for url in self.urls]
 
@@ -297,6 +307,15 @@ class TextView:
                 continue
             for piece_start, piece_end in split_markdown(text, token_start, token_end):
                 yield from urls_in_piece(text, piece_start, piece_end)
+
+    def _scan_command_breaks(self) -> list[int]:
+        starts = [start for start, _ in self.key_blocks]
+        breaks: list[int] = []
+        for newline in self._newlines:
+            index = bisect_right(starts, newline) - 1
+            if (index < 0 or self.key_blocks[index][1] <= newline) and not _continues(self.text, newline):
+                breaks.append(newline)
+        return breaks
 
     def _in_placeholder(self, offset: int) -> bool:
         index = bisect_right(self._placeholder_starts, offset) - 1
@@ -327,7 +346,9 @@ class TextView:
 
         A command is a line together with the lines it continues onto: a line that ends in `\\`
         right before its `\\n` or `\\r\\n` continues onto the next one, as in a pasted multi-line
-        shell command.
+        shell command. A private key block in `key_blocks` counts as one line, so text after its
+        last line belongs to the command its first line is part of, as it does once the block's
+        placeholder replaces it.
 
         Args:
             offset: Any offset into the text, or its length.

@@ -4,12 +4,17 @@ Replacing a secret inside a token, such as a provider token typed straight befor
 the rest of that token glued to the placeholder, and the rest no longer reads as what the whole token
 was. A naming word, a pair word, an assignment name, a URL, a connection-string parameter, a header
 name and a command flag in such a token anchor nothing, and `ClosedTokens` builds on this definition
-the rule that no built-in rule stage reports anything there.
+the rule that no built-in rule stage reports anything there. `TextView` itself uses it to tell which
+private key blocks a rule may report.
 """
 
-from bisect import bisect_right
+from __future__ import annotations
 
-from secret_redactor.stages._text import TextView
+from bisect import bisect_right
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from secret_redactor.stages._text import TextView
 
 __all__ = ['in_cut_token']
 

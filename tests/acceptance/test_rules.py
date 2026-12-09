@@ -12,6 +12,7 @@ from collections.abc import Callable
 import pytest
 
 from benchmark import synth
+from secret_redactor import Kind
 from secret_redactor import Redactor
 from secret_redactor import Span
 from secret_redactor.stages import Keywords
@@ -225,6 +226,59 @@ def test_a_secret_glued_to_a_placeholder_is_left_to_other_stages() -> None:
 
     assert redactor.redact(f'see [redacted token 1]{token}') == f'see [redacted token 1]{token}'
     assert redactor.redact(f'see [redacted token 1] {token}') == 'see [redacted token 1] [redacted token 2]'
+
+
+def block_and_password() -> tuple[str, str]:
+    rng = random.Random(SEED)
+    return synth.make_pem_block(rng, 'RSA PRIVATE KEY', size=96), synth.make_password(rng, 14, alphabet=synth.ALNUM)
+
+
+@pytest.mark.parametrize('form', ['{block}', '--key "{block}"'])
+def test_a_private_key_block_counts_as_one_line_where_a_curl_command_starts(form: str) -> None:
+    block, password = block_and_password()
+    text = f'curl https://api.example.com {form.format(block=block)} -u admin:{password}'
+    redactor = Redactor(default_rules())
+
+    redaction = redactor.redact_with_findings(text)
+
+    found = [(text[finding.start : finding.end], finding.kind) for finding in redaction.findings]
+    assert found == [(block, Kind.PRIVATE_KEY), (password, Kind.PASSWORD)]
+    placeholder = form.format(block='[redacted private key 1]')
+    assert redaction.text == f'curl https://api.example.com {placeholder} -u admin:[redacted password 1]'
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize(
+    ('template', 'redacted'),
+    [
+        (
+            'curl https://api.example.com\n{block} -u admin:{password}',
+            'curl https://api.example.com\n[redacted private key 1] -u admin:[redacted secret 1]',
+        ),
+        ('SSH_KEY="{block}"\npassword {password}', 'SSH_KEY="[redacted private key 1]"\npassword [redacted password 1]'),
+        (
+            'export SSH_KEY="{block}" and the password {password}',
+            'export SSH_KEY="[redacted private key 1]" and the password [redacted password 1]',
+        ),
+        (
+            'here is the key:\n{block}\nthanks, the password is {password}',
+            'here is the key:\n[redacted private key 1]\nthanks, the password is [redacted password 1]',
+        ),
+        (
+            '[the key](https://example.com/{block}) password: {password}',
+            '[the key](https://example.com/[redacted private key 1]) password: [redacted password 1]',
+        ),
+        ('curl https://api.example.com\n-u admin:{password}', 'curl https://api.example.com\n-u admin:{password}'),
+    ],
+)
+def test_every_other_reading_around_a_private_key_block_keeps_its_lines(template: str, redacted: str) -> None:
+    block, password = block_and_password()
+    redactor = Redactor(default_rules())
+
+    once = redactor.redact(template.format(block=block, password=password))
+
+    assert once == redacted.format(password=password)
+    assert redactor.redact(once) == once
 
 
 def test_no_built_in_time_bound() -> None:
