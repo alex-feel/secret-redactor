@@ -553,3 +553,10 @@ def test_a_later_at_sign_in_the_next_list_item_leaves_a_parameter_value_url_endi
 
     assert urls(text) == ['s://a:p/w', 's://c:d@h.example.net']
     assert assigned(text)[0] == ('A', 's://a:p/w')
+
+
+def test_a_later_url_of_the_same_list_item_is_a_parameter_value_only_by_its_own_name() -> None:
+    text = 'A=s://h;Key=v/t://u:p@x;B=1'
+
+    assert urls(text) == ['s://h', 't://u:p@x;B=1']
+    assert assigned(text) == [('A', 's://h'), ('Key', 'v/t://u:p@x')]
