@@ -254,7 +254,8 @@ class TextView:
         urls: The URLs of every token piece (`split_markdown`), sorted, as `urls_in_piece` reads
             them: a URL runs to the end of its item in a list of URLs, which a `;` or `,` that a
             URL start follows ends unless it stands in a query or fragment that a later `&name=` of
-            the piece continues, or to the end of the piece; a URL that is a connection-string
+            the piece continues, or to the end of the piece, or to a `;` before it at which a
+            parameter name of several words starts (`value_end`); a URL that is a connection-string
             parameter value ends where the next parameter starts (`url_value_end`).
         key_blocks: The private key blocks a rule may report, merged and sorted: every block
             (`find_blocks`) whose BEGIN line stands in no token that a placeholder borders
@@ -268,6 +269,7 @@ class TextView:
         '_placeholder_ends',
         '_placeholder_starts',
         '_quotes',
+        '_spaced_names',
         '_stops',
         '_url_starts',
         'key_blocks',
@@ -292,6 +294,7 @@ class TextView:
         self._newlines = _positions_of(text, '\n')
         self._quotes = {quote: _positions_of(text, quote) for quote in _QUOTES}
         self._boundaries = _connection.parameter_boundaries(text)
+        self._spaced_names = [offset for offset in self._boundaries if _connection.starts_spaced_name(text, offset)]
         self.tokens: tuple[Interval, ...] = tuple(self._scan_tokens())
         self.key_blocks: tuple[Interval, ...] = tuple(
             union(block for block in find_blocks(text) if not in_cut_token(self, block[0]))
@@ -323,7 +326,8 @@ class TextView:
             if text.find('://', token_start, token_end) < 0:
                 continue
             for piece_start, piece_end in split_markdown(text, token_start, token_end):
-                yield from urls_in_piece(text, piece_start, piece_end)
+                spaced_name = self.spaced_name_start(piece_start, piece_end)
+                yield from urls_in_piece(text, piece_start, piece_end if spaced_name is None else spaced_name)
 
     def _scan_command_breaks(self) -> list[int]:
         starts = [start for start, _ in self.key_blocks]
@@ -357,6 +361,40 @@ class TextView:
         index = bisect_left(self._stops, offset)
         stop = self._stops[index] if index < len(self._stops) else len(self.text)
         return min(stop, self._next_placeholder_start(offset))
+
+    def spaced_name_start(self, start: int, end: int) -> int | None:
+        """Return the first `;` in a range at which a parameter name of several words starts (`starts_spaced_name`).
+
+        Args:
+            start: The range's start.
+            end: The range's end.
+
+        Returns:
+            The offset of the `;`, or `None` when the range holds none.
+        """
+        index = bisect_left(self._spaced_names, start)
+        if index < len(self._spaced_names) and self._spaced_names[index] < end:
+            return self._spaced_names[index]
+        return None
+
+    def value_end(self, offset: int) -> int:
+        """Return where an unquoted value that starts at an offset ends.
+
+        The value runs to the end of its run of token characters (`token_end`), or to a `;` before it
+        at which a parameter name of several words starts (`starts_spaced_name`), whichever comes
+        first. The reading of a connection string carries such a name on to the token that holds its
+        `=`, so no value takes the `;` and the first word of the name in, inside a connection string
+        or outside one, and a redacted text keeps the name for every later reading.
+
+        Args:
+            offset: Any offset into the text, or its length.
+
+        Returns:
+            The offset just past the value.
+        """
+        end = self.token_end(offset)
+        spaced_name = self.spaced_name_start(offset, end)
+        return end if spaced_name is None else spaced_name
 
     def command_start(self, offset: int) -> int:
         """Return where the shell command holding an offset starts.
@@ -408,11 +446,14 @@ class TextView:
         """Return the value that starts at an offset, by the shared value end.
 
         An unquoted value runs to the next whitespace, backtick, quote, placeholder or the end of
-        the text. A value opening with a quote or backtick runs to the matching closing character on
-        the same line and excludes both; without one, it is read unquoted after the opening quote.
-        With `parameters`, as inside a connection string or a URL query, a `;` or `&` also ends the
-        value, but only where it starts the next `name=value` parameter, so a password holding `&`
-        or `;` comes back whole. A value never runs into a placeholder.
+        the text, or to a `;` before it at which a parameter name of several words starts
+        (`value_end`), as in `VALUE;Initial Catalog=...` or `VALUE;user id=...`; a `;` before a name
+        of one word, as in `VALUE;Name=...`, stays in the value. A value opening with a quote or
+        backtick runs to the matching closing character on the same line and excludes both; without
+        one, it is read unquoted after the opening quote. With `parameters`, as inside a connection
+        string or a URL query, a `;` or `&` also ends the value, but only where it starts the next
+        `name=value` parameter, so a password holding `&` or `;` comes back whole. A value never runs
+        into a placeholder.
 
         Args:
             start: The offset where the value starts.
@@ -430,7 +471,7 @@ class TextView:
             if close is not None:
                 return start + 1, min(close, self._next_placeholder_start(start + 1))
             start += 1
-        end = self.token_end(start)
+        end = self.value_end(start)
         if parameters:
             index = bisect_left(self._boundaries, start)
             if index < len(self._boundaries):

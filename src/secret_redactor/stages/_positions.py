@@ -213,7 +213,7 @@ def _header_positions(view: TextView) -> Iterator[CredentialPosition]:
 
 def _header_value(view: TextView, match: re.Match[str], kind: Kind) -> Iterator[CredentialPosition]:
     start = match.end()
-    end = view.token_end(start)
+    end = view.value_end(start)
     if start < end and not view.overlaps_placeholder(match.start(), start):
         anchors = tuple(sorted({match.start(), match.end('quote')}))
         yield CredentialPosition(start, end, kind, CredentialSource.HEADER, anchors)
@@ -272,7 +272,8 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     in the same command, which continues onto the next line after a line ending in `\\`; the
     `<id>:<token>` part of a `/bot<id>:<token>` URL path segment; and the values of `Authorization:
     Bearer|Token|Basic` and of the headers in `CREDENTIAL_HEADERS`, bare, inside `-H "..."` or
-    JSON-like, each running to a quote, backtick or whitespace. Each position carries the offsets
+    JSON-like, each running to a quote, backtick or whitespace, or to a `;` before it at which a
+    parameter name of several words starts (`TextView.value_end`). Each position carries the offsets
     its recognizer anchored at, so a rule stage can leave out the positions anchored in a token that
     a placeholder borders, while the allowlist and the widening of findings still see them all.
 

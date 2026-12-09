@@ -35,7 +35,10 @@ lowercase name of several words counts only by that last clause.
 Generated passwords hold `;`, `&`, letters and `=`, so any other piece is read as one value: a
 token of two parameters whose second name is neither documented nor secret-naming, or whose first
 value holds a `&` that starts a parameter, reads as an assignment whose value runs to the end of the
-token, which leaves no part of a value visible.
+token, which leaves no part of a value visible. Such a piece still splits at a `;` where a parameter
+name of several words starts (`starts_spaced_name`), into the text before it and the first word of
+the name, because the scan carries that name on to the token that holds its `=`: a candidate that
+took the `;` in would leave a redacted text with no name for a second pass to read.
 
 A token that a placeholder borders gives no candidate at all, because no rule reports anything in
 such a token (`ClosedTokens`). Neither does a token that would hold the `=` of a parameter name
@@ -55,7 +58,9 @@ from secret_redactor._intervals import Interval
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._connection import equals_behind_replaced_text
+from secret_redactor.stages._connection import starts_capitalized_spaced_name
 from secret_redactor.stages._connection import starts_documented_parameter
+from secret_redactor.stages._connection import starts_spaced_name
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
@@ -70,10 +75,6 @@ _CLOSERS = {'[': ']', '(': ')'}
 """The brackets a candidate sets aside when a token starts with one, with the closer of each."""
 _PLACEHOLDER_OPENER = -1
 """The mark a placeholder leaves among the open labels of a line: it opens any number of labels."""
-_SPACED_PARAMETER = re.compile(r';[A-Za-z_][A-Za-z0-9_.-]* ', re.ASCII)
-"""At a `;` that starts a parameter, a name of several words, which no value without whitespace holds."""
-_CAPITALIZED_SPACED_PARAMETER = re.compile(r';[A-Za-z_][A-Za-z0-9_.-]* [A-Z]', re.ASCII)
-"""At a `;` that starts a parameter, a name of several words with its later words capitalized, as `;Initial Catalog=`."""
 _FIRST_PARAMETER = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?:=|\};)', re.ASCII)
 """How a token of a connection string opens: a parameter name and `=`, or the end of a braced value and `;`."""
 _NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?==)', re.ASCII)
@@ -250,12 +251,12 @@ def _connection_boundaries(
             boundaries.append(boundary)
         boundary = view.parameter_boundary(boundary + 1, end)
     commas = any(text[offset] == ',' for offset in boundaries)
-    spaced = any(_CAPITALIZED_SPACED_PARAMETER.match(text, offset) is not None for offset in boundaries)
+    spaced = any(starts_capitalized_spaced_name(text, offset) for offset in boundaries)
     if continued or commas or spaced:
         return boundaries
     if _FIRST_PARAMETER.match(text, start, end) is None:
         return None
-    semicolons = sum(text[offset] == ';' and _SPACED_PARAMETER.match(text, offset) is None for offset in boundaries)
+    semicolons = sum(text[offset] == ';' and not starts_spaced_name(text, offset) for offset in boundaries)
     if semicolons >= 2 or (semicolons == 1 and any(_names_secret(text, offset + 1, naming_words) for offset in boundaries)):
         return boundaries
     if boundaries and all(text[offset] == ';' and starts_documented_parameter(text, offset + 1) for offset in boundaries):
@@ -276,11 +277,22 @@ def _names_secret(text: str, start: int, naming_words: NamingWords) -> bool:
 def _piece_candidates(
     view: TextView, start: int, end: int, naming_words: NamingWords, *, continued: bool
 ) -> tuple[Candidate, ...]:
-    """Return the candidates of a piece: the piece itself, or the parameter values of a connection string."""
+    """Return the candidates of a piece: the piece itself, or the parameter values of a connection string.
+
+    A piece that is no connection string splits where a parameter name of several words starts, as
+    `VALUE;data source=` does, into ordinary pieces: the text before the `;` and the first word of
+    the name, because the scan carries that name on to the token that holds its `=`.
+    """
     text = view.text
     boundaries = _connection_boundaries(view, start, end, naming_words, continued=continued)
     if boundaries is None:
-        return () if find_url(text, start, end) is not None else (_candidate(text, start, end),)
+        spaced_name = view.spaced_name_start(start, end)
+        parts = [(start, end)] if spaced_name is None else [(start, spaced_name), (spaced_name + 1, end)]
+        return tuple(
+            _candidate(text, part_start, part_end)
+            for part_start, part_end in parts
+            if part_start < part_end and find_url(text, part_start, part_end) is None
+        )
     candidates: list[Candidate] = []
     for part_start, part_end in zip([start, *(offset + 1 for offset in boundaries)], [*boundaries, end], strict=True):
         if find_url(text, part_start, part_end) is not None:
@@ -297,34 +309,32 @@ def _whole(view: TextView, start: int, end: int, naming_words: NamingWords, *, c
     """Return a token holding `](` with no link around it as one candidate, when it is no connection string.
 
     The candidate carries its value when the token opens with an assignment, so a rule judges the
-    value by itself and never masks a name with it.
+    value by itself and never masks a name with it. It ends before a `;` at which a parameter name
+    of several words starts, as every piece does.
 
     Returns:
-        The candidate, or `None` for a token of a connection string.
+        The candidate, or `None` for a token of a connection string or one whose `](` stands after
+        such a `;`.
     """
     if _connection_boundaries(view, start, end, naming_words, continued=continued) is not None:
         return None
-    return _candidate(view.text, start, end)
+    spaced_name = view.spaced_name_start(start, end)
+    end = end if spaced_name is None else spaced_name
+    return _candidate(view.text, start, end) if view.text.find('](', start, end) >= 0 else None
 
 
 def _continues_a_name(view: TextView, start: int, end: int, *, continued: bool) -> bool:
     """Tell whether the token after this one continues a parameter name of several words.
 
-    It does when a `;` in this token starts such a name, or when this token itself continues one and
-    holds no `=`, as the middle word of `;Persist Security Info=` does.
+    It does when a `;` in this token starts such a name (`starts_spaced_name`), or when this token
+    itself continues one and holds no `=`, as the middle word of `;Persist Security Info=` does.
 
     Returns:
         Whether the next token continues a parameter name.
     """
-    text = view.text
-    if continued and text.find('=', start, end) < 0:
+    if continued and view.text.find('=', start, end) < 0:
         return True
-    boundary = view.parameter_boundary(start, end)
-    while boundary is not None:
-        if _SPACED_PARAMETER.match(text, boundary) is not None:
-            return True
-        boundary = view.parameter_boundary(boundary + 1, end)
-    return False
+    return view.spaced_name_start(start, end) is not None
 
 
 def _equals_through_placeholders(view: TextView, closed: ClosedTokens) -> list[int]:

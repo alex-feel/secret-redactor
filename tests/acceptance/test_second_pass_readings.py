@@ -11,11 +11,21 @@ that spans tokens. The first pass is pinned exactly, and a second pass over it c
 """
 
 import random
+import string
+from collections.abc import Callable
 
 import pytest
 
 from benchmark import synth
+from secret_redactor import DEFAULT_PLACEHOLDER
+from secret_redactor import PlaceholderFormat
 from secret_redactor import Redactor
+from secret_redactor import Stage
+from secret_redactor.stages import AuthHeaders
+from secret_redactor.stages import Entropy
+from secret_redactor.stages import KeyValues
+from secret_redactor.stages import Keywords
+from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import builtin_token_shapes
 from secret_redactor.stages import default_rules
 
@@ -119,6 +129,15 @@ CARRIED_READINGS = {
         ('Pass=abc;{token} Info Source={value}', 'Pass=abc;[redacted token 1] Info Source={value}'),
         ('Data Source=db.example.com;User ID=app;Options={value}', 'Data Source=db.example.com;User ID=app;Options={value}'),
     ],
+    'a parameter name carried on from the semicolon that ends a value': [
+        ('X-Api-Key: {pw};data source={value}', 'X-Api-Key: [redacted api key 1];data source={value}'),
+        ('the token is {pw};Initial Catalog={value}', 'the token is [redacted token 1];Initial Catalog={value}'),
+        ('secret={pw}&b=2;persist security info={value}', 'secret=[redacted secret 1];persist security info={value}'),
+        (
+            'https://example.com/cb?sig={pw};App Name={value}',
+            'https://example.com/cb?sig=[redacted secret 1];App Name={value}',
+        ),
+    ],
     'the open labels of a Markdown link': [
         ('[{token} release notes](notes/{path}.md)', '[[redacted token 1] release notes](notes/{path}.md)'),
         (
@@ -146,7 +165,10 @@ CARRIED_READINGS = {
 A parameter name of several words carries the connection string on to the tokens up to its `=`.
 Where an earlier word of the name was replaced, the redacted text cannot tell whether the name went
 on, so the token that would hold the `=` of a name running through a placeholder gives `Entropy` no
-candidate; with no placeholder in the name the reading is unchanged. The open labels of a Markdown
+candidate; with no placeholder in the name the reading is unchanged. The `;` at which such a name
+starts ends every value that runs to the end of its token, a header value, a value after a naming
+word, a named value and a URL value alike, so no finding takes it in, and the redacted text keeps the
+`;` and the name the next token was read under. The open labels of a Markdown
 link are counted on their line, and a placeholder counts as any number of opening `[` and closes
 every `(` still open before it, so a label that lost its bracket to a first-pass finding still makes
 its target a link target. The line a shell command starts on counts a private key block as one
@@ -182,6 +204,90 @@ def test_a_second_pass_over_a_reading_that_carries_a_state_across_tokens_or_line
 )
 def test_a_second_pass_over_a_reading_that_looks_past_whitespace_changes_nothing(template: str, redacted: str) -> None:
     filled = values()
+    redactor = Redactor(default_rules())
+
+    once = redactor.redact(template.format(**filled))
+
+    assert once == redacted.format(**filled)
+    assert redactor.redact(once) == once
+
+
+WORD_LIKE_PLACEHOLDER = PlaceholderFormat('Redacted{kind}No{n}x')
+"""A placeholder form that reads like a capitalized word."""
+
+SPACED_NAME_ENDS: list[tuple[str, int, list[Callable[..., Stage]], str, str]] = [
+    ('X-Api-Key: {value};data source={long}', 28, [AuthHeaders, Entropy], '{value}', 'api key'),
+    ('password {value};user id={long}', 30, [Keywords, Entropy], '{value}', 'password'),
+    ('token={value}&x=1;Initial Catalog={long}', 28, [KeyValues, Entropy], '{value}&x=1', 'token'),
+    ('secret={value}&b=2;persist security info={long}', 28, [KeyValues, Entropy], '{value}&b=2', 'secret'),
+]
+"""A lead whose value runs to the end of its token, a `;`, a parameter name of several words and a long value.
+
+The long value alone is shorter than the `min_length` of `Entropy`, and the last word of the name
+with its `=` and the value is not: a finding that took in the `;` and the first word of the name
+would leave a second pass scoring that token whole. Each case names the two stages that showed it,
+the value of the lead the first finding is (a named value whose first parameter boundary is a `&`
+keeps the `&` and what follows it up to the `;`) and its kind.
+"""
+
+
+def spaced_name_pipelines(stages: list[Callable[..., Stage]], form: PlaceholderFormat) -> list[Redactor]:
+    return [
+        Redactor(default_rules(placeholder=form), placeholder=form),
+        Redactor([make(placeholder=form) for make in stages], placeholder=form),
+        Redactor([*default_rules(placeholder=form), PasswordShapes(placeholder=form)], placeholder=form),
+    ]
+
+
+@pytest.mark.parametrize('form', [DEFAULT_PLACEHOLDER, WORD_LIKE_PLACEHOLDER], ids=['default form', 'word-like form'])
+@pytest.mark.parametrize(
+    ('template', 'length', 'stages', 'first', 'kind'), SPACED_NAME_ENDS, ids=[case[0] for case in SPACED_NAME_ENDS]
+)
+def test_a_value_ends_before_the_semicolon_of_a_parameter_name_of_several_words_and_a_second_pass_changes_nothing(
+    form: PlaceholderFormat, template: str, length: int, stages: list[Callable[..., Stage]], first: str, kind: str
+) -> None:
+    rng = random.Random(SEED)
+    # Lowercase letters and a digit: no pipeline here reads the value as a password by its shape alone.
+    value = synth.random_string(rng, string.ascii_lowercase, 11) + '7'
+    long = synth.random_string(rng, synth.ALNUM, length)
+    text = template.format(value=value, long=long)
+    lead = first.format(value=value)
+    redacted = text.replace(lead, form.render(kind, 1), 1)
+
+    for redactor in spaced_name_pipelines(stages, form):
+        redaction = redactor.redact_with_findings(text)
+
+        assert [text[finding.start : finding.end] for finding in redaction.findings] == [lead]
+        assert redaction.text == redacted
+        assert redactor.redact(redaction.text) == redaction.text
+
+
+def test_a_named_value_before_a_semicolon_whose_name_ends_in_a_secret_word_keeps_its_first_pass_under_keywords() -> None:
+    rng = random.Random(SEED)
+    value = synth.random_string(rng, synth.ALNUM, 12)
+    short = synth.random_string(rng, synth.ALNUM, 7)
+    redactor = Redactor([Keywords()])
+
+    once = redactor.redact(f'password {value};Access Token={short};')
+
+    assert once == f'password [redacted password 1];Access Token={short};'
+    assert redactor.redact(once) == once
+
+
+@pytest.mark.parametrize(
+    ('template', 'redacted'),
+    [
+        ('X-Api-Key: {value};Name={long}', 'X-Api-Key: [redacted api key 1]'),
+        ('password={value};x dbname=orders', 'password=[redacted password 1] dbname=orders'),
+        ('password "{value};Data Source=x"', 'password "[redacted password 1]"'),
+        ('the token is `{value};User ID=x`', 'the token is `[redacted token 1]`'),
+    ],
+)
+def test_a_value_keeps_a_semicolon_before_a_name_of_one_word_before_words_that_make_no_name_or_inside_quotes(
+    template: str, redacted: str
+) -> None:
+    rng = random.Random(SEED)
+    filled = {'value': synth.random_string(rng, synth.ALNUM, 12), 'long': synth.random_string(rng, synth.ALNUM, 28)}
     redactor = Redactor(default_rules())
 
     once = redactor.redact(template.format(**filled))

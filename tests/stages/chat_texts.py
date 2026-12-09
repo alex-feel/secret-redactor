@@ -10,6 +10,7 @@ from benchmark import synth
 from secret_redactor import DEFAULT_PLACEHOLDER
 from secret_redactor import Stage
 from secret_redactor.stages import builtin_token_shapes
+from secret_redactor.stages._text import TextView
 from tests.stages import russian
 
 SHAPES = builtin_token_shapes()
@@ -416,6 +417,47 @@ def make_value_after_a_name_through_a_secret(
     return rng.choice(NAME_WRAPS).format(text)
 
 
+VALUE_LEADS = {
+    'header value': ('X-Api-Key: {}', 'Authorization: Bearer {}', '"X-Auth-Token": "{}'),
+    'naming word': ('password {}', 'the token is {}', 'secret: {}', 'my api key = {}'),
+    'named value': ('token={}&x=1', 'secret={}&b=2', 'api_key={}&page=3', 'DB_PASSWORD={}&x=1'),
+    'url value': ('https://example.com/cb?token={}', 'https://example.com/cb#access_token={}', 'https://example.org/bot5:{}'),
+}
+"""Leads whose value runs to the end of its token: a header value, a value after a naming word, a named value
+whose first parameter boundary is a `&`, and a credential value of a URL."""
+SPACED_NAMES = (
+    *('user id', 'initial catalog', 'persist security info', 'data source', 'ssl password'),
+    *('User Id', 'INITIAL CATALOG', 'Data Source', 'Persist Security Info', 'SSL Key'),
+    *('App Name Info', 'Cache Size', 'Access Token', 'Api Secret', 'User Password', 'Shared Access Key'),
+)
+"""Parameter names of several words: documented in lowercase and in other cases, and capitalized words the data
+does not list, some of them with a last word that names a secret."""
+SPACED_NAME_TAILS = ('', '', ';', ' and more', '&x=1', ';Port=5432', '&b=2;Port=1')
+
+
+def make_value_ending_at_a_spaced_name(
+    seed: int, *, make_value: Callable[[random.Random, int, int], str] = make_alnum_value
+) -> str:
+    """Make a value that runs to the end of its token, a `;`, a parameter name of several words, `=` and a value.
+
+    The `;` starts a parameter name that the candidate scan carries on to the token holding its `=`,
+    so every reader ends the value of the lead before the `;`: a finding that took the `;` and the
+    first word of the name in would leave a second pass reading no name there.
+
+    Args:
+        seed: The seed of the generator.
+        make_value: The maker of the value after the name, given the shortest and the longest length;
+            the value of the lead is random letters and digits.
+
+    Returns:
+        The text, sometimes quoted or inside a sentence.
+    """
+    rng = random.Random(seed)
+    lead = rng.choice(VALUE_LEADS[rng.choice(list(VALUE_LEADS))]).format(make_alnum_value(rng, 5, 14))
+    text = f'{lead};{rng.choice(SPACED_NAMES)}={make_value(rng, 6, 40)}{rng.choice(SPACED_NAME_TAILS)}'
+    return rng.choice(('{}', '{}', '"{}"', '`{}`', 'see {} here')).format(text)
+
+
 def make_chat_text(rng: random.Random) -> str:
     """Make a chat-like text from the fragments and separators that `chat_texts` draws from.
 
@@ -525,6 +567,40 @@ def assert_nothing_reported_beside_a_placeholder(stage: Stage, text: str) -> Non
     for span in stage.detect(text):
         assert all(span.end < start or span.start > end for start, end in placeholders), (span, text)
         assert not closed.intersection(range(span.start, span.end)), (span, text)
+
+
+def spaced_name_starts(text: str) -> list[int]:
+    """Return the offsets of the `;` of a text at which the text view starts a parameter name of several words.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The offsets, sorted.
+    """
+    view = TextView(text)
+    starts: list[int] = []
+    start = view.spaced_name_start(0, len(text))
+    while start is not None:
+        starts.append(start)
+        start = view.spaced_name_start(start + 1, len(text))
+    return starts
+
+
+def assert_no_span_holds_a_spaced_name_without_its_equals_sign(stage: Stage, text: str) -> None:
+    """Assert that no span a stage reports holds the `;` of a parameter name of several words without the name's `=`.
+
+    The name runs from its `;` to the first `=` after it. A span may hold both, as a quoted value
+    does, and then nothing of the name is left for a second pass to read differently.
+
+    Args:
+        stage: The stage.
+        text: The text.
+    """
+    starts = spaced_name_starts(text)
+    for span in stage.detect(text):
+        for start in starts:
+            assert not span.start <= start < span.end or text.index('=', start) < span.end, (span, text)
 
 
 @st.composite

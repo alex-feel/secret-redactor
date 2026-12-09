@@ -26,7 +26,9 @@ __all__ = [
     'equals_behind_replaced_text',
     'last_host_at',
     'parameter_boundaries',
+    'starts_capitalized_spaced_name',
     'starts_documented_parameter',
+    'starts_spaced_name',
     'url_value_end',
     'userinfo_end',
 ]
@@ -78,6 +80,9 @@ PARAMETER_BOUNDARY = re.compile(f'{QUERY_PARAMETER.pattern}|{_SEMICOLON_PARAMETE
 After a `;` the name may hold single spaces (`_SPACED_NAME`), as in `;Initial Catalog=`,
 `;User ID=` or `;user id=`, but none at its ends, so `; next=` and `;name =` start no parameter.
 """
+
+_SPACED_NAME_START = re.compile(f';(?={_FIRST_WORD} )(?={_SPACED_NAME})', re.ASCII)
+"""A `;` at which a parameter name of several words starts: a `;` that starts a parameter whose name goes on after a space."""
 
 _FIRST_WORD_PATTERN = re.compile(_FIRST_WORD, re.ASCII)
 _LATER_WORD_PATTERN = re.compile(_LATER_WORD, re.ASCII)
@@ -161,6 +166,43 @@ def starts_documented_parameter(text: str, start: int) -> bool:
         `=`, compared without regard to case.
     """
     return _DOCUMENTED_NAME.match(text, start) is not None
+
+
+def starts_spaced_name(text: str, offset: int) -> bool:
+    """Tell whether a parameter name of several words starts at the `;` at an offset.
+
+    Such a `;` starts a parameter (`PARAMETER_BOUNDARY`) whose name goes on after a space, as in
+    `;Initial Catalog=`, `;user id=` or `;App Name Info=`. The name's first word ends at the end of
+    its token, so the reading of a connection string carries the name on to the token that holds its
+    `=`, and every reader ends a value that runs to the end of its token before this `;`, inside a
+    connection string or outside one. A `;` before a name of one word, as in `;Name=`, is no such
+    `;`, because its `=` stands in the same token.
+
+    Args:
+        text: The text.
+        offset: The offset of the `;`.
+
+    Returns:
+        Whether a parameter name of several words starts there.
+    """
+    return _SPACED_NAME_START.match(text, offset) is not None
+
+
+def starts_capitalized_spaced_name(text: str, offset: int) -> bool:
+    """Tell whether a parameter name of several words whose second word is capitalized starts at an offset.
+
+    Names written this way, as `;Initial Catalog=` or `;User ID=`, belong to the connection strings
+    that use them, so such a name makes the token it starts in a connection string.
+
+    Args:
+        text: The text.
+        offset: The offset of the `;`.
+
+    Returns:
+        Whether `starts_spaced_name` holds there and the word after the first space opens with a
+        capital letter.
+    """
+    return starts_spaced_name(text, offset) and text[text.index(' ', offset) + 1].isupper()
 
 
 def could_start_parameter_name(text: str, start: int, cut: int) -> bool:

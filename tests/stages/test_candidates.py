@@ -183,7 +183,7 @@ def test_a_token_of_two_parameters_otherwise_reads_as_one_assignment() -> None:
     assert pieces('Xy7#;Pwd=mQ2') == [('Xy7#;Pwd=mQ2', None)]
     assert pieces('Xy7mQ2=ab;Note=c9') == [('Xy7mQ2=ab;Note=c9', 'ab;Note=c9')]
     assert pieces('Password=Xy7&ab=c9;Server=db') == [('Password=Xy7&ab=c9;Server=db', 'Xy7&ab=c9;Server=db')]
-    assert pieces('password=Xy7;Ab=c9;data source=db')[0] == ('password=Xy7;Ab=c9;data', 'Xy7;Ab=c9;data')
+    assert pieces('password=Xy7;Ab=c9;data source=db')[:2] == [('password=Xy7;Ab=c9', 'Xy7;Ab=c9'), ('data', None)]
 
 
 @pytest.mark.parametrize(

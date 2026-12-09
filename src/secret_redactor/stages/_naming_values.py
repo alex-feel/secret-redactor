@@ -210,9 +210,11 @@ class NamingValues:
     def _direct_value(self, view: TextView, position: int, limit: int) -> Interval | None:
         """Return the unquoted token right after a naming word or its connector, when it is a candidate.
 
-        A token holding Markdown link syntax `](` is the end of a link label glued to its target, so
-        only the part before `](` is judged. That part is no candidate when its core is a word or a
-        tracker key (`_is_no_value`), and otherwise when it has no shape of a secret.
+        The token ends where an unquoted value ends (`TextView.value_end`), so before a `;` at which
+        a parameter name of several words starts. A token holding Markdown link syntax `](` is the
+        end of a link label glued to its target, so only the part before `](` is judged. That part is
+        no candidate when its core is a word or a tracker key (`_is_no_value`), and otherwise when it
+        has no shape of a secret.
         """
         text = view.text
         start = _skip_blanks(text, position)
@@ -226,13 +228,13 @@ class NamingValues:
             start = after
         if text[start] in _QUOTES or _separator_length(text, start):
             return None
-        token_end = view.token_end(start)
-        link = text.find('](', start, token_end)
+        value_end = view.value_end(start)
+        link = text.find('](', start, value_end)
         if link >= 0:
-            token_end = link
-        if _is_no_value(text, start, token_end):
+            value_end = link
+        if _is_no_value(text, start, value_end):
             return None
-        end = trailing_mark_end(text, start, token_end, min_length=self.min_length)
+        end = trailing_mark_end(text, start, value_end, min_length=self.min_length)
         return self._checked(view, start, end)
 
     def _delimited_value(self, view: TextView, word_start: int, position: int, limit: int) -> Interval | None:
