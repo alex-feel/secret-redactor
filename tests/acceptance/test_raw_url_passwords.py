@@ -319,18 +319,83 @@ def test_a_later_parameter_whose_value_holds_an_at_sign_a_host_follows_joins_a_p
     assert Redactor(default_rules()).redact(text) == expected
 
 
-@pytest.mark.parametrize(
-    ('text', 'expected'),
-    [
-        (
-            'https://example.com/cb?next=https://a.example.com/x,amqp://user:Q2w8kLm4@h2',
-            'https://example.com/cb?next=https://a.example.com/x,amqp://user:Q2w8kLm4@h2',
-        ),
-        ('amqp://user:p/w@h1/v?next=https://a.example.com/x,amqp://user:Q2w8kLm4@h2', 'amqp://user:[redacted password 1]@h2'),
-    ],
-)
-def test_a_url_after_a_query_value_that_holds_a_url_stays_part_of_the_url_around_it(text: str, expected: str) -> None:
-    assert Redactor(default_rules()).redact(text) == expected
+QUERY_LISTS = [
+    (
+        'https://example.com/cb?scope=a,https://x.example/y&token={T}',
+        'https://example.com/cb?scope=a,https://x.example/y&token={t1}',
+    ),
+    (
+        'https://example.com/cb?scope=a;https://x.example/y&token={T}',
+        'https://example.com/cb?scope=a;https://x.example/y&token={t1}',
+    ),
+    (
+        'https://example.com/cb?scope=a,b,https://x.example/y&access_token={T}',
+        'https://example.com/cb?scope=a,b,https://x.example/y&access_token={t1}',
+    ),
+    (
+        'https://example.com/cb#scope=a,https://x.example/y&access_token={T}',
+        'https://example.com/cb#scope=a,https://x.example/y&access_token={t1}',
+    ),
+    (
+        'https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token={T}',
+        'https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token={t1}',
+    ),
+    (
+        'https://example.com/cb?next=https://a.example.com/x,amqp://user:{P}@h2.example.com',
+        'https://example.com/cb?next=https://a.example.com/x,amqp://user:{p1}@h2.example.com',
+    ),
+    (
+        'https://example.com/a?api_key={T1}&cb=https://x.example/y,https://example.org/b?api_key={T2}',
+        'https://example.com/a?api_key={k1}&cb=https://x.example/y,https://example.org/b?api_key={k2}',
+    ),
+    (
+        'https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token={T};amqp://user:{P}@h2.example.com',
+        'https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token={t1};amqp://user:{p1}@h2.example.com',
+    ),
+    (
+        'amqp://u:{P1}@h1.example.com,https://h2.example.com/cb?scope=a,https://x.example/y&token={T}',
+        'amqp://u:{p1}@h1.example.com,https://h2.example.com/cb?scope=a,https://x.example/y&token={t1}',
+    ),
+    (
+        'urls: nats://h1.example.com:5931;mongodb://:{P1}@h2.example.com/0?x=1&scope=https://s.example.com/q;'
+        'amqp://user:{P2}@h3.example.com:4001/db',
+        'urls: nats://h1.example.com:5931;mongodb://:{p1}@h2.example.com/0?x=1&scope=https://s.example.com/q;'
+        'amqp://user:{p2}@h3.example.com:4001/db',
+    ),
+    (
+        'redis://:{P1}@h1.example.com/?db=https://n.example.com/d;nats://app:{P2}@h2.example.com:9195?access_token={T1}&api_key={T2}',
+        'redis://:{p1}@h1.example.com/?db=https://n.example.com/d;nats://app:{p2}@h2.example.com:9195?access_token={t1}&api_key={k1}',
+    ),
+    (
+        'amqp://user:p/w@h1/v?next=https://a.example.com/x,amqp://user:{P2}@h2/v',
+        'amqp://user:{p1}@h1/v?next=https://a.example.com/x,amqp://user:{p2}@h2/v',
+    ),
+]
+"""Tokens whose URLs carry a `,` or `;` list in a query or fragment, with what the rules leave of them."""
+
+QUERY_LIST_FINDINGS = {
+    'p1': '[redacted password 1]',
+    'p2': '[redacted password 2]',
+    't1': '[redacted token 1]',
+    'k1': '[redacted api key 1]',
+    'k2': '[redacted api key 2]',
+}
+
+
+@pytest.mark.parametrize(('template', 'expected'), QUERY_LISTS)
+def test_every_secret_around_a_list_in_a_query_or_fragment_is_masked_and_nothing_else(template: str, expected: str) -> None:
+    rng = random.Random(SEED + 10)
+    redactor = Redactor(default_rules())
+    for _ in range(20):
+        secrets = {name: plain_password(rng) for name in ('P', 'P1', 'P2')}
+        secrets |= {name: synth.random_string(rng, synth.ALNUM, 24) for name in ('T', 'T1', 'T2')}
+        text = template.format(**secrets)
+
+        redaction = redactor.redact_with_findings(text)
+
+        check_redaction(text, redaction)
+        assert redaction.text == expected.format(**QUERY_LIST_FINDINGS), text
+        assert redactor.redact(redaction.text) == redaction.text
 
 
 @pytest.mark.parametrize(

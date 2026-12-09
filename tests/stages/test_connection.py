@@ -521,6 +521,42 @@ def test_a_list_separator_in_the_query_of_a_url_starts_no_list(separator: str) -
 @pytest.mark.parametrize(
     ('text', 'expected'),
     [
+        ('https://example.com/cb?scope=a,https://x.example/y&token=Zr4', [('Zr4', Kind.TOKEN, CredentialSource.QUERY)]),
+        (
+            'https://example.com/cb#scope=a,https://x.example/y&access_token=Zr4',
+            [('Zr4', Kind.TOKEN, CredentialSource.QUERY)],
+        ),
+        (
+            'https://example.com/cb?next=https://a.example.com/x,amqp://user:Q2w@h2.example.com',
+            [('Q2w', Kind.PASSWORD, CredentialSource.USERINFO)],
+        ),
+        (
+            'https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token=Zr4;amqp://user:Q2w@h2',
+            [('Zr4', Kind.TOKEN, CredentialSource.QUERY), ('Q2w', Kind.PASSWORD, CredentialSource.USERINFO)],
+        ),
+        (
+            'https://example.com/a?api_key=Xy7&cb=https://x.example/y,https://example.org/b?api_key=Zr4',
+            [('Xy7', Kind.API_KEY, CredentialSource.QUERY), ('Zr4', Kind.API_KEY, CredentialSource.QUERY)],
+        ),
+        (
+            'mongodb://:Xy7@h2.example.com/0?x=1&scope=https://s.example.com/q;amqp://user:Q2w@h3.example.com:4001/db',
+            [('Xy7', Kind.PASSWORD, CredentialSource.USERINFO), ('Q2w', Kind.PASSWORD, CredentialSource.USERINFO)],
+        ),
+        (
+            'amqp://user:p/w@h1/v?next=https://a.example.com/x,amqp://user:Q2w@h2/v',
+            [('p/w', Kind.PASSWORD, CredentialSource.USERINFO), ('Q2w', Kind.PASSWORD, CredentialSource.USERINFO)],
+        ),
+    ],
+)
+def test_a_separator_in_a_query_ends_the_list_item_unless_a_later_parameter_continues_that_query(
+    text: str, expected: list[tuple[str, Kind, CredentialSource]]
+) -> None:
+    assert positions(text) == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
         ('REDIS_URLS=redis://:Xy7@h1:6379/0?ssl=true,redis://:Q2w@h2:6379/0', ['Xy7', 'Q2w']),
         ('amqp://user:p/w@h1/v?x=1,amqp://user:Q2w@h2', ['p/w', 'Q2w']),
         ('amqp://u:Xy7@h1/v#x;amqp://u:a@!b/c@h2/v?y=1,amqp://u:Zr4@h3', ['Xy7', 'a@!b/c', 'Zr4']),

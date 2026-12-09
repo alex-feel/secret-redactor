@@ -488,11 +488,23 @@ def test_each_url_of_a_list_reads_its_password_pasted_as_typed_by_itself() -> No
         'https://example.com/a|https://example.org/b',
         'https://example.com/a,b;c=https://example.org/d',
         'mysql://app:Xy7@db.example.com;password=Q2w',
-        'https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y',
-        'https://example.com/cb#next=https://a.example.com/x;https://b.example.com/y',
     ],
 )
 def test_a_url_after_any_other_separator_stays_part_of_the_url_around_it(text: str) -> None:
+    assert [part[0] for part in url_parts(text)] == [text]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token=Zr4',
+        'https://example.com/cb#next=https://a.example.com/x;https://b.example.com/y&token=Zr4',
+        'https://example.com/cb?scope=a,https://x.example/y&token=Zr4',
+        'https://example.com/cb?scope=a,b;https://x.example/y,https://z.example/w&token=Zr4&state=s',
+        'https://example.com/cb?scope=a,https://x.example/y?n=1,https://z.example/w&token=Zr4',
+    ],
+)
+def test_a_separator_in_a_query_or_fragment_that_a_later_parameter_continues_ends_no_list_item(text: str) -> None:
     assert [part[0] for part in url_parts(text)] == [text]
 
 
@@ -534,3 +546,52 @@ def test_a_separator_after_a_query_or_fragment_that_holds_no_url_ends_the_list_i
     text: str, expected: list[tuple[str | None, ...]]
 ) -> None:
     assert url_parts(text) == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (
+            'https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y',
+            ['https://example.com/cb?next=https://a.example.com/x', 'https://b.example.com/y'],
+        ),
+        (
+            'https://example.com/cb?next=https://a.example.com/x,amqp://user:Q2w@h2.example.com',
+            ['https://example.com/cb?next=https://a.example.com/x', 'amqp://user:Q2w@h2.example.com'],
+        ),
+        (
+            'https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token=Zr4;amqp://user:Q2w@h2',
+            ['https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token=Zr4', 'amqp://user:Q2w@h2'],
+        ),
+        (
+            'https://example.com/a?k=1&cb=https://x.example/y,https://example.org/b?k=2',
+            ['https://example.com/a?k=1&cb=https://x.example/y', 'https://example.org/b?k=2'],
+        ),
+        (
+            'https://example.com/cb?scope=a,https://x.example/y?n=1&token=Zr4',
+            ['https://example.com/cb?scope=a', 'https://x.example/y?n=1&token=Zr4'],
+        ),
+        (
+            'https://example.com/cb?scope=a,https://x.example/y#n&token=Zr4',
+            ['https://example.com/cb?scope=a', 'https://x.example/y#n&token=Zr4'],
+        ),
+        (
+            'https://example.com/cb?scope=a,https://x.example/y&state,https://z.example/w',
+            ['https://example.com/cb?scope=a', 'https://x.example/y&state', 'https://z.example/w'],
+        ),
+        (
+            'mongodb://:Xy7@h2/0?x=1&s=https://s.example.com/q;amqp://u:Q2w@h3:4001/db',
+            ['mongodb://:Xy7@h2/0?x=1&s=https://s.example.com/q', 'amqp://u:Q2w@h3:4001/db'],
+        ),
+    ],
+)
+def test_a_separator_in_a_query_or_fragment_ends_the_list_item_unless_a_later_parameter_of_that_query_follows(
+    text: str, expected: list[str]
+) -> None:
+    assert [part[0] for part in url_parts(text)] == expected
+
+
+def test_the_cost_of_a_later_query_parameter_is_that_an_earlier_query_runs_on_to_it() -> None:
+    text = 'redis://:Xy7@h1/0?ssl=true,redis://:Q2w@h2/0,https://h3.example.com/cb?scope=a,https://x.example/y&token=Zr4'
+
+    assert [part[0] for part in url_parts(text)] == [text]

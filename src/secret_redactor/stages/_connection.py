@@ -19,6 +19,7 @@ from importlib.resources import files
 
 __all__ = [
     'PARAMETER_BOUNDARY',
+    'QUERY_PARAMETER',
     'closing_semicolon_end',
     'last_host_at',
     'parameter_boundaries',
@@ -58,7 +59,9 @@ name is documented, because otherwise it is the next parameter of the space-sepa
 """
 
 _SEMICOLON_PARAMETER = re.compile(f';(?={_SPACED_NAME})', re.ASCII)
-PARAMETER_BOUNDARY = re.compile(f'&(?={_NAME})|{_SEMICOLON_PARAMETER.pattern}', re.ASCII)
+QUERY_PARAMETER = re.compile(f'&(?={_NAME})', re.ASCII)
+"""A `&` that starts the next `name=value` parameter of a URL query."""
+PARAMETER_BOUNDARY = re.compile(f'{QUERY_PARAMETER.pattern}|{_SEMICOLON_PARAMETER.pattern}', re.ASCII)
 """A `&` or `;` that starts the next `name=value` parameter of a URL query or a connection string.
 
 After a `;` the name may hold single spaces (`_SPACED_NAME`), as in `;Initial Catalog=`,
@@ -204,9 +207,9 @@ def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None
     standard authority to `end` and no further: `TextView` passes the end of the URL's item in a list
     of URLs, the next `;` or `,` that a URL start follows, or else the end of the token piece, so the
     search passes a `;` that starts a parameter and stops at the next URL of a list. A separator in
-    a query or fragment that already holds a URL ends no item, so after such a query, as in
-    `amqp://user:p/w@h1/v?next=https://a.example.com/x,amqp://...`, the search reaches the end of
-    the token piece. When no such
+    a query or fragment that a later `&name=` of the piece continues ends no item, so before such
+    a parameter, as in `amqp://user:p/w@h1/v?next=https://a.example.com/x,https://b/y&token=...`,
+    the search reaches the first separator after it, or the end of the token piece. When no such
     `@` stands after the authority, the standard reading stands. A userinfo without a password always
     keeps the standard reading, because a version or revision follows such URLs after an `@`, as in
     `git+ssh://git@github.com:org/repo.git@v1.2`.

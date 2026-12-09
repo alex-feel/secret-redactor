@@ -260,39 +260,69 @@ def find_url(text: str, start: int, end: int) -> int | None:
         position = separator + 1
 
 
-def _list_item(text: str, url_start: int, end: int) -> tuple[int, int]:
+def _last_query_continuation(text: str, start: int, end: int) -> int:
+    """Return where the last `&` of a piece stands that can only continue a query before a list separator.
+
+    The piece is cut at every `;` or `,` that a URL start follows (`_LIST_SEPARATOR`). A `&` that
+    starts a `name=value` parameter in one of the parts after such a separator, before that part's
+    own first `?` or `#`, belongs to no query of the URL that opens the part, so it continues the
+    query or fragment that the separator before it stands in.
+
+    Args:
+        text: The text holding the piece.
+        start: The offset of the piece's first character.
+        end: The offset just past the piece.
+
+    Returns:
+        The offset of the last such `&`, or -1 when the piece holds none.
+    """
+    last = -1
+    separators = [match.start() for match in _LIST_SEPARATOR.finditer(text, start, end)]
+    for part_start, part_end in pairwise([*separators, end]):
+        for match in _connection.QUERY_PARAMETER.finditer(text, part_start, _first_of(text, '?#', part_start, part_end)):
+            last = match.start()
+    return last
+
+
+def _list_item(text: str, url_start: int, end: int, continued_until: int) -> tuple[int, int]:
     """Return where the item of a list of URLs that starts at a URL ends, and its last `@` a host follows.
 
     A token may hold a list of URLs, as in the broker list
     `amqp://user:...@h1:5672//;amqp://user:...@h2:5672//` or a comma-separated address list. The
-    first `;` or `,` that a URL start (`starts_url`) follows right after ends the item, also after a
+    first `;` or `,` that a URL start (`starts_url`) follows right after ends the item, also in a
     query or fragment of the item's URL, as in `redis://:...@h1:6379/0?ssl=true,redis://:...@h2:6379/0`,
-    unless that query or fragment, after the userinfo that `userinfo_end` reads up to the
-    separator, already holds a URL: the URLs after the separator then continue a list inside a
-    parameter value, as in
-    `https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token=...`, so the
-    item runs to `end`, and the URLs and any password after it are read as part of it. A URL after
-    any other character, such as `=`, `/`, `?` or `&` in a redirect parameter or an archive path,
-    stays part of the item around it.
+    unless that query or fragment continues after it. Whether the separator stands in a query or
+    fragment is read after the userinfo that `userinfo_end` reads up to it. The one sign that the
+    query or fragment continues is a `&` and a parameter name later in the piece, in a list item
+    before that item's own `?` or `#` (`_last_query_continuation`), because such a parameter
+    belongs to no query of its own item, as `&token=` in
+    `https://example.com/cb?scope=a,https://x.example/y&token=...` does not: the URLs between are
+    then a value of the query, and the item runs on to the first separator after the last such `&`,
+    or to `end`. A URL after any other character, such as `=`, `/`, `?` or `&` in a redirect
+    parameter or an archive path, stays part of the item around it.
 
     Args:
         text: The text holding the list.
         url_start: The offset of the first scheme character of the item's URL.
         end: The offset just past the piece holding the list.
+        continued_until: What `_last_query_continuation` returns for the piece.
 
     Returns:
         The offset of the `;` or `,` that ends the item, or `end`, and what `last_host_at` returns
         for the item from `url_start` on.
     """
     separator = _LIST_SEPARATOR.search(text, url_start, end)
-    if separator is not None:
-        item_end = separator.start()
-        host_at = _connection.last_host_at(text, url_start, item_end)
-        at = _connection.userinfo_end(text, url_start, item_end, host_at)
-        after_userinfo = max(text.index('://', url_start, item_end) + 3, at + 1)
-        if find_url(text, _first_of(text, '?#', after_userinfo, item_end), item_end) is None:
-            return item_end, host_at
-    return end, _connection.last_host_at(text, url_start, end)
+    if separator is None:
+        return end, _connection.last_host_at(text, url_start, end)
+    item_end = separator.start()
+    host_at = _connection.last_host_at(text, url_start, item_end)
+    at = _connection.userinfo_end(text, url_start, item_end, host_at)
+    after_userinfo = max(text.index('://', url_start, item_end) + 3, at + 1)
+    if item_end > continued_until or _first_of(text, '?#', after_userinfo, item_end) == item_end:
+        return item_end, host_at
+    separator = _LIST_SEPARATOR.search(text, continued_until, end)
+    item_end = end if separator is None else separator.start()
+    return item_end, _connection.last_host_at(text, url_start, item_end)
 
 
 @dataclass(frozen=True, slots=True)
@@ -476,8 +506,8 @@ class TextView:
             placeholder characters, sorted.
         urls: The URLs, sorted. A URL starts at its scheme inside a token piece (`split_markdown`)
             and runs to the end of its item in a list of URLs, which a `;` or `,` that a URL start
-            follows ends unless it stands in a query or fragment that already holds a URL
-            (`_list_item`), or to the end of the piece; a URL
+            follows ends unless it stands in a query or fragment that a later `&name=` of the piece
+            continues (`_list_item`), or to the end of the piece; a URL
             that is a connection-string parameter value ends where the next parameter starts
             (`url_value_end`).
     """
@@ -541,12 +571,15 @@ class TextView:
                 continue
             for piece_start, piece_end in split_markdown(text, token_start, token_end):
                 url_start = find_url(text, piece_start, piece_end)
+                if url_start is None:
+                    continue
+                continued_until = _last_query_continuation(text, url_start, piece_end)
                 list_start = url_start
                 item_end = host_at = -1
                 while url_start is not None:
                     opens_item = url_start >= item_end
                     if opens_item:
-                        item_end, host_at = _list_item(text, url_start, piece_end)
+                        item_end, host_at = _list_item(text, url_start, piece_end, continued_until)
                     url_end = _connection.url_value_end(
                         text, piece_start, url_start, item_end, host_at, list_start=list_start if opens_item else None
                     )
