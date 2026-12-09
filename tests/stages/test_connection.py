@@ -554,6 +554,29 @@ def test_a_separator_in_a_query_ends_the_list_item_unless_a_later_parameter_cont
     assert positions(text) == expected
 
 
+def test_a_separator_outside_a_query_ends_the_list_item_whatever_parameter_follows() -> None:
+    text = 'amqp://u:p/w@h1,amqp://u:Q2w@h2/v&x=1'
+
+    assert urls(text) == ['amqp://u:p/w@h1', 'amqp://u:Q2w@h2/v&x=1']
+    assert [position[0] for position in positions(text)] == ['p/w', 'Q2w']
+
+
+def test_the_search_for_a_later_at_sign_reaches_the_end_of_a_list_item_that_a_later_parameter_continues() -> None:
+    text = 'amqp://u:p/w@h1/v?next=https://a.example.com/x,https://b.example.com/y&to=a@h2.example.com'
+
+    assert urls(text) == [text]
+    assert positions(text) == [
+        ('p/w@h1/v?next=https://a.example.com/x,https://b.example.com/y&to=a', Kind.PASSWORD, CredentialSource.USERINFO)
+    ]
+
+
+def test_a_parameter_value_url_whose_list_item_a_later_parameter_continues_ends_at_the_parameter_after_its_userinfo() -> None:
+    text = 'A=amqp://u:p/w@h1/v?next=https://a.example.com/x,https://b.example.com/y&to=a@h2.example.com;Key=Zr4'
+
+    assert urls(text) == [text[2 : text.index(';Key')]]
+    assert assigned(text)[-1] == ('Key', 'Zr4')
+
+
 @pytest.mark.parametrize(
     ('text', 'expected'),
     [
