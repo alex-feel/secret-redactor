@@ -512,6 +512,8 @@ MEGABYTE = 1 << 20
         's://a:b@!/@h;',
         'n=s://a:b/@,s://c:d/@h;',
         ',a:',
+        's://a?,',
+        'n=s://a/,s://b/;k=v;',
         ';a:/',
         PLACEHOLDER,
     ],

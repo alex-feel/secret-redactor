@@ -237,6 +237,7 @@ def test_every_password_of_a_list_of_urls_is_masked_and_nothing_else(template: s
 
         check_redaction(text, redaction)
         assert redaction.text == redacted_list(template), text
+        assert redactor.redact(redaction.text) == redaction.text
 
 
 @pytest.mark.parametrize(
@@ -303,3 +304,20 @@ def test_a_later_parameter_whose_value_holds_an_at_sign_a_host_follows_joins_a_p
     text: str, expected: str
 ) -> None:
     assert Redactor(default_rules()).redact(text) == expected
+
+
+@pytest.mark.parametrize(
+    ('template', 'kind'),
+    [
+        ('Endpoint=sb://a.example.net/,sb://b.example.net/;SharedAccessKey={0}', 'api key'),
+        ('https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token={0}', 'token'),
+        ('https://example.com/cb?next=https://a.example.com/x;https://b.example.com/y&token={0}', 'token'),
+    ],
+)
+def test_a_secret_after_a_list_of_urls_in_a_parameter_value_or_a_query_value_is_masked(template: str, kind: str) -> None:
+    rng = random.Random(SEED + 9)
+    redactor = Redactor(default_rules())
+    for _ in range(20):
+        text = template.format(synth.random_string(rng, synth.ALNUM, 24))
+
+        assert redactor.redact(text) == template.format(f'[redacted {kind} 1]'), text

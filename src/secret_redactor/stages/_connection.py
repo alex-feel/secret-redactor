@@ -144,11 +144,15 @@ def starts_documented_parameter(text: str, start: int) -> bool:
     return _DOCUMENTED_NAME.match(text, start) is not None
 
 
-def url_value_end(text: str, piece_start: int, url_start: int, end: int, host_at: int | None = None) -> int:
+def url_value_end(
+    text: str, piece_start: int, url_start: int, end: int, host_at: int | None = None, *, list_start: int | None = None
+) -> int:
     """Return where a URL that starts inside a piece of a token ends.
 
     A URL that is the value of a parameter, with a name and `=` right before its scheme, as in
-    `Endpoint=sb://ns.example.net/;SharedAccessKey=...`, ends at the first `;` that starts the next
+    `Endpoint=sb://ns.example.net/;SharedAccessKey=...`, or an item of a list of URLs whose first URL
+    is such a value, as in `Endpoint=sb://a.example.net/,sb://b.example.net/;SharedAccessKey=...`,
+    ends at the first `;` that starts the next
     parameter after its userinfo and before its query or fragment, and a `;` that closes the
     connection string is no part of it either; the parameters after it are read as parameters. The
     userinfo ends where `userinfo_end` reads it, so a password holding `;name=`, as in
@@ -162,11 +166,14 @@ def url_value_end(text: str, piece_start: int, url_start: int, end: int, host_at
         end: The offset just past the URL's item in a list of URLs, or past the piece.
         host_at: What `last_host_at` returns for a stretch that starts at or before the URL and ends at
             `end`, when the caller reads several URLs of it.
+        list_start: The offset of the first scheme character of the first URL of the list whose item
+            the URL opens; the URL's own start when not given.
 
     Returns:
         The offset just past the URL.
     """
-    if url_start - 1 <= piece_start or text[url_start - 1] != '=' or not _is_name_character(text[url_start - 2]):
+    value_start = url_start if list_start is None else list_start
+    if value_start - 1 <= piece_start or text[value_start - 1] != '=' or not _is_name_character(text[value_start - 2]):
         return end
     after_userinfo = max(url_start, userinfo_end(text, url_start, end, host_at) + 1)
     boundary = _SEMICOLON_PARAMETER.search(text, after_userinfo, end)
@@ -195,8 +202,9 @@ def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None
     the userinfo runs to the last `@` that a host with an optional numeric port follows, the host
     running up to a `/`, `?`, `#`, `;` or `end`. The search for that `@` reaches from the end of the
     standard authority to `end` and no further: `TextView` passes the end of the URL's item in a list
-    of URLs, the next `;` or `,` that a URL start follows, or else the end of the token piece, so the
-    search passes a `;` that starts a parameter and stops only at the next URL of a list. When no such
+    of URLs, the next `;` or `,` that a URL start follows outside the URL's query and fragment, or
+    else the end of the token piece, so the search passes a `;` that starts a parameter and stops
+    only at the next URL of a list. When no such
     `@` stands after the authority, the standard reading stands. A userinfo without a password always
     keeps the standard reading, because a version or revision follows such URLs after an `@`, as in
     `git+ssh://git@github.com:org/repo.git@v1.2`.

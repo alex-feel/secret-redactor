@@ -488,6 +488,8 @@ def test_each_url_of_a_list_reads_its_password_pasted_as_typed_by_itself() -> No
         'https://example.com/a|https://example.org/b',
         'https://example.com/a,b;c=https://example.org/d',
         'mysql://app:Xy7@db.example.com;password=Q2w',
+        'redis://:Xy7@h1:6379/0?ssl=true,redis://:Q2w@h2:6379/0',
+        'https://example.com/cb#next=https://a.example.com/x;https://b.example.com/y',
     ],
 )
 def test_a_url_after_any_other_separator_stays_part_of_the_url_around_it(text: str) -> None:

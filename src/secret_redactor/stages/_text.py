@@ -260,14 +260,17 @@ def find_url(text: str, start: int, end: int) -> int | None:
         position = separator + 1
 
 
-def _list_item_end(text: str, url_start: int, end: int) -> int:
-    """Return where the item of a list of URLs that starts at a URL ends.
+def _list_item(text: str, url_start: int, end: int) -> tuple[int, int]:
+    """Return where the item of a list of URLs that starts at a URL ends, and its last `@` a host follows.
 
     A token may hold a list of URLs, as in the broker list
-    `amqp://user:...@h1:5672//;amqp://user:...@h2:5672//` or a comma-separated address list. A `;` or
-    `,` that a URL start (`starts_url`) follows right after ends the item. A URL after any other
-    character, such as `=`, `/`, `?` or `&` in a redirect parameter or an archive path, stays part of
-    the item around it.
+    `amqp://user:...@h1:5672//;amqp://user:...@h2:5672//` or a comma-separated address list. The
+    first `;` or `,` that a URL start (`starts_url`) follows right after ends the item, unless it
+    stands in the query or fragment of the item's URL, after the userinfo that `userinfo_end` reads
+    up to it: a URL there is part of a parameter value, as in
+    `https://example.com/cb?next=https://a.example.com/x,https://b.example.com/y&token=...`, so the
+    item then runs to `end`. A URL after any other character, such as `=`, `/`, `?` or `&` in a
+    redirect parameter or an archive path, stays part of the item around it.
 
     Args:
         text: The text holding the list.
@@ -275,10 +278,18 @@ def _list_item_end(text: str, url_start: int, end: int) -> int:
         end: The offset just past the piece holding the list.
 
     Returns:
-        The offset of the `;` or `,` that ends the item, or `end`.
+        The offset of the `;` or `,` that ends the item, or `end`, and what `last_host_at` returns
+        for the item from `url_start` on.
     """
     separator = _LIST_SEPARATOR.search(text, url_start, end)
-    return end if separator is None else separator.start()
+    if separator is not None:
+        item_end = separator.start()
+        host_at = _connection.last_host_at(text, url_start, item_end)
+        at = _connection.userinfo_end(text, url_start, item_end, host_at)
+        after_userinfo = max(text.index('://', url_start, item_end) + 3, at + 1)
+        if _first_of(text, '?#', after_userinfo, item_end) == item_end:
+            return item_end, host_at
+    return end, _connection.last_host_at(text, url_start, end)
 
 
 @dataclass(frozen=True, slots=True)
@@ -462,8 +473,9 @@ class TextView:
             placeholder characters, sorted.
         urls: The URLs, sorted. A URL starts at its scheme inside a token piece (`split_markdown`)
             and runs to the end of its item in a list of URLs, which a `;` or `,` that a URL start
-            follows ends, or to the end of the piece; a URL that is a connection-string parameter
-            value ends where the next parameter starts (`url_value_end`).
+            follows outside the URL's query and fragment ends, or to the end of the piece; a URL
+            that is a connection-string parameter value ends where the next parameter starts
+            (`url_value_end`).
     """
 
     __slots__ = (
@@ -525,13 +537,15 @@ class TextView:
                 continue
             for piece_start, piece_end in split_markdown(text, token_start, token_end):
                 url_start = find_url(text, piece_start, piece_end)
-                item_end = piece_start
-                host_at = -1
+                list_start = url_start
+                item_end = host_at = -1
                 while url_start is not None:
-                    if url_start >= item_end:
-                        item_end = _list_item_end(text, url_start, piece_end)
-                        host_at = _connection.last_host_at(text, url_start, item_end)
-                    url_end = _connection.url_value_end(text, piece_start, url_start, item_end, host_at)
+                    opens_item = url_start >= item_end
+                    if opens_item:
+                        item_end, host_at = _list_item(text, url_start, piece_end)
+                    url_end = _connection.url_value_end(
+                        text, piece_start, url_start, item_end, host_at, list_start=list_start if opens_item else None
+                    )
                     yield parse_url(text, url_start, url_end)
                     url_start = find_url(text, url_end, piece_end)
 

@@ -486,14 +486,42 @@ def test_the_urls_of_a_list_split_into_components_without_their_separators() -> 
     ]
 
 
-def test_a_url_after_a_list_separator_is_read_whole_when_parameters_follow_it() -> None:
-    text = 'A=amqp://u:Xy7@h1,amqp://u:Q2w@h2;Password=Zr4'
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('A=amqp://u:Xy7@h1,amqp://u:Q2w@h2;Password=Zr4', ['amqp://u:Xy7@h1', 'amqp://u:Q2w@h2']),
+        (
+            'Endpoint=sb://a.example.net/,sb://b.example.net/;SharedAccessKey=Zr4',
+            ['sb://a.example.net/', 'sb://b.example.net/'],
+        ),
+    ],
+)
+def test_every_url_of_a_list_that_is_a_parameter_value_ends_where_the_next_parameter_starts(
+    text: str, expected: list[str]
+) -> None:
+    assert urls(text) == expected
+    assert assigned(text)[-1] == (text[text.rindex(';') + 1 : text.rindex('=')], 'Zr4')
+
+
+def test_a_url_that_opens_a_piece_keeps_the_parameters_after_its_list() -> None:
+    text = 'amqp://u:Xy7@h1,amqp://u:Q2w@h2;Password=Zr4'
 
     assert urls(text) == ['amqp://u:Xy7@h1', 'amqp://u:Q2w@h2;Password=Zr4']
-    assert positions(text)[:2] == [
-        ('Xy7', Kind.PASSWORD, CredentialSource.USERINFO),
-        ('Q2w', Kind.PASSWORD, CredentialSource.USERINFO),
-    ]
+    assert [position[0] for position in positions(text)] == ['Xy7', 'Q2w', 'Zr4']
+
+
+@pytest.mark.parametrize('separator', [',', ';'])
+def test_a_list_separator_in_the_query_of_a_url_starts_no_list(separator: str) -> None:
+    text = f'https://example.com/cb?next=https://a.example.com/x{separator}https://b.example.com/y&token=Zr4'
+
+    assert urls(text) == [text]
+    assert positions(text) == [('Zr4', Kind.TOKEN, CredentialSource.QUERY)]
+
+
+def test_a_question_mark_in_a_password_pasted_as_typed_leaves_its_list_item_ending_at_the_separator() -> None:
+    text = 'amqp://user:p?w@h1:5672,amqp://user:Q2w@h2:5672'
+
+    assert urls(text) == ['amqp://user:p?w@h1:5672', 'amqp://user:Q2w@h2:5672']
 
 
 @pytest.mark.parametrize(
