@@ -110,6 +110,8 @@ def test_parse_url_password_without_a_user() -> None:
         ('mysql://app:a#b@db.example.com?ssl=true', 'a#b', 'db.example.com', None, []),
         ('mysql://app:a/b@db.example.com;user=x', 'a/b', 'db.example.com', None, []),
         ('mysql://app:a/b@db.example.com/orders?note=@!x', 'a/b', 'db.example.com', None, ['orders']),
+        ('postgresql://app:Xy/7?Q#2@db_primary:5432/orders', 'Xy/7?Q#2', 'db_primary', '5432', ['orders']),
+        ('postgresql://app:a/b@\u0431\u0434.example.com/orders', 'a/b', '\u0431\u0434.example.com', None, ['orders']),
     ],
 )
 def test_a_password_pasted_as_typed_is_read_whole_when_the_authority_cannot_be_a_host(
@@ -138,6 +140,10 @@ def test_a_password_pasted_as_typed_is_read_whole_when_the_authority_cannot_be_a
         'http://[::1]:8080/path?x=a@b.example',
         's3://bucket/key@version',
         'file:///home/user@host.example',
+        'http://mail_api:3000/send/ops@example.com',
+        'http://npm_registry:4873/@scope/pkg',
+        'https://\u0441\u0430\u0439\u0442.\u0440\u0444/u/ivan@example.org',
+        'https://\u0441\u0430\u0439\u0442.\u0440\u0444:8080/u/ivan@example.org',
     ],
 )
 def test_an_authority_that_can_be_a_host_keeps_the_standard_reading(text: str) -> None:
@@ -377,3 +383,13 @@ def test_an_at_sign_in_the_parameters_after_a_host_is_no_userinfo(text: str, sta
     assert (url.user, url.password) == (None, None)
     assert url.host is not None
     assert texts(text, [url.host]) == ['db.example.com']
+
+
+def test_an_at_sign_in_the_parameters_after_a_host_name_with_an_underscore_is_no_userinfo() -> None:
+    text = 'jdbc:sqlserver://db_primary:1433;user=app;password=Xy7@c9Q2kL;encrypt=true'
+    url = parse_url(text, 5, len(text))
+
+    assert (url.user, url.password) == (None, None)
+    assert url.host is not None
+    assert url.port is not None
+    assert texts(text, [url.host, url.port]) == ['db_primary', '1433']

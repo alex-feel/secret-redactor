@@ -83,9 +83,31 @@ def test_a_password_pasted_as_typed_is_masked_whole_and_nothing_else(context: st
         'http://[::1]/@x',
         'http://[::1]:8080/path?x=a@b.example',
         's3://bucket/key@version',
+        'http://mail_api:3000/send/ops@example.com',
+        'http://npm_registry:4873/@scope/pkg',
+        'https://\u0441\u0430\u0439\u0442.\u0440\u0444:8080/u/ivan@example.org',
     ],
 )
 def test_an_ordinary_url_with_an_at_sign_after_its_host_gets_no_finding(url: str) -> None:
     redactor = Redactor(default_rules())
 
     assert redactor.find(f'see {url} for details') == ()
+
+
+@pytest.mark.parametrize('host', ['db_primary', '\u0431\u0434.example.com'])
+def test_a_password_pasted_as_typed_before_a_host_name_with_an_underscore_or_letters_beyond_ascii_is_masked_whole(
+    host: str,
+) -> None:
+    redactor = Redactor(default_rules())
+    for password in generated_passwords():
+        head, tail = 'DATABASE_URL=postgresql://app:', f'@{host}:5432/orders'
+
+        assert redactor.redact(head + password + tail) == f'{head}[redacted password 1]{tail}', password
+
+
+def test_a_password_holding_an_at_sign_after_a_host_name_with_an_underscore_is_masked_alone() -> None:
+    rng = random.Random(SEED + 2)
+    password = synth.random_string(rng, synth.ALNUM, 6) + '@' + synth.random_string(rng, synth.ALNUM, 9)
+    head, tail = 'jdbc:sqlserver://db_primary:1433;databaseName=orders;user=app;password=', ';encrypt=true'
+
+    assert Redactor(default_rules()).redact(head + password + tail) == f'{head}[redacted password 1]{tail}'

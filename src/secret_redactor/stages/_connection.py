@@ -68,8 +68,13 @@ _HOST_LIST = re.compile(f'(?<![^\\s`"\'=])[A-Za-z0-9][A-Za-z0-9.:,-]*:[0-9]+(?=,
 """The `host:port` list that opens the Redis client form, at the start of a token or after `=`."""
 
 _COMMA_PARAMETER = re.compile(f',(?={_NAME})', re.ASCII)
-_HOST_AND_PORT = re.compile(r'(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?', re.ASCII)
-"""A host name or a bracketed IPv6 address with an optional numeric port."""
+_HOST_AND_PORT = re.compile(r'(?:[\w.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?')
+"""A host name or a bracketed IPv6 address with an optional numeric port.
+
+A host name is made of letters, digits, `_`, `.` and `-`, letters beyond ASCII included, because the
+URL standard admits `_` in a host, as in the service names of container networks (`db_primary`),
+and internationalized domain names are written in the letters of their own script.
+"""
 _TOKEN_STOP = re.compile(r'[\s`"\']')
 _TOKEN_STOPS = '`"\''
 
