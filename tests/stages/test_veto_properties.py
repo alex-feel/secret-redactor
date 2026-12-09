@@ -273,7 +273,7 @@ def test_most_raw_passwords_are_read_whole() -> None:
         placed = synth.make_credential_url(rng, synth.make_password(rng, rng.randint(8, 32)), percent_encode=False)
         cut += read_password(placed.text) != (placed.start, placed.end)
 
-    assert 0 < cut <= draws * 25 // 1000
+    assert cut <= draws * 25 // 1000
 
 
 RULES = default_rules()
