@@ -190,6 +190,10 @@ def test_the_words_that_could_continue_the_name_after_the_placeholder_up_to_its_
         ('X;h ## lower=v', False, 'to the unknown word'),
         ('X;A B C ## D=v', False, 'to the unknown word'),
         ('X;##', False, 'to the unknown word'),
+        ('X;allow ## local=v', False, 'to the unknown word'),
+        ('X;allow ## local infile=v', False, 'past the equals sign'),
+        ('X;h  ## Source=v', False, 'nowhere'),
+        ('X; h ## Source=v', False, 'nowhere'),
         ('X;A b ## C=v', False, 'nowhere'),
         ('X;h=1 ## C=v', False, 'nowhere'),
     ],
@@ -213,6 +217,14 @@ def test_a_placeholder_is_a_hard_end_for_the_name_whatever_its_form() -> None:
 
     assert not is_open(text, 'Pass=chae', form)
     assert is_open(text, 'Pass=chae', DEFAULT_PLACEHOLDER)
+
+
+def test_a_semicolon_inside_a_placeholder_starts_no_name() -> None:
+    form = PlaceholderFormat('<{kind}#{n};')
+    text = f'ab {form.render("token", 1)}Data {form.render("token", 2)}'
+
+    assert is_open(text, 'ab', form)
+    assert not is_open(text, 'Data', form)
 
 
 def test_a_text_without_placeholders_closes_no_semicolon_token() -> None:
