@@ -154,6 +154,7 @@ def test_an_authority_that_can_be_a_host_keeps_the_standard_reading(text: str) -
     [
         ('postgresql://app:123/ab@db.example.com:5432/orders', 'app', '123'),
         ('postgresql://app:/ab@db.example.com/orders', 'db.example.com', None),
+        ('postgresql://app:9;gx=T7u@db.example.com:5432/orders', 'app', '9'),
     ],
 )
 def test_the_costs_of_reading_a_password_pasted_as_typed(text: str, host: str, port: str | None) -> None:
@@ -358,15 +359,6 @@ def test_url_lookup_by_offset() -> None:
     assert view.url_containing(view.urls[0].end) is None
 
 
-def test_parameters_after_a_host_end_the_userinfo_only_in_a_jdbc_url() -> None:
-    text = 'postgresql://app:9;gx=T7u@db.example.com:5432/orders'
-    url = parse_url(text, 0, len(text))
-
-    assert url.password is not None
-    assert url.host is not None
-    assert texts(text, [url.password, url.host]) == ['9;gx=T7u', 'db.example.com']
-
-
 @pytest.mark.parametrize(
     ('text', 'start'),
     [
@@ -375,9 +367,11 @@ def test_parameters_after_a_host_end_the_userinfo_only_in_a_jdbc_url() -> None:
         ('JDBC:sqlserver://db.example.com:1433;user=app;password=Xy7@c9Q2kL', 5),
         ('jdbc:sqlserver://db.example.com:1433;user=app;password=Xy7@c9Q2kL', 0),
         ('jdbc:sqlserver://db.example.com:1433;user=app;password=Xy/7@c9Q2kL.example.net', 5),
+        ('redis://db.example.com:6380;password=Xy7@c9Q2kL', 0),
+        ('sqlserver://db.example.com;password=Xy/7@c9Q2kL.example.net', 0),
     ],
 )
-def test_an_at_sign_in_the_parameters_of_a_jdbc_url_is_no_userinfo(text: str, start: int) -> None:
+def test_an_at_sign_in_the_parameters_after_a_host_is_no_userinfo(text: str, start: int) -> None:
     url = parse_url(text, start, len(text))
 
     assert (url.user, url.password) == (None, None)

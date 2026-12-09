@@ -125,6 +125,7 @@ def test_a_token_of_two_parameters_otherwise_reads_as_one_assignment() -> None:
         ('password=Xy7#mQ2;HOST=db.example.com', ['Xy7#mQ2', 'db.example.com']),
         ('Server=db;Port=Xy7#mQ2', ['db', 'Xy7#mQ2']),
         ('AccountKey=ab+c/d=;EndpointSuffix=core.example.net', ['ab+c/d=', 'core.example.net']),
+        ('server=db.example.com;port=3306;user id=app', ['db.example.com', '3306', 'user', 'app']),
     ],
 )
 def test_a_token_of_two_parameters_whose_second_is_a_documented_name_is_a_connection_string(

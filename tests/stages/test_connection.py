@@ -340,3 +340,10 @@ def test_a_query_after_a_userinfo_holding_a_question_mark_keeps_its_semicolons()
     text = 'Url=postgres://app:Xy?7;Ab=c@db.example.com/orders?a=1;b=2'
 
     assert urls(text) == [text[len('Url=') :]]
+
+
+def test_an_at_sign_in_a_parameter_after_the_host_of_a_url_value_is_no_userinfo() -> None:
+    text = 'Url=redis://cache.example.net:6380;Password=Xy7@pw9Qk2'
+
+    assert urls(text) == ['redis://cache.example.net:6380']
+    assert positions(text) == [('Xy7@pw9Qk2', Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]

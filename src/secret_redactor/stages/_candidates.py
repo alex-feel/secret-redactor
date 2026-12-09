@@ -29,9 +29,9 @@ when a `,` in it starts a parameter of the Redis client form, when a `;` in it s
 whose name has several capitalized words, as `;Initial Catalog=` does, when it continues a name of
 several words from the token before it, or when it opens with a parameter name and `=` (or with
 the `};` that ends a braced value) and one of these holds: two `;` in it start parameters; one `;`
-starts a parameter whose name names a secret, as `;Password=` does; or one `;` that is the piece's
-only boundary starts a parameter whose name a client library documents, as `;Server=` or
-`;initial catalog=` does. A lowercase name of several words counts only by that last clause.
+starts a parameter whose name names a secret, as `;Password=` does; or every boundary of the piece
+is a `;` before a name a client library documents, as `;Server=` or `;initial catalog=` is. A
+lowercase name of several words counts only by that last clause.
 Generated passwords hold `;`, `&`, letters and `=`, so any other piece is read as one value: a
 token of two parameters whose second name is neither documented nor secret-naming, or whose first
 value holds a `&` that starts a parameter, reads as an assignment whose value runs to the end of the
@@ -244,7 +244,7 @@ def _connection_boundaries(
     semicolons = sum(text[offset] == ';' and _SPACED_PARAMETER.match(text, offset) is None for offset in boundaries)
     if semicolons >= 2 or (semicolons == 1 and any(_names_secret(text, offset + 1, naming_words) for offset in boundaries)):
         return boundaries
-    if len(boundaries) == 1 and text[boundaries[0]] == ';' and starts_documented_parameter(text, boundaries[0] + 1):
+    if boundaries and all(text[offset] == ';' and starts_documented_parameter(text, offset + 1) for offset in boundaries):
         return boundaries
     return None
 

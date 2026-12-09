@@ -39,6 +39,11 @@ FORMS = {
         'multipleactiveresultsets=True;application name=EntityFramework',
         'password',
     ),
+    'lowercase names first token': (
+        'server=db.example.com;port=3306;user id=app;password={password};sslmode=Required',
+        'password',
+    ),
+    'url value with parameters after its host': ('Url=redis://cache.example.net:6380;Password={password}', 'password'),
     'redis': ('cache.example.net:6380,password={password},ssl=True,abortConnect=False', 'password'),
     'libpq': ('host=db.example.com port=5432 dbname=orders user=app password={password}', 'password'),
     'jdbc query': ('jdbc:postgresql://db.example.com:5432/orders?user=app&password={password}', 'password'),
