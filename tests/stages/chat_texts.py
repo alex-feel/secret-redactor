@@ -206,6 +206,7 @@ CONNECTION_STRINGS = (
     'Data Source=db.example.com,1433;Initial Catalog=orders;User ID=app;Password={secret};TrustServerCertificate=True',
     'data source=db.example.com,1433;initial catalog=orders;user id=app;password={secret};application name=EntityFramework',
     'Password={secret};Server=db.example.com',
+    'Password={secret}',
     'cache.example.net:6380,password={secret},ssl=True,abortConnect=False',
     'host=db.example.com port=5432 dbname=orders user=app password={secret}',
     'jdbc:sqlserver://db.example.com:1433;databaseName=orders;user=app;password={secret};',

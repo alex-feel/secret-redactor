@@ -56,6 +56,7 @@ from dataclasses import dataclass
 
 from secret_redactor._intervals import Interval
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._connection import PASSWORD_PARAMETER
 from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._connection import equals_behind_replaced_text
 from secret_redactor.stages._connection import starts_capitalized_spaced_name
@@ -222,12 +223,24 @@ def _pieces(text: str, start: int, end: int, links: dict[int, int]) -> tuple[lis
 
 
 def _candidate(text: str, start: int, end: int) -> Candidate:
+    """Read a piece as a candidate, with its value when it opens with an assignment.
+
+    A connection-string password parameter, as `password=` is in the libpq form or alone, ends its
+    value where a connection-string value ends: the `;` that closes the string is no part of the
+    value or of the piece.
+
+    Returns:
+        The candidate.
+    """
     split = split_assignment(text, start, end)
     if split is None:
         return Candidate((start, end), None, empty_value=False)
     value_start, value_end = split[1]
     if value_start == value_end:
         return Candidate((start, end), None, empty_value=True)
+    if PASSWORD_PARAMETER.match(text, split[0][0], value_start) is not None:
+        value_end = closing_semicolon_end(text, value_start, value_end)
+        end = min(end, value_end)
     return Candidate((start, end), (value_start, value_end), empty_value=False)
 
 
@@ -393,8 +406,10 @@ def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[Toke
     separator as its value, so a rule can score the value and the whole piece separately. A piece
     that is a connection string gives the value of each of its parameters as a piece of its own,
     without the `;` that closes the connection string, and a parameter whose value is a URL gives
-    nothing. A candidate that opens with a stand-in that holds spaces, as `<your api key>` does, runs
-    to its closing bracket on the same line (`TextView.stand_in_end`), so it is tested whole. The
+    nothing. A `password=` or `pwd=` piece, as in the libpq form or alone, leaves out that `;` too,
+    so every rule ends its value where `UrlCredentials` does. A candidate that opens with a stand-in
+    that holds spaces, as `<your api key>` does, runs to its closing bracket on the same line
+    (`TextView.stand_in_end`), so it is tested whole. The
     tokens inside any stand-in that holds spaces (`TextView.stand_ins`) give no candidate, and the
     rest of a token that such a stand-in closes inside is read as a token of its own. A token that
     a placeholder borders gives no candidate (`ClosedTokens`), though a parameter name of several

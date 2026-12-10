@@ -273,11 +273,9 @@ def test_the_default_rules_mask_the_secret_of_a_connection_string_and_keep_every
     before: str, seed: int, after: str, wrap: str
 ) -> None:
     connection, template, secret = make_connection_string(seed)
-    # A `;` goes only after a string that ends in a parameter other than its secret. Right after the
-    # secret, the templates that end in `;` already hold the one that closes the string, and after
-    # a parameter that is a token of its own a `;` is a sentence mark, which `Entropy` takes into a
-    # value one character short of its length bound.
-    if wrap == '{};' and connection.endswith((';', secret)):
+    # A `;` closes the string, after its secret or after another parameter, unless the template ends
+    # in the `;` that closes it already.
+    if wrap == '{};' and connection.endswith(';'):
         wrap = '{}'
     text = f'{before}\n{wrap.format(connection)}\n{after}'
     redactor = REDACTORS['default rules']

@@ -27,6 +27,7 @@ from types import MappingProxyType
 
 from secret_redactor._intervals import Interval
 from secret_redactor._types import Kind
+from secret_redactor.stages._connection import PASSWORD_PARAMETER
 from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import split_assignment
@@ -81,9 +82,6 @@ _NAMED_HEADER = re.compile(
     _HEADER_START + '(?P<name>' + '|'.join(re.escape(name) for name in CREDENTIAL_HEADERS) + ')' + _HEADER_SEPARATOR,
     re.ASCII | re.IGNORECASE,
 )
-_CONNECTION_PASSWORD = re.compile(r'(?:user password|password|pwd)=', re.ASCII | re.IGNORECASE)
-"""A connection-string password parameter name; it counts after `;` (ODBC, ADO, JDBC) or at a token start (libpq)."""
-
 _SEPARATOR = re.compile('[;,]')
 _CONNECTION_SEPARATORS = ';,'
 """The characters that separate connection-string parameters: `;`, and `,` in the Redis client form."""
@@ -239,7 +237,7 @@ def _connection_positions(view: TextView) -> Iterator[CredentialPosition]:
     anchors = [start for start, _ in view.tokens]
     anchors += [match.end() for match in _SEPARATOR.finditer(text) if _separates_parameters(view, match.start())]
     for anchor in anchors:
-        match = _CONNECTION_PASSWORD.match(text, anchor)
+        match = PASSWORD_PARAMETER.match(text, anchor)
         if match is None or view.overlaps_placeholder(*match.span()):
             continue
         start, end = connection_value(view, match.end())
@@ -406,7 +404,7 @@ def assigned_value(view: TextView, name: Interval, start: int) -> Interval:
             and _separates_parameters(view, name_start - 1)
         )
         or (boundary is not None and text[boundary] in _CONNECTION_SEPARATORS)
-        or _CONNECTION_PASSWORD.match(text, name_start, start) is not None
+        or PASSWORD_PARAMETER.match(text, name_start, start) is not None
     ):
         return connection_value(view, start)
     return value
