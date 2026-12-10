@@ -259,6 +259,16 @@ def test_a_parameter_value_is_scored_without_the_semicolon_that_closes_the_conne
     assert found(f'Server=db.example.com;Uid=app;Pwd={SECRET[:32]};') == [SECRET[:32]]
 
 
+@pytest.mark.parametrize('prefix', ['host=db.example.com password=', 'Password=', 'pwd='])
+def test_a_password_parameter_of_its_own_token_is_scored_without_the_semicolon_that_closes_it(prefix: str) -> None:
+    assert found(f'{prefix}{SECRET[:31]}; next') == [SECRET[:31]]
+    assert found(f'{prefix}{SECRET[:32]};') == [SECRET[:32]]
+
+
+def test_any_other_assignment_keeps_its_closing_semicolon() -> None:
+    assert found(f'export DB_PASSWORD={SECRET[:31]};') == [f'{SECRET[:31]};']
+
+
 @pytest.mark.parametrize('name', ['h [redacted token 1]', '[redacted token 1]', 'h So[redacted token 1] Info'])
 def test_the_token_that_would_hold_the_equals_sign_of_a_name_running_through_a_placeholder_is_not_scored(name: str) -> None:
     text = f'Pass=abc;{name} Source={SHORT}Xy7z9Q'
