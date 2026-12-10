@@ -9,6 +9,7 @@ Every offset is a code-point offset into the text, and every interval `(start, e
 
 import re
 from collections.abc import Iterator
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 
@@ -292,6 +293,52 @@ def parse_url(text: str, start: int, end: int) -> Url:
         fragment=fragment,
         fragment_parameters=fragment_parameters,
     )
+
+
+PASSWORD_LETTER = 'x'
+"""The letter that `write_as_passwords` writes a placeholder as."""
+
+
+def placeholders_between_colon_and_at(text: str, placeholders: Sequence[Interval]) -> tuple[Interval, ...]:
+    """Return the placeholders that stand right after a `:` and right before an `@`.
+
+    After a first pass, a URL whose userinfo password was replaced reads `scheme://user:` before the
+    placeholder and `@host...` after it, so only such a placeholder can stand for a URL password.
+
+    Args:
+        text: The text.
+        placeholders: The placeholders in the text, sorted.
+
+    Returns:
+        Those placeholders, sorted.
+    """
+    return tuple(
+        (start, end)
+        for start, end in placeholders
+        if start > 0 and text[start - 1] == ':' and end < len(text) and text[end] == '@'
+    )
+
+
+def write_as_passwords(text: str, placeholders: Sequence[Interval]) -> str:
+    """Write placeholders as passwords of letters, each as long as the placeholder.
+
+    A run of letters is a password as plain as one can be, so the URL reading reads a URL whose
+    password was replaced as it reads the raw URL, and every offset stays where it was.
+
+    Args:
+        text: The text.
+        placeholders: The placeholders to write, sorted.
+
+    Returns:
+        The text with those placeholders written as letters.
+    """
+    parts: list[str] = []
+    position = 0
+    for start, end in placeholders:
+        parts.extend((text[position:start], PASSWORD_LETTER * (end - start)))
+        position = end
+    parts.append(text[position:])
+    return ''.join(parts)
 
 
 def urls_in_piece(text: str, start: int, end: int) -> Iterator[Url]:

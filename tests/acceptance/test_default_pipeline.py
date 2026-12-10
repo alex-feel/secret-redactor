@@ -49,7 +49,7 @@ def whole_password(rng: random.Random) -> str:
             return password
 
 
-SECOND_PASS_CHANGING = frozenset({'url-userinfo', 'connection-string', 'private-key'})
+SECOND_PASS_CHANGING = frozenset({'connection-string', 'private-key'})
 """The generated categories in which a second pass of the default pipeline changed texts when measured."""
 
 
@@ -163,10 +163,10 @@ def test_default_pipeline_second_pass_returned_its_input_on_the_measured_generat
     """Pin a measurement, not a promise: on these generated texts a second pass changed nothing.
 
     The categories left out are those where a measurement over the benchmark's generated cases saw a
-    second pass change texts. In a URL whose userinfo password was replaced, the model flags the host,
-    port and path glued behind the placeholder, which the allowlist leaves unmarked in a token that a
-    placeholder borders. In a few connection strings and key blocks, the model flags a number, such
-    as a port, that it left alone on the first pass.
+    second pass change texts: in a few connection strings and key blocks, the model flags a number,
+    such as a port, that it left alone on the first pass. URLs whose userinfo password was replaced
+    are kept: the model flags the host, port and path glued behind the placeholder, and the allowlist
+    reads such a URL as it reads the raw one and vetoes them.
     """
     with Redactor.default(model_dir) as redactor:
         for text in short_cases(exclude=SECOND_PASS_CHANGING):

@@ -12,6 +12,9 @@ from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Redaction
 from secret_redactor._types import Span
 
+_TOKEN_STOP = re.compile(r'[\s`"\']')
+"""A character that ends a token: whitespace, a backtick or a quote."""
+
 
 def check_redaction(
     text: str, redaction: Redaction, *, min_repeat_length: int = 4, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER
@@ -167,3 +170,31 @@ class FormattedFakeStage(FakeStage):
         """
         super().__init__(name, values=values)
         self.placeholder = placeholder
+
+
+def tails_behind_placeholders(placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER) -> FakeStage:
+    """Make a model stand-in that flags the run of token characters behind every placeholder.
+
+    A model reads context, and after a first pass it may flag what stands glued behind a placeholder,
+    as the host and path of a URL whose password was replaced.
+
+    Args:
+        placeholder: The placeholder form whose placeholders the stand-in finds.
+
+    Returns:
+        A stage named `model` that reports, for each placeholder, the text from its end to the next
+        whitespace, backtick, quote or placeholder, when that text is not empty.
+    """
+
+    def flag(text: str) -> list[Span]:
+        found = list(placeholder.finditer(text))
+        starts = [start for start, _, _, _ in found]
+        spans: list[Span] = []
+        for _, end, _, _ in found:
+            stop = _TOKEN_STOP.search(text, end)
+            limit = min([len(text) if stop is None else stop.start(), *(start for start in starts if start >= end)])
+            if end < limit:
+                spans.append(Span(end, limit, 'secret'))
+        return spans
+
+    return FakeStage('model', find=flag)

@@ -12,11 +12,13 @@ reports either.
 """
 
 import re
+from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Sequence
 from itertools import pairwise
 
 from secret_redactor._intervals import Interval
+from secret_redactor._intervals import intersect
 from secret_redactor._intervals import subtract
 from secret_redactor._intervals import union
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
@@ -40,6 +42,7 @@ from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import is_word
 from secret_redactor.stages._text import split_markdown
 from secret_redactor.stages._text import strip_trailing_mark
+from secret_redactor.stages._text import urls_behind_password_placeholders
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import starts_url
 from secret_redactor.stages.key_values import KeyValues
@@ -115,7 +118,9 @@ class Allowlist:
       `;` or `,` that joins the URLs of a list; a user made only of letters joined by `-`, `_` or
       `.`, such as `deploy`, is marked too, while any other user, the password, the values of
       connection parameters such as `;user=app` and the values of credential-named parameters are
-      never marked;
+      never marked; a URL whose userinfo password is a placeholder, as a first pass leaves it, is
+      read as the raw URL is, so its host, port, path and parameters behind the placeholder are
+      marked the same way;
     - `hex id`: a token of 32, 40 or 64 hexadecimal digits, set apart only by brackets around it and
       one trailing sentence mark, such as a commit id;
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
@@ -193,22 +198,53 @@ class Allowlist:
             The marked regions, sorted by start, each cut down by the exclusions.
         """
         view = TextView(text, self.placeholder)
-        separators = _list_separators(view)
-        urls = union([*((url.start, url.end) for url in view.urls), *separators])
-        excluded = union(
+        excluded = self._excluded(view)
+        spans = [
+            Span(start, end, kind)
+            for region, kind in self._regions(view, _list_separators(view))
+            for start, end in subtract(region, excluded)
+        ]
+        spans += (Span(start, end, URL_PART) for start, end in self._behind_password_placeholders(view))
+        return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
+
+    def _excluded(self, view: TextView) -> list[Interval]:
+        """Return the characters of a text that are never marked, merged and sorted."""
+        urls = union([*((url.start, url.end) for url in view.urls), *_list_separators(view)])
+        return union(
             [
                 *((position.start, position.end) for position in credential_positions(view)),
                 *(part for assignment in assignments(view) for part in self._assigned_value(view, assignment, urls)),
-                *((span.start, span.end) for span in self._token_shape_stage.matches(text)),
+                *((span.start, span.end) for span in self._token_shape_stage.matches(view.text)),
                 *((value.start, value.end) for value in self._naming_values.find(view)),
             ]
         )
-        spans = [
-            Span(start, end, kind)
-            for (region_start, region_end), kind in self._regions(view, separators)
-            for start, end in subtract((region_start, region_end), excluded)
+
+    def _behind_password_placeholders(self, view: TextView) -> list[Interval]:
+        """Return what the stage marks behind the password of every URL whose userinfo password is a placeholder.
+
+        A placeholder ends a token, so the text behind it is read as no URL, and its exclusions as
+        those of a token that holds no URL: a query parameter there reads as an assignment whose
+        value runs on into the next URL of a list. The marks returned are those the stage makes in
+        the text with each such placeholder written as a password of letters
+        (`urls_behind_password_placeholders`), cut down by the exclusions of that text, inside each
+        such URL and the list separator after it, so those URLs are marked exactly as the raw URLs
+        are and no other part of the text is read differently.
+        """
+        raw, urls = urls_behind_password_placeholders(view, self.placeholder)
+        if not urls:
+            return []
+        separators = _list_separators(raw)
+        ends = {url.end for url in urls}
+        extents = union(
+            [
+                *((url.start, url.end) for url in urls),
+                *(separator for separator in separators if separator[0] in ends),
+            ]
+        )
+        parts = [
+            part for region, kind in self._regions(raw, separators) if kind == URL_PART for part in intersect(region, extents)
         ]
-        return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
+        return _subtract_all(parts, self._excluded(raw))
 
     def _assigned_value(self, view: TextView, assignment: Assignment, urls: list[Interval]) -> list[Interval]:
         """Return the parts of an assigned value that are never marked.
@@ -261,6 +297,10 @@ class Allowlist:
 
     def _names_credential(self, name: str) -> bool:
         return credential_parameter_kind(name) is not None or self._key_values.name_kind(name) is not None
+
+
+def _subtract_all(parts: Iterable[Interval], removed: Sequence[Interval]) -> list[Interval]:
+    return [piece for part in parts for piece in subtract(part, removed)]
 
 
 def _list_separators(view: TextView) -> list[Interval]:

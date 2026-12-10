@@ -1,8 +1,12 @@
-"""Acceptance test of a model's findings vetoed by the built-in allowlist, through the public API."""
+"""Acceptance tests of a model's findings vetoed by the built-in allowlist, through the public API."""
 
 import random
+from pathlib import Path
+
+import pytest
 
 from benchmark import synth
+from benchmark.generate import generate
 from secret_redactor import Kind
 from secret_redactor import Redactor
 from secret_redactor import veto
@@ -74,3 +78,25 @@ def test_a_rule_finding_survives_the_veto_of_the_model_step() -> None:
 
     assert redaction.text == text.replace(value, '[redacted token 1]')
     assert [finding.stages for finding in redaction.findings] == [('keywords',)]
+
+
+URL_USERINFO_CASES = 40
+"""How many short generated url-userinfo cases the model test redacts twice."""
+
+
+@pytest.mark.model
+def test_a_second_pass_of_the_default_redactor_keeps_generated_urls_behind_a_redacted_password(model_dir: Path) -> None:
+    """Pin what a second pass does to a URL whose password the first pass replaced.
+
+    The model flags the host, port and path glued behind such a placeholder on the second pass; the
+    allowlist reads that URL as it reads the raw URL and vetoes them, so the second pass returns its
+    input on these generated texts.
+    """
+    cases = [case.text for case in generate() if case.category == 'url-userinfo' and len(case.text) <= 300]
+    with Redactor.default(model_dir) as redactor:
+        firsts = [redactor.redact(text) for text in cases[:URL_USERINFO_CASES]]
+        for first in firsts:
+            assert redactor.redact(first) == first
+
+    assert len(firsts) == URL_USERINFO_CASES
+    assert all(':[redacted password ' in first for first in firsts)
