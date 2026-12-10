@@ -1,0 +1,197 @@
+"""The README opens with the logo, links to pages that exist, and its Python examples run as written.
+
+The examples write `...` for every secret value and name the model directory `models/pii-large`. The
+test runs them in order in one namespace, with the test model directory in place of that name and a
+generated password in place of each `...`, and checks the text each example leaves in `clean`.
+"""
+
+import random
+import re
+import subprocess
+import sys
+import tomllib
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+
+from benchmark import synth
+from secret_redactor import Redactor
+from secret_redactor import RedactorClosedError
+
+ROOT = Path(__file__).resolve().parents[2]
+README = ROOT / 'README.md'
+SECURITY = ROOT / 'SECURITY.md'
+IMAGES = ROOT / '.github' / 'images'
+RAW = 'https://raw.githubusercontent.com/alex-feel/secret-redactor/main/.github/images'
+LOGO_BLOCK = (
+    '<h1 align="center">\n'
+    '  <picture>\n'
+    f'    <source media="(prefers-color-scheme: dark)" srcset="{RAW}/banner-dark.svg">\n'
+    f'    <img alt="secret-redactor" src="{RAW}/banner.svg" width="600">\n'
+    '  </picture>\n'
+    '</h1>\n'
+)
+SVG_ROOT = '{http://www.w3.org/2000/svg}svg'
+DOCUMENTED_MODEL_DIR = 'models/pii-large'
+FENCE = re.compile(r'^```(\w*)\n(.*?)^```$', re.MULTILINE | re.DOTALL)
+LINK = re.compile(r'\]\(([^)\s]+)\)')
+HEADING = re.compile(r'^#+ (.+)$', re.MULTILINE)
+RESULT = re.compile(r'the staging password is `(.+)`, rotate it')
+SEED = 20261210
+
+
+def python_blocks(page: str) -> list[str]:
+    """Return the code of every fenced Python block of a page, in page order.
+
+    Returns:
+        The code of each block whose fence names Python.
+    """
+    return [match[2] for match in FENCE.finditer(page) if match[1] == 'python']
+
+
+def without_fences(page: str) -> str:
+    return FENCE.sub('', page)
+
+
+def anchor(heading: str) -> str:
+    """Return the anchor GitHub gives a heading.
+
+    Returns:
+        The heading lowercased, with every character other than a letter, digit, space or hyphen
+        dropped and each space turned into a hyphen.
+    """
+    kept = ''.join(char for char in heading.lower() if char.isalnum() or char in ' -')
+    return kept.replace(' ', '-')
+
+
+def relative_links(path: Path) -> list[str]:
+    return [target for target in LINK.findall(without_fences(path.read_text(encoding='utf-8'))) if '://' not in target]
+
+
+def make_value(rng: random.Random) -> str:
+    """Return a password of letters and digits that holds both.
+
+    A value after a naming word made of letters alone reads as a word, which the rules leave to the
+    model, so every drawn value holds a letter and a digit.
+
+    Returns:
+        Sixteen random letters and digits with at least one of each.
+    """
+    return synth.random_string(rng, synth.LETTERS, 1) + synth.random_string(rng, synth.ALNUM, 14) + rng.choice(synth.DIGITS)
+
+
+def replacement(clean: object, value: str) -> str:
+    """Return what took the place of the generated password in an example's result.
+
+    Returns:
+        The text between the backticks of the result, which must not hold the password.
+    """
+    assert isinstance(clean, str)
+    assert value not in clean
+    match = RESULT.fullmatch(clean)
+    assert match is not None, clean
+    return match[1]
+
+
+def test_readme_opens_with_the_logo_block_and_no_heading_above_it() -> None:
+    page = README.read_text(encoding='utf-8')
+
+    assert page.startswith(LOGO_BLOCK + '\n')
+    first_prose = page[len(LOGO_BLOCK) + 1 :].split('\n', 1)[0]
+    assert first_prose.strip()
+    assert not first_prose.startswith(('#', '<'))
+    assert '\n# ' not in without_fences(page)
+
+
+@pytest.mark.parametrize('name', ['banner.svg', 'banner-dark.svg'])
+def test_logo_file_is_an_svg_with_a_view_box(name: str) -> None:
+    data = (IMAGES / name).read_bytes()
+
+    root = ET.fromstring(data)
+
+    assert root.tag == SVG_ROOT
+    assert len(root.get('viewBox', '').split()) == 4
+    assert b'\r' not in data
+
+
+@pytest.mark.parametrize('page', [README, SECURITY], ids=['readme', 'security'])
+def test_every_relative_link_names_a_file_and_heading_that_exist(page: Path) -> None:
+    links = relative_links(page)
+
+    assert links
+    for target in links:
+        file_part, _, fragment = target.partition('#')
+        linked = (page.parent / file_part).resolve() if file_part else page
+        assert linked.is_file(), target
+        if fragment:
+            headings = HEADING.findall(without_fences(linked.read_text(encoding='utf-8')))
+            assert fragment in {anchor(heading) for heading in headings}, target
+
+
+def test_readme_links_every_docs_page_the_results_table_and_the_policies() -> None:
+    links = relative_links(README)
+    linked = {(ROOT / target.partition('#')[0]).resolve() for target in links}
+
+    pages = sorted((ROOT / 'docs').glob('*.md'))
+    assert pages
+    for page in pages:
+        assert page.resolve() in linked, page.name
+    for name in ('benchmark/results.md', 'SECURITY.md', 'CONTRIBUTING.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md'):
+        assert (ROOT / name).resolve() in linked, name
+    assert 'docs/models.md#the-download-timeout' in links
+
+
+def test_readme_names_every_extra_the_package_declares() -> None:
+    extras = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']['optional-dependencies']
+    page = README.read_text(encoding='utf-8')
+
+    assert extras
+    for extra in extras:
+        assert f"pip install 'secret-redactor[{extra}]'" in page, extra
+
+
+def test_readme_fetch_command_is_the_package_command() -> None:
+    page = README.read_text(encoding='utf-8')
+    [command] = [line for match in FENCE.finditer(page) for line in match[2].splitlines() if 'fetch-model' in line]
+    program, module_flag, module, subcommand, directory = command.split()
+
+    result = subprocess.run(
+        [sys.executable, module_flag, module, subcommand, '--help'],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert program == 'python'
+    assert directory == DOCUMENTED_MODEL_DIR
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith(f'usage: python -m secret_redactor {subcommand} ')
+
+
+@pytest.mark.model
+def test_readme_python_examples_run_in_order(model_dir: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    blocks = python_blocks(README.read_text(encoding='utf-8'))
+    rng = random.Random(SEED)
+    namespace: dict[str, object] = {'__name__': 'readme'}
+    replaced: list[str] = []
+    values: list[str] = []
+
+    assert len(blocks) >= 4
+    for block in blocks:
+        value = make_value(rng)
+        values.append(value)
+        code = block.replace(repr(DOCUMENTED_MODEL_DIR), repr(str(model_dir))).replace('...', value)
+        namespace.pop('clean', None)
+        exec(compile(code, str(README), 'exec'), namespace)
+        if 'clean' in namespace:
+            replaced.append(replacement(namespace['clean'], value))
+
+    assert replaced == ['[redacted password 1]', '[redacted password 1]', '<<password #1>>']
+    printed = capsys.readouterr().out
+    assert 'password' in printed
+    assert all(value not in printed for value in values)
+    redactor = namespace['redactor']
+    assert isinstance(redactor, Redactor)
+    with pytest.raises(RedactorClosedError):
+        redactor.redact('text')
