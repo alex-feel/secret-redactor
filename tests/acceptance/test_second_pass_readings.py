@@ -225,8 +225,8 @@ SPACED_NAME_ENDS: list[tuple[str, int, list[Callable[..., Stage]], str, str]] = 
 
 The long value alone is shorter than the `min_length` of `Entropy`, and the last word of the name
 with its `=` and the value is not: a finding that took in the `;` and the first word of the name
-would leave a second pass scoring that token whole. Each case names the two stages that showed it,
-the value of the lead the first finding is (a named value whose first parameter boundary is a `&`
+would leave a second pass scoring that token whole. Each case names a pairing of two stages that
+reads it, the value of the lead the first finding is (a named value whose first parameter boundary is a `&`
 keeps the `&` and what follows it up to the `;`) and its kind.
 """
 

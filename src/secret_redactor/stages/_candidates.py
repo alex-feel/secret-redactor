@@ -310,17 +310,16 @@ def _whole(view: TextView, start: int, end: int, naming_words: NamingWords, *, c
 
     The candidate carries its value when the token opens with an assignment, so a rule judges the
     value by itself and never masks a name with it. It ends before a `;` at which a parameter name
-    of several words starts, as every piece does.
+    of several words starts, as every piece does; such a `;` and the first word of the name close
+    their token, so the `](` stands before it.
 
     Returns:
-        The candidate, or `None` for a token of a connection string or one whose `](` stands after
-        such a `;`.
+        The candidate, or `None` for a token of a connection string.
     """
     if _connection_boundaries(view, start, end, naming_words, continued=continued) is not None:
         return None
     spaced_name = view.spaced_name_start(start, end)
-    end = end if spaced_name is None else spaced_name
-    return _candidate(view.text, start, end) if view.text.find('](', start, end) >= 0 else None
+    return _candidate(view.text, start, end if spaced_name is None else spaced_name)
 
 
 def _continues_a_name(view: TextView, start: int, end: int, *, continued: bool) -> bool:
