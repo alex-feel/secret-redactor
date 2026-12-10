@@ -84,9 +84,6 @@ USERINFO = 'https://admin:{v}@db.example.com/app'
 reads a value there, and the allowlist judges what is left of the URL, `https://admin:<your`, as it
 judges any URL."""
 
-SEEDS = 20000
-"""How many seeds the property is checked over outside Hypothesis before it is committed."""
-
 
 def make_stand_in(rng: random.Random) -> str:
     """Make a stand-in of one to five words in one of the two forms that may hold spaces.
@@ -315,7 +312,7 @@ def test_a_candidate_keeps_clear_of_the_opening_bracket_of_a_stand_in() -> None:
 
 
 def test_a_provider_token_inside_a_stand_in_is_still_found_by_its_shape() -> None:
-    token = synth.make_token(next(shape for shape in SHAPES if shape.id == 'github-pat'), random.Random(SEEDS))
+    token = synth.make_token(next(shape for shape in SHAPES if shape.id == 'github-pat'), random.Random(7))
     text = f'API_TOKEN={{{{ {token} }}}} and Authorization: Bearer <paste {token} here>'
     redactor = Redactor(default_rules())
 
