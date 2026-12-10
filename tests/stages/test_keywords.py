@@ -13,6 +13,7 @@ from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
+from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._text import TextView
 from tests.stages import russian
@@ -241,6 +242,14 @@ def test_a_name_of_one_word_after_a_semicolon_keeps_its_connection_string_readin
 
 def test_a_separator_with_no_word_glued_to_it_names_no_connection_string_parameter() -> None:
     assert found(f'password for the x; = {NAMED};') == [(f'{NAMED};', Kind.PASSWORD)]
+
+
+def test_a_placeholder_ends_the_name_glued_to_a_separator() -> None:
+    form = PlaceholderFormat('<{kind} {n}-')
+    text = f'x <token 1-password={NAMED};'
+    values = NamingValues(NamingWords.builtin(), max_gap=40, min_length=8).find(TextView(text, form))
+
+    assert [text[value.start : value.end] for value in values] == [NAMED]
 
 
 @pytest.mark.parametrize(
