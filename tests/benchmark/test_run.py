@@ -109,6 +109,21 @@ def test_two_documents_list_every_differing_count() -> None:
     assert run.differences(expected, actual, ['model']) == ['model: not in results.json']
 
 
+@pytest.mark.parametrize('field', [*Counts.__dataclass_fields__, 'flagged_by_stage'])
+def test_a_difference_in_any_stored_count_is_listed(field: str) -> None:
+    cases = generate(SEED, 40)
+    with configs.open_redactor('rules') as redactor:
+        expected = run.document({'rules': run.measure(redactor, cases)}, seed=SEED, size=40)
+    actual = json.loads(json.dumps(expected))
+    group = actual['configurations']['rules'][0]
+    group[field] = {'entropy': 99} if field == 'flagged_by_stage' else group[field] + 1
+
+    differences = run.differences(expected, actual, ['rules'])
+
+    assert len(differences) == 1
+    assert differences[0].startswith(f'rules {group["category"]}/{group["language"]} {field}: ')
+
+
 def test_merging_keeps_other_configurations_and_refuses_another_setting() -> None:
     settings = {'seed': 1, 'size': 10, 'caught_fraction': 0.8, 'platform': 'p', 'python': 'v'}
     base = {**settings, 'configurations': {'rules': [], 'model': [1]}}
