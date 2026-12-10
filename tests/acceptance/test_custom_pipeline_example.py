@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import random
 import shutil
+import string
 import subprocess
 import sys
 from collections.abc import Callable
@@ -29,6 +30,8 @@ SEED = 20261209
 WORDS = ('was', 'pasted', 'into', 'the', 'deploy', 'notes', 'yesterday')
 TAGS = ('O', 'B-PASSWORD', 'I-PASSWORD', 'B-AUTH_TOKEN', 'I-AUTH_TOKEN', 'B-SECRET_KEY', 'I-SECRET_KEY')
 """The second model's tags carry the labels the example maps, so none of its findings is dropped."""
+UNMAPPED_TAGS = ('O', 'B-OTHER', 'I-OTHER')
+"""Tags whose label the example does not map, so a second model with them adds no finding."""
 
 
 def make_acme_key(rng: random.Random) -> str:
@@ -87,15 +90,25 @@ def test_documented_custom_pipeline_example(model_dir: Path, tmp_path: Path, mon
     # stage comes first, so its kind wins.
     named = f'export DB_PASSWORD={assigned}'
 
+    # A commit id and a long link path segment are shapes the default model flags and the allowlist
+    # marks harmless. A second model whose labels the example does not map finds nothing, so the
+    # veto alone decides whether they stay.
+    quiet_dir = write_random_model(tmp_path / 'quiet-model', WORDS, seed=SEED, tags=UNMAPPED_TAGS)
+    commit = ''.join(rng.choice('0123456789abcdef') for _ in range(40))
+    segment = ''.join(rng.choice(string.ascii_letters + string.digits) for _ in range(40))
+    harmless = f'{pasted} was pasted next to commit {commit} and https://example.com/reset/{segment}'
+
     alone_result = example.redact_with_two_models(alone, str(model_dir), str(second_dir))
     closed_after_one_call = sorted(closed)
     named_result = example.redact_with_two_models(named, str(model_dir), str(second_dir))
+    harmless_result = example.redact_with_two_models(harmless, str(model_dir), str(quiet_dir))
 
     assert pasted not in alone_result
     assert alone_result.startswith('[redacted api key 1]')
     assert closed_after_one_call == ['newmean', 'transformers']
     assert assigned not in named_result
     assert '[redacted api key ' in named_result
+    assert harmless_result == harmless.replace(pasted, '[redacted api key 1]')
 
 
 @pytest.mark.model
