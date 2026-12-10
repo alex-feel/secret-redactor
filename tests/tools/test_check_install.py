@@ -85,6 +85,19 @@ def run_check(*arguments: str, preload: str = '') -> subprocess.CompletedProcess
     )
 
 
+def assert_check_failed(completed: subprocess.CompletedProcess[str], message: str) -> None:
+    """Assert that the check reported one failure holding `message`, rather than ending in a traceback.
+
+    Args:
+        completed: The finished process of the check.
+        message: Text the failure message has to hold.
+    """
+    assert completed.returncode == 1
+    assert completed.stderr.startswith('check failed: '), completed.stderr
+    assert 'Traceback' not in completed.stderr, completed.stderr
+    assert message in completed.stderr
+
+
 @pytest.mark.model
 def test_check_passes_on_the_pinned_model_files(model_dir: Path) -> None:
     completed = subprocess.run(
@@ -111,8 +124,7 @@ def test_check_passes_when_the_model_stage_replaces_every_password(tmp_path: Pat
 def test_check_fails_for_another_version(tmp_path: Path) -> None:
     completed = run_check('--model-dir', str(tmp_path), '--version', '0.0.0', preload=stand_in())
 
-    assert completed.returncode == 1
-    assert f'the installed version is {metadata.version("secret-redactor")}, expected 0.0.0' in completed.stderr
+    assert_check_failed(completed, f'the installed version is {metadata.version("secret-redactor")}, expected 0.0.0')
 
 
 @pytest.mark.parametrize('optional_module', ['torch', 'onnxruntime'])
@@ -121,29 +133,33 @@ def test_check_fails_when_importing_the_package_imported_an_optional_dependency(
 
     completed = run_check('--model-dir', str(tmp_path), preload=preload + stand_in())
 
-    assert completed.returncode == 1
-    assert f'imported {optional_module}' in completed.stderr
+    assert_check_failed(completed, f'imported {optional_module}')
 
 
 def test_check_fails_when_a_password_is_not_replaced(tmp_path: Path) -> None:
     completed = run_check('--model-dir', str(tmp_path), preload=stand_in(report=False))
 
-    assert completed.returncode == 1
-    assert 'a generated password was not replaced by [redacted password 1]' in completed.stderr
+    assert_check_failed(completed, 'a generated password was not replaced by [redacted password 1]')
 
 
 def test_check_fails_when_only_another_stage_found_the_password(tmp_path: Path) -> None:
     completed = run_check('--model-dir', str(tmp_path), preload=stand_in(name='keywords'))
 
-    assert completed.returncode == 1
-    assert "the model stage found no password; the finding came from ['keywords']" in completed.stderr
+    assert_check_failed(completed, "the model stage found no password; the finding came from ['keywords']")
 
 
 def test_check_fails_when_the_pipeline_opens_a_connection(tmp_path: Path) -> None:
     completed = run_check('--model-dir', str(tmp_path), preload=stand_in(connect=True))
 
-    assert completed.returncode == 1
-    assert "a connection to ('127.0.0.1', 9) was attempted" in completed.stderr
+    assert_check_failed(
+        completed, "stage 'newmean' failed: it raised NetworkUsedError: a connection to ('127.0.0.1', 9) was attempted"
+    )
+
+
+def test_check_fails_when_the_model_directory_holds_no_model_files(tmp_path: Path) -> None:
+    completed = run_check('--model-dir', str(tmp_path))
+
+    assert_check_failed(completed, 'not found')
 
 
 def test_check_restores_the_network_settings_it_replaced(tmp_path: Path) -> None:

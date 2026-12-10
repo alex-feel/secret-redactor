@@ -12,7 +12,8 @@ built wheel or the release from PyPI. The check:
    texts that name generated passwords, and fails unless each password comes back as its placeholder with
    the model stage among the stages that found it.
 
-It prints what it checked and exits with 0, or exits with 1 and a message naming what failed.
+It prints what it checked and exits with 0, or exits with 1 and a message naming what failed, including
+an error the library raised, such as model files missing from DIR or a stage that tried to connect.
 """
 
 import argparse
@@ -30,6 +31,7 @@ from unittest import mock
 import secret_redactor
 import secret_redactor.stages
 from secret_redactor import Redactor
+from secret_redactor import SecretRedactorError
 
 OPTIONAL_MODULES = ('torch', 'onnxruntime')
 """Modules that only the extras install, which a core install never imports."""
@@ -162,6 +164,26 @@ def check_redaction(model_dir: Path) -> int:
     return len(passwords)
 
 
+def describe(error: BaseException) -> str:
+    """Join the message of an error with those of the errors it was raised from.
+
+    A stage that fails reaches the check as a `StageError` naming the type of what the stage raised, so
+    the message of that cause, such as the connection a stage attempted, is added after it.
+
+    Args:
+        error: The error that ended the check.
+
+    Returns:
+        The messages, outermost first, joined by colons.
+    """
+    messages = [str(error)]
+    cause = error.__cause__
+    while cause is not None:
+        messages.append(str(cause))
+        cause = cause.__cause__
+    return ': '.join(messages)
+
+
 def parse(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description='Check an installed secret-redactor with no extras.')
     parser.add_argument('--model-dir', type=Path, required=True, help='the directory that holds the model files')
@@ -185,8 +207,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             check_version(arguments.version)
         with no_network():
             count = check_redaction(arguments.model_dir)
-    except CheckFailedError as error:
-        print(f'check failed: {error}', file=sys.stderr)
+    except (CheckFailedError, SecretRedactorError) as error:
+        print(f'check failed: {describe(error)}', file=sys.stderr)
         return 1
     print(f'secret-redactor {secret_redactor.__version__} imports without {" or ".join(OPTIONAL_MODULES)}')
     print(f'the default pipeline replaced {count} generated passwords with no network')
