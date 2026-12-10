@@ -1,5 +1,42 @@
 # Contributing
 
+Contributions are welcome. The rules below are short, and two workflows enforce most of them automatically, so you know where you stand before anyone reads your change.
+
+## Reporting a problem
+
+Open issues through the [issue forms](https://github.com/alex-feel/secret-redactor/issues/new/choose) only. Each form asks for what is needed to act on a report. A workflow closes an issue opened any other way and leaves a comment that links the forms.
+
+Use the detection form for a secret the library missed, part of a secret left in the text, harmless text it replaced, or a placeholder with the wrong kind or number. Use the bug form for an error, a crash or any other wrong result.
+
+Never paste a real secret into an issue, a pull request or a comment. Replace it with a made-up value of the same length, character kinds and prefix, and use `example.com`, `example.net` or `example.org` for any host. A made-up value of the same shape shows the problem just as well.
+
+Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes, never in a public issue.
+
+## Pull requests
+
+Start from an issue. Comment on it with the change you have in mind and wait until the maintainer assigns it to you; the assignment confirms the change fits the project before you spend time on it. A pull request covers one issue.
+
+The description starts from the template. It names the issue on the line `Fixes #N` and has every box of the checklist ticked. The [pull request gate](.github/workflows/pr-gate.yml) checks both. It closes a pull request when the description names no open issue assigned to its author, or when a box is unticked, and its comment says exactly what is missing. Fix the description, or get the issue assigned to you, and the pull request reopens by itself. The maintainer can exempt a pull request from the gate.
+
+The title follows [Conventional Commits](https://www.conventionalcommits.org/): a type such as `feat`, `fix`, `docs`, `test`, `ci` or `chore`, a colon, and a subject in the imperative mood with no trailing period, such as `fix: keep a password that ends in a period whole`. Every pull request lands as one squashed commit whose subject is the title, and the release automation reads that subject: `feat` and `fix` reach `CHANGELOG.md` and choose the next version, and the other types stay out of the release notes. Mark a breaking change with `!` after the type. The [title check](.github/workflows/pr-title.yml) runs the same commit-message hook that checks your commits locally, so a title it accepts is one the release automation can read. Your own commit messages on the branch do not reach the default branch, but the hook still checks them when you commit.
+
+## CI
+
+The tests and the quality gate run on a pull request from a contributor outside the project after the maintainer approves the run, and again after each later push. The checks are:
+
+- [`.github/workflows/test.yml`](.github/workflows/test.yml) runs the tests on every supported Python version and operating system, the model tests on further platforms, the coverage floor, and an install of the built wheel without extras.
+- [`.github/workflows/pre-commit.yml`](.github/workflows/pre-commit.yml) runs the quality gate described below.
+- [`.github/workflows/pr-title.yml`](.github/workflows/pr-title.yml) checks the title against Conventional Commits.
+- [`.github/workflows/benchmark.yml`](.github/workflows/benchmark.yml) checks that the benchmark still reproduces its results table when a change touches the code it measures.
+
+## AI-assisted contributions
+
+You may write code with an AI assistant. You answer for every line all the same: you have read all of it, you can explain it in your own words when asked, you ran the tests and the quality gate, you wrote the test first for a behavior change, you kept the change to the one assigned issue, and you answer review comments yourself. A pull request of output nobody reviewed is closed, and so is an issue or review comment that describes something its author did not observe.
+
+## Review and merge
+
+The maintainer reviews and merges every pull request. No second approval is required.
+
 ## Setting up
 
 The project uses [uv](https://docs.astral.sh/uv/). Install the package with every extra and the development tools:
@@ -12,10 +49,6 @@ uv run pre-commit install
 The second command installs the hooks for both stages the configuration names: the checks that run before a commit and the commit-message check.
 
 The `transformers` extra pulls torch. For development and CI, uv takes torch from the CPU-only PyTorch wheel index, which `pyproject.toml` declares as an explicit index used for torch alone. The published package metadata names no index, so users install torch from wherever their own setup points.
-
-## Commit messages
-
-Commits follow [Conventional Commits](https://www.conventionalcommits.org/): a type such as `feat`, `fix`, `docs`, `test`, `ci` or `chore`, a colon, and a subject in the imperative mood with no trailing period. A body, when present, says why the change was made. The release automation reads these types to choose the next version and to write `CHANGELOG.md`, so a `feat` or `fix` commit shows up in the release notes and the other types stay out of them. Mark a breaking change with `!` after the type and a `BREAKING CHANGE:` footer.
 
 ## The quality gate
 
