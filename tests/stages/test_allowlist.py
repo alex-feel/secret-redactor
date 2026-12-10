@@ -13,6 +13,7 @@ from secret_redactor import veto
 from secret_redactor import widen
 from secret_redactor.stages import Allowlist
 from secret_redactor.stages import AuthHeaders
+from secret_redactor.stages import Entropy
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import TokenShape
@@ -100,6 +101,15 @@ class TestLinkTargets:
         assert marked(f'[alice]: {plain} is the new one') == []
         assert marked(f'[alice]: {plain}') == []
         assert marked(f'[alice]: {with_marks} is the new one') == []
+
+    def test_a_one_token_chat_line_with_a_path_mark_reads_as_a_reference_definition(self) -> None:
+        """Pin a stated cost: such a line is marked as a link target when no rule reports its value."""
+        rng = random.Random(24)
+        first, second = (synth.make_password(rng, 6, alphabet=synth.ALNUM) for _ in range(2))
+        text = f'[alice]: {first}.{second}'
+
+        assert [span for stage in default_rules() for span in stage.detect(text)] == []
+        assert marked(text) == [(f'{first}.{second}', 'link target')]
 
     def test_an_absolute_target_is_marked_as_url_parts_only(self) -> None:
         kinds = {kind for _, kind in marked('[site](https://example.com/docs)')}
@@ -684,6 +694,66 @@ class TestExclusions:
 
             assert Keywords().detect(text) == []
             assert marked_characters(text).isdisjoint(range(start, start + len(value))), text
+
+    @pytest.mark.parametrize(
+        'template',
+        [
+            '[note]: {value}',
+            '[1]: {value}',
+            '   [setup guide]:\t{value} "The setup guide"',
+            '[redacted password 1]: {value}',
+            'See the links below.\r\n[note]: {value}\r\n',
+        ],
+    )
+    @pytest.mark.parametrize('mark', ['.', '/', '#'])
+    def test_a_reference_definition_target_the_entropy_rule_reports_is_never_marked(self, template: str, mark: str) -> None:
+        rng = random.Random(42)
+        value = synth.random_string(rng, synth.ALNUM, 20) + mark + synth.random_string(rng, synth.ALNUM, 20)
+        text = template.format(value=value)
+        start = text.index(value)
+
+        assert [(span.start, span.end) for span in Entropy().detect(text)] == [(start, start + len(value))]
+        assert marked_characters(text).isdisjoint(range(start, start + len(value)))
+
+    def test_a_reference_definition_target_the_entropy_rule_leaves_alone_is_still_marked(self) -> None:
+        path = 'docs/guides/getting-started/installation-on-windows.md'
+        text = f'[guide]: {path}'
+
+        assert len(path) >= Entropy().min_length
+        assert Entropy().detect(text) == []
+        assert marked(text) == [(path, 'link target')]
+
+    def test_only_the_mark_after_a_reference_definition_target_the_entropy_rule_reports_stays_marked(self) -> None:
+        rng = random.Random(43)
+        value = f'{synth.random_string(rng, synth.ALNUM, 20)}/{synth.random_string(rng, synth.ALNUM, 20)}'
+
+        assert marked(f'[note]: {value}.') == [('.', 'link target')]
+
+    def test_a_header_name_the_entropy_rule_reports_is_never_marked(self) -> None:
+        name = f'X-{synth.random_string(random.Random(44), synth.ALNUM, 40)}'
+        text = f'send `{name}` with it'
+
+        assert [text[span.start : span.end] for span in Entropy().detect(text)] == [name]
+        assert marked(text) == []
+        assert marked('send `X-Request-Id` with it') == [('X-Request-Id', 'header name')]
+
+    def test_a_hex_id_in_braces_is_marked_unless_the_entropy_rule_reports_it(self) -> None:
+        texts = [f'commit {{{hex_value(seed, 32)}}} landed' for seed in range(200)]
+        reported = [text for text in texts if Entropy().detect(text)]
+
+        assert 0 < len(reported) < len(texts)
+        for text in texts:
+            hex_id = set(range(text.index('{') + 1, text.index('}')))
+
+            assert marked_characters(text) == (set() if text in reported else hex_id), text
+
+    def test_the_entropy_rule_reads_the_naming_words_of_the_allowlist(self) -> None:
+        words = NamingWords.builtin().merged(
+            NamingWords(kinds={'password': ['kennwort']}, identifiers={'password': ['kennwort']})
+        )
+
+        assert Allowlist(naming_words=words)._entropy.naming_words is words
+        assert Allowlist()._entropy.naming_words == NamingWords.builtin()
 
     def test_custom_naming_words_are_excluded_too(self) -> None:
         words = NamingWords.builtin().merged(

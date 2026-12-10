@@ -324,6 +324,84 @@ def test_no_rule_reports_what_the_allowlist_marks_under_a_plain_name(seed: int) 
     assert_no_rule_reports_a_marked_character_under_a_plain_name(seed)
 
 
+REFERENCE_LABELS = ('[note]', '[1]', '[docs]', '[setup guide]', '[redacted password 1]', '[redacted secret 12]')
+RELATIVE_TARGETS = ('docs/setup.md', '#installation', '../notes/release.md#version-2', './img/logo.svg')
+REFERENCE_TITLES = ('', '', ' "Setup guide"', " 'notes'", ' (the guide)')
+TARGET_ALPHABETS = (synth.ALNUM + './#', synth.BASE64 + '.', synth.ALNUM + './#!$%*+-_~')
+PATH_MARKS = './#'
+"""The characters one of which makes the target of a reference definition a link target for the allowlist."""
+
+
+def random_target(rng: random.Random) -> str:
+    """Make a long random value that holds `.`, `/` or `#`, as the target of a reference definition must.
+
+    Returns:
+        The value, with one sentence mark after it in some draws.
+    """
+    value = synth.random_string(rng, rng.choice(TARGET_ALPHABETS), rng.randint(32, 64))
+    if not any(mark in value for mark in PATH_MARKS):
+        cut = rng.randrange(1, len(value))
+        value = value[:cut] + rng.choice(PATH_MARKS) + value[cut + 1 :]
+    return value + rng.choice(['', '', '.', ','])
+
+
+def reference_definition(rng: random.Random, target: str) -> tuple[str, int]:
+    """Make a line that reads as a Markdown reference definition, `[label]: target` with an optional title.
+
+    Returns:
+        The line, and the offset of the target in it.
+    """
+    head = ' ' * rng.randrange(4) + rng.choice(REFERENCE_LABELS) + ':' + rng.choice([' ', '  ', '\t'])
+    return head + target + rng.choice(REFERENCE_TITLES) + rng.choice(['', ' ']), len(head)
+
+
+def reference_definition_lines(seed: int) -> tuple[str, tuple[int, int], tuple[int, int]]:
+    """Make a text with two reference definitions: one whose target is a long random value, one whose target is a path.
+
+    Returns:
+        The text, the offsets of the random value and the offsets of the path.
+    """
+    rng = random.Random(seed)
+    value = random_target(rng)
+    path = rng.choice(RELATIVE_TARGETS)
+    first, value_at = reference_definition(rng, value)
+    second, path_at = reference_definition(rng, path)
+    newline = rng.choice(['\n', '\r\n'])
+    lines = ['See the links below.', first, second]
+    if rng.randrange(2):
+        lines[1], lines[2] = lines[2], lines[1]
+    text = newline.join(lines) + rng.choice(['', newline])
+    value_start = text.index(first) + value_at
+    path_start = text.index(second) + path_at
+    return text, (value_start, value_start + len(value)), (path_start, path_start + len(path))
+
+
+def assert_no_rule_reports_what_the_allowlist_marks_in_a_reference_definition(seed: int) -> None:
+    text, value, path = reference_definition_lines(seed)
+    reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
+    marked = {offset for span in ALLOWLIST.detect(text) for offset in range(span.start, span.end)}
+
+    assert marked.isdisjoint(reported), text
+    assert set(range(*path)) <= marked, text
+    assert set(range(*value)) <= marked | reported, text
+
+
+@settings(max_examples=200, deadline=None)
+@given(seed=st.integers(0, 2**32))
+def test_no_rule_reports_what_the_allowlist_marks_in_a_reference_definition(seed: int) -> None:
+    assert_no_rule_reports_what_the_allowlist_marks_in_a_reference_definition(seed)
+
+
+def test_most_random_targets_of_a_reference_definition_are_reported_by_a_rule() -> None:
+    draws = 2000
+    reported = 0
+    for seed in range(draws):
+        text, (start, end), _ = reference_definition_lines(seed)
+        reported += any(span.start < end and start < span.end for stage in RULES for span in stage.detect(text))
+
+    assert reported >= draws * 9 // 10
+
+
 WORD_LIKE_PLACEHOLDER = PlaceholderFormat('Redacted{kind}No{n}x')
 """A placeholder form made only of letters and digits, which reads like a capitalized word."""
 HARMLESS_PARAMETERS = ('page', 'sort', 'sslmode', 'replicaSet', 'tab')
