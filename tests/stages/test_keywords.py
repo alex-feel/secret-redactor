@@ -234,10 +234,13 @@ def test_after_a_semicolon_a_naming_phrase_reads_as_after_a_space(phrase: str, k
 
 
 @pytest.mark.parametrize('separator', ASSIGNMENT_SEPARATORS)
-def test_a_name_of_one_word_after_a_semicolon_keeps_its_connection_string_reading(separator: str) -> None:
-    assert found(f'Server=db.example.com;token{separator}{NAMED};') == [(NAMED, Kind.TOKEN)]
-    assert found(f'abc;token{separator}{SHORT};') == []
-    assert found(f'abc token{separator}{SHORT};') == [(f'{SHORT};', Kind.TOKEN)]
+@pytest.mark.parametrize(('word', 'kind'), [('token', Kind.TOKEN), (russian.PASSWORD, Kind.PASSWORD)])
+def test_a_name_of_one_word_after_a_semicolon_keeps_its_connection_string_reading(
+    word: str, kind: Kind, separator: str
+) -> None:
+    assert found(f'Server=db.example.com;{word}{separator}{NAMED};') == [(NAMED, kind)]
+    assert found(f'abc;{word}{separator}{SHORT};') == []
+    assert found(f'abc {word}{separator}{SHORT};') == [(f'{SHORT};', kind)]
 
 
 def test_a_separator_with_no_word_glued_to_it_names_no_connection_string_parameter() -> None:
