@@ -120,6 +120,17 @@ def test_a_malformed_file_is_a_configuration_error(tmp_path: Path, content: str,
         NamingWords.from_toml(path)
 
 
+@pytest.mark.parametrize('encoding', ['utf-16', 'cp1252'])
+def test_a_file_that_is_not_utf8_is_a_configuration_error(tmp_path: Path, encoding: str) -> None:
+    path = tmp_path / 'de.toml'
+    path.write_text("[kinds]\npassword = ['passwört']\n", encoding=encoding)
+
+    with pytest.raises(ConfigurationError, match='is not valid TOML') as raised:
+        NamingWords.from_toml(path)
+
+    assert isinstance(raised.value.__cause__, UnicodeDecodeError)
+
+
 def test_a_form_naming_two_kinds_across_merged_sets_is_a_configuration_error() -> None:
     with pytest.raises(ConfigurationError, match='names two kinds'):
         NamingWords.builtin().merged(NamingWords(kinds={'secret': ['token']}))

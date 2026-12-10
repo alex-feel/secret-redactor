@@ -136,12 +136,13 @@ class NamingWords:
             The words the file lists.
 
         Raises:
-            ConfigurationError: When the file is not valid TOML or does not follow the format.
+            ConfigurationError: When the file is not valid TOML, a file that is not UTF-8 included, or
+                does not follow the format.
         """
         with open(path, 'rb') as file:
             try:
                 data = tomllib.load(file)
-            except tomllib.TOMLDecodeError as error:
+            except (tomllib.TOMLDecodeError, UnicodeDecodeError) as error:
                 raise ConfigurationError(f'{os.fspath(path)} is not valid TOML: {error}') from error
         return cls._parse(data, os.fspath(path))
 
