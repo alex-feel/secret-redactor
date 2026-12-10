@@ -13,7 +13,7 @@ secret-redactor lowers the chance that a secret in a text reaches a place it sho
 
 Report a vulnerability privately through [GitHub's private vulnerability reporting](https://github.com/alex-feel/secret-redactor/security/advisories/new) for this repository, not in a public issue. The private channel is for vulnerabilities, and for this library these count:
 
-- an error the library raises, its output, or the representation of one of its objects carries the text it was given or a secret it found;
+- an error message, anything the library prints or logs, or the printed form of one of its objects carries the text it was given or a secret it found;
 - a text makes redaction hang or exhaust memory;
 - fetching the model accepts a file that fails its check, or writes outside the target directory;
 - a model file runs code when it is loaded;
