@@ -51,9 +51,9 @@ body:
     attributes:
       label: Installed Extras
       options:
-        - None
-        - "`onnx`"
-        - "`transformers`"
+        - No extras
+        - onnx
+        - transformers
         - Both
     validations:
       required: true
@@ -61,7 +61,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: secret-redactor Version
+      label: Library Version
       description: Run `pip show secret-redactor` or `uv pip show secret-redactor` and paste the version.
       placeholder: "e.g., 0.1.0"
     validations:

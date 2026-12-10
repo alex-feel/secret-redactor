@@ -77,10 +77,10 @@ body:
     attributes:
       label: Pipeline
       options:
-        - "`Redactor.default`"
-        - The default rules alone (`default_rules()`)
-        - The ONNX route (`OnnxTokenClassifier`)
-        - The transformers stage (`TransformersTokenClassifier`)
+        - Redactor.default
+        - The default rules alone (default_rules)
+        - The ONNX route (OnnxTokenClassifier)
+        - The transformers stage (TransformersTokenClassifier)
         - A custom pipeline
     validations:
       required: true
@@ -88,7 +88,7 @@ body:
   - type: input
     id: version
     attributes:
-      label: secret-redactor Version
+      label: Library Version
       description: Run `pip show secret-redactor` or `uv pip show secret-redactor` and paste the version.
       placeholder: "e.g., 0.1.0"
     validations:

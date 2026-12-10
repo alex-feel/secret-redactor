@@ -60,7 +60,6 @@ MARKER = '<!-- contribution-gate -->'
 """The hidden first line of the gate's comment on a pull request, by which the comment is found again."""
 
 TASK_ITEM = re.compile(r'^\s*[-*+]\s+\[([ xX])\]\s+(.*\S)\s*$')
-HEADING = re.compile(r'^\s{0,3}#{1,6}\s')
 CLOSING_REFERENCE = re.compile(r'\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)\b', re.IGNORECASE)
 
 

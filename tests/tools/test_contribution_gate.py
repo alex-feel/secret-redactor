@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field
@@ -590,3 +591,18 @@ def test_the_pull_request_command_reads_the_template_of_the_checkout(
     assert run_main(tmp_path, monkeypatch, 'pull-request', {'pull_request': {'number': 20}}) == 0
     comment = next(stdin for command, stdin in recorder.calls if command[2:4] == ['--method', 'POST'])
     assert '  - The tests pass.' in json.loads(comment or '')['body']
+
+
+def test_the_script_runs_in_an_isolated_interpreter_with_the_standard_library_alone(tmp_path: Path) -> None:
+    """The workflows run the script with the runner's Python and nothing installed, as this test does."""
+    event_path = tmp_path / 'event.json'
+    event_path.write_text(json.dumps(issue_event(FORM_BODY)), encoding='utf-8')
+    environment = {'GITHUB_EVENT_PATH': str(event_path), 'GITHUB_REPOSITORY': REPOSITORY, 'PATH': ''}
+    script = Path(contribution_gate.__file__)
+
+    completed = subprocess.run(
+        [sys.executable, '-I', str(script), 'issue'], capture_output=True, text=True, env=environment, check=False
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout == 'issue #3 came through a form\n'

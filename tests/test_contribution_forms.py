@@ -147,6 +147,15 @@ def test_the_bug_and_detection_introductions_ask_for_a_reproduction_over_a_diagn
 
 
 @pytest.mark.parametrize('name', sorted(FORM_LABELS))
+def test_no_dropdown_offers_the_word_github_reserves_for_no_choice(name: str) -> None:
+    """GitHub rejects a form whose dropdown lists None, which it adds itself to an optional dropdown."""
+    options = [option for element in fields(name).values() for option in element['attributes'].get('options', [])]
+
+    assert options
+    assert [option for option in options if isinstance(option, str) and option.lower() == 'none'] == []
+
+
+@pytest.mark.parametrize('name', sorted(FORM_LABELS))
 def test_every_field_has_a_unique_id(name: str) -> None:
     elements = [element for element in load_form(name)['body'] if element['type'] != 'markdown']
 
@@ -170,10 +179,10 @@ def test_the_detection_form_requires_the_text_the_result_and_the_setup() -> None
         'A placeholder has the wrong kind or number',
     ]
     assert found['pipeline']['attributes']['options'] == [
-        '`Redactor.default`',
-        'The default rules alone (`default_rules()`)',
-        'The ONNX route (`OnnxTokenClassifier`)',
-        'The transformers stage (`TransformersTokenClassifier`)',
+        'Redactor.default',
+        'The default rules alone (default_rules)',
+        'The ONNX route (OnnxTokenClassifier)',
+        'The transformers stage (TransformersTokenClassifier)',
         'A custom pipeline',
     ]
     assert_required(found['kind'], 'dropdown')
@@ -193,7 +202,7 @@ def test_the_detection_form_requires_the_text_the_result_and_the_setup() -> None
 def test_the_bug_form_requires_the_code_the_extras_and_the_setup() -> None:
     found = fields('bug-report.yml')
 
-    assert found['extras']['attributes']['options'] == ['None', '`onnx`', '`transformers`', 'Both']
+    assert found['extras']['attributes']['options'] == ['No extras', 'onnx', 'transformers', 'Both']
     assert_required(found['description'], 'textarea')
     assert_required(found['code'], 'textarea', 'python')
     assert_required(found['extras'], 'dropdown')
