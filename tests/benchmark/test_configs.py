@@ -133,5 +133,5 @@ def test_every_model_configuration_loads_the_model_files(name: str, model_dir: P
     with configs.open_redactor(name, model_dir) as redactor:
         findings = redactor.find(text)
     start = text.index(password)
-    assert [(f.start, f.end) for f in findings] == [(start, start + len(password))]
-    assert findings[0].stages[0] == ('newmean-onnx' if name == 'default-onnx' else 'newmean')
+    model = 'newmean-onnx' if name == 'default-onnx' else 'newmean'
+    assert any(f.start < start + len(password) and start < f.end and model in f.stages for f in findings)

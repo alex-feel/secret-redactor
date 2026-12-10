@@ -150,11 +150,11 @@ def test_every_heading_of_the_markdown_table_is_unique() -> None:
 
 def test_the_committed_table_is_rendered_from_the_committed_counts() -> None:
     document = json.loads((run.RESULTS_DIR / 'results.json').read_text(encoding='utf-8'))
-    assert (run.RESULTS_DIR / 'results.md').read_bytes() == run.render(document).encode('utf-8')
+    assert (run.RESULTS_DIR / 'results.md').read_text(encoding='utf-8') == run.render(document)
     assert list(document['configurations']) == list(configs.CHECKED)
     assert (document['seed'], document['size']) == (SEED, 2000)
     assert (document['platform'], document['python']) == ('Linux x86_64', 'CPython 3.14')
-    assert (run.RESULTS_DIR / 'results.json').read_bytes() == run.dump(document).encode('utf-8')
+    assert (run.RESULTS_DIR / 'results.json').read_text(encoding='utf-8') == run.dump(document)
 
 
 def test_the_command_runs_a_configuration_and_prints_its_scores(tmp_path: Path) -> None:
