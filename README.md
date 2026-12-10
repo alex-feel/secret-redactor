@@ -1,8 +1,5 @@
 <h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/alex-feel/secret-redactor/main/.github/images/banner-dark.svg">
-    <img alt="secret-redactor" src="https://raw.githubusercontent.com/alex-feel/secret-redactor/main/.github/images/banner.svg" width="600">
-  </picture>
+  <img alt="secret-redactor" src="https://raw.githubusercontent.com/alex-feel/secret-redactor/main/.github/images/banner.svg" width="600">
 </h1>
 
 secret-redactor removes secrets from text people wrote, such as chat messages, tickets and notes, and replaces each one with a placeholder that names its kind and a number, such as `[redacted password 1]`. Run it on a text before you store it, log it or pass it to a language model.
