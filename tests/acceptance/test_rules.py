@@ -1,6 +1,7 @@
 """Acceptance tests of the built-in rule stages, driven through the public API."""
 
 import asyncio
+import importlib
 import inspect
 import math
 import random
@@ -8,6 +9,7 @@ import re
 import threading
 from collections import Counter
 from collections.abc import Callable
+from types import ModuleType
 
 import pytest
 
@@ -493,31 +495,72 @@ def test_no_built_in_time_bound() -> None:
     assert len(text) >= 1_000_000
     check_redaction(text, redaction)
     assert redaction.findings[-1].end > len(text) - 10_000
-    callables = public_callables()
+    callables = public_callables(secret_redactor, stages)
     reached = {'Redactor.default', 'Redactor.redact_with_findings', 'Redactor.aredact', 'default_rules', 'Entropy.__init__'}
     assert reached <= set(callables)
-    for name, callable_ in callables.items():
-        parameters = inspect.signature(callable_).parameters
-        assert not [p for p in parameters if re.search('limit|timeout|max_len|max_size|max_chars|trunc', p)], name
+    assert_no_limit_parameter(callables)
+
+
+@pytest.mark.parametrize(
+    ('module', 'reached'),
+    [
+        pytest.param(
+            'secret_redactor.stages.onnx',
+            {'OnnxTokenClassifier.__init__', 'OnnxTokenClassifier.newmean', 'OnnxTokenClassifier.detect'},
+            marks=pytest.mark.onnx,
+            id='onnx',
+        ),
+        pytest.param(
+            'secret_redactor.stages.transformers',
+            {'TransformersTokenClassifier.__init__', 'TransformersTokenClassifier.detect'},
+            marks=pytest.mark.transformers,
+            id='transformers',
+        ),
+    ],
+)
+def test_no_limit_parameter_on_an_extra_stage(module: str, reached: set[str]) -> None:
+    callables = public_callables(importlib.import_module(module))
+
+    assert reached <= set(callables)
+    assert_no_limit_parameter(callables)
 
 
 APPROVED_LIMIT = 'fetch_model'
 """The one public callable whose signature carries a limit: the download timeout of fetching the model files."""
 
 
-def public_callables() -> dict[str, Callable[..., object]]:
-    """Collect every public function of the package and every public method of its public classes.
+def assert_no_limit_parameter(callables: dict[str, Callable[..., object]]) -> None:
+    """Assert that no callable takes a parameter that caps the text, the findings or the time a call may take.
 
-    The public names are those `secret_redactor` exports and those `secret_redactor.stages` imports
-    for its users. A class contributes its `__init__` and its public methods, class methods
-    included, as far as the package defines them.
+    Args:
+        callables: The callables to inspect, by their dotted names.
+    """
+    for name, callable_ in callables.items():
+        parameters = inspect.signature(callable_).parameters
+        assert not [p for p in parameters if re.search('limit|timeout|max_len|max_size|max_chars|trunc', p)], name
+
+
+def public_callables(*modules: ModuleType) -> dict[str, Callable[..., object]]:
+    """Collect every public function and every public method of a public class that the modules offer.
+
+    A module offers the names in its `__all__`, or without one every public name it holds that is no
+    module, as far as the package defines them. A class contributes its `__init__` and its public
+    methods, class methods included, as far as the package defines them.
+
+    Args:
+        modules: The modules whose public names to read.
 
     Returns:
         Each callable by its dotted name, `fetch_model` left out.
     """
-    exported = [(name, getattr(secret_redactor, name)) for name in secret_redactor.__all__]
-    exported += [
-        (name, value) for name, value in vars(stages).items() if not name.startswith('_') and not inspect.ismodule(value)
+    exported = [
+        (name, value)
+        for module in modules
+        for name, value in vars(module).items()
+        if name in getattr(module, '__all__', [name])
+        and not name.startswith('_')
+        and not inspect.ismodule(value)
+        and getattr(value, '__module__', '').startswith('secret_redactor')
     ]
     found: dict[str, Callable[..., object]] = {}
     for name, value in exported:
