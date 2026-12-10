@@ -434,8 +434,8 @@ def test_the_benchmark_job_checks_the_table_on_the_platform_it_was_measured_on()
 def run_platform_check(machine: str) -> subprocess.CompletedProcess[str]:
     """Run the benchmark job's platform step with the platform functions answering as Linux CPython 3.14 does.
 
-    The benchmark package is imported before `sys.version_info` is replaced, because the standard library
-    reads that value while the package's imports load.
+    The stand-in for `sys.version_info` is a named tuple with the same fields, so code that slices or
+    compares the real one keeps working.
 
     Args:
         machine: The machine name the platform functions report.
@@ -445,12 +445,12 @@ def run_platform_check(machine: str) -> subprocess.CompletedProcess[str]:
     """
     job = load_workflow('benchmark.yml')['jobs']['results-table']
     preload = (
-        'import platform, sys, types\n'
-        'from benchmark import run\n'
+        'import collections, platform, sys\n'
+        "fields = ('major', 'minor', 'micro', 'releaselevel', 'serial')\n"
+        "sys.version_info = collections.namedtuple('version_info', fields)(3, 14, 0, 'final', 0)\n"
         "platform.system = lambda: 'Linux'\n"
         f'platform.machine = lambda: {machine!r}\n'
         "platform.python_implementation = lambda: 'CPython'\n"
-        'sys.version_info = types.SimpleNamespace(major=3, minor=14)\n'
     )
     return subprocess.run(
         [sys.executable, '-c', preload + heredoc_body(step_running(job, 'results.json'))],
@@ -477,10 +477,17 @@ def test_the_benchmark_platform_step_fails_on_another_platform() -> None:
 @pytest.mark.parametrize('event', ['pull_request', 'push'])
 def test_the_benchmark_runs_when_the_code_its_counts_depend_on_changes(event: str) -> None:
     trigger = load_workflow('benchmark.yml')['on'][event]
-    watched = {'src/**', 'benchmark/**', 'uv.lock', 'pyproject.toml', '.github/workflows/benchmark.yml'}
+    watched = {'src/**', 'benchmark/**', 'uv.lock', '.github/workflows/benchmark.yml'}
 
     assert watched <= set(trigger['paths'])
     assert trigger.get('branches', ['main']) == ['main']
+
+
+@pytest.mark.parametrize('event', ['pull_request', 'push'])
+def test_the_benchmark_skips_a_release_commit_whose_lock_still_names_the_previous_version(event: str) -> None:
+    trigger = load_workflow('benchmark.yml')['on'][event]
+
+    assert 'pyproject.toml' not in trigger['paths']
 
 
 def model_file_steps() -> list[dict[str, Any]]:
@@ -499,7 +506,7 @@ def test_the_model_cache_is_keyed_on_the_manifest_and_a_miss_runs_the_real_fetch
     assert (ROOT / MANIFEST).is_file()
     assert restore['with']['path'] == '${{ inputs.directory }}'
     assert fetch['if'] == miss
-    assert command == ['uv', 'run', '--locked', 'python', '-m', 'secret_redactor', 'fetch-model', '$MODEL_DIR']
+    assert command == ['uv', 'run', '--frozen', 'python', '-m', 'secret_redactor', 'fetch-model', '$MODEL_DIR']
     assert fetch['env']['MODEL_DIR'] == '${{ inputs.directory }}'
     assert save['if'] == miss
     assert save['uses'].startswith('actions/cache/save@')

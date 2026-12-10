@@ -19,12 +19,14 @@ runs:
         path: ${{ inputs.directory }}
         key: model-files-${{ runner.os }}-${{ hashFiles('src/secret_redactor/_manifest.py') }}
 
+    # --frozen installs what uv.lock records without checking it against pyproject.toml: at a release
+    # tag the version in pyproject.toml is already bumped while uv.lock is refreshed only afterwards.
     - name: Fetch the model files
       if: steps.restore.outputs.cache-hit != 'true'
       shell: bash
       env:
         MODEL_DIR: ${{ inputs.directory }}
-      run: uv run --locked python -m secret_redactor fetch-model "$MODEL_DIR"
+      run: uv run --frozen python -m secret_redactor fetch-model "$MODEL_DIR"
 
     - name: Save the model files
       if: steps.restore.outputs.cache-hit != 'true'
