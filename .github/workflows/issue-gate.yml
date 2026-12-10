@@ -1,0 +1,27 @@
+name: Issue Gate
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+
+jobs:
+  issue-gate:
+    name: Issue gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - name: Checkout the default branch
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Close an issue that did not come through a form
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/contribution_gate.py issue

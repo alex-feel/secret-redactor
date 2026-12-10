@@ -1,0 +1,122 @@
+name: Detection Report
+description: Report a secret that was not replaced, harmless text that was replaced, or a wrong placeholder
+labels: [detection]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a detection problem! A missed secret and harmless text that was replaced are both welcome here.
+
+        **Never paste a real secret.** Replace every secret with a made-up value of the same length, character kinds and prefix, and use `example.com`, `example.net` or `example.org` for any host. A made-up value of the same shape shows the problem just as well.
+
+        **Before submitting, please note:** A clear description and a reproduction are the most helpful things you can provide. If you found a non-obvious cause through your own investigation, include it. But please do not speculate or paste a generated diagnosis: an incorrect analysis is harder to work with than none at all.
+
+  - type: checkboxes
+    id: prerequisites
+    attributes:
+      label: Pre-submission Checks
+      options:
+        - label: I am using the latest version of secret-redactor
+          required: true
+        - label: I searched existing issues and found no duplicates
+          required: true
+        - label: "This issue contains no real secret: every value in it is made up"
+          required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of Problem
+      options:
+        - A secret was not replaced
+        - Part of a secret was left in the text
+        - Harmless text was replaced
+        - A placeholder has the wrong kind or number
+    validations:
+      required: true
+
+  - type: textarea
+    id: text
+    attributes:
+      label: Text Passed In
+      description: >-
+        The text you passed to the redactor, with every secret replaced by a made-up value of the same
+        shape. This will be automatically formatted as a code block.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: What Came Back
+      description: The text or the findings the redactor returned. This will be automatically formatted as a code block.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What You Expected
+      description: Which part should have been replaced or left alone, and with which placeholder.
+    validations:
+      required: true
+
+  - type: textarea
+    id: code
+    attributes:
+      label: Code
+      description: The code that built the `Redactor` and called it. This will be automatically formatted as Python code.
+      render: python
+    validations:
+      required: true
+
+  - type: dropdown
+    id: pipeline
+    attributes:
+      label: Pipeline
+      options:
+        - Redactor.default
+        - The default rules alone (default_rules)
+        - The ONNX route (OnnxTokenClassifier)
+        - The transformers stage (TransformersTokenClassifier)
+        - A custom pipeline
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Library Version
+      description: Run `pip show secret-redactor` or `uv pip show secret-redactor` and paste the version.
+      placeholder: "e.g., 0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: python-version
+    attributes:
+      label: Python Version
+      description: Run `python --version` and paste the output.
+      placeholder: "e.g., 3.12.4"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Linux
+        - macOS
+        - Windows
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional Context
+      description: Anything else that helps, such as how often the problem shows.

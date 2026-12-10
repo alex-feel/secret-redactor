@@ -1,0 +1,98 @@
+name: Bug Report
+description: Report an error, a crash or a wrong result other than a detection problem
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! For a secret that was not replaced or harmless text that was replaced, please use the Detection Report form instead.
+
+        **Never paste a real secret.** Replace every secret with a made-up value of the same length, character kinds and prefix, and use `example.com`, `example.net` or `example.org` for any host.
+
+        **Before submitting, please note:** A clear description and a reproduction are the most helpful things you can provide. If you found a non-obvious cause through your own investigation, include it. But please do not speculate or paste a generated diagnosis: an incorrect analysis is harder to work with than none at all.
+
+  - type: checkboxes
+    id: prerequisites
+    attributes:
+      label: Pre-submission Checks
+      options:
+        - label: I am using the latest version of secret-redactor
+          required: true
+        - label: I searched existing issues and found no duplicates
+          required: true
+        - label: "This issue contains no real secret: every value in it is made up"
+          required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug Description
+      description: What happened, and what you expected to happen instead.
+      placeholder: |
+        What happened:
+        ...
+
+        What I expected:
+        ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: code
+    attributes:
+      label: Code
+      description: The smallest code that shows the bug. This will be automatically formatted as Python code.
+      render: python
+    validations:
+      required: true
+
+  - type: dropdown
+    id: extras
+    attributes:
+      label: Installed Extras
+      options:
+        - No extras
+        - onnx
+        - transformers
+        - Both
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Library Version
+      description: Run `pip show secret-redactor` or `uv pip show secret-redactor` and paste the version.
+      placeholder: "e.g., 0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: python-version
+    attributes:
+      label: Python Version
+      description: Run `python --version` and paste the output.
+      placeholder: "e.g., 3.12.4"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Linux
+        - macOS
+        - Windows
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: error-output
+    attributes:
+      label: Error Output
+      description: >-
+        The full error message and traceback, with every secret replaced by a made-up value. This will
+        be automatically formatted as a code block.
+      render: text

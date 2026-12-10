@@ -11,6 +11,14 @@ secret-redactor lowers the chance that a secret in a text reaches a place it sho
 
 ## Reporting a problem
 
-Report a vulnerability privately through [GitHub's private vulnerability reporting](https://github.com/alex-feel/secret-redactor/security/advisories/new) for this repository, not in a public issue. A secret the library misses, a way to make it leave part of a secret in the text, and a flaw in how it fetches and checks the model files all count.
+Report a vulnerability privately through [GitHub's private vulnerability reporting](https://github.com/alex-feel/secret-redactor/security/advisories/new) for this repository, not in a public issue. The private channel is for vulnerabilities, and for this library these count:
+
+- an error message, anything the library prints or logs, or the printed form of one of its objects carries the text it was given or a secret it found;
+- a text makes redaction hang or exhaust memory;
+- fetching the model accepts a file that fails its check, or writes outside the target directory;
+- a model file runs code when it is loaded;
+- a release or a build of the package is compromised.
+
+A secret the library missed and harmless text it replaced are detection problems, not vulnerabilities: no detector finds everything, as the section above explains. Report them in public through the detection form among the [issue forms](https://github.com/alex-feel/secret-redactor/issues/new/choose), with made-up values, so others can find the report and follow the fix.
 
 Never include a real secret in a report. Describe its shape instead: its length, the characters it uses, the words around it, and a made-up value of the same shape, with `example.com`, `example.net` or `example.org` for any host.

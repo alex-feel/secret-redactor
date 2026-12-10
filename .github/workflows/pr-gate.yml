@@ -1,0 +1,43 @@
+name: Pull Request Gate
+
+# pull_request_target hands this job a token that can write to the repository. The job checks out the
+# default branch only and runs no code of the pull request, and no run block expands an expression.
+on:
+  pull_request_target:
+    types: [opened, edited, reopened]
+  issues:
+    types: [assigned]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  pr-gate:
+    name: Pull request gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout the default branch
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the pull request against the contribution rules
+        if: github.event_name == 'pull_request_target'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/contribution_gate.py pull-request
+
+      - name: Check the pull requests the gate closed that reference the assigned issue
+        if: github.event_name == 'issues'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I tools/contribution_gate.py assigned
