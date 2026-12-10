@@ -10,7 +10,6 @@ permissions:
 jobs:
   check-code:
     name: Run Pre-Commit
-    if: ${{ ! startsWith(github.head_ref, 'release-please--branches--') }}
     runs-on: ubuntu-latest
 
     steps:

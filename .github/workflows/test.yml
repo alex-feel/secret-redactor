@@ -10,7 +10,6 @@ permissions:
 jobs:
   core:
     name: Core tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
-    if: ${{ ! startsWith(github.head_ref, 'release-please--branches--') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -36,7 +35,6 @@ jobs:
 
   model:
     name: Model tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
-    if: ${{ ! startsWith(github.head_ref, 'release-please--branches--') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -76,7 +74,6 @@ jobs:
 
   full:
     name: Whole suite with coverage (ubuntu-latest, Python 3.14)
-    if: ${{ ! startsWith(github.head_ref, 'release-please--branches--') }}
     runs-on: ubuntu-latest
     env:
       SECRET_REDACTOR_TEST_MODEL_DIR: .cache/models/pii-large
@@ -104,7 +101,6 @@ jobs:
 
   wheel-smoke:
     name: Installed wheel without extras (ubuntu-latest, Python 3.14)
-    if: ${{ ! startsWith(github.head_ref, 'release-please--branches--') }}
     runs-on: ubuntu-latest
     env:
       MODEL_DIR: .cache/models/pii-large
