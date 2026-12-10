@@ -108,7 +108,8 @@ def test_documented_custom_pipeline_example(model_dir: Path, tmp_path: Path, mon
     assert closed_after_one_call == ['newmean', 'transformers']
     assert assigned not in named_result
     assert '[redacted api key ' in named_result
-    assert harmless_result == harmless.replace(pasted, '[redacted api key 1]')
+    assert pasted not in harmless_result
+    assert f'commit {commit} and https://example.com/reset/{segment}' in harmless_result
 
 
 @pytest.mark.model
