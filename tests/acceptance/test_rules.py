@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 import pytest
 
+import secret_redactor
 from benchmark import synth
 from secret_redactor import DEFAULT_PLACEHOLDER
 from secret_redactor import Kind
@@ -18,6 +19,7 @@ from secret_redactor import PlaceholderFormat
 from secret_redactor import Redactor
 from secret_redactor import Span
 from secret_redactor import Stage
+from secret_redactor import stages
 from secret_redactor.stages import Entropy
 from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
@@ -491,11 +493,48 @@ def test_no_built_in_time_bound() -> None:
     assert len(text) >= 1_000_000
     check_redaction(text, redaction)
     assert redaction.findings[-1].end > len(text) - 10_000
-    callables: list[Callable[..., object]] = [Redactor.__init__, Redactor.redact, Redactor.aredact, Redactor.find]
-    callables += [type(stage) for stage in default_rules()]
-    for callable_ in callables:
-        names = inspect.signature(callable_).parameters
-        assert not [name for name in names if re.search('limit|timeout|max_len|max_size|max_chars|trunc', name)]
+    callables = public_callables()
+    reached = {'Redactor.default', 'Redactor.redact_with_findings', 'Redactor.aredact', 'default_rules', 'Entropy.__init__'}
+    assert reached <= set(callables)
+    for name, callable_ in callables.items():
+        parameters = inspect.signature(callable_).parameters
+        assert not [p for p in parameters if re.search('limit|timeout|max_len|max_size|max_chars|trunc', p)], name
+
+
+APPROVED_LIMIT = 'fetch_model'
+"""The one public callable whose signature carries a limit: the download timeout of fetching the model files."""
+
+
+def public_callables() -> dict[str, Callable[..., object]]:
+    """Collect every public function of the package and every public method of its public classes.
+
+    The public names are those `secret_redactor` exports and those `secret_redactor.stages` imports
+    for its users. A class contributes its `__init__` and its public methods, class methods
+    included, as far as the package defines them.
+
+    Returns:
+        Each callable by its dotted name, `fetch_model` left out.
+    """
+    exported = [(name, getattr(secret_redactor, name)) for name in secret_redactor.__all__]
+    exported += [
+        (name, value) for name, value in vars(stages).items() if not name.startswith('_') and not inspect.ismodule(value)
+    ]
+    found: dict[str, Callable[..., object]] = {}
+    for name, value in exported:
+        if name == APPROVED_LIMIT:
+            continue
+        if not inspect.isclass(value):
+            if callable(value):
+                found[name] = value
+            continue
+        for klass in value.__mro__:
+            if not klass.__module__.startswith('secret_redactor'):
+                continue
+            for attribute in vars(klass):
+                member = getattr(value, attribute)
+                if (attribute == '__init__' or not attribute.startswith('_')) and callable(member):
+                    found.setdefault(f'{name}.{attribute}', member)
+    return found
 
 
 class _Blocking:
