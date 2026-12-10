@@ -17,13 +17,11 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
-    outputs:
-      release_created: ${{ steps.release.outputs.release_created }}
-      tag_name: ${{ steps.release.outputs.tag_name }}
 
     steps:
+      # release-please-config.json writes the new version into uv.lock as well as pyproject.toml, so the
+      # release pull request and the release tag hold a lock file that matches the project.
       - name: Open or update the release pull request, or tag a merged one
-        id: release
         uses: googleapis/release-please-action@v5.0.0
         with:
           # A personal access token, so the release pull request and the published release start the
@@ -31,36 +29,3 @@ jobs:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
-
-  update-uv-lock:
-    name: Update uv.lock after the version bump
-    needs: release-please
-    if: ${{ needs.release-please.outputs.release_created == 'true' }}
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7.0.1
-        with:
-          ref: main
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.4.2
-
-      # Release Please bumps the version in pyproject.toml, while uv.lock records the project's own
-      # version too, so the lock file is refreshed to match.
-      - name: Update uv.lock
-        run: uv lock
-
-      - name: Commit and push the updated uv.lock
-        run: |
-          git config user.name "GitHub Actions Bot"
-          git config user.email "actions@github.com"
-          git add uv.lock
-          if git diff --cached --quiet; then
-            echo "uv.lock already matches the released version"
-          else
-            git commit -m "chore: update uv.lock after version bump [skip ci]"
-            git push
-          fi

@@ -2,6 +2,7 @@
 
 import ast
 import itertools
+import json
 import os
 import re
 import shlex
@@ -159,12 +160,85 @@ def test_core_job_installs_from_the_lock_file() -> None:
     assert '--locked' in command
 
 
-def test_pull_request_jobs_skip_release_branches() -> None:
-    for name in ('test.yml', 'benchmark.yml', 'pre-commit.yml'):
-        workflow = load_workflow(name)
-        assert 'pull_request' in workflow['on']
-        for job in workflow['jobs'].values():
-            assert RELEASE_BRANCH_PREFIX in job['if']
+def conditions(job: dict[str, Any]) -> list[str]:
+    """Collect the `if` conditions of a job and of its steps.
+
+    Args:
+        job: The job to read.
+
+    Returns:
+        Every condition the job or one of its steps carries.
+    """
+    found = [str(job['if'])] if 'if' in job else []
+    return found + [str(step['if']) for step in job['steps'] if 'if' in step]
+
+
+def names_the_head_branch(condition: str) -> bool:
+    return 'head_ref' in condition or 'release-please' in condition
+
+
+def test_the_names_test_of_a_condition_finds_a_release_branch_skip() -> None:
+    assert names_the_head_branch("${{ ! startsWith(github.head_ref, 'release-please--branches--') }}")
+    assert names_the_head_branch("${{ ! contains(github.head_ref, 'release') }}")
+    assert not names_the_head_branch("${{ needs.build.result == 'success' }}")
+
+
+@pytest.mark.parametrize('name', ['test.yml', 'pre-commit.yml'])
+def test_test_and_quality_jobs_run_on_every_pull_request_the_release_pull_request_included(name: str) -> None:
+    workflow = load_workflow(name)
+
+    assert 'pull_request' in workflow['on']
+    assert not workflow['on']['pull_request'], 'a branch or path filter would leave some pull requests unchecked'
+    assert workflow['jobs']
+    for job_id, job in workflow['jobs'].items():
+        assert [condition for condition in conditions(job) if names_the_head_branch(condition)] == [], job_id
+
+
+def test_the_benchmark_skips_release_pull_requests() -> None:
+    job = load_workflow('benchmark.yml')['jobs']['results-table']
+
+    assert job['if'] == f"${{{{ ! startsWith(github.head_ref, '{RELEASE_BRANCH_PREFIX}') }}}}"
+
+
+def run_commands(name: str) -> list[str]:
+    return [step['run'] for job in load_workflow(name)['jobs'].values() for step in job['steps'] if 'run' in step]
+
+
+@pytest.mark.parametrize('name', all_workflow_names())
+def test_no_workflow_pushes_commits_or_refreshes_the_lock_file(name: str) -> None:
+    commands = run_commands(name)
+
+    assert [command for command in commands if 'git push' in command or 'uv lock' in command] == []
+
+
+def test_the_search_for_pushes_and_lock_refreshes_reads_every_command() -> None:
+    commands = run_commands('test.yml')
+
+    assert any('uv sync --locked' in command for command in commands)
+    assert any('uv build' in command for command in commands)
+
+
+def test_the_release_workflow_runs_release_please_alone() -> None:
+    assert list(load_workflow('release-please.yml')['jobs']) == ['release-please']
+
+
+def test_release_please_bumps_the_project_version_inside_the_lock_file() -> None:
+    """The release pull request holds a lock file that matches the version it writes into pyproject.toml.
+
+    The generic TOML updater of Release Please parses the file into values tagged with their positions, so
+    a filter compares the `value` of a field, and it writes the new version into every match of the path.
+    """
+    name = PYPROJECT['project']['name']
+    package = json.loads((ROOT / 'release-please-config.json').read_text(encoding='utf-8'))['packages']['.']
+    extra_files: list[str | dict[str, str]] = package.get('extra-files', [])
+    lock_entries = [entry for entry in extra_files if (entry['path'] if isinstance(entry, dict) else entry) == 'uv.lock']
+    lock = tomllib.loads((ROOT / 'uv.lock').read_text(encoding='utf-8'))
+    project_entries = [entry for entry in lock['package'] if entry['name'] == name]
+    jsonpath = f"$.package[?(@.name.value == '{name}')].version"
+
+    assert lock_entries == [{'type': 'toml', 'path': 'uv.lock', 'jsonpath': jsonpath}]
+    assert len(project_entries) == 1
+    assert project_entries[0]['version'] == PYPROJECT['project']['version']
 
 
 def test_release_workflow_reads_the_release_configuration_files() -> None:
@@ -178,14 +252,6 @@ def test_release_workflow_reads_the_release_configuration_files() -> None:
     assert workflow['on']['push']['branches'] == ['main']
     assert (ROOT / release_step['with']['config-file']).is_file()
     assert (ROOT / release_step['with']['manifest-file']).is_file()
-
-
-def test_lock_refresh_runs_only_after_a_release() -> None:
-    job = load_workflow('release-please.yml')['jobs']['update-uv-lock']
-
-    assert job['needs'] == 'release-please'
-    assert job['if'] == "${{ needs.release-please.outputs.release_created == 'true' }}"
-    assert 'uv lock' in step_running(job, 'uv lock')
 
 
 def test_publish_runs_on_published_releases_with_trusted_publishing() -> None:
@@ -253,59 +319,6 @@ def test_publish_tag_check_accepts_only_the_project_version(tmp_path: Path, tag:
     completed = run_script(script, tmp_path, {'TAG': tag})
 
     assert (completed.returncode == 0) is accepted, completed.stdout + completed.stderr
-
-
-def git(*arguments: str, cwd: Path) -> str:
-    identity = ['-c', 'user.name=Test', '-c', 'user.email=test@example.com']
-    completed = subprocess.run(['git', *identity, *arguments], cwd=cwd, capture_output=True, text=True, check=True)
-    return completed.stdout.strip()
-
-
-@pytest.fixture
-def released_checkout(tmp_path: Path) -> tuple[Path, Path]:
-    """Provide a checkout of main with a committed uv.lock, and the remote it pushes to.
-
-    Args:
-        tmp_path: The test's temporary directory.
-
-    Returns:
-        The checkout and the bare remote.
-    """
-    remote = tmp_path / 'remote.git'
-    checkout = tmp_path / 'checkout'
-    git('init', '--bare', '--initial-branch=main', str(remote), cwd=tmp_path)
-    git('clone', str(remote), str(checkout), cwd=tmp_path)
-    git('switch', '--create', 'main', cwd=checkout)
-    (checkout / 'uv.lock').write_text('version = 1\n', encoding='utf-8')
-    git('add', 'uv.lock', cwd=checkout)
-    git('commit', '--message', 'chore: add the lock file', cwd=checkout)
-    git('push', '--set-upstream', 'origin', 'main', cwd=checkout)
-    return checkout, remote
-
-
-def lock_commit_script() -> str:
-    return step_running(load_workflow('release-please.yml')['jobs']['update-uv-lock'], 'git push')
-
-
-def test_lock_refresh_commits_and_pushes_a_changed_lock(released_checkout: tuple[Path, Path]) -> None:
-    checkout, remote = released_checkout
-    (checkout / 'uv.lock').write_text('version = 2\n', encoding='utf-8')
-
-    completed = run_script(lock_commit_script(), checkout, {})
-
-    assert completed.returncode == 0, completed.stderr
-    assert git('log', '-1', '--format=%s', 'main', cwd=remote) == 'chore: update uv.lock after version bump [skip ci]'
-    assert git('show', 'main:uv.lock', cwd=remote) == 'version = 2'
-
-
-def test_lock_refresh_leaves_main_alone_when_the_lock_is_current(released_checkout: tuple[Path, Path]) -> None:
-    checkout, remote = released_checkout
-    head = git('rev-parse', 'main', cwd=remote)
-
-    completed = run_script(lock_commit_script(), checkout, {})
-
-    assert completed.returncode == 0, completed.stderr
-    assert git('rev-parse', 'main', cwd=remote) == head
 
 
 def selects(expression: str, markers: frozenset[str]) -> bool:
@@ -477,17 +490,10 @@ def test_the_benchmark_platform_step_fails_on_another_platform() -> None:
 @pytest.mark.parametrize('event', ['pull_request', 'push'])
 def test_the_benchmark_runs_when_the_code_its_counts_depend_on_changes(event: str) -> None:
     trigger = load_workflow('benchmark.yml')['on'][event]
-    watched = {'src/**', 'benchmark/**', 'uv.lock', '.github/workflows/benchmark.yml'}
+    watched = {'src/**', 'benchmark/**', 'pyproject.toml', 'uv.lock', '.github/workflows/benchmark.yml'}
 
     assert watched <= set(trigger['paths'])
     assert trigger.get('branches', ['main']) == ['main']
-
-
-@pytest.mark.parametrize('event', ['pull_request', 'push'])
-def test_the_benchmark_skips_a_release_commit_whose_lock_still_names_the_previous_version(event: str) -> None:
-    trigger = load_workflow('benchmark.yml')['on'][event]
-
-    assert 'pyproject.toml' not in trigger['paths']
 
 
 def model_file_steps() -> list[dict[str, Any]]:
@@ -506,7 +512,7 @@ def test_the_model_cache_is_keyed_on_the_manifest_and_a_miss_runs_the_real_fetch
     assert (ROOT / MANIFEST).is_file()
     assert restore['with']['path'] == '${{ inputs.directory }}'
     assert fetch['if'] == miss
-    assert command == ['uv', 'run', '--frozen', 'python', '-m', 'secret_redactor', 'fetch-model', '$MODEL_DIR']
+    assert command == ['uv', 'run', '--locked', 'python', '-m', 'secret_redactor', 'fetch-model', '$MODEL_DIR']
     assert fetch['env']['MODEL_DIR'] == '${{ inputs.directory }}'
     assert save['if'] == miss
     assert save['uses'].startswith('actions/cache/save@')

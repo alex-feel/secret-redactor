@@ -1,13 +1,12 @@
 name: Benchmark
 
-# Every dependency change reaches uv.lock, so pyproject.toml is left out: a release commit changes only
-# its version, and uv.lock catches up with that version in a later commit.
 on:
   pull_request:
     paths:
       - 'src/**'
       - 'benchmark/**'
       - 'tests/acceptance/test_benchmark_results.py'
+      - 'pyproject.toml'
       - 'uv.lock'
       - '.github/workflows/benchmark.yml'
       - '.github/actions/model-files/**'
@@ -17,6 +16,7 @@ on:
       - 'src/**'
       - 'benchmark/**'
       - 'tests/acceptance/test_benchmark_results.py'
+      - 'pyproject.toml'
       - 'uv.lock'
       - '.github/workflows/benchmark.yml'
       - '.github/actions/model-files/**'
@@ -28,6 +28,8 @@ permissions:
 jobs:
   results-table:
     name: Results table (ubuntu-latest, Python 3.14)
+    # A release pull request changes versions only, and the table takes about a quarter of an hour on
+    # every update of it, so the check skips that branch.
     if: ${{ ! startsWith(github.head_ref, 'release-please--branches--') }}
     runs-on: ubuntu-latest
     env:
