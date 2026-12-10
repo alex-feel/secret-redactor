@@ -3,8 +3,9 @@
 Each text puts a secret on the path of one such reading: a parameter name of several words after a
 `;`, a documented name of several words, a quoted value that spans words, a naming word and the value
 after it, a pair word and the user before its password, an assignment whose separator holds spaces, a
-header scheme and its credential, a command flag and the command it belongs to, the space-separated
-parameter form, and a link label of several words. Further texts do the same for the readings that
+naming phrase of several words before its separator, a header scheme and its credential, a command
+flag and the command it belongs to, the space-separated parameter form, and a link label of several
+words. Further texts do the same for the readings that
 carry a state from one token to the next or across a line: a parameter name carried on to the next
 token, the open labels of a Markdown link, the line a shell command starts on, and a quoted value
 that spans tokens. The first pass is pinned exactly, and a second pass over it changes nothing.
@@ -43,6 +44,7 @@ def values() -> dict[str, str]:
         'value': synth.random_string(rng, synth.ALNUM, 28),
         'path': synth.random_string(rng, synth.ALNUM, 40),
         'block': synth.make_pem_block(rng, 'RSA PRIVATE KEY', size=96),
+        'short': synth.random_string(rng, synth.ALNUM, 7),
     }
 
 
@@ -86,6 +88,13 @@ READINGS = {
         ('DB_PASSWORD: {pw}', 'DB_PASSWORD: [redacted password 1]'),
         ('API_KEY := {token}', 'API_KEY := [redacted token 1]'),
         ('"password": "{pw}"', '"password": "[redacted password 1]"'),
+    ],
+    'a naming phrase of several words before its separator': [
+        ('password {pw};access token={short};', 'password [redacted password 1] token=[redacted token 1]'),
+        (
+            'the secret is {pw};api key={short}; and more',
+            'the secret is [redacted secret 1] key=[redacted api key 1] and more',
+        ),
     ],
     'a header scheme and its credential': [
         ('Authorization: Bearer {token}', 'Authorization: Bearer [redacted token 1]'),
@@ -262,15 +271,49 @@ def test_a_value_ends_before_the_semicolon_of_a_parameter_name_of_several_words_
         assert redactor.redact(redaction.text) == redaction.text
 
 
-def test_a_named_value_before_a_semicolon_whose_name_ends_in_a_secret_word_keeps_its_first_pass_under_keywords() -> None:
+NAMING_PHRASES_AFTER_A_SEMICOLON = [
+    ('password {value};access token={short};', 'password {password} token={token}'),
+    ('the secret is {value};api key={short}; and more', 'the secret is {secret} key={api_key} and more'),
+    ('password {value};Access Token={short};', 'password {password};Access Token={token}'),
+]
+"""A value that runs to the end of its token, a `;`, a naming phrase of several words, `=` and a short value.
+
+The name of the assignment is the last word of the phrase, the one glued to the `=`, and a space
+stands before it, so the short value takes the shared value end with the closing `;` and is long
+enough to report. Reading the `;` before the phrase instead would end the value before the closing
+`;`, too short to report, while a second pass, after the value of the lead took in the `;` and the
+first word, would read the last word alone and report it. Before a capitalized phrase, which starts a
+parameter name of several words, the value of the lead ends before the `;` and the text keeps it.
+"""
+PHRASE_PLACEHOLDERS = {'password': 'password', 'token': 'token', 'secret': 'secret', 'api_key': 'api key'}
+
+
+def naming_phrase_pipelines(form: PlaceholderFormat) -> dict[str, Redactor]:
+    return {
+        'keywords': Redactor([Keywords(placeholder=form)], placeholder=form),
+        'default rules': Redactor(default_rules(placeholder=form), placeholder=form),
+        'key values and keywords': Redactor([KeyValues(placeholder=form), Keywords(placeholder=form)], placeholder=form),
+    }
+
+
+@pytest.mark.parametrize('form', [DEFAULT_PLACEHOLDER, WORD_LIKE_PLACEHOLDER], ids=['default form', 'word-like form'])
+@pytest.mark.parametrize('pipeline', ['keywords', 'default rules', 'key values and keywords'])
+@pytest.mark.parametrize(
+    ('template', 'redacted'), NAMING_PHRASES_AFTER_A_SEMICOLON, ids=[case[0] for case in NAMING_PHRASES_AFTER_A_SEMICOLON]
+)
+def test_the_name_after_a_naming_phrase_is_the_word_glued_to_the_separator_and_a_second_pass_changes_nothing(
+    form: PlaceholderFormat, pipeline: str, template: str, redacted: str
+) -> None:
     rng = random.Random(SEED)
-    value = synth.random_string(rng, synth.ALNUM, 12)
+    # Lowercase letters and a digit: no pipeline here reads the value as a password by its shape alone.
+    value = synth.random_string(rng, string.ascii_lowercase, 11) + '7'
     short = synth.random_string(rng, synth.ALNUM, 7)
-    redactor = Redactor([Keywords()])
+    redactor = naming_phrase_pipelines(form)[pipeline]
+    placeholders = {name: form.render(kind, 1) for name, kind in PHRASE_PLACEHOLDERS.items()}
 
-    once = redactor.redact(f'password {value};Access Token={short};')
+    once = redactor.redact(template.format(value=value, short=short))
 
-    assert once == f'password [redacted password 1];Access Token={short};'
+    assert once == redacted.format(**placeholders)
     assert redactor.redact(once) == once
 
 
