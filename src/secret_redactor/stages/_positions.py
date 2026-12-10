@@ -21,6 +21,7 @@ from collections.abc import Iterator
 from collections.abc import Mapping
 from dataclasses import dataclass
 from dataclasses import field
+from dataclasses import replace
 from enum import StrEnum
 from types import MappingProxyType
 
@@ -270,8 +271,8 @@ def _curl_positions(view: TextView) -> Iterator[CredentialPosition]:
             continue
         start, end = view.value_at(match.end())
         colon = text.find(':', start, end)
-        if 0 <= colon < end - 1:
-            password_end = _through_stand_in(view, colon + 1, end)
+        password_end = _through_stand_in(view, colon + 1, end) if colon >= 0 else end
+        if 0 <= colon < password_end - 1:
             yield CredentialPosition(colon + 1, password_end, Kind.PASSWORD, CredentialSource.CURL_USER, (curls[index], flag))
 
 
@@ -291,7 +292,8 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     starts (`TextView.value_end`). A value of any of these positions but the userinfo and the path
     segment that opens with a stand-in that holds spaces runs to its closing bracket
     (`TextView.stand_in_end`), past the end of its token or URL, as `?token=<your token>&page=2`
-    does. Each position carries the offsets
+    does, and every other value keeps clear of the brackets of such a stand-in
+    (`TextView.stand_in_bound`). Each position carries the offsets
     its recognizer anchored at, so a rule stage can leave out the positions anchored in a token that
     a placeholder borders, while the allowlist and the widening of findings still see them all.
 
@@ -307,7 +309,9 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     positions.update(_header_positions(view))
     positions.update(_connection_positions(view))
     positions.update(_curl_positions(view))
-    return sorted(positions, key=lambda position: (position.start, position.end, position.source))
+    bounded = (replace(position, end=view.stand_in_bound(position.start, position.end)) for position in positions)
+    kept = {position for position in bounded if position.start < position.end}
+    return sorted(kept, key=lambda position: (position.start, position.end, position.source))
 
 
 def assignments(view: TextView) -> list[Assignment]:

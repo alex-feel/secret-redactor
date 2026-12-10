@@ -166,16 +166,26 @@ def make_inner_secret(rng: random.Random) -> str:
     Returns:
         The words to place among the stand-in's words.
     """
-    choice = rng.randrange(3)
-    if choice == 0:
-        return synth.make_token(rng.choice(SHAPES), rng)
-    if choice == 1:
-        return 'password ' + make_secret(rng)
-    return synth.make_password(rng, rng.randint(10, 24), alphabet=synth.ALNUM + '!#%*+^~')
+    secret = make_secret(rng)
+    return rng.choice(
+        (
+            synth.make_token(rng.choice(SHAPES), rng),
+            synth.make_password(rng, rng.randint(10, 24), alphabet=synth.ALNUM + '!#%*+^~'),
+            'password ' + secret,
+            'password=' + secret,
+            'db password: ' + secret,
+            'X-Api-Key: ' + secret,
+            'Server=db.example.com;Password=' + secret,
+            'curl -u admin:' + secret,
+        )
+    )
 
 
 def stand_in_holding_a_secret(seed: int) -> str:
     """Build a text with a stand-in in one position whose words hold something a rule reports.
+
+    The inner value may stand right before the closing bracket, and a value may stand glued before
+    the opening bracket, so a finding may end or start right at a bracket.
 
     Returns:
         The text.
@@ -184,8 +194,9 @@ def stand_in_holding_a_secret(seed: int) -> str:
     words = [rng.choice(WORDS) for _ in range(rng.randint(1, 4))]
     words.insert(rng.randrange(len(words) + 1), make_inner_secret(rng))
     body = ' '.join(words)
-    stand_in = f'<{body}>' if rng.random() < 0.5 else f'{{{{ {body} }}}}'
-    return rng.choice((*POSITIONS, USERINFO)).replace('{v}', stand_in)
+    stand_in = f'<{body}>' if rng.random() < 0.5 else rng.choice(('{{{{ {} }}}}', '{{{{ {}}}}}', '{{{{{}}}}}')).format(body)
+    glued = rng.choice(('', '', make_secret(rng) + rng.choice(':=')))
+    return rng.choice((*POSITIONS, USERINFO)).replace('{v}', glued + stand_in)
 
 
 def check_second_pass(seed: int) -> None:
@@ -237,7 +248,7 @@ def test_the_spaced_forms_are_inert(value: str) -> None:
         ('<key>abc', 0, 8),
         ('x<a b>', 1, 3),
         ('x#<a b>', 2, 4),
-        ('[redacted token 1]<a b>', 18, 20),
+        ('[redacted token 1]<a b>', 18, 23),
         ('[redacted token 1] <a [redacted token 2] b>', 19, 43),
     ],
 )
@@ -261,6 +272,57 @@ def test_a_value_that_starts_inside_a_token_reads_no_stand_in() -> None:
     text = 'x<your api key>'
 
     assert TextView(text).value_at(0) == (0, 6)
+
+
+@pytest.mark.parametrize(
+    ('text', 'value', 'expected'),
+    [
+        ('X-Api-Key: abc:{{ password x }}', 'abc', 'abc:'),
+        ('API_KEY=abc={{ a b }}', 'abc', 'abc='),
+        ('{{ a password=Xy7pQ2wR9zLm}}', 'Xy7', 'Xy7pQ2wR9zLm'),
+        ('{{ a password=}}', '}}', ''),
+    ],
+)
+def test_a_value_keeps_clear_of_the_brackets_of_a_stand_in(text: str, value: str, expected: str) -> None:
+    start = text.index(value)
+
+    assert text[slice(*TextView(text).value_at(start))] == expected
+
+
+def test_a_stand_in_opens_right_after_a_placeholder() -> None:
+    text = '[redacted token 1]{{ a b }}'
+
+    assert TextView(text).stand_ins == ((18, len(text)),)
+
+
+def test_a_value_inside_double_braces_is_read_up_to_the_closing_braces() -> None:
+    text = 'Authorization: Bearer {{ a password=Xy7pQ2wR9zLm}}'
+    values = [text[position.start : position.end] for position in credential_positions(TextView(text))]
+
+    assert values == ['{{ a password=Xy7pQ2wR9zLm}}', 'Xy7pQ2wR9zLm']
+    assert [text[finding.start : finding.end] for finding in Redactor(default_rules()).find(text)] == ['Xy7pQ2wR9zLm']
+
+
+def test_a_url_query_value_inside_double_braces_is_read_up_to_the_closing_braces() -> None:
+    text = 'API_URL={{ https://api.example.com/v1?token=Xy7pQ2wR9zLm}}'
+    values = [text[position.start : position.end] for position in credential_positions(TextView(text))]
+
+    assert values == ['Xy7pQ2wR9zLm']
+
+
+def test_a_candidate_keeps_clear_of_the_opening_bracket_of_a_stand_in() -> None:
+    assert detected(PasswordShapes(), 'see aB3$kL9xQ2:{{ a b }}') == ['aB3$kL9xQ2:']
+
+
+def test_a_provider_token_inside_a_stand_in_is_still_found_by_its_shape() -> None:
+    token = synth.make_token(next(shape for shape in SHAPES if shape.id == 'github-pat'), random.Random(SEEDS))
+    text = f'API_TOKEN={{{{ {token} }}}} and Authorization: Bearer <paste {token} here>'
+    redactor = Redactor(default_rules())
+
+    assert [text[finding.start : finding.end] for finding in redactor.find(text)] == [token, token]
+    first = redactor.redact(text)
+    assert first == 'API_TOKEN={{ [redacted token 1] }} and Authorization: Bearer <paste [redacted token 1] here>'
+    assert redactor.redact(first) == first
 
 
 def test_tokens_urls_and_components_stay_as_they_are() -> None:
@@ -353,6 +415,8 @@ def detected(stage: ValueStage, text: str) -> list[str]:
         (Entropy(), 'API_KEY={{ x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5 }}'),
         (PasswordShapes(), 'API_KEY={{ aB3$kL9xQ2 }}'),
         (PasswordShapes(), 'see <aB3-kL9xQ2 here>'),
+        (PasswordShapes(), 'see <Ab1 [redacted token 1] here>'),
+        (Entropy(), 'see <Ab1 [redacted token 1] x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5 here>'),
     ],
 )
 def test_no_rule_stage_reports_a_stand_in(stage: ValueStage, text: str) -> None:

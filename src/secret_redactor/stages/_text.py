@@ -221,13 +221,14 @@ def _placeholders_as_words(text: str, placeholders: tuple[Interval, ...]) -> str
     return ''.join(parts)
 
 
-def _may_open_value(text: str, start: int) -> bool:
+def _may_open_value(text: str, start: int, placeholder_ends: frozenset[int]) -> bool:
     """Tell whether a value can start at an offset.
 
     Returns:
-        Whether the offset is the start of the text or follows whitespace, a quote, a backtick, `=` or `:`.
+        Whether the offset is the start of the text or follows whitespace, a quote, a backtick, `=`,
+        `:` or a placeholder.
     """
-    return start == 0 or text[start - 1].isspace() or text[start - 1] in _STAND_IN_OPENERS
+    return start == 0 or text[start - 1].isspace() or text[start - 1] in _STAND_IN_OPENERS or start in placeholder_ends
 
 
 def _continues(text: str, newline: int) -> bool:
@@ -258,12 +259,13 @@ class TextView:
         stand_ins: The stand-ins that hold spaces, sorted: every stand-in of a form that may hold
             spaces (`find_stand_ins`: a name in angle brackets, as in `<your api key>`, or a
             reference in double braces, as in `{{ secrets.token }}`) that opens where a value can,
-            at the start of the text or after whitespace, a quote, a backtick, `=` or `:`, and closes
-            on its line past the run of token characters it opens. A placeholder counts as a word of
-            a stand-in, so a stand-in whose inner word a first pass replaced is the same stand-in on
-            a second pass, while a bracket glued to other characters, as inside a password that
-            holds `<`, opens none, so a finding that takes it in never takes away a stand-in that the
-            first pass read.
+            at the start of the text or after whitespace, a quote, a backtick, `=`, `:` or a
+            placeholder, and closes on its line past the run of token characters it opens. A
+            placeholder counts as a word of a stand-in, so a stand-in whose inner word a first pass
+            replaced is the same stand-in on a second pass, and a stand-in that a first pass left
+            glued to a placeholder still opens there. A bracket glued to other characters, as inside a
+            password that holds `<`, opens none, so a finding that takes it in never takes away a
+            stand-in that the first pass read.
     """
 
     __slots__ = (
@@ -302,10 +304,11 @@ class TextView:
         self._boundaries = _connection.parameter_boundaries(text)
         self._spaced_names = [offset for offset in self._boundaries if _connection.starts_spaced_name(text, offset)]
         self.tokens: tuple[Interval, ...] = tuple(self._scan_tokens())
+        placeholder_ends = frozenset(self._placeholder_ends)
         self.stand_ins: tuple[Interval, ...] = tuple(
             (start, end)
             for start, end in find_stand_ins(_placeholders_as_words(text, self.placeholders))
-            if end > self.token_end(start) and _may_open_value(text, start)
+            if end > self.token_end(start) and _may_open_value(text, start, placeholder_ends)
         )
         self._stand_in_starts = [start for start, _ in self.stand_ins]
         self.key_blocks: tuple[Interval, ...] = tuple(
@@ -417,6 +420,29 @@ class TextView:
             return self.stand_ins[index]
         return None
 
+    def stand_in_bound(self, start: int, end: int) -> int:
+        """Return where a value that does not open with a stand-in that holds spaces must end to keep clear of one.
+
+        Such a value ends before the opening bracket of a stand-in that opens inside it (`stand_ins`),
+        and a value that starts inside a stand-in ends before its closing bracket, so no finding takes
+        a bracket of a stand-in and a second pass reads the same stand-in as the first.
+
+        Args:
+            start: The offset of the value's first character.
+            end: The offset just past the value as read so far.
+
+        Returns:
+            `end`, or the earlier offset where the value must end.
+        """
+        index = bisect_right(self._stand_in_starts, start)
+        if index < len(self.stand_ins) and self._stand_in_starts[index] < end:
+            end = self._stand_in_starts[index]
+        around = self.stand_in_at(start)
+        if around is not None and around[0] < start:
+            closer = around[1] - (1 if self.text[around[1] - 1] == '>' else 2)
+            end = min(end, max(start, closer))
+        return end
+
     def value_end(self, offset: int) -> int:
         """Return where an unquoted value that starts at an offset ends.
 
@@ -425,7 +451,8 @@ class TextView:
         first. The reading of a connection string carries such a name on to the token that holds its
         `=`, so no value takes the `;` and the first word of the name in, inside a connection string
         or outside one, and a redacted text keeps the name for every later reading. A value that
-        opens with a stand-in that holds spaces runs to its closing bracket instead (`stand_in_end`).
+        opens with a stand-in that holds spaces runs to its closing bracket instead (`stand_in_end`),
+        and any other value keeps clear of the brackets of such a stand-in (`stand_in_bound`).
 
         Args:
             offset: Any offset into the text, or its length.
@@ -438,7 +465,7 @@ class TextView:
             return stand_in
         end = self.token_end(offset)
         spaced_name = self.spaced_name_start(offset, end)
-        return end if spaced_name is None else spaced_name
+        return self.stand_in_bound(offset, end if spaced_name is None else spaced_name)
 
     def command_start(self, offset: int) -> int:
         """Return where the shell command holding an offset starts.

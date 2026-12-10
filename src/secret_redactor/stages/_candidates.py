@@ -358,12 +358,13 @@ def _holds_any(offsets: list[int], start: int, end: int) -> bool:
 
 
 def _through_stand_in(view: TextView, candidate: Candidate) -> Candidate | None:
-    """Read a candidate that opens with a stand-in that holds spaces to the stand-in's closing bracket.
+    """Read a candidate against the stand-ins that hold spaces.
 
     The candidate's value, or the piece when it has none, opens such a stand-in when
     `TextView.stand_in_end` finds one at its start. The candidate then ends where the stand-in does,
     and a stand-in that holds a placeholder gives no candidate, because what a first pass replaced
-    in it was reported already.
+    in it was reported already. Any other candidate keeps clear of the brackets of a stand-in
+    (`TextView.stand_in_bound`).
 
     Returns:
         The candidate as read, or `None` when it gives none.
@@ -371,7 +372,13 @@ def _through_stand_in(view: TextView, candidate: Candidate) -> Candidate | None:
     start = candidate.piece[0] if candidate.value is None else candidate.value[0]
     stand_in = view.stand_in_end(start)
     if stand_in is None:
-        return candidate
+        piece_start, piece_end = candidate.piece
+        end = view.stand_in_bound(piece_start, piece_end)
+        if end == piece_end:
+            return candidate
+        if candidate.value is None or candidate.value[0] >= end:
+            return Candidate((piece_start, end), None, empty_value=False) if piece_start < end else None
+        return Candidate((piece_start, end), (candidate.value[0], end), empty_value=False)
     if view.overlaps_placeholder(start, stand_in):
         return None
     value = None if candidate.value is None else (start, stand_in)

@@ -23,7 +23,8 @@ patterns = [
 # value that opens with one of these, whose closing bracket stands later on the same line, is read
 # to that closing bracket, across its spaces, by every rule, and is then inert as a whole. The cost:
 # a real value of several words written inside angle brackets or double braces is not reported as
-# a value; a provider token inside one is still found by its shape.
+# a value. What such a stand-in holds is still found where it has a shape of its own, such as a
+# provider token.
 spaced_patterns = [
   # a name in angle brackets, such as <password> or <your api key>; punctuation other than the
   # name separators inside the brackets makes it a value, because generated passwords contain < and >
