@@ -361,6 +361,39 @@ class TestUrlBehindARedactedPassword:
         assert (';', 'url part') in marked(text)
         assert (',', 'url part') in marked(text)
 
+    @pytest.mark.parametrize(
+        ('template', 'behind', 'separator', 'next_url'),
+        [
+            (
+                'brokers amqp://app:{p}@h1.example.com:5672//?heartbeat=30;amqp://h3.example.com:5672// up',
+                '@h1.example.com:5672//?heartbeat=30',
+                ';',
+                'amqp://h3.example.com:5672//',
+            ),
+            (
+                'see https://app:{p}@api.example.com/v1#section=2,https://docs.example.com/guide now',
+                '@api.example.com/v1#section=2',
+                ',',
+                'https://docs.example.com/guide',
+            ),
+        ],
+    )
+    def test_a_url_without_a_password_after_the_parameters_of_such_a_url_keeps_its_reading(
+        self, template: str, behind: str, separator: str, next_url: str
+    ) -> None:
+        """Pin that the reading reaches no further than the URLs whose password is a placeholder.
+
+        Behind a placeholder the text reads as no URL, so a query or fragment parameter reads as an
+        assignment whose value runs on through the list separator into the next URL. That URL holds
+        no placeholder, so it keeps this reading and stays unmarked, and a model finding on it stands.
+        """
+        text = template.replace('{p}', '[redacted password 1]')
+
+        assert reported_behind_placeholders(text) == [next_url]
+        assert (behind, 'url part') in marked(text)
+        assert (separator, 'url part') in marked(text)
+        assert (next_url, 'url part') in marked(template.replace('{p}', 'x' * len('[redacted password 1]')))
+
     def test_a_url_that_is_a_connection_string_parameter_value_ends_where_the_next_parameter_starts(self) -> None:
         text = assert_marked_as_in_the_raw_text(
             'Server=db.example.com;Url=postgresql://deploy:{p}@cache.example.net:5432/orders;Timeout=30'
