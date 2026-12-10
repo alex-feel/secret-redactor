@@ -20,6 +20,7 @@ from importlib.resources import files
 
 __all__ = [
     'PARAMETER_BOUNDARY',
+    'PASSWORD_PARAMETER',
     'QUERY_PARAMETER',
     'closing_semicolon_end',
     'could_start_parameter_name',
@@ -69,6 +70,13 @@ Names of several words are written capitalized in the connection strings that us
 writes, as in `initial catalog`. A lowercase word after a space starts a name only when the whole
 name is documented, because otherwise it is the next parameter of the space-separated form, as in
 `password=...;x dbname=orders`.
+"""
+
+PASSWORD_PARAMETER = re.compile(r'(?:user password|password|pwd)=', re.ASCII | re.IGNORECASE)
+"""A connection-string password parameter name and its `=`.
+
+It names a parameter after `;` (ODBC, ADO, JDBC) and at the start of a token (libpq, or a string of
+that one parameter), so its value always ends where a connection-string value does.
 """
 
 _SEMICOLON_PARAMETER = re.compile(f';(?={_SPACED_NAME})', re.ASCII)

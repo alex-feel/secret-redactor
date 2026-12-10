@@ -135,13 +135,14 @@ def test_the_default_rules_keep_the_semicolon_that_ends_a_connection_string(text
     assert Redactor(default_rules()).redact(text) == redacted
 
 
-def test_a_sentence_mark_after_a_value_one_character_short_of_the_entropy_length_is_masked_with_it() -> None:
-    value = synth.random_string(random.Random(7), synth.ALNUM, 31)
+@pytest.mark.parametrize('prefix', ['host=db.example.com password=', 'Password=', 'Server=db.example.com;Password='])
+@pytest.mark.parametrize('length', [31, 32])
+def test_the_semicolon_that_closes_a_connection_string_stays_whatever_the_password_length(prefix: str, length: int) -> None:
+    value = synth.random_string(random.Random(7), synth.ALNUM, length)
     redactor = Redactor(default_rules())
-    masked = 'host=db.example.com password=[redacted password 1]'
 
-    assert redactor.redact(f'host=db.example.com password={value}; next') == f'{masked} next'
-    assert redactor.redact(f'host=db.example.com password={value}x; next') == f'{masked}; next'
+    assert redactor.redact(f'{prefix}{value}; next') == f'{prefix}[redacted password 1]; next'
+    assert redactor.redact(f'{prefix}{value};') == f'{prefix}[redacted password 1];'
 
 
 @pytest.mark.parametrize('module', RULE_MODULES, ids=lambda module: module.__name__)
