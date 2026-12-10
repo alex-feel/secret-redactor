@@ -1,6 +1,7 @@
 """Property tests of the veto by the allowlist: it keeps every character a rule could report and removes harmless shapes."""
 
 import random
+import re
 from collections.abc import Callable
 from typing import NamedTuple
 
@@ -9,9 +10,12 @@ from hypothesis import settings
 from hypothesis import strategies as st
 
 from benchmark import synth
+from secret_redactor import DEFAULT_PLACEHOLDER
 from secret_redactor import Kind
+from secret_redactor import PlaceholderFormat
 from secret_redactor import Redactor
 from secret_redactor import Span
+from secret_redactor import default_steps
 from secret_redactor import veto
 from secret_redactor import widen
 from secret_redactor.stages import Allowlist
@@ -20,6 +24,7 @@ from secret_redactor.stages import default_rules
 from secret_redactor.stages._text import TextView
 from tests.helpers import FakeStage
 from tests.helpers import check_redaction
+from tests.helpers import tails_behind_placeholders
 from tests.stages import russian
 from tests.stages.chat_texts import chat_texts
 
@@ -317,3 +322,106 @@ def assert_no_rule_reports_a_marked_character_under_a_plain_name(seed: int) -> N
 @given(seed=st.integers(0, 2**32))
 def test_no_rule_reports_what_the_allowlist_marks_under_a_plain_name(seed: int) -> None:
     assert_no_rule_reports_a_marked_character_under_a_plain_name(seed)
+
+
+WORD_LIKE_PLACEHOLDER = PlaceholderFormat('Redacted{kind}No{n}x')
+"""A placeholder form made only of letters and digits, which reads like a capitalized word."""
+HARMLESS_PARAMETERS = ('page', 'sort', 'sslmode', 'replicaSet', 'tab')
+CREDENTIAL_PARAMETERS = ('token', 'api_key', 'sig', 'password')
+
+
+def credential_url_list(rng: random.Random) -> str:
+    """Make a list of one to three URLs with generated userinfo passwords, some with a query or a fragment.
+
+    Every query and fragment parameter is either harmless, with a word or a number as its value, or
+    named for a credential, with a generated value that a rule reports, so after a first pass of the
+    rules nothing but harmless parts stands between a password placeholder and the next placeholder.
+
+    Returns:
+        The list, after a prefix that makes it a value of a setting or a connection string, or none.
+    """
+    items: list[str] = []
+    for _ in range(rng.randint(1, 3)):
+        url = synth.make_credential_url(rng, synth.make_password(rng, rng.randint(8, 32))).text
+        parameters = [
+            f'{rng.choice(HARMLESS_PARAMETERS)}={rng.choice([*WORDS, "2", "require"])}' for _ in range(rng.randint(0, 2))
+        ]
+        if rng.random() < 0.4:
+            parameters.append(f'{rng.choice(CREDENTIAL_PARAMETERS)}={synth.make_hex(rng, 32)}')
+        if parameters:
+            url += rng.choice('?#') + '&'.join(parameters)
+        items.append(url)
+    prefix = rng.choice(['', 'see ', 'DB_URL=', 'brokers: ', 'Server=db.example.com;Url='])
+    return prefix + rng.choice(';,').join(items)
+
+
+def password_tails(text: str, placeholder: PlaceholderFormat) -> list[tuple[int, int]]:
+    """Return the runs behind every placeholder that stands between `:` and `@`, up to the next stop.
+
+    Returns:
+        Each run from the end of such a placeholder to the next whitespace or placeholder.
+    """
+    found = [(start, end) for start, end, _, _ in placeholder.finditer(text)]
+    tails: list[tuple[int, int]] = []
+    for start, end in found:
+        if start > 0 and text[start - 1] == ':' and text.startswith('@', end):
+            space = re.search(r'\s', text[end:])
+            stops = [other for other, _ in found if other >= end]
+            tails.append((end, min([*stops, len(text) if space is None else end + space.start()])))
+    return tails
+
+
+def redacted_urls_text(seed: int) -> tuple[str, PlaceholderFormat]:
+    """Make a text of credential URL lists whose passwords a first pass of the rules replaced, beside raw secrets.
+
+    Returns:
+        The text and its placeholder form.
+    """
+    rng = random.Random(seed)
+    form = rng.choice([DEFAULT_PLACEHOLDER, WORD_LIKE_PLACEHOLDER])
+    rules = Redactor(default_rules(placeholder=form), placeholder=form)
+    lines = [rules.redact(credential_url_list(rng)) for _ in range(rng.randint(1, 3))]
+    lines += [protected_segment(rng.getrandbits(32)).text for _ in range(rng.randint(1, 3))]
+    lines.append(f'api key {synth.make_hex(rng, 40)}')
+    rng.shuffle(lines)
+    return '\n'.join(lines), form
+
+
+def assert_no_rule_reports_what_the_allowlist_marks_beside_redacted_urls(seed: int) -> None:
+    text, form = redacted_urls_text(seed)
+    rules = default_rules(placeholder=form)
+    reported = {offset for stage in rules for span in stage.detect(text) for offset in range(span.start, span.end)}
+    marked = {offset for span in Allowlist(placeholder=form).detect(text) for offset in range(span.start, span.end)}
+    tails = password_tails(text, form)
+
+    assert reported, text
+    assert tails, text
+    assert all(set(range(start, end)) & marked for start, end in tails), text
+    assert marked.isdisjoint(reported), text
+
+
+@settings(max_examples=200, deadline=None)
+@given(seed=st.integers(0, 2**32))
+def test_no_rule_reports_what_the_allowlist_marks_beside_redacted_url_passwords(seed: int) -> None:
+    assert_no_rule_reports_what_the_allowlist_marks_beside_redacted_urls(seed)
+
+
+def assert_a_second_pass_leaves_every_url_tail_behind_a_redacted_password(seed: int) -> None:
+    rng = random.Random(seed)
+    form = rng.choice([DEFAULT_PLACEHOLDER, WORD_LIKE_PLACEHOLDER])
+    redactor = Redactor(default_steps(tails_behind_placeholders(form), placeholder=form), placeholder=form)
+    lines = [f'{credential_url_list(rng)}{rng.choice(["", " now"])}' for _ in range(rng.randint(1, 3))]
+    first = redactor.redact('\n'.join(lines))
+    second = redactor.redact_with_findings(first)
+    tails = password_tails(first, form)
+
+    check_redaction(first, second, placeholder=form)
+    assert tails, first
+    for start, end in tails:
+        assert all(finding.end <= start or finding.start >= end for finding in second.findings), first[start:end]
+
+
+@settings(max_examples=200, deadline=None)
+@given(seed=st.integers(0, 2**32))
+def test_a_second_pass_with_a_model_flagging_every_url_tail_leaves_the_tails_behind_redacted_passwords(seed: int) -> None:
+    assert_a_second_pass_leaves_every_url_tail_behind_a_redacted_password(seed)
