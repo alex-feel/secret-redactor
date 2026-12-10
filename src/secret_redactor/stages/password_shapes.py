@@ -1,7 +1,9 @@
 """The opt-in stage that finds passwords by the character classes they mix, with no naming word.
 
-It is not among `default_rules()`: its catch rate is known only for generated passwords that force
-its four character classes, and its false flags on real text are unmeasured.
+It is not among `default_rules()`, nor among `default_steps(model)`: its catch rate is known only
+for generated passwords that force its four character classes, and its false flags on real text are
+unmeasured. Add it to either list, as in `Redactor([*default_rules(), PasswordShapes()])` or
+`Redactor([*default_steps(model), PasswordShapes()])`.
 """
 
 import string

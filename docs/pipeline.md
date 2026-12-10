@@ -88,7 +88,7 @@ When a value found somewhere occurs again elsewhere in the text, the other occur
 
 ## A pipeline under full control
 
-`Redactor.default` and `default_steps` cover the common case. When you need more, build the stages yourself and list them in the order you want. The example below adds a rule stage of your own and a second model to the default model and the built-in rules, and it uses the order, a veto and a confirmation. It ships with the repository as `examples/custom_pipeline.py`:
+`Redactor.default` and `default_steps` cover the common case ([Getting started](getting-started.md#what-the-default-pipeline-runs)). When you need more, build the stages yourself and list them in the order you want. The example below adds a rule stage of your own and a second model to the default model and the built-in rules, and it uses the order, a veto and a confirmation. It ships with the repository as `examples/custom_pipeline.py`:
 
 ```python
 """A pipeline under full control: a custom rule, a second model, an order, a veto and a confirmation."""

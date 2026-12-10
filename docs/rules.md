@@ -343,13 +343,23 @@ A candidate that opens with an identifier-like name (a letter or `_`, then lette
 
 ## PasswordShapes
 
-Stage name `password-shapes`, kind `password`. It finds passwords that stand with no naming word before them, by the mix of character classes they hold. It is opt-in: `default_rules()` leaves it out, and you add it to your steps yourself:
+Stage name `password-shapes`, kind `password`. It finds passwords that stand with no naming word before them, by the mix of character classes they hold. It is opt-in: `default_rules()` and `default_steps(model)` both leave it out, so `Redactor.default` does not run it, and you add it to your steps yourself:
 
 ```python
 from secret_redactor import Redactor
 from secret_redactor.stages import PasswordShapes, default_rules
 
 redactor = Redactor([*default_rules(), PasswordShapes()])
+```
+
+With the default model in front of the rules:
+
+```python
+from secret_redactor import Redactor, default_steps
+from secret_redactor.stages import NewmeanStage, PasswordShapes
+
+with NewmeanStage('models/pii-large') as model:
+    redactor = Redactor([*default_steps(model), PasswordShapes()])
 ```
 
 **Why it is opt-in.** It targets the largest class of secrets the default rules miss: short passwords with no naming word and no structure. Its catch rate is known only for generated passwords that force its four character classes, and nobody has measured its false flags on real text, so it ships outside the defaults. Add it when catching such passwords matters more to you than masking an ordinary string that mixes all four classes. Such strings exist: the stage reports everything after `D:` in `D:\Builds\App2\out`, everything after `width=` in `width=100;Height=200`, and the value of `Version=1.2.3+Build5`.

@@ -11,6 +11,7 @@ from secret_redactor._combine import Step
 from secret_redactor._combine import confirm
 from secret_redactor._combine import veto
 from secret_redactor._combine import widen
+from secret_redactor._defaults import default_steps
 from secret_redactor._fetch import fetch_model
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
@@ -45,6 +46,7 @@ __all__ = [
     'Step',
     '__version__',
     'confirm',
+    'default_steps',
     'fetch_model',
     'veto',
     'widen',

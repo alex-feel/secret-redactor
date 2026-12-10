@@ -1,0 +1,121 @@
+"""Tests of `default_steps`: the model widened and vetoed by the allowlist, then the built-in rules.
+
+A fake stage stands in for the model, so these tests need no model files.
+"""
+
+import pytest
+
+from secret_redactor import ConfigurationError
+from secret_redactor import Kind
+from secret_redactor import PlaceholderFormat
+from secret_redactor import Redactor
+from secret_redactor import Span
+from secret_redactor import Stage
+from secret_redactor import default_steps
+from secret_redactor.stages import PasswordShapes
+from secret_redactor.stages import default_rules
+from tests.helpers import FakeStage
+
+FORM = PlaceholderFormat('<<{kind}:{n}>>')
+RULE_NAMES = ('private-keys', 'token-shapes', 'url-credentials', 'auth-headers', 'key-values', 'keywords', 'entropy')
+
+
+def model_reporting(*values: str) -> FakeStage:
+    return FakeStage('model', values=dict.fromkeys(values, Kind.SECRET))
+
+
+def test_a_value_only_the_model_reports_is_replaced_as_a_secret() -> None:
+    text = 'send x7Kp2qZr to the front desk'
+    redactor = Redactor(default_steps(model_reporting('x7Kp2qZr')))
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert redaction.text == 'send [redacted secret 1] to the front desk'
+    assert [finding.stages for finding in redaction.findings] == [('model',)]
+
+
+def test_a_model_finding_on_part_of_a_token_grows_to_the_whole_token() -> None:
+    text = 'send x7Kp!q2Zr to the front desk'
+
+    redacted = Redactor(default_steps(model_reporting('7Kp!q2'))).redact(text)
+
+    assert redacted == 'send [redacted secret 1] to the front desk'
+
+
+@pytest.mark.parametrize(
+    'harmless',
+    ['123e4567-e89b-12d3-a456-426614174000', '9fceb02d0ae598e95dc970b74767f19372d61af8', 'https://docs.example.com/setup'],
+)
+def test_the_allowlist_cuts_harmless_shapes_out_of_the_model_findings(harmless: str) -> None:
+    text = f'see {harmless} for the details'
+    model = model_reporting(harmless)
+
+    assert Redactor([model]).redact(text) != text
+    assert Redactor(default_steps(model)).redact(text) == text
+
+
+def test_the_model_step_comes_first_and_the_rules_follow_in_their_default_order() -> None:
+    text = 'export DB_PASSWORD=hunter2hunter2'
+
+    [finding] = Redactor(default_steps(model_reporting('hunter2hunter2'))).find(text)
+
+    assert finding.kind == Kind.PASSWORD
+    assert finding.stages == ('model', 'key-values')
+    rules = [step for step in default_steps(model_reporting())[1:] if isinstance(step, Stage)]
+    assert [stage.name for stage in rules] == list(RULE_NAMES)
+
+
+def test_a_rule_finding_stands_where_the_model_finds_nothing() -> None:
+    redacted = Redactor(default_steps(model_reporting())).redact('export DB_PASSWORD=hunter2hunter2')
+
+    assert redacted == 'export DB_PASSWORD=[redacted password 1]'
+
+
+def test_each_call_builds_new_rule_and_allowlist_stages_around_the_same_model() -> None:
+    model = model_reporting()
+    first, second = default_steps(model), default_steps(model)
+
+    assert len(first) == len(second) == 1 + len(RULE_NAMES)
+    assert all(a is not b for a, b in zip(first, second, strict=True))
+
+
+def test_the_steps_close_no_stage() -> None:
+    model = model_reporting('x7Kp2qZr')
+
+    with Redactor(default_steps(model)) as redactor:
+        redactor.redact('send x7Kp2qZr to the front desk')
+
+    assert model.close_count == 0
+
+
+def test_the_placeholder_form_reaches_every_stage_the_steps_build() -> None:
+    model = model_reporting('x7Kp2qZr')
+    text = 'send x7Kp2qZr to <<secret:4>> and DB_PASSWORD=hunter2hunter2'
+
+    redacted = Redactor(default_steps(model, placeholder=FORM), placeholder=FORM).redact(text)
+
+    assert redacted == 'send <<secret:5>> to <<secret:4>> and DB_PASSWORD=<<password:1>>'
+
+
+def test_steps_built_for_another_placeholder_form_are_refused() -> None:
+    with pytest.raises(ConfigurationError, match='placeholder form'):
+        Redactor(default_steps(model_reporting(), placeholder=FORM))
+    with pytest.raises(ConfigurationError, match='placeholder form'):
+        Redactor(default_steps(model_reporting()), placeholder=FORM)
+
+
+def test_the_model_findings_never_reach_a_placeholder() -> None:
+    text = 'a [redacted token 1] b'
+    model = FakeStage('model', spans=[Span(0, len(text), Kind.SECRET)])
+
+    redaction = Redactor(default_steps(model)).redact_with_findings(text)
+
+    assert '[redacted token 1]' in redaction.text
+    assert all(finding.end <= 2 or finding.start >= 20 for finding in redaction.findings)
+
+
+def test_password_shapes_is_not_among_the_default_steps() -> None:
+    steps = default_steps(model_reporting())
+
+    assert not any(isinstance(step, PasswordShapes) for step in steps)
+    assert not any(isinstance(stage, PasswordShapes) for stage in default_rules())
