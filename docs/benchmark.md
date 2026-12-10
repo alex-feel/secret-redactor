@@ -83,10 +83,10 @@ The example passes no second-pass result, so its second-pass column reads 0. To 
 The canonical platform of the table is Linux on x86-64 with CPython 3.14, and the table header names it. The model stages run numeric kernels whose results can differ between processors and operating systems, so a model configuration can count differently elsewhere, and the generator's cases are fixed only for one Python version, as the first section explains. To reproduce the table on that platform, run every configuration with `--check`; the command exits with status 0 when every count matches:
 
 ```shell
-uv run python -m benchmark run --config rules --config model --config default --config default-onnx --config default-password-shapes --model-dir models/pii-large --check
+uv run --python 3.14 --extra onnx python -m benchmark run --config rules --config model --config default --config default-onnx --config default-password-shapes --model-dir models/pii-large --check
 ```
 
-The test `test_benchmark_reproduces_results_table`, marked `benchmark`, runs the same check. After a change that moves a count, run the same command with `--write` instead of `--check` on the canonical platform and commit both files.
+Keep `--python 3.14`: `.python-version` names the lowest supported version, and uv runs that one unless you name another. The `default-onnx` configuration needs the `onnx` extra. The test `test_benchmark_reproduces_results_table`, marked `benchmark`, runs the same check, and `.github/workflows/benchmark.yml` runs that test on the canonical platform for each pull request that changes the package, the benchmark or the locked dependencies, and for each such push to the default branch. After a change that moves a count, run the same command with `--write` instead of `--check` on the canonical platform and commit both files.
 
 ## Running the benchmark
 

@@ -65,10 +65,19 @@ jobs:
     name: Install the released version from PyPI
     needs: publish
     runs-on: ubuntu-latest
+    env:
+      MODEL_DIR: .cache/models/pii-large
 
     steps:
+      - name: Checkout the release tag
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.14'
 
       - name: Install the release into a fresh environment
         env:
@@ -77,20 +86,12 @@ jobs:
           uv venv --python 3.14 smoke-venv
           uv pip install --python smoke-venv --no-cache "secret-redactor==${TAG#v}"
 
-      - name: Check the installed package
+      - name: Restore or fetch the model files
+        uses: ./.github/actions/model-files
+        with:
+          directory: ${{ env.MODEL_DIR }}
+
+      - name: Check the installed release offline
         env:
           TAG: ${{ github.event.release.tag_name }}
-        run: |
-          smoke-venv/bin/python - <<'EOF'
-          import os
-          import sys
-
-          import secret_redactor
-          import secret_redactor.stages
-
-          expected = os.environ['TAG'].removeprefix('v')
-          assert secret_redactor.__version__ == expected, (secret_redactor.__version__, expected)
-          loaded = sorted(name for name in ('torch', 'onnxruntime') if name in sys.modules)
-          assert not loaded, f'the core install imported {loaded}'
-          print(f'secret-redactor {expected} installs from PyPI and imports without optional dependencies')
-          EOF
+        run: smoke-venv/bin/python -I tools/check_install.py --model-dir "$MODEL_DIR" --version "${TAG#v}"

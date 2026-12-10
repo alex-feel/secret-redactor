@@ -38,11 +38,13 @@ Run the suite with:
 uv run pytest -n 4 -m "not network and not benchmark"
 ```
 
-Write the test before the code that makes it pass. Coverage is measured with branch coverage and an 80 percent floor; it counts only for a run of the whole suite, so pass `--cov` on such a run:
+Write the test before the code that makes it pass. Coverage is measured with branch coverage and an 80 percent floor; it counts only for a run of the whole suite with every extra installed and the model files present, so pass `--cov` on such a run:
 
 ```bash
-uv run pytest -n 4 --cov
+uv run pytest -n 4 -m "not network and not benchmark" --cov
 ```
+
+CI enforces the floor once, in the job of `.github/workflows/test.yml` that runs this selection. The other test jobs run parts of the suite: the core tests on every supported Python version and operating system, the model and ONNX tests on further platforms, and the installed wheel without extras. The benchmark check runs in `.github/workflows/benchmark.yml`.
 
 ### Markers
 

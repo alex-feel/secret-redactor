@@ -1,0 +1,34 @@
+name: Model files
+description: >-
+  Restore the pinned default model files from the cache, keyed on the manifest that pins them; on a miss,
+  fetch them with the package's own fetch command and save them to the cache at once.
+  Needs a checkout of the repository and uv on PATH.
+
+inputs:
+  directory:
+    description: The directory the model files are restored or fetched into.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the model files
+      id: restore
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: ${{ inputs.directory }}
+        key: model-files-${{ runner.os }}-${{ hashFiles('src/secret_redactor/_manifest.py') }}
+
+    - name: Fetch the model files
+      if: steps.restore.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        MODEL_DIR: ${{ inputs.directory }}
+      run: uv run --locked python -m secret_redactor fetch-model "$MODEL_DIR"
+
+    - name: Save the model files
+      if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6.1.0
+      with:
+        path: ${{ inputs.directory }}
+        key: ${{ steps.restore.outputs.cache-primary-key }}
