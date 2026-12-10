@@ -3,12 +3,12 @@
 A model reads context, and now and then it flags what only looks like a secret: a commit id, a
 digest, the host and path of a link. The allowlist marks such shapes, and `veto(model, by=Allowlist())`
 removes their characters from the model's findings. It never marks a character a rule with its
-default settings could report by its position or shape: the credential positions, the token-shape
-matches, the values read after a naming word and the value side of every assignment are cut out of
-every region it marks, computed by the same recognizers and the same value end the rule stages use,
-also in a token that a placeholder borders, where the rules report nothing. Under a name that names
-no secret, a URL value is judged part by part and a prefixed digest is marked, because no rule
-reports either.
+default settings could report: the credential positions, the token-shape matches, the values read
+after a naming word and the value side of every assignment are cut out of every region it marks,
+computed by the same recognizers and the same value end the rule stages use, also in a token that a
+placeholder borders, where the rules report nothing, and so is every value the entropy rule reports
+with its default settings. Under a name that names no secret, a URL value is judged part by part
+and a prefixed digest is marked, because no rule reports either.
 """
 
 import re
@@ -45,6 +45,7 @@ from secret_redactor.stages._text import strip_trailing_mark
 from secret_redactor.stages._text import urls_behind_password_placeholders
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import starts_url
+from secret_redactor.stages.entropy import Entropy
 from secret_redactor.stages.key_values import KeyValues
 from secret_redactor.stages.token_shapes import TokenShape
 from secret_redactor.stages.token_shapes import TokenShapes
@@ -136,14 +137,16 @@ class Allowlist:
     passwords, credential-named query and fragment values, connection-string passwords, `curl -u`
     passwords, `/bot<id>:<token>` path segments and credential header values), every token-shape
     match, the values read after a naming word or a pair word with the default reach and length of
-    `Keywords`, and the value side of every assignment outside a URL. Under a name that names no
-    secret for `KeyValues`, two values are the exception: a URL value is judged part by part, as a
-    URL elsewhere is, and a prefixed digest value is marked; a bare hex id or uuid stays unmarked,
-    because a secret has that shape too. The exclusions come from the same recognizers and the same
-    value end the rule stages use, and they hold in a token that a placeholder borders too, where
-    the rule stages report nothing, so no part of a value the rule stages report with their default
-    settings is ever marked. A `Keywords` step with a wider window keeps its own findings, because a
-    veto cuts only the step it wraps.
+    `Keywords`, the value side of every assignment outside a URL, and every value `Entropy` reports
+    with its default settings and the stage's naming words. Under a name that names no secret for
+    `KeyValues`, two values are the exception: a URL value is judged part by part, as a URL
+    elsewhere is, and a prefixed digest value is marked; a bare hex id or uuid stays unmarked,
+    because a secret has that shape too. The first four exclusions come from the same recognizers
+    and the same value end the rule stages use, and they hold in a token that a placeholder borders
+    too, where the rule stages report nothing; the last is what `Entropy` itself reports. So no
+    part of a value the rule stages report with their default settings is ever marked. A `Keywords`
+    or `Entropy` step set to report more than its defaults keeps its own findings, because a veto
+    cuts only the step it wraps.
 
     The stage sets `veto_only`, so a redactor accepts it only as the `by=` of a veto.
 
@@ -169,7 +172,8 @@ class Allowlist:
 
         Args:
             naming_words: The naming words; the built-in English and Russian words when omitted.
-                Give the same words the `Keywords` and `KeyValues` stages of the pipeline use.
+                Give the same words the `Keywords`, `KeyValues` and `Entropy` stages of the
+                pipeline use.
             token_shapes: The token shapes; the built-in table when omitted. Give the same shapes
                 the `TokenShapes` stage of the pipeline uses.
             placeholder: The placeholder form the redactor uses.
@@ -180,6 +184,7 @@ class Allowlist:
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
         self._naming_values = NamingValues(self.naming_words, max_gap=DEFAULT_MAX_GAP, min_length=DEFAULT_MIN_LENGTH)
         self._key_values = KeyValues(naming_words=self.naming_words, placeholder=placeholder)
+        self._entropy = Entropy(naming_words=self.naming_words, placeholder=placeholder)
         sensitive = {prefix for shape in self.token_shapes if not _ignores_case(shape) for prefix in shape.prefixes}
         insensitive = {prefix for shape in self.token_shapes if _ignores_case(shape) for prefix in shape.prefixes}
         self._prefixes = tuple(
@@ -216,6 +221,7 @@ class Allowlist:
                 *(part for assignment in assignments(view) for part in self._assigned_value(view, assignment, urls)),
                 *((span.start, span.end) for span in self._token_shape_stage.matches(view.text)),
                 *((value.start, value.end) for value in self._naming_values.find(view)),
+                *((span.start, span.end) for span in self._entropy.detect(view.text)),
             ]
         )
 
