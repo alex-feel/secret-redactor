@@ -1,0 +1,2 @@
+# The logo files keep LF line endings in every checkout, whatever line-ending conversion git is set to on a machine.
+.github/images/*.svg text eol=lf
