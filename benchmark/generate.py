@@ -15,8 +15,9 @@ two languages at random and whose last sentence, the one holding the secret, tak
 secret comes from the seeded makers of `benchmark.synth`, and its offsets are recorded as the
 template is filled, so the labels are exact by construction. The provider-token cases take the
 built-in token shapes in turn, one per round, so a set of `len(TURNS)` times the number of shapes cases
-holds a token of every shape. Only `password-look-alike` cases hold the harmless strings that mix
-lowercase and uppercase letters, a digit and punctuation the way a password does.
+holds a token of every shape. Only `password-look-alike` cases hold the Windows paths, joined
+settings and versions with build data that `benchmark.synth` makes, harmless strings the opt-in
+`PasswordShapes` stage reports unless a `;` in them starts a documented connection-string parameter.
 """
 
 import base64
@@ -61,7 +62,7 @@ POSITIVE_CATEGORIES = (
 """The categories whose cases hold at least one secret."""
 
 PASSWORD_LOOK_ALIKE = 'password-look-alike'
-"""The category of harmless strings shaped like passwords, which no other category holds."""
+"""The category of the Windows paths, joined settings and build versions, which no other category holds."""
 
 NEGATIVE_CATEGORIES = ('chat', 'identifier', 'naming-word', 'documentation', 'must-stay', PASSWORD_LOOK_ALIKE)
 """The categories whose cases hold no secret: ordinary sentences and look-alikes of secrets."""
