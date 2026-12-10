@@ -24,6 +24,8 @@ README = ROOT / 'README.md'
 SECURITY = ROOT / 'SECURITY.md'
 IMAGES = ROOT / '.github' / 'images'
 RAW = 'https://raw.githubusercontent.com/alex-feel/secret-redactor/main/.github/images'
+BLOB = 'https://github.com/alex-feel/secret-redactor/blob/main/'
+"""The address of the repository root on the default branch, which the README puts before every file it links."""
 LOGO_BLOCK = (
     '<h1 align="center">\n'
     '  <picture>\n'
@@ -67,8 +69,20 @@ def anchor(heading: str) -> str:
     return kept.replace(' ', '-')
 
 
-def relative_links(path: Path) -> list[str]:
-    return [target for target in LINK.findall(without_fences(path.read_text(encoding='utf-8'))) if '://' not in target]
+def link_targets(path: Path) -> list[str]:
+    return LINK.findall(without_fences(path.read_text(encoding='utf-8')))
+
+
+def repository_links(path: Path) -> list[str]:
+    """Return every link of a page that points at a file of the repository.
+
+    A page at the repository root links such a file by a relative path or by the absolute address of
+    the file on the default branch.
+
+    Returns:
+        The path of each linked file from the repository root, with its fragment when the link has one.
+    """
+    return [target.removeprefix(BLOB) for target in link_targets(path) if target.startswith(BLOB) or '://' not in target]
 
 
 def make_value(rng: random.Random) -> str:
@@ -117,14 +131,22 @@ def test_logo_file_is_an_svg_with_a_view_box(name: str) -> None:
     assert b'\r' not in data
 
 
+def test_readme_holds_no_relative_link() -> None:
+    """The package index shows the README as well and resolves no relative link."""
+    targets = link_targets(README)
+
+    assert targets
+    assert [target for target in targets if '://' not in target] == []
+
+
 @pytest.mark.parametrize('page', [README, SECURITY], ids=['readme', 'security'])
-def test_every_relative_link_names_a_file_and_heading_that_exist(page: Path) -> None:
-    links = relative_links(page)
+def test_every_link_into_the_repository_names_a_file_and_heading_that_exist(page: Path) -> None:
+    links = repository_links(page)
 
     assert links
     for target in links:
         file_part, _, fragment = target.partition('#')
-        linked = (page.parent / file_part).resolve() if file_part else page
+        linked = (ROOT / file_part).resolve() if file_part else page
         assert linked.is_file(), target
         if fragment:
             headings = HEADING.findall(without_fences(linked.read_text(encoding='utf-8')))
@@ -132,7 +154,7 @@ def test_every_relative_link_names_a_file_and_heading_that_exist(page: Path) -> 
 
 
 def test_readme_links_every_docs_page_the_results_table_and_the_policies() -> None:
-    links = relative_links(README)
+    links = repository_links(README)
     linked = {(ROOT / target.partition('#')[0]).resolve() for target in links}
 
     pages = sorted((ROOT / 'docs').glob('*.md'))

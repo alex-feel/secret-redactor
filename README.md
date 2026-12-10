@@ -30,7 +30,7 @@ pip install 'secret-redactor[onnx]'
 pip install 'secret-redactor[transformers]'
 ```
 
-`pyproject.toml` lists the Python versions and dependency versions the package supports, and [Platforms](docs/models.md#platforms) lists where each extra installs.
+`pyproject.toml` lists the Python versions and dependency versions the package supports, and [Platforms](https://github.com/alex-feel/secret-redactor/blob/main/docs/models.md#platforms) lists where each extra installs.
 
 ## Fetch the model
 
@@ -40,7 +40,7 @@ The package does not ship the default model's files. Download them once into a d
 python -m secret_redactor fetch-model models/pii-large
 ```
 
-The command checks the size and SHA-256 of every file against the manifest the package pins. A connection that stops sending data for longer than [the download timeout](docs/models.md#the-download-timeout) fails the fetch instead of hanging it. Redacting never opens a connection, so a machine without network access runs the default pipeline once you copy the directory onto it.
+The command checks the size and SHA-256 of every file against the manifest the package pins. A connection that stops sending data for longer than [the download timeout](https://github.com/alex-feel/secret-redactor/blob/main/docs/models.md#the-download-timeout) fails the fetch instead of hanging it. Redacting never opens a connection, so a machine without network access runs the default pipeline once you copy the directory onto it.
 
 ## Redact a text
 
@@ -92,7 +92,7 @@ with Redactor.default('models/pii-large', placeholder=form) as custom:
     clean = custom.redact('the staging password is `...`, rotate it')
 ```
 
-The redactor never reports a placeholder of its own form as a secret. [Placeholders](docs/placeholders.md) gives the rules a template follows and what a second pass over redacted text does.
+The redactor never reports a placeholder of its own form as a secret. [Placeholders](https://github.com/alex-feel/secret-redactor/blob/main/docs/placeholders.md) gives the rules a template follows and what a second pass over redacted text does.
 
 ## Close the redactor
 
@@ -106,21 +106,21 @@ A redactor used as a context manager, as in the previous example, closes when it
 
 ## Documentation
 
-- [Getting started](docs/getting-started.md): install, fetch the model, work offline, and what the default pipeline runs, including the `naming_words` setting for the words that name a secret in other languages.
-- [The pipeline](docs/pipeline.md): steps and their order, `veto`, `confirm` and `widen`, how findings merge, and a pipeline under full control.
-- [Rules](docs/rules.md): each built-in rule stage with its settings, the naming-word data, the token shapes, the allowlist, and the opt-in `PasswordShapes` stage.
-- [Models](docs/models.md): the default model stage, its files and their checks, the ONNX Runtime and transformers stages, and platform notes.
-- [Placeholders](docs/placeholders.md): the form, kind words, numbering, repeated values, and a second pass over redacted text.
-- [Writing a stage](docs/stages.md): the stage protocol and its contract.
-- [Using the redactor from asyncio](docs/async.md): the worker thread, errors, cancellation and your own timeout.
-- [Benchmark](docs/benchmark.md): the generated cases, the metrics, and how to reproduce [the results table](benchmark/results.md).
+- [Getting started](https://github.com/alex-feel/secret-redactor/blob/main/docs/getting-started.md): install, fetch the model, work offline, and what the default pipeline runs, including the `naming_words` setting for the words that name a secret in other languages.
+- [The pipeline](https://github.com/alex-feel/secret-redactor/blob/main/docs/pipeline.md): steps and their order, `veto`, `confirm` and `widen`, how findings merge, and a pipeline under full control.
+- [Rules](https://github.com/alex-feel/secret-redactor/blob/main/docs/rules.md): each built-in rule stage with its settings, the naming-word data, the token shapes, the allowlist, and the opt-in `PasswordShapes` stage.
+- [Models](https://github.com/alex-feel/secret-redactor/blob/main/docs/models.md): the default model stage, its files and their checks, the ONNX Runtime and transformers stages, and platform notes.
+- [Placeholders](https://github.com/alex-feel/secret-redactor/blob/main/docs/placeholders.md): the form, kind words, numbering, repeated values, and a second pass over redacted text.
+- [Writing a stage](https://github.com/alex-feel/secret-redactor/blob/main/docs/stages.md): the stage protocol and its contract.
+- [Using the redactor from asyncio](https://github.com/alex-feel/secret-redactor/blob/main/docs/async.md): the worker thread, errors, cancellation and your own timeout.
+- [Benchmark](https://github.com/alex-feel/secret-redactor/blob/main/docs/benchmark.md): the generated cases, the metrics, and how to reproduce [the results table](https://github.com/alex-feel/secret-redactor/blob/main/benchmark/results.md).
 
-No detector finds every secret. [SECURITY.md](SECURITY.md) says what the library does not promise and how to report a problem privately. [CONTRIBUTING.md](CONTRIBUTING.md) covers the development setup, the quality gate and the tests.
+No detector finds every secret. [SECURITY.md](https://github.com/alex-feel/secret-redactor/blob/main/SECURITY.md) says what the library does not promise and how to report a problem privately. [CONTRIBUTING.md](https://github.com/alex-feel/secret-redactor/blob/main/CONTRIBUTING.md) covers the development setup, the quality gate and the tests.
 
 ## The default model
 
-The default model stage runs [newmean-ai/pii-large](https://huggingface.co/newmean-ai/pii-large), published by newmean.ai under the Apache License 2.0, through the [newmean-pii](https://pypi.org/project/newmean-pii/) package. [Model licenses and attribution](docs/models.md#model-licenses-and-attribution) covers its terms and the mention the publisher asks for when you use the model in a product.
+The default model stage runs [newmean-ai/pii-large](https://huggingface.co/newmean-ai/pii-large), published by newmean.ai under the Apache License 2.0, through the [newmean-pii](https://pypi.org/project/newmean-pii/) package. [Model licenses and attribution](https://github.com/alex-feel/secret-redactor/blob/main/docs/models.md#model-licenses-and-attribution) covers its terms and the mention the publisher asks for when you use the model in a product.
 
 ## License
 
-secret-redactor is released under the MIT License; see [LICENSE](LICENSE). [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the third-party material it adapts or uses.
+secret-redactor is released under the MIT License; see [LICENSE](https://github.com/alex-feel/secret-redactor/blob/main/LICENSE). [THIRD_PARTY_NOTICES.md](https://github.com/alex-feel/secret-redactor/blob/main/THIRD_PARTY_NOTICES.md) lists the third-party material it adapts or uses.
