@@ -26,15 +26,16 @@ IMAGES = ROOT / '.github' / 'images'
 RAW = 'https://raw.githubusercontent.com/alex-feel/secret-redactor/main/.github/images'
 BLOB = 'https://github.com/alex-feel/secret-redactor/blob/main/'
 """The address of the repository root on the default branch, which the README puts before every file it links."""
-LOGO_BLOCK = (
-    '<h1 align="center">\n'
-    '  <picture>\n'
-    f'    <source media="(prefers-color-scheme: dark)" srcset="{RAW}/banner-dark.svg">\n'
-    f'    <img alt="secret-redactor" src="{RAW}/banner.svg" width="600">\n'
-    '  </picture>\n'
-    '</h1>\n'
-)
-SVG_ROOT = '{http://www.w3.org/2000/svg}svg'
+LOGO = IMAGES / 'banner.svg'
+LOGO_BLOCK = f'<h1 align="center">\n  <img alt="secret-redactor" src="{RAW}/banner.svg" width="600">\n</h1>\n'
+IMAGE_ADDRESS = re.compile(r'<img\b[^>]*\bsrc="([^"]+)"')
+SCHEME_SWITCHES = ('<picture', '<source', 'prefers-color-scheme', '#gh-light-mode-only', '#gh-dark-mode-only')
+"""What makes a page choose between images by a color scheme."""
+SVG = '{http://www.w3.org/2000/svg}'
+SVG_ROOT = f'{SVG}svg'
+HEX_COLOR = re.compile(r'#[0-9A-Fa-f]{6}')
+READABLE_CONTRAST = 4.5
+"""The contrast ratio WCAG 2 asks of text against its background."""
 DOCUMENTED_MODEL_DIR = 'models/pii-large'
 FENCE = re.compile(r'^```(\w*)\n(.*?)^```$', re.MULTILINE | re.DOTALL)
 LINK = re.compile(r'\]\(([^)\s]+)\)')
@@ -110,6 +111,26 @@ def replacement(clean: object, value: str) -> str:
     return match[1]
 
 
+def painted(root: ET.Element) -> list[ET.Element]:
+    """Return the elements of an image that carry a fill, in the order they are painted.
+
+    Returns:
+        Every element with a `fill` attribute, in document order.
+    """
+    return [element for element in root.iter() if element.get('fill') is not None]
+
+
+def luminance(color: str) -> float:
+    """Return the relative luminance of a `#RRGGBB` color, as WCAG 2 defines it.
+
+    Returns:
+        A number from 0 for black to 1 for white.
+    """
+    channels = [int(color[index : index + 2], 16) / 255 for index in (1, 3, 5)]
+    red, green, blue = (channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4 for channel in channels)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
 def test_readme_opens_with_the_logo_block_and_no_heading_above_it() -> None:
     page = README.read_text(encoding='utf-8')
 
@@ -120,15 +141,59 @@ def test_readme_opens_with_the_logo_block_and_no_heading_above_it() -> None:
     assert '\n# ' not in without_fences(page)
 
 
-@pytest.mark.parametrize('name', ['banner.svg', 'banner-dark.svg'])
-def test_logo_file_is_an_svg_with_a_view_box(name: str) -> None:
-    data = (IMAGES / name).read_bytes()
+def test_readme_shows_one_logo_file_whatever_the_color_scheme() -> None:
+    """The page theme can differ from the browser's color scheme, so an image chosen by either can be the wrong one."""
+    page = without_fences(README.read_text(encoding='utf-8'))
+
+    assert IMAGE_ADDRESS.findall(page) == [f'{RAW}/{LOGO.name}']
+    for switch in SCHEME_SWITCHES:
+        assert switch not in page, switch
+
+
+def test_readme_shows_every_file_of_the_images_directory() -> None:
+    page = README.read_text(encoding='utf-8')
+    names = sorted(path.name for path in IMAGES.iterdir())
+
+    assert names
+    for name in names:
+        assert f'{RAW}/{name}' in page, name
+
+
+def test_logo_file_is_an_svg_with_a_view_box() -> None:
+    data = LOGO.read_bytes()
 
     root = ET.fromstring(data)
 
     assert root.tag == SVG_ROOT
     assert len(root.get('viewBox', '').split()) == 4
     assert b'\r' not in data
+
+
+def test_logo_paints_an_opaque_plate_of_its_own_before_anything_else() -> None:
+    """The plate is the background of everything the logo draws, so the logo looks the same on a light and on a dark page."""
+    data = LOGO.read_bytes()
+    root = ET.fromstring(data)
+    _, _, width, height = root.get('viewBox', '').split()
+
+    plate = painted(root)[0]
+
+    assert plate.tag == f'{SVG}rect'
+    assert plate in list(root)
+    assert (plate.get('x'), plate.get('y'), plate.get('width'), plate.get('height')) == ('0', '0', width, height)
+    assert HEX_COLOR.fullmatch(plate.get('fill', ''))
+    assert not {'opacity', 'fill-opacity', 'transform', 'style'} & set(plate.keys())
+    assert all(element.tag != f'{SVG}style' for element in root.iter())
+    assert b'prefers-color-scheme' not in data
+
+
+def test_logo_lettering_contrasts_with_the_plate() -> None:
+    plate, *others = painted(ET.fromstring(LOGO.read_bytes()))
+    lettering = [element for element in others if element.tag == f'{SVG}path']
+
+    assert lettering
+    for element in lettering:
+        darker, lighter = sorted(luminance(part.get('fill', '')) for part in (plate, element))
+        assert (lighter + 0.05) / (darker + 0.05) >= READABLE_CONTRAST
 
 
 def test_readme_holds_no_relative_link() -> None:
