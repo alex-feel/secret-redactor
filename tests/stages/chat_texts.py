@@ -458,6 +458,38 @@ def make_value_ending_at_a_spaced_name(
     return rng.choice(('{}', '{}', '"{}"', '`{}`', 'see {} here')).format(text)
 
 
+NAMING_PHRASES = (
+    *('access token', 'api key', 'access key', 'client secret', 'bearer token', 'secret key', 'auth token'),
+    *('Access token', 'API key', 'Client Secret', 'Bearer Token', russian.ACCESS_KEY),
+)
+"""Naming phrases of several words, in lower and mixed case, some of them naming words and some only ending in one."""
+PHRASE_SEPARATORS = ('=', '=', ': ', ':=', ' := ', ' = ')
+PHRASE_TAILS = (';', ';', '', ' and more', '; and more', ';Port=5432')
+
+
+def make_naming_phrase_after_a_semicolon(
+    seed: int, *, make_value: Callable[[random.Random, int, int], str] = make_alnum_value
+) -> str:
+    """Make a value that runs to the end of its token, a `;`, a naming phrase of several words, a separator and a value.
+
+    The phrase's last word is the one glued to the separator, and the character before it is a space,
+    so the rules read the assignment the same way on the first pass and on a second pass, where a
+    finding of the lead may have taken in the `;` and the first words of the phrase.
+
+    Args:
+        seed: The seed of the generator.
+        make_value: The maker of the value after the phrase, given the shortest and the longest length;
+            the value of the lead is random letters and digits.
+
+    Returns:
+        The text, sometimes ending in a `;` that closes it.
+    """
+    rng = random.Random(seed)
+    lead = rng.choice(VALUE_LEADS[rng.choice(list(VALUE_LEADS))]).format(make_alnum_value(rng, 5, 14))
+    phrase = f'{rng.choice(NAMING_PHRASES)}{rng.choice(PHRASE_SEPARATORS)}{make_value(rng, 5, 40)}'
+    return f'{lead};{phrase}{rng.choice(PHRASE_TAILS)}'
+
+
 def make_chat_text(rng: random.Random) -> str:
     """Make a chat-like text from the fragments and separators that `chat_texts` draws from.
 

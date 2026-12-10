@@ -318,36 +318,69 @@ def assignments(view: TextView) -> list[Assignment]:
             name = match.span('name')
             if view.overlaps_placeholder(match.start(), match.end()) or view.url_containing(name[0]) is not None:
                 continue
-            value = assigned_value(view, name[0], match.end())
+            value = assigned_value(view, name, match.end())
             if value[0] < value[1]:
                 found.append(Assignment(name, value))
     return sorted(found, key=lambda item: item.name)
 
 
-def assigned_value(view: TextView, name_start: int, start: int) -> Interval:
+def glued_name(text: str, start: int, separator: int) -> Interval:
+    """Return the name of an assignment whose separator stands at an offset: the word glued to it.
+
+    The word is the run of characters other than whitespace, `;` and `,` that ends at the separator,
+    or at the blanks right before it, and starts no earlier than `start`, as `token` does in
+    `access token=` and in `access token := `.
+
+    Args:
+        text: The text.
+        start: The earliest offset the name may start at, such as the start of the naming phrase it ends.
+        separator: The offset of the separator's first character.
+
+    Returns:
+        The name's interval, empty when the separator follows a `;` or `,` with no word between.
+    """
+    end = separator
+    while end > start and text[end - 1] in ' \t':
+        end -= 1
+    name_start = end
+    while name_start > start and not text[name_start - 1].isspace() and text[name_start - 1] not in _CONNECTION_SEPARATORS:
+        name_start -= 1
+    return name_start, end
+
+
+def assigned_value(view: TextView, name: Interval, start: int) -> Interval:
     """Return the value assigned to a name, by the shared value end or the connection-string one.
 
-    The name is a parameter of a connection string when it follows a `;` or a `,` that separates
-    parameters (`;` always, `,` in the Redis client form), as every parameter after the first does,
-    when such a separator that starts the next parameter lies in the value the shared value end
-    gives, as after the first parameter, or when it is a connection-string password
+    The name of an assignment is the word glued to its separator, or separated from it by blanks
+    only, whatever naming phrase that word ends: in `access token=...` and `access token := ...` the
+    name is `token`. The name is a parameter of a connection string when it follows a `;` or a `,` that
+    separates parameters (`;` always, `,` in the Redis client form), as every parameter after the
+    first does, when such a separator that starts the next parameter lies in the value the shared
+    value end gives, as after the first parameter, or when it is a connection-string password
     parameter (`password=`, `pwd=`), which the connection-string recognizer reads as one wherever it
     stands, alone or in the space-separated libpq form. Its value then takes the connection-string
-    value end (`connection_value`), so every rule ends the value where that recognizer does.
+    value end (`connection_value`), so every rule ends the value where that recognizer does. Only
+    the character right before that word decides, never one before an earlier word of the phrase, so
+    a finding that replaces the first words of a naming phrase leaves the reading as it was.
 
     Args:
         view: The scanned text.
-        name_start: The offset of the name's first character.
+        name: The name's interval, the word glued to the separator; empty when no word stands there.
         start: The offset where the value starts.
 
     Returns:
         The value's interval, empty when no value starts at `start`.
     """
     text = view.text
+    name_start, name_end = name
     value = view.value_at(start)
     boundary = view.parameter_boundary(*value)
     if (
-        (name_start > 0 and text[name_start - 1] in _CONNECTION_SEPARATORS and _separates_parameters(view, name_start - 1))
+        (
+            0 < name_start < name_end
+            and text[name_start - 1] in _CONNECTION_SEPARATORS
+            and _separates_parameters(view, name_start - 1)
+        )
         or (boundary is not None and text[boundary] in _CONNECTION_SEPARATORS)
         or _CONNECTION_PASSWORD.match(text, name_start, start) is not None
     ):

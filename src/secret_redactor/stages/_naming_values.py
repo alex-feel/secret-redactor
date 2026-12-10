@@ -18,6 +18,7 @@ from secret_redactor._intervals import Interval
 from secret_redactor._types import Kind
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._positions import assigned_value
+from secret_redactor.stages._positions import glued_name
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import trailing_mark_end
 
@@ -240,9 +241,10 @@ class NamingValues:
     def _delimited_value(self, view: TextView, word_start: int, position: int, limit: int) -> Interval | None:
         """Return the earliest quoted value or value after a separator, when it has the shape of a secret.
 
-        A separator inside a URL or a Markdown link target counts for nothing, and a value after `=`
-        or `:` takes the connection-string value end when the naming word is a connection-string
-        parameter (`assigned_value`).
+        A separator inside a URL or a Markdown link target counts for nothing, and a value after a
+        separator takes the connection-string value end when the name of the assignment, the word
+        glued to the separator (`glued_name`), is a connection-string parameter (`assigned_value`):
+        after `access token`, that word is `token`, never the naming phrase as a whole.
         """
         text = view.text
         at = position
@@ -267,7 +269,8 @@ class NamingValues:
                 continue
             length = _separator_length(text, at)
             if length:
-                start, end = assigned_value(view, word_start, _skip_blanks(text, at + length))
+                name = glued_name(text, word_start, at)
+                start, end = assigned_value(view, name, _skip_blanks(text, at + length))
                 if end - start >= self.min_length:
                     return self._checked(view, start, end)
                 at += length

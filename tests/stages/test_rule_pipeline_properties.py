@@ -30,6 +30,7 @@ from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 from tests.stages.chat_texts import make_alnum_value
 from tests.stages.chat_texts import make_connection_string
+from tests.stages.chat_texts import make_naming_phrase_after_a_semicolon
 from tests.stages.chat_texts import make_shaped_value
 from tests.stages.chat_texts import make_substituted_text
 from tests.stages.chat_texts import make_value_after_a_name_through_a_secret
@@ -149,6 +150,7 @@ DIRECTED_MAKERS: tuple[Callable[[int], str], ...] = (
     make_value_ending_at_a_spaced_name,
     functools.partial(make_value_ending_at_a_spaced_name, make_value=make_shaped_value),
     lambda seed: make_connection_string(seed)[0],
+    make_naming_phrase_after_a_semicolon,
 )
 """The makers of the directed second-pass properties and of the connection strings."""
 DIRECTED_TEXTS = st.one_of(chat_texts(key_blocks=True), *(st.integers(0, 2**32).map(make) for make in DIRECTED_MAKERS))
@@ -297,6 +299,22 @@ def test_a_second_pass_changes_nothing_when_a_value_ends_where_a_parameter_name_
     form: PlaceholderFormat, pipeline: str, seed: int, shaped: bool
 ) -> None:
     text = make_value_ending_at_a_spaced_name(seed, make_value=make_shaped_value if shaped else make_alnum_value)
+    redactor = EVERY_RULE_REDACTORS[form][pipeline]
+
+    redaction = redactor.redact_with_findings(text)
+
+    check_redaction(text, redaction, placeholder=form)
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize('form', [DEFAULT_PLACEHOLDER, WORD_LIKE_PLACEHOLDER], ids=['default form', 'word-like form'])
+@pytest.mark.parametrize('pipeline', sorted(EVERY_RULE_REDACTORS[DEFAULT_PLACEHOLDER]))
+@settings(max_examples=100, deadline=None)
+@given(seed=st.integers(0, 2**32), shaped=st.booleans())
+def test_a_second_pass_changes_nothing_when_a_naming_phrase_of_several_words_follows_a_semicolon(
+    form: PlaceholderFormat, pipeline: str, seed: int, shaped: bool
+) -> None:
+    text = make_naming_phrase_after_a_semicolon(seed, make_value=make_shaped_value if shaped else make_alnum_value)
     redactor = EVERY_RULE_REDACTORS[form][pipeline]
 
     redaction = redactor.redact_with_findings(text)
