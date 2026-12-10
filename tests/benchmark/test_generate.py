@@ -225,9 +225,11 @@ def test_token_spans_are_whole_provider_tokens(cases: list[Case]) -> None:
             ), case.id
 
 
-def test_every_built_in_shape_has_a_token_case(cases: list[Case]) -> None:
+@pytest.mark.parametrize('size', [gen.DEFAULT_SIZE, len(TURNS) * len(builtin_token_shapes())])
+def test_every_built_in_shape_has_a_token_case(size: int) -> None:
     found = set()
-    for value in (value for case in of(cases, 'provider-token') for value in secret_texts(case)):
+    provider_tokens = of(gen.generate(gen.DEFAULT_SEED, size), 'provider-token')
+    for value in (value for case in provider_tokens for value in secret_texts(case)):
         for shape in builtin_token_shapes():
             match = re.compile(shape.pattern, re.ASCII).search(value)
             if match is not None and match.group(shape.group) == value:
