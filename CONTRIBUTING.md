@@ -1,6 +1,6 @@
 # Contributing
 
-Contributions are welcome. The rules below are short, and two workflows enforce most of them automatically, so you know where you stand before anyone reads your change.
+Contributions are welcome. The rules below are short, and workflows enforce most of them automatically, so you know where you stand before anyone reads your change.
 
 ## Reporting a problem
 
@@ -18,11 +18,11 @@ Start from an issue. Comment on it with the change you have in mind and wait unt
 
 The description starts from the template. It names the issue on the line `Fixes #N` and has every box of the checklist ticked. The [pull request gate](.github/workflows/pr-gate.yml) checks both. It closes a pull request when the description names no open issue assigned to its author, or when a box is unticked, and its comment says exactly what is missing. Fix the description, or get the issue assigned to you, and the pull request reopens by itself. The maintainer can exempt a pull request from the gate.
 
-The title follows [Conventional Commits](https://www.conventionalcommits.org/): a type such as `feat`, `fix`, `docs`, `test`, `ci` or `chore`, a colon, and a subject in the imperative mood with no trailing period, such as `fix: keep a password that ends in a period whole`. Every pull request lands as one squashed commit whose subject is the title, and the release automation reads that subject: `feat` and `fix` reach `CHANGELOG.md` and choose the next version, and the other types stay out of the release notes. Mark a breaking change with `!` after the type. The [title check](.github/workflows/pr-title.yml) runs the same commit-message hook that checks your commits locally, so a title it accepts is one the release automation can read. Your own commit messages on the branch do not reach the default branch, but the hook still checks them when you commit.
+The title follows Conventional Commits, because it becomes the commit that reaches the default branch, as [Commit messages and pull request titles](#commit-messages-and-pull-request-titles) explains.
 
 ## CI
 
-The tests and the quality gate run on a pull request from a contributor outside the project after the maintainer approves the run, and again after each later push. The checks are:
+The tests and the quality gate run on a pull request from a contributor outside the project only after the maintainer approves the run, and each new push needs a new approval. The checks are:
 
 - [`.github/workflows/test.yml`](.github/workflows/test.yml) runs the tests on every supported Python version and operating system, the model tests on further platforms, the coverage floor, and an install of the built wheel without extras.
 - [`.github/workflows/pre-commit.yml`](.github/workflows/pre-commit.yml) runs the quality gate described below.
@@ -31,7 +31,7 @@ The tests and the quality gate run on a pull request from a contributor outside 
 
 ## AI-assisted contributions
 
-You may write code with an AI assistant. You answer for every line all the same: you have read all of it, you can explain it in your own words when asked, you ran the tests and the quality gate, you wrote the test first for a behavior change, you kept the change to the one assigned issue, and you answer review comments yourself. A pull request of output nobody reviewed is closed, and so is an issue or review comment that describes something its author did not observe.
+AI-assisted contributions are welcome. Their author answers for every line all the same: you have read all of it, you can explain it in your own words when asked, you ran the tests and the quality gate, you wrote the test first for a behavior change, you kept the change to the one assigned issue, and you answer review comments yourself. A pull request of output nobody reviewed is closed, and so is an issue or review comment that describes something its author did not observe.
 
 ## Review and merge
 
@@ -49,6 +49,12 @@ uv run pre-commit install
 The second command installs the hooks for both stages the configuration names: the checks that run before a commit and the commit-message check.
 
 The `transformers` extra pulls torch. For development and CI, uv takes torch from the CPU-only PyTorch wheel index, which `pyproject.toml` declares as an explicit index used for torch alone. The published package metadata names no index, so users install torch from wherever their own setup points.
+
+## Commit messages and pull request titles
+
+Every pull request lands as one squashed commit whose subject is the pull request title, so the title is the message that reaches the default branch. It follows [Conventional Commits](https://www.conventionalcommits.org/): a type such as `feat`, `fix`, `docs`, `test`, `ci` or `chore`, a colon, and a subject in the imperative mood with no trailing period, such as `fix: keep a password that ends in a period whole`. Mark a breaking change with `!` after the type. The release automation reads these subjects to choose the next version and to write `CHANGELOG.md`: a `feat` or `fix` title shows up in the release notes, and the other types stay out of them. The [title check](.github/workflows/pr-title.yml) runs the same commit-message hook on the title that checks your commits, so a title it accepts is one the release automation can read.
+
+The commits on your branch do not reach the default branch, but the hook installed above still checks each of their messages when you commit, so write them the same way.
 
 ## The quality gate
 

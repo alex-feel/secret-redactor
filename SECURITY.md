@@ -19,6 +19,6 @@ Report a vulnerability privately through [GitHub's private vulnerability reporti
 - a model file runs code when it is loaded;
 - a release or a build of the package is compromised.
 
-A secret the library missed and harmless text it replaced are detection problems, not vulnerabilities: no detector finds everything, as the section above explains. Report them in public through the [detection form](https://github.com/alex-feel/secret-redactor/issues/new?template=detection-report.yml), with made-up values, so others can find the report and follow the fix.
+A secret the library missed and harmless text it replaced are detection problems, not vulnerabilities: no detector finds everything, as the section above explains. Report them in public through the detection form among the [issue forms](https://github.com/alex-feel/secret-redactor/issues/new/choose), with made-up values, so others can find the report and follow the fix.
 
 Never include a real secret in a report. Describe its shape instead: its length, the characters it uses, the words around it, and a made-up value of the same shape, with `example.com`, `example.net` or `example.org` for any host.
