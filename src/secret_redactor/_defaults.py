@@ -7,12 +7,18 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._stage import Stage
 from secret_redactor.stages._default_rules import default_rules
+from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages.allowlist import Allowlist
 
 __all__ = ['default_steps']
 
 
-def default_steps(model: Stage, *, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER) -> list[Step]:
+def default_steps(
+    model: Stage,
+    *,
+    placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
+    naming_words: NamingWords | None = None,
+) -> list[Step]:
     """Build the default steps around a model stage.
 
     The first step is the model, widened to whole tokens and vetoed by the `Allowlist`, so the model
@@ -25,11 +31,14 @@ def default_steps(model: Stage, *, placeholder: PlaceholderFormat = DEFAULT_PLAC
     Args:
         model: The model stage, such as a `NewmeanStage`.
         placeholder: The placeholder form every built stage recognizes; it must be the redactor's.
+        naming_words: The naming words given to the `Allowlist` and to the rule stages of
+            `default_rules()` that read them, used as given; the built-in English and Russian words
+            when omitted.
 
     Returns:
         A new list of steps with new rule and allowlist stages.
     """
     return [
-        veto(widen(model), by=Allowlist(placeholder=placeholder)),
-        *default_rules(placeholder=placeholder),
+        veto(widen(model), by=Allowlist(naming_words=naming_words, placeholder=placeholder)),
+        *default_rules(placeholder=placeholder, naming_words=naming_words),
     ]

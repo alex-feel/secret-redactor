@@ -19,10 +19,12 @@ import pytest
 from benchmark import synth
 from benchmark.generate import generate
 from secret_redactor import DEFAULT_PLACEHOLDER
+from secret_redactor import Kind
 from secret_redactor import ModelFilesError
 from secret_redactor import Redaction
 from secret_redactor import Redactor
 from secret_redactor import default_steps
+from secret_redactor.stages import NamingWords
 from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import default_rules
 from tests.helpers import FakeStage
@@ -105,6 +107,23 @@ def test_default_pipeline_runs_offline_from_local_model_dir(
     weights.write_bytes(bytes(content))
     with pytest.raises(ModelFilesError, match='fetch-model'):
         Redactor.default(copy)
+
+
+@pytest.mark.model
+def test_default_pipeline_finds_values_named_in_an_added_language(model_dir: Path) -> None:
+    german = NamingWords(kinds={'password': ['kennwort']}, connectors=['lautet'], identifiers={'password': ['kennwort']})
+    words = NamingWords.builtin().merged(german)
+    value = synth.random_string(random.Random(SEED), synth.ALNUM, 16)
+    texts = [f'das neue Kennwort lautet {value}', f'DB_KENNWORT={value}', f'Server=db.example.com;Kennwort={value}']
+
+    with Redactor.default(model_dir, naming_words=words) as redactor:
+        for text in texts:
+            redaction = redactor.redact_with_findings(text)
+            [finding] = [finding for finding in redaction.findings if finding.start <= text.index(value) < finding.end]
+
+            assert value not in redaction.text
+            assert finding.kind == Kind.PASSWORD
+            assert {'key-values', 'keywords'} & set(finding.stages)
 
 
 @pytest.mark.model

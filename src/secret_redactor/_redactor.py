@@ -19,6 +19,7 @@ from secret_redactor._stage import SupportsClose
 from secret_redactor._types import Finding
 from secret_redactor._types import Redaction
 from secret_redactor.errors import RedactorClosedError
+from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages.newmean import NewmeanStage
 
 
@@ -89,6 +90,7 @@ class Redactor:
         *,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         sensitivity: float = 0.0,
+        naming_words: NamingWords | None = None,
     ) -> Self:
         """Build the default redactor: the default model stage followed by the built-in rule stages.
 
@@ -100,12 +102,15 @@ class Redactor:
             model_dir: A directory holding the pinned model files, as `fetch_model` writes them.
             placeholder: The form of the placeholders the redactor writes and protects.
             sensitivity: The model's threshold setting, passed to `NewmeanStage` unchanged.
+            naming_words: The naming words, passed to `default_steps` unchanged; the built-in English
+                and Russian words when omitted.
 
         Returns:
             A redactor that owns its model stage.
         """
         model = NewmeanStage(model_dir, sensitivity=sensitivity)
-        redactor = cls(default_steps(model, placeholder=placeholder), placeholder=placeholder)
+        steps = default_steps(model, placeholder=placeholder, naming_words=naming_words)
+        redactor = cls(steps, placeholder=placeholder)
         redactor._take_ownership(model)
         return redactor
 

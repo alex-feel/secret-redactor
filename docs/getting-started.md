@@ -54,7 +54,7 @@ Each finding carries its kind, its offsets into the text, the stages that found 
 
 Building the redactor loads the model and checks its files, so a missing or damaged file raises `ModelFilesError` here, with the fetch command in the message, rather than on the first call. Build one redactor and reuse it for every text.
 
-`Redactor.default` takes two settings. `placeholder` sets the form of the placeholders ([Placeholders](placeholders.md#the-form)). `sensitivity` is passed to the model unchanged: a value above 0 makes the model flag more text, a value below 0 less ([Models](models.md#the-default-model-stage)).
+`Redactor.default` takes three settings. `placeholder` sets the form of the placeholders ([Placeholders](placeholders.md#the-form)). `sensitivity` is passed to the model unchanged: a value above 0 makes the model flag more text, a value below 0 less ([Models](models.md#the-default-model-stage)). `naming_words` sets the words that name a secret, such as `password`, for the rule stages that read them and for the allowlist; leave it out for the built-in English and Russian words, or pass merged words to add a language ([Rules](rules.md#adding-a-language)).
 
 ## Close the redactor
 
@@ -91,8 +91,8 @@ with NewmeanStage('models/pii-large') as model:
     clean = redactor.redact(text)
 ```
 
-`AcmeKeys` stands for any stage you write ([Writing a stage](stages.md)). `default_steps(model, placeholder=form)` builds its stages with a placeholder form of your choice; give the redactor the same one.
+`AcmeKeys` stands for any stage you write ([Writing a stage](stages.md)). `default_steps(model, placeholder=form)` builds its stages with a placeholder form of your choice; give the redactor the same one. `default_steps(model, naming_words=words)` gives your naming words to the allowlist and to the rule stages that read them, as `Redactor.default` does.
 
 The opt-in `PasswordShapes` stage, which finds passwords with no naming word by the character classes they mix, is not among the default steps. Add it the same way, `Redactor([*default_steps(model), PasswordShapes()])`, after reading why it is opt-in ([Rules](rules.md#passwordshapes)).
 
-To change a setting of a rule, to use a second model or to set your own order, vetoes and confirmations, build the steps yourself ([A pipeline under full control](pipeline.md#a-pipeline-under-full-control)).
+To change any other setting of a rule, to use a second model or to set your own order, vetoes and confirmations, build the steps yourself ([A pipeline under full control](pipeline.md#a-pipeline-under-full-control)).

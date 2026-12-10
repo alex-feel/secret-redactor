@@ -1,5 +1,6 @@
 """Tests of `Redactor.default`, with the newmean-pii package replaced by a double so no model files are needed."""
 
+import random
 from dataclasses import dataclass
 from dataclasses import field
 from pathlib import Path
@@ -7,14 +8,21 @@ from pathlib import Path
 import newmean_pii
 import pytest
 
+from benchmark import synth
 from secret_redactor import ConfigurationError
+from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
 from secret_redactor import Redactor
 from secret_redactor import RedactorClosedError
+from secret_redactor import Stage
+from secret_redactor import Step
+from secret_redactor import _redactor
 from secret_redactor import default_steps
+from secret_redactor.stages import NamingWords
 from secret_redactor.stages import NewmeanStage
 
 FORM = PlaceholderFormat('<<{kind}:{n}>>')
+GERMAN = NamingWords(kinds={'password': ['kennwort']}, connectors=['lautet'], identifiers={'password': ['kennwort']})
 
 
 class VendorRedactor:
@@ -115,3 +123,36 @@ def test_the_placeholder_form_reaches_every_stage(tmp_path: Path) -> None:
         redacted = redactor.redact('send x7Kp2qZr to <<secret:2>> and DB_PASSWORD=hunter2hunter2')
 
     assert redacted == 'send <<secret:3>> to <<secret:2>> and DB_PASSWORD=<<password:1>>'
+
+
+def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    rng = random.Random(20261210)
+    named, value = synth.make_hex(rng, 40), synth.random_string(rng, synth.ALNUM, 16)
+    double = Vendor(values=(named,))
+    monkeypatch.setattr(newmean_pii, 'Redactor', double.build)
+    words = NamingWords.builtin().merged(GERMAN)
+    given: list[NamingWords | None] = []
+
+    def recording_steps(model: Stage, *, placeholder: PlaceholderFormat, naming_words: NamingWords | None) -> list[Step]:
+        given.append(naming_words)
+        return default_steps(model, placeholder=placeholder, naming_words=naming_words)
+
+    monkeypatch.setattr(_redactor, 'default_steps', recording_steps)
+    with Redactor.default(tmp_path, naming_words=words) as redactor:
+        findings = redactor.find(f'das neue Kennwort lautet {named}, DB_KENNWORT={value}')
+
+    assert [(finding.kind, finding.stages) for finding in findings] == [
+        (Kind.PASSWORD, ('newmean', 'keywords')),
+        (Kind.PASSWORD, ('key-values',)),
+    ]
+    assert given == [words]
+    assert given[0] is words
+
+
+@pytest.mark.usefixtures('vendor')
+def test_without_naming_words_the_default_redactor_reads_only_the_built_in_words(tmp_path: Path) -> None:
+    value = synth.random_string(random.Random(20261210), synth.ALNUM, 16)
+    text = f'das neue Kennwort lautet {value}, DB_KENNWORT={value}'
+
+    with Redactor.default(tmp_path) as redactor:
+        assert redactor.redact(text) == text

@@ -3,20 +3,29 @@
 A fake stage stands in for the model, so these tests need no model files.
 """
 
+import random
+from typing import ClassVar
+
 import pytest
 
+from benchmark import synth
+from secret_redactor import DEFAULT_PLACEHOLDER
 from secret_redactor import ConfigurationError
 from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
 from secret_redactor import Redactor
 from secret_redactor import Span
 from secret_redactor import Stage
+from secret_redactor import _defaults
 from secret_redactor import default_steps
+from secret_redactor.stages import Allowlist
+from secret_redactor.stages import NamingWords
 from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import default_rules
 from tests.helpers import FakeStage
 
 FORM = PlaceholderFormat('<<{kind}:{n}>>')
+GERMAN = NamingWords(kinds={'password': ['kennwort']}, connectors=['lautet'], identifiers={'password': ['kennwort']})
 RULE_NAMES = ('private-keys', 'token-shapes', 'url-credentials', 'auth-headers', 'key-values', 'keywords', 'entropy')
 
 
@@ -112,6 +121,60 @@ def test_the_model_findings_never_reach_a_placeholder() -> None:
 
     assert '[redacted token 1]' in redaction.text
     assert all(finding.end <= 2 or finding.start >= 20 for finding in redaction.findings)
+
+
+class RecordingAllowlist(Allowlist):
+    """An `Allowlist` that records every instance built, so a test can read what the steps gave it."""
+
+    built: ClassVar[list[Allowlist]] = []
+
+    def __init__(
+        self, *, naming_words: NamingWords | None = None, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER
+    ) -> None:
+        super().__init__(naming_words=naming_words, placeholder=placeholder)
+        RecordingAllowlist.built.append(self)
+
+
+@pytest.fixture
+def allowlists(monkeypatch: pytest.MonkeyPatch) -> list[Allowlist]:
+    monkeypatch.setattr(RecordingAllowlist, 'built', [])
+    monkeypatch.setattr(_defaults, 'Allowlist', RecordingAllowlist)
+    return RecordingAllowlist.built
+
+
+def test_naming_words_given_to_the_steps_reach_the_allowlist_and_every_rule_that_reads_them(
+    allowlists: list[Allowlist],
+) -> None:
+    rng = random.Random(20261210)
+    named, harmless = synth.make_hex(rng, 40), synth.make_hex(rng, 40)
+    text = f'das neue Kennwort lautet {named} und Commit {harmless}'
+    words = NamingWords.builtin().merged(GERMAN)
+
+    steps = default_steps(model_reporting(named, harmless), naming_words=words)
+    findings = Redactor(steps).find(text)
+
+    assert [(text[finding.start : finding.end], finding.kind, finding.stages) for finding in findings] == [
+        (named, Kind.PASSWORD, ('model', 'keywords')),
+    ]
+    [allowlist] = allowlists
+    assert allowlist.naming_words is words
+    rules = [step for step in steps[1:] if isinstance(step, Stage)]
+    assert [stage.name for stage in rules] == list(RULE_NAMES)
+    assert [stage.name for stage in rules if getattr(stage, 'naming_words', None) is words] == [
+        'key-values',
+        'keywords',
+        'entropy',
+    ]
+
+
+def test_without_naming_words_the_steps_read_only_the_built_in_words(allowlists: list[Allowlist]) -> None:
+    rng = random.Random(20261210)
+    named = synth.make_hex(rng, 40)
+    text = f'das neue Kennwort lautet {named}'
+
+    assert Redactor(default_steps(model_reporting(named))).redact(text) == text
+    [allowlist] = allowlists
+    assert allowlist.naming_words == NamingWords.builtin()
 
 
 def test_password_shapes_is_not_among_the_default_steps() -> None:
