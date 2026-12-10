@@ -747,6 +747,28 @@ class TestExclusions:
 
             assert marked_characters(text) == (set() if text in reported else hex_id), text
 
+    def test_a_target_of_the_shortest_length_the_entropy_rule_scores_is_never_marked(self) -> None:
+        stage = Entropy()
+        rng = random.Random(45)
+        value = f'{synth.random_string(rng, synth.ALNUM, 15)}/{synth.random_string(rng, synth.ALNUM, stage.min_length - 16)}'
+        text = f'[note]: {value}'
+
+        assert len(value) == stage.min_length
+        assert [(span.start, span.end) for span in stage.detect(text)] == [(text.index(value), len(text))]
+        assert marked(text) == []
+        assert marked(text[:-1]) == [(value[:-1], 'link target')]
+
+    def test_the_entropy_rule_reads_the_placeholder_form_of_the_allowlist(self) -> None:
+        rng = random.Random(46)
+        value = f'{synth.random_string(rng, synth.ALNUM, 20)}/{synth.random_string(rng, synth.ALNUM, 20)}'
+        text = f'[note]: {value}RedactedtokenNo1x'
+        start = text.index(value)
+
+        assert Entropy().detect(text)
+        assert marked(text) == []
+        assert Entropy(placeholder=WORD_LIKE_PLACEHOLDER).detect(text) == []
+        assert set(range(start, len(text))) <= marked_characters(text, Allowlist(placeholder=WORD_LIKE_PLACEHOLDER))
+
     def test_the_entropy_rule_reads_the_naming_words_of_the_allowlist(self) -> None:
         words = NamingWords.builtin().merged(
             NamingWords(kinds={'password': ['kennwort']}, identifiers={'password': ['kennwort']})
