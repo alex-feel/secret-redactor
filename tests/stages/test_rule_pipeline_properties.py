@@ -1,5 +1,6 @@
 """Property tests of redaction pipelines made of the built-in rule stages, over generated chat texts."""
 
+import functools
 import itertools
 from collections.abc import Callable
 from collections.abc import Sequence
@@ -24,13 +25,17 @@ from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import default_rules
 from tests.helpers import check_redaction
+from tests.stages.chat_texts import assert_no_span_holds_a_spaced_name_without_its_equals_sign
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
+from tests.stages.chat_texts import make_alnum_value
 from tests.stages.chat_texts import make_connection_string
 from tests.stages.chat_texts import make_shaped_value
 from tests.stages.chat_texts import make_substituted_text
 from tests.stages.chat_texts import make_value_after_a_name_through_a_secret
 from tests.stages.chat_texts import make_value_before_a_spaced_name
+from tests.stages.chat_texts import make_value_ending_at_a_spaced_name
+from tests.stages.chat_texts import spaced_name_starts
 
 STAGES: dict[str, Callable[..., Stage]] = {
     'private keys': PrivateKeys,
@@ -123,6 +128,30 @@ PAIR_REDACTORS = pair_redactors(DEFAULT_PLACEHOLDER)
 WORD_LIKE_PAIR_REDACTORS = pair_redactors(WORD_LIKE_PLACEHOLDER)
 SUBSTITUTION_REDACTORS = {**PAIR_REDACTORS, **{name: REDACTORS[name] for name in REDACTORS if name.endswith(' alone')}}
 """The default rules, alone and with `PasswordShapes`, every rule stage alone and every pairing of two rule stages."""
+
+
+def every_rule_redactor(form: PlaceholderFormat) -> dict[str, Redactor]:
+    """Build the default rules, alone and with `PasswordShapes`, every rule stage alone and every pairing of two.
+
+    Returns:
+        The redactors by pipeline name, with the placeholder form given.
+    """
+    alone_with_form = {f'{name} alone': Redactor([make(placeholder=form)], placeholder=form) for name, make in STAGES.items()}
+    return {**pair_redactors(form), **alone_with_form}
+
+
+EVERY_RULE_REDACTORS = {form: every_rule_redactor(form) for form in (DEFAULT_PLACEHOLDER, WORD_LIKE_PLACEHOLDER)}
+DIRECTED_MAKERS: tuple[Callable[[int], str], ...] = (
+    make_value_before_a_spaced_name,
+    make_value_after_a_name_through_a_secret,
+    functools.partial(make_value_after_a_name_through_a_secret, make_value=make_shaped_value),
+    make_substituted_text,
+    make_value_ending_at_a_spaced_name,
+    functools.partial(make_value_ending_at_a_spaced_name, make_value=make_shaped_value),
+    lambda seed: make_connection_string(seed)[0],
+)
+"""The makers of the directed second-pass properties and of the connection strings."""
+DIRECTED_TEXTS = st.one_of(chat_texts(key_blocks=True), *(st.integers(0, 2**32).map(make) for make in DIRECTED_MAKERS))
 
 
 KEY_KINDS = {'AccountKey': 'secret', 'SharedAccessKey': 'api key'}
@@ -258,3 +287,34 @@ def test_the_default_rules_mask_the_secret_of_a_connection_string_and_keep_every
     placeholder = f'[redacted {KEY_KINDS.get(template.partition("={secret}")[0].rpartition(";")[2], "password")} 1]'
     assert redaction.text == f'{before}\n{wrap.format(template.format(secret=placeholder))}\n{after}'
     assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize('form', [DEFAULT_PLACEHOLDER, WORD_LIKE_PLACEHOLDER], ids=['default form', 'word-like form'])
+@pytest.mark.parametrize('pipeline', sorted(EVERY_RULE_REDACTORS[DEFAULT_PLACEHOLDER]))
+@settings(max_examples=100, deadline=None)
+@given(seed=st.integers(0, 2**32), shaped=st.booleans())
+def test_a_second_pass_changes_nothing_when_a_value_ends_where_a_parameter_name_of_several_words_starts(
+    form: PlaceholderFormat, pipeline: str, seed: int, shaped: bool
+) -> None:
+    text = make_value_ending_at_a_spaced_name(seed, make_value=make_shaped_value if shaped else make_alnum_value)
+    redactor = EVERY_RULE_REDACTORS[form][pipeline]
+
+    redaction = redactor.redact_with_findings(text)
+
+    check_redaction(text, redaction, placeholder=form)
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+def test_every_text_of_the_maker_holds_the_semicolon_of_a_parameter_name_of_several_words() -> None:
+    for seed in range(500):
+        assert spaced_name_starts(make_value_ending_at_a_spaced_name(seed)), seed
+        assert spaced_name_starts(make_value_ending_at_a_spaced_name(seed, make_value=make_shaped_value)), seed
+
+
+@pytest.mark.parametrize('stage', sorted(STAGES))
+@settings(max_examples=200, deadline=None)
+@given(text=DIRECTED_TEXTS)
+def test_no_rule_stage_reports_the_semicolon_of_a_parameter_name_of_several_words_without_its_equals_sign(
+    stage: str, text: str
+) -> None:
+    assert_no_span_holds_a_spaced_name_without_its_equals_sign(STAGES[stage](), text)

@@ -319,7 +319,7 @@ def test_a_pair_value_in_a_token_whose_semicolon_starts_a_name_that_runs_into_a_
 ) -> None:
     assert found(f'creds admin{separator}{VALUE};h {placeholder}=', stage) == []
     assert found(f'creds admin{separator}{VALUE};h Source {placeholder}', stage) == []
-    assert found(f'creds admin{separator}{VALUE};User ID={placeholder}', stage) == [(f'{VALUE};User', Kind.PASSWORD)]
+    assert found(f'creds admin{separator}{VALUE};User ID={placeholder}', stage) == [(VALUE, Kind.PASSWORD)]
 
 
 def test_a_login_line_followed_by_a_password_line_gives_the_password() -> None:
