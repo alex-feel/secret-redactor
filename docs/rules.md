@@ -423,6 +423,6 @@ The exclusions have costs. A harmless value of any other shape assigned to a nam
 
 **Settings.**
 
-- `naming_words`, default the built-in English and Russian words: the words whose values and identifier words stay unmarked, and that tell an assignment name that names a secret. Pass the same words your `Keywords` and `KeyValues` stages use. The allowlist reads the values after a naming word with the default `max_gap` and `min_length` of `Keywords`.
+- `naming_words`, default the built-in English and Russian words: the words whose values and identifier words stay unmarked, and that tell an assignment name that names a secret. Pass the same words your `Keywords`, `KeyValues` and `Entropy` stages use. The allowlist reads the values after a naming word with the default `max_gap` and `min_length` of `Keywords`, and it gives the words to the `Entropy` stage it runs to find the values it leaves unmarked.
 - `token_shapes`, default the built-in table: the shapes whose matches stay unmarked and whose prefixes are marked. Pass the same shapes your `TokenShapes` stage uses.
 - `placeholder`: the placeholder form the redactor uses.
