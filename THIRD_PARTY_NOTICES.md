@@ -30,7 +30,7 @@ SOFTWARE.
 
 ## The default model
 
-This package does not include or redistribute the files of its default model, [newmean-ai/pii-large](https://huggingface.co/newmean-ai/pii-large). They are downloaded at run time under the Apache License 2.0, and the download writes the model's own `LICENSE` and `NOTICE` files beside them.
+This package does not include or redistribute the files of its default model, [newmean-ai/pii-large](https://huggingface.co/newmean-ai/pii-large). They are published under the Apache License 2.0, and you download them yourself with `fetch_model` or `python -m secret_redactor fetch-model DIR`; the download writes the model's own `LICENSE` and `NOTICE` files beside them. Redaction reads the files from a local directory and never downloads them.
 
 The model's publisher makes this request in its `NOTICE` file, and it is a request, not a license condition:
 
