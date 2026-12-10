@@ -11,8 +11,8 @@ from hypothesis import strategies as st
 
 from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import PlaceholderFormat
+from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import is_inert
 from secret_redactor.stages._text import shannon_entropy
 from secret_redactor.stages._text import split_assignment
 from secret_redactor.stages._text import split_markdown
@@ -356,9 +356,9 @@ def view_shapes(text: str, part: str) -> bool:
 def test_inert_values_ship_as_package_data() -> None:
     data = tomllib.loads((files('secret_redactor') / 'data' / 'inert_values.toml').read_text(encoding='utf-8'))
 
-    assert set(data) == {'words', 'patterns'}
+    assert set(data) == {'words', 'patterns', 'spaced_patterns'}
     assert all(isinstance(word, str) for word in data['words'])
-    assert all(isinstance(pattern, str) for pattern in data['patterns'])
+    assert all(isinstance(pattern, str) for pattern in [*data['patterns'], *data['spaced_patterns']])
 
 
 @pytest.mark.parametrize(

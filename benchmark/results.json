@@ -930,16 +930,16 @@
         "partial": 0,
         "missed": 0,
         "negatives": 35,
-        "flagged": 3,
+        "flagged": 1,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 1755,
-        "over_masked_characters": 31,
+        "over_masked_characters": 13,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "key-values": 3,
-          "keywords": 3,
+          "key-values": 1,
+          "keywords": 1,
           "url-credentials": 1
         }
       },
@@ -976,17 +976,17 @@
         "partial": 0,
         "missed": 0,
         "negatives": 35,
-        "flagged": 6,
+        "flagged": 4,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 4143,
-        "over_masked_characters": 63,
+        "over_masked_characters": 52,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "key-values": 3,
-          "keywords": 3,
-          "url-credentials": 5
+          "key-values": 2,
+          "keywords": 2,
+          "url-credentials": 4
         }
       },
       {
@@ -3135,16 +3135,16 @@
         "partial": 0,
         "missed": 0,
         "negatives": 35,
-        "flagged": 3,
+        "flagged": 1,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 1755,
-        "over_masked_characters": 31,
+        "over_masked_characters": 13,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "key-values": 3,
-          "keywords": 3,
+          "key-values": 1,
+          "keywords": 1,
           "url-credentials": 1
         }
       },
@@ -3181,17 +3181,17 @@
         "partial": 0,
         "missed": 0,
         "negatives": 35,
-        "flagged": 6,
+        "flagged": 4,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 4143,
-        "over_masked_characters": 63,
+        "over_masked_characters": 52,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "key-values": 3,
-          "keywords": 3,
-          "url-credentials": 5
+          "key-values": 2,
+          "keywords": 2,
+          "url-credentials": 4
         }
       },
       {
@@ -4243,16 +4243,16 @@
         "partial": 0,
         "missed": 0,
         "negatives": 35,
-        "flagged": 3,
+        "flagged": 1,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 1755,
-        "over_masked_characters": 31,
+        "over_masked_characters": 13,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "key-values": 3,
-          "keywords": 3,
+          "key-values": 1,
+          "keywords": 1,
           "url-credentials": 1
         }
       },
@@ -4289,17 +4289,17 @@
         "partial": 0,
         "missed": 0,
         "negatives": 35,
-        "flagged": 6,
+        "flagged": 4,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 4143,
-        "over_masked_characters": 63,
+        "over_masked_characters": 52,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "key-values": 3,
-          "keywords": 3,
-          "url-credentials": 5
+          "key-values": 2,
+          "keywords": 2,
+          "url-credentials": 4
         }
       },
       {
@@ -5354,16 +5354,16 @@
         "partial": 0,
         "missed": 0,
         "negatives": 35,
-        "flagged": 3,
+        "flagged": 1,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 1755,
-        "over_masked_characters": 31,
+        "over_masked_characters": 13,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "key-values": 3,
-          "keywords": 3,
+          "key-values": 1,
+          "keywords": 1,
           "url-credentials": 1
         }
       },
@@ -5400,17 +5400,17 @@
         "partial": 0,
         "missed": 0,
         "negatives": 35,
-        "flagged": 6,
+        "flagged": 4,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 4143,
-        "over_masked_characters": 63,
+        "over_masked_characters": 52,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "key-values": 3,
-          "keywords": 3,
-          "url-credentials": 5
+          "key-values": 2,
+          "keywords": 2,
+          "url-credentials": 4
         }
       },
       {

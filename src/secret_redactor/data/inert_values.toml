@@ -10,15 +10,26 @@ patterns = [
   # runs of x or of asterisks, such as xxxxxxxx and ********
   'x+',
   '\*+',
-  # a name in angle brackets, such as <password> or <your api key>; punctuation other than the
-  # name separators inside the brackets makes it a value, because generated passwords contain < and >
-  '<[\w .-]*>',
-  # shell and template references, such as ${DB_PASSWORD}, $DB_PASSWORD and {{ secrets.token }}
+  # shell references, such as ${DB_PASSWORD} and $DB_PASSWORD
   '\$\{[^{}]*\}',
   '\$[A-Za-z_][A-Za-z0-9_]*',
-  '\{\{[^{}]*\}\}',
   # printf-style named placeholders, such as %(password)s
   '%\([^()]*\)s',
   # a Python environment lookup, such as os.environ['DB_PASSWORD']
   'os\.environ\[[^\[\]]*\]',
+]
+
+# Regular expressions of the stand-ins that may hold spaces, compared like the patterns above. A
+# value that opens with one of these, whose closing bracket stands later on the same line, is read
+# to that closing bracket, across its spaces, by every rule, and is then inert as a whole. The cost:
+# a real value of several words written inside angle brackets or double braces is not reported as
+# a value. What such a stand-in holds is still found where it has a shape of its own, such as a
+# provider token. Each pattern holds exactly one group, around what stands between the brackets,
+# so the rules know where the closing bracket starts and keep a value read inside off it.
+spaced_patterns = [
+  # a name in angle brackets, such as <password> or <your api key>; punctuation other than the
+  # name separators inside the brackets makes it a value, because generated passwords contain < and >
+  '<([\w .-]*)>',
+  # a template reference in double braces, such as {{ secrets.token }}
+  '\{\{([^{}]*)\}\}',
 ]

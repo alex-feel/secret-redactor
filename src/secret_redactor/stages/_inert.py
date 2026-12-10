@@ -1,0 +1,80 @@
+"""Values that stand in for a secret rather than being one, read from the package data.
+
+The inert values ship as `data/inert_values.toml`: whole words, patterns of a whole value, and the
+patterns of the stand-ins that may hold spaces, a name in angle brackets such as `<your api key>`
+and a template reference in double braces such as `{{ secrets.token }}`. `is_inert` tests a value
+against all of them; `find_stand_ins` finds the stand-ins of the forms that may hold spaces, so
+the readers of a value can read such a stand-in whole before they test it.
+"""
+
+import re
+import tomllib
+from collections.abc import Iterator
+from importlib.resources import files
+
+__all__ = ['find_stand_ins', 'is_inert']
+
+
+def _alternation(patterns: list[str]) -> re.Pattern[str]:
+    return re.compile('|'.join(f'(?:{pattern})' for pattern in patterns), re.IGNORECASE)
+
+
+def _load() -> tuple[frozenset[str], int, re.Pattern[str], re.Pattern[str]]:
+    source = (files('secret_redactor') / 'data' / 'inert_values.toml').read_text(encoding='utf-8')
+    data = tomllib.loads(source)
+    words = frozenset(str(word).casefold() for word in data['words'])
+    patterns = [str(pattern) for pattern in data['patterns']]
+    spaced = [str(pattern) for pattern in data['spaced_patterns']]
+    return words, max(len(word) for word in words), _alternation([*patterns, *spaced]), _alternation(spaced)
+
+
+_WORDS, _LONGEST_WORD, _PATTERN, _SPACED_PATTERN = _load()
+_SPACED_GROUPS = range(1, _SPACED_PATTERN.groups + 1)
+"""The groups of the spaced patterns, one per pattern; only the one of the pattern that matched takes part."""
+
+
+def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
+    """Tell whether a value stands in for a secret rather than being one.
+
+    The inert values ship as package data in `data/inert_values.toml`: empty and masked values such
+    as `***` and `xxxx`, `...`, a name in angle brackets, shell and template references such as
+    `${...}`, `$VAR` and `{{...}}`, `%s` and `%(...)s`, `os.environ[...]`, and the words `changeme`,
+    `example`, `null`, `none`, `true` and `false`, all without regard to case. A name in angle
+    brackets and a reference in double braces may hold spaces, as in `<your api key>`.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value; the end of the text when omitted.
+
+    Returns:
+        Whether `text[start:end]` is an inert value.
+    """
+    stop = len(text) if end is None else end
+    if stop - start <= _LONGEST_WORD and text[start:stop].casefold() in _WORDS:
+        return True
+    return _PATTERN.fullmatch(text, start, stop) is not None
+
+
+def find_stand_ins(text: str) -> Iterator[tuple[int, int, int]]:
+    """Find the stand-ins of the forms that may hold spaces, each on one line.
+
+    The forms are the `spaced_patterns` of the inert data: a name in angle brackets and a reference
+    in double braces. Each pattern holds one group, around what stands between the brackets, which
+    tells where the closing bracket starts. Each line is searched by itself, left to right, and each
+    stand-in closes at the first closing bracket its pattern allows, so the stand-ins never overlap.
+
+    Args:
+        text: The text to search.
+
+    Yields:
+        The start of each stand-in, the offset just past it and the offset where its closing bracket
+        starts, left to right.
+    """
+    line_start = 0
+    while line_start <= len(text):
+        line_end = text.find('\n', line_start)
+        line_end = len(text) if line_end < 0 else line_end
+        for match in _SPACED_PATTERN.finditer(text, line_start, line_end):
+            yield match.start(), match.end(), max(match.end(group) for group in _SPACED_GROUPS)
+        line_start = line_end + 1

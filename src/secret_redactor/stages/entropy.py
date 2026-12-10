@@ -12,10 +12,10 @@ from secret_redactor.stages._candidates import Candidate
 from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
 from secret_redactor.stages._harmless import is_harmless
+from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import is_inert
 from secret_redactor.stages._text import shannon_entropy
 from secret_redactor.stages._text import split_assignment
 from secret_redactor.stages._text import trailing_mark_end
