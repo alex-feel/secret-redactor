@@ -273,11 +273,11 @@ secret = ['secret', 'auth', 'credential', 'credentials']
 
 `pass` is an identifier word, for names like `DB_PASS`, but no prose naming word: it is an English verb, and matching it would flag sentences such as "the test passes".
 
-Words are compared lowercased, with single spaces between the words of a form. `NamingWords.builtin()` returns the built-in English and Russian words, `NamingWords.from_toml(path)` reads a file, and `merged()` combines sets. A file with an unknown table, a table of the wrong type, words that are not in an array, an empty word, a kind that is not lowercase ASCII words, or a form or an identifier word listed under two kinds raises `ConfigurationError`, and so does merging sets that give one form or one identifier word two kinds.
+Words are compared lowercased, with single spaces between the words of a form. `NamingWords.builtin()` returns the built-in English and Russian words, `NamingWords.from_toml(path)` reads a file, and `merged()` combines sets. A file that is not valid TOML, such as one saved in an encoding other than UTF-8, a file with an unknown table, a table of the wrong type, words that are not in an array, an empty word, a kind that is not lowercase ASCII words, or a form or an identifier word listed under two kinds raises `ConfigurationError`, and so does merging sets that give one form or one identifier word two kinds.
 
 ### Adding a language
 
-A new language is one TOML file. For German, save this as `de.toml`:
+A new language is one TOML file, in UTF-8 like every TOML file. For German, save this as `de.toml`:
 
 ```toml
 [kinds]
