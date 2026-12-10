@@ -773,9 +773,15 @@ class TestExclusions:
         words = NamingWords.builtin().merged(
             NamingWords(kinds={'password': ['kennwort']}, identifiers={'password': ['kennwort']})
         )
+        rng = random.Random(47)
+        value = f'{synth.random_string(rng, synth.ALNUM, 10)}/{synth.random_string(rng, synth.ALNUM, 10)}'
+        name = 'DB_KENNWORT='
+        text = f'[note]: {name}{value}'
 
-        assert Allowlist(naming_words=words)._entropy.naming_words is words
-        assert Allowlist()._entropy.naming_words == NamingWords.builtin()
+        assert [text[span.start : span.end] for span in Entropy().detect(text)] == [name + value]
+        assert [text[span.start : span.end] for span in Entropy(naming_words=words).detect(text)] == [value]
+        assert marked(text) == []
+        assert marked(text, Allowlist(naming_words=words)) == [(name, 'link target')]
 
     def test_custom_naming_words_are_excluded_too(self) -> None:
         words = NamingWords.builtin().merged(
