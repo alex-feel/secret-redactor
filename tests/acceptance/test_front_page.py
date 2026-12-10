@@ -38,6 +38,8 @@ FENCE = re.compile(r'^```(\w*)\n(.*?)^```$', re.MULTILINE | re.DOTALL)
 LINK = re.compile(r'\]\(([^)\s]+)\)')
 HEADING = re.compile(r'^#+ (.+)$', re.MULTILINE)
 RESULT = re.compile(r'the staging password is `(.+)`, rotate it')
+FINDING_LINE = re.compile(r"password 25 41 \(('[a-z-]+', )*'[a-z-]+',?\) \[redacted password 1\]")
+"""What the `find` example prints for the password in its text: kind, offsets, stages, placeholder."""
 SEED = 20261210
 
 
@@ -188,9 +190,11 @@ def test_readme_python_examples_run_in_order(model_dir: Path, capsys: pytest.Cap
             replaced.append(replacement(namespace['clean'], value))
 
     assert replaced == ['[redacted password 1]', '[redacted password 1]', '<<password #1>>']
-    printed = capsys.readouterr().out
-    assert 'password' in printed
-    assert all(value not in printed for value in values)
+    printed = capsys.readouterr().out.splitlines()
+    assert printed
+    for line in printed:
+        assert FINDING_LINE.fullmatch(line), line
+        assert all(value not in line for value in values)
     redactor = namespace['redactor']
     assert isinstance(redactor, Redactor)
     with pytest.raises(RedactorClosedError):
