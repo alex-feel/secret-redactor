@@ -1,0 +1,76 @@
+name: Feature Request
+description: Suggest a new feature or improvement
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting an improvement! Describe the problem you want solved first; the solution can come later.
+
+        **Never paste a real secret.** If an example needs one, use a made-up value of the same length, character kinds and prefix, and `example.com`, `example.net` or `example.org` for any host.
+
+  - type: checkboxes
+    id: prerequisites
+    attributes:
+      label: Pre-submission Checks
+      options:
+        - label: I checked that the latest version of secret-redactor does not do this already
+          required: true
+        - label: I searched existing issues and found no duplicates
+          required: true
+        - label: "This issue contains no real secret: every value in it is made up"
+          required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: >-
+        Describe the problem you are trying to solve or the use case for this feature. Focus on the
+        problem, not the solution.
+      placeholder: "I'm always frustrated when..."
+    validations:
+      required: true
+
+  - type: dropdown
+    id: affected-area
+    attributes:
+      label: Affected Area
+      description: Select the area or areas of the library this feature relates to.
+      multiple: true
+      options:
+        - Rule stages
+        - Model stages
+        - Pipeline and placeholders
+        - Benchmark
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this feature working. This is optional.
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Describe any alternative solutions or features you have considered.
+
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Contribution
+      description: Would you be willing to help with this feature?
+      options:
+        - label: I would be willing to submit a pull request once the issue is assigned to me
+        - label: I can help test this feature
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional Context
+      description: Add any other context or examples about the feature request here.
