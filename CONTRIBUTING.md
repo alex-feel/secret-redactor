@@ -18,6 +18,8 @@ Start from an issue. Comment on it with the change you have in mind and wait unt
 
 The description starts from the template. It names the issue on the line `Fixes #N` and has every box of the checklist ticked. The [pull request gate](.github/workflows/pr-gate.yml) checks both. It closes a pull request when the description names no open issue assigned to its author, or when a box is unticked, and its comment says exactly what is missing. Fix the description, or get the issue assigned to you, and the pull request reopens by itself. The maintainer can exempt a pull request from the gate.
 
+Do not force-push the branch of a pull request while the gate has it closed: GitHub cannot reopen a pull request whose branch was force-pushed or recreated while it was closed. If that happens, the gate says so in its comment, and you open a new pull request for the same issue.
+
 The title follows Conventional Commits, because it becomes the commit that reaches the default branch, as [Commit messages and pull request titles](#commit-messages-and-pull-request-titles) explains.
 
 ## CI

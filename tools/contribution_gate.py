@@ -13,14 +13,17 @@ GitHub through `gh api`, which takes its token from `GH_TOKEN`.
   its author is assigned, and every box of `.github/PULL_REQUEST_TEMPLATE.md` appears ticked. Otherwise
   the gate writes one comment that names what is missing, labels the pull request `auto-closed` and
   closes it. A pull request with that label that passes is reopened, its label removed and its comment
-  edited.
+  edited. GitHub cannot reopen a pull request whose branch was force-pushed or recreated while it was
+  closed; for such a pull request the gate edits its comment to say so and to ask for a new pull request
+  that references the same issue, and removes the label, so later runs leave it alone.
 - `assigned` (an issue was assigned): every closed pull request with the label `auto-closed` that the
   new assignee opened and that references the issue is checked again as above.
 
 Neither gate touches an issue or pull request whose author has write or admin permission on the
 repository, nor a pull request with the label `gate-exempt`. A closed pull request without the
-`auto-closed` label was closed by a person and is left alone. A failed lookup or write ends the run
-with the error GitHub gave and changes nothing further; nothing is ever closed on an error.
+`auto-closed` label was closed by a person and is left alone. Apart from the refused reopen above, a
+failed lookup or write ends the run with the error GitHub gave and changes nothing further; nothing is
+ever closed on an error.
 
 Only the standard library is used, because the workflows run the script without installing the project.
 """
@@ -63,8 +66,29 @@ TASK_ITEM = re.compile(r'^\s*[-*+]\s+\[([ xX])\]\s+(.*\S)\s*$')
 CLOSING_REFERENCE = re.compile(r'\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(\d+)\b', re.IGNORECASE)
 
 
+HTTP_STATUS = re.compile(r'\bHTTP (\d{3})\b')
+"""How gh names the status of a failed request in its error line."""
+
+BRANCH_REWRITTEN = 'force-pushed or recreated'
+"""The words by which GitHub says it cannot reopen a pull request whose branch changed while it was closed."""
+
+
 class GitHubError(Exception):
-    """A request to GitHub failed."""
+    """A request to GitHub failed.
+
+    Attributes:
+        status: The HTTP status GitHub answered with, or None when none is known.
+        response: The response body GitHub sent, kept for the caller and never part of the message.
+    """
+
+    def __init__(self, message: str, status: int | None = None, response: str = '') -> None:
+        super().__init__(message)
+        self.status = status
+        self.response = response
+
+
+class BranchRewrittenError(GitHubError):
+    """GitHub refused to reopen a pull request, because its branch was force-pushed or recreated while it was closed."""
 
 
 @dataclass(frozen=True)
@@ -132,7 +156,12 @@ class GitHub(Protocol):
         ...
 
     def set_pull_request_state(self, number: int, state: str) -> None:
-        """Open or close a pull request."""
+        """Open or close a pull request.
+
+        Raises:
+            BranchRewrittenError: When GitHub cannot reopen the pull request, because its branch was
+                force-pushed or recreated while it was closed.
+        """
         ...
 
     def add_label(self, number: int, label: str) -> None:
@@ -299,6 +328,12 @@ def closing_comment(problems: Sequence[str]) -> str:
 
 PASSED_COMMENT = f'{MARKER}\nThe requirements are met now, so this pull request was reopened.'
 
+REOPEN_REFUSED_COMMENT = (
+    f'{MARKER}\nThe requirements are met now, but GitHub cannot reopen this pull request: its branch was '
+    'force-pushed or recreated while the pull request was closed. Please open a new pull request that references '
+    'the same issue.'
+)
+
 
 def issue_closing_comment(repository: str) -> str:
     return (
@@ -380,7 +415,12 @@ def check_pull_request(github: GitHub, number: int, boxes: Sequence[str]) -> str
         if not closed_by_gate:
             return f'pull request #{number} meets the rules'
         if pull.state != 'open':
-            github.set_pull_request_state(number, 'open')
+            try:
+                github.set_pull_request_state(number, 'open')
+            except BranchRewrittenError:
+                write_gate_comment(github, number, REOPEN_REFUSED_COMMENT)
+                github.remove_label(number, AUTO_CLOSED)
+                return f'pull request #{number} meets the rules now, but GitHub cannot reopen it; commented and unlabeled it'
         github.remove_label(number, AUTO_CLOSED)
         write_gate_comment(github, number, PASSED_COMMENT)
         return f'pull request #{number} meets the rules now; reopened it'
@@ -435,7 +475,7 @@ class GhCli:
             The standard output of gh, the response body as JSON or nothing.
 
         Raises:
-            GitHubError: When gh exits with an error.
+            GitHubError: When gh exits with an error, with the status gh names and the response body.
         """
         command = ['gh', 'api', *arguments]
         stdin = None
@@ -444,7 +484,13 @@ class GhCli:
             stdin = json.dumps(payload)
         completed = subprocess.run(command, input=stdin, capture_output=True, text=True, encoding='utf-8', check=False)
         if completed.returncode != 0:
-            raise GitHubError(f'gh api {" ".join(arguments)} failed: {completed.stderr.strip() or completed.stdout.strip()}')
+            error = completed.stderr.strip()
+            status = HTTP_STATUS.search(error)
+            raise GitHubError(
+                f'gh api {" ".join(arguments)} failed: {error or completed.stdout.strip()}',
+                status=int(status.group(1)) if status else None,
+                response=completed.stdout,
+            )
         return completed.stdout
 
     def path(self, tail: str) -> str:
@@ -458,7 +504,7 @@ class GhCli:
         try:
             data = json.loads(self.call(self.path(f'issues/{number}')))
         except GitHubError as error:
-            if '(HTTP 404)' in str(error):
+            if error.status == 404:
                 return None
             raise
         return Issue(
@@ -498,7 +544,13 @@ class GhCli:
         self.call('--method', 'PATCH', self.path(f'issues/{number}'), payload=payload)
 
     def set_pull_request_state(self, number: int, state: str) -> None:
-        self.call('--method', 'PATCH', self.path(f'pulls/{number}'), payload={'state': state})
+        try:
+            self.call('--method', 'PATCH', self.path(f'pulls/{number}'), payload={'state': state})
+        except GitHubError as error:
+            refused = state == 'open' and error.status == 422 and BRANCH_REWRITTEN in f'{error}\n{error.response}'
+            if refused:
+                raise BranchRewrittenError(str(error), status=error.status, response=error.response) from error
+            raise
 
     def add_label(self, number: int, label: str) -> None:
         self.call('--method', 'POST', self.path(f'issues/{number}/labels'), payload={'labels': [label]})
