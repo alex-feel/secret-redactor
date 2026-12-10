@@ -74,4 +74,49 @@ result = score(cases, predictions)
 print(result.total().caught, result.total().leak_percent)
 ```
 
-The example passes no second-pass result, so its second-pass column reads 0. To measure it, redact each redacted text again and pass `second_pass_changed` for each case.
+The example passes no second-pass result, so its second-pass column reads 0. To measure it, redact each redacted text again and pass `second_pass_changed` for each case, as the runner below does.
+
+## Running the benchmark
+
+`python -m benchmark run` runs configurations over the generated cases, scores them and prints the tables. Run it from the repository root:
+
+```shell
+uv run python -m benchmark run --config default --model-dir models/pii-large
+```
+
+For each case the runner calls `redact_with_findings` once, takes the findings as the predicted spans, and redacts the redacted text again to fill the second-pass column. It also counts, for each negative category, how many cases each stage flagged, from the `stages` of the findings. The time taken is printed and never stored.
+
+| Option | Meaning |
+| --- | --- |
+| `--config NAME` | the configuration to run; repeat it to run several in one call |
+| `--model-dir DIR` | the model directory, for every configuration but `rules` |
+| `--seed N`, `--size N` | the seed and the number of generated cases; the defaults of `generate` when omitted |
+| `--cases PATH` | score a labeled file instead of the generated cases |
+| `--label LABEL=KIND` | map a model label to a kind, for the `transformers` configuration; repeat it for each label |
+| `--write` | store the counts in `benchmark/results.json`, keeping the configurations stored there, and render `benchmark/results.md` from it |
+| `--check` | compare the counts with `benchmark/results.json` and exit with status 1, listing every differing count, when any differs |
+
+A usage error, such as a model configuration without `--model-dir`, exits with status 2. `--write` refuses to add counts measured with another seed, size, platform or Python version to the stored ones, and `--check` refuses to compare counts of another seed or size.
+
+The configurations live in `benchmark/configs.py`:
+
+| Configuration | Pipeline |
+| --- | --- |
+| `rules` | `default_rules()` alone |
+| `model` | `NewmeanStage` alone |
+| `default` | `default_steps` around `NewmeanStage`, the pipeline of `Redactor.default` |
+| `default-onnx` | `default_steps` around `OnnxTokenClassifier.newmean`; it needs the `onnx` extra |
+| `default-password-shapes` | `default_steps` around `NewmeanStage`, followed by `PasswordShapes()` |
+| `transformers` | `default_steps` around a `TransformersTokenClassifier` loaded from `--model-dir` with the `--label` mapping; it needs the `transformers` extra |
+
+The ONNX route is a row of its own and is not expected to give the counts of `default`, because its kernels differ. The `transformers` configuration is for your own model and is not part of the results table.
+
+## Scoring a labeled file
+
+`--cases PATH` scores a JSON Lines file of your own instead of the generated cases. Each line holds one case as a JSON object with the fields of `Case`:
+
+```json
+{"id": "1", "language": "en", "category": "chat", "text": "the password is ...", "secrets": [[16, 19, "password"]]}
+```
+
+`id`, `language`, `category` and `text` are strings, and `secrets` lists `[start, end, kind]` with code-point offsets into `text`; a case with no secret has an empty list. The runner checks every case before it scores any: each secret lies inside the text, starts before its end, and starts at or after the end of the secret before it. A line that breaks a rule, is not a JSON object or is not UTF-8 stops the run with a message that names the file and the line number and never quotes the text, so the error output never shows a secret. Blank lines are skipped. The tables then break the counts down by your categories and languages. `--write` and `--check` apply to the generated cases only.
