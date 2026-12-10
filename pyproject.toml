@@ -6,7 +6,7 @@ build-backend = 'hatchling.build'
 name = 'secret-redactor'
 version = '0.1.0'
 description = 'Removes secrets, and only secrets, from text people wrote, with pluggable model and rule stages.'
-readme = 'README.md'
+dynamic = ['readme']
 license = 'MIT'
 license-files = ['LICENSE', 'THIRD_PARTY_NOTICES.md']
 requires-python = '>=3.12'
@@ -42,10 +42,14 @@ dev = [
   'pre-commit>=4.7',
   'pyyaml>=6.0.4',
   'types-pyyaml>=6.0.12.20261206',
+  'hatchling>=1.33.0',
 ]
 
 [tool.hatch.build.targets.wheel]
 packages = ['src/secret_redactor']
+
+# hatch_build.py sets the description from README.md, with this repository's addresses naming the release tag.
+[tool.hatch.metadata.hooks.custom]
 
 [[tool.uv.index]]
 name = 'pytorch-cpu'

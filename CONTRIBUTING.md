@@ -69,3 +69,7 @@ The property tests run on [Hypothesis](https://hypothesis.readthedocs.io/). `tes
 The repository never contains a real secret or a string shaped like a real provider token, not even a fake one. Tests build such strings at run time with the seeded makers in `benchmark/synth.py`, which assemble every token from the prefix its shape declares and a random body. Documentation examples write `...` in place of every secret value and use the reserved hosts `example.com`, `example.net` and `example.org`.
 
 `tools/check_token_literals.py FILE...` runs the package's own token-shape and private-key stages over the given files and prints where it finds something, never the found text. The gate runs it over the staged files as the `no-token-literals` hook, and the test suite runs it over every tracked file.
+
+## Building the package
+
+`uv build` builds the source distribution and then the wheel from it. README.md links every file of the repository by its address on the default branch, because that is the page GitHub shows; the description inside both distributions names the release tag instead, `v` followed by the version in `pyproject.toml`, so the package index page of a release links the files of that release. `hatch_build.py`, a hatchling metadata hook that `pyproject.toml` switches on, makes that change at build time, and the publish workflow builds a release only from a tag of that form.
