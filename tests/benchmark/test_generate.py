@@ -16,6 +16,7 @@ from urllib.parse import urlsplit
 import pytest
 
 from benchmark import generate as gen
+from benchmark import run
 from benchmark import vocab_en
 from benchmark import vocab_ru
 from benchmark.generate import Case
@@ -26,16 +27,25 @@ from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import PrivateKeys
 from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import builtin_token_shapes
+from secret_redactor.stages._connection import starts_documented_parameter
 
 ROOT = Path(__file__).resolve().parents[2]
 CYRILLIC = re.compile('[\u0400-\u04ff]')
 LATIN_WORD = re.compile('[A-Za-z]{3,}')
 SHAPE_PATTERNS = [(re.compile(shape.pattern, re.ASCII), shape.group, shape.kind) for shape in builtin_token_shapes()]
+LOOK_ALIKE = 'password-look-alike'
+SHARED_TURN = ('identifier', LOOK_ALIKE)
+TURNS = tuple(category for category in gen.CATEGORIES if category != LOOK_ALIKE)
 
 
 @pytest.fixture(scope='module')
 def cases() -> list[Case]:
     return gen.generate()
+
+
+@pytest.fixture(scope='module')
+def larger_cases() -> list[Case]:
+    return gen.generate(gen.DEFAULT_SEED, 4 * gen.DEFAULT_SIZE)
 
 
 def of(cases: list[Case], category: str) -> list[Case]:
@@ -65,17 +75,92 @@ def test_the_default_set_has_the_default_size_and_unique_ids(cases: list[Case]) 
 def test_every_category_appears_in_every_language(cases: list[Case]) -> None:
     pairs = Counter((case.category, case.language) for case in cases)
     assert set(pairs) == {(category, language) for category in gen.CATEGORIES for language in gen.LANGUAGES}
-    assert min(pairs.values()) >= 30
+    assert min(count for (category, _), count in pairs.items() if category not in SHARED_TURN) >= 30
+    assert min(pairs.values()) >= 10
     assert set(gen.CATEGORIES) == set(gen.POSITIVE_CATEGORIES) | set(gen.NEGATIVE_CATEGORIES)
-    assert not set(gen.POSITIVE_CATEGORIES) & set(gen.NEGATIVE_CATEGORIES)
+    assert len(set(gen.CATEGORIES)) == len(gen.CATEGORIES)
+    assert gen.CATEGORIES == gen.TEMPLATE_GROUPS
     assert gen.LANGUAGES == ('ru', 'en', 'mixed')
 
 
+def test_password_look_alikes_are_a_negative_category_of_their_own() -> None:
+    assert LOOK_ALIKE in gen.NEGATIVE_CATEGORIES
+    assert LOOK_ALIKE not in gen.POSITIVE_CATEGORIES
+
+
 def test_categories_take_turns_and_the_language_changes_after_each_round(cases: list[Case]) -> None:
-    rounds = len(gen.CATEGORIES)
+    rounds = len(TURNS)
     for index, case in enumerate(cases[: rounds * 4]):
-        assert case.category == gen.CATEGORIES[index % rounds]
+        turn = TURNS[index % rounds]
+        assert case.category in (SHARED_TURN if turn == 'identifier' else (turn,)), case.id
         assert case.language == gen.LANGUAGES[index // rounds % len(gen.LANGUAGES)]
+
+
+@pytest.mark.parametrize('size', [gen.DEFAULT_SIZE, 10 * gen.DEFAULT_SIZE])
+def test_password_look_alikes_take_a_third_of_the_identifier_turns_in_every_language(size: int) -> None:
+    cases = gen.generate(gen.DEFAULT_SEED, size)
+    counts = Counter(case.category for case in cases)
+    turns = {category: len(range(TURNS.index(category), size, len(TURNS))) for category in TURNS}
+    for category in TURNS:
+        if category != 'identifier':
+            assert counts[category] == turns[category], category
+    assert counts['identifier'] + counts[LOOK_ALIKE] == turns['identifier']
+    assert abs(3 * counts[LOOK_ALIKE] - turns['identifier']) <= 3
+    languages = Counter(case.language for case in cases if case.category == LOOK_ALIKE)
+    assert set(languages) == set(gen.LANGUAGES)
+    assert max(languages.values()) - min(languages.values()) <= 1
+
+
+def test_nine_rounds_hold_every_category_in_every_language() -> None:
+    cases = gen.generate(3, 9 * len(TURNS))
+    pairs = {(case.category, case.language) for case in cases}
+    assert pairs == {(category, language) for category in gen.CATEGORIES for language in gen.LANGUAGES}
+
+
+MARKED_CASES = """
+import json, sys
+from benchmark import synth
+for name in ('make_windows_path', 'make_joined_settings', 'make_build_version'):
+    def marked(rng, original=getattr(synth, name)):
+        return '<<look-alike>>' + original(rng)
+    setattr(synth, name, marked)
+from benchmark.generate import DEFAULT_SEED, generate
+cases = generate(DEFAULT_SEED, int(sys.argv[1]))
+print(json.dumps([[case.category, '<<look-alike>>' in case.text, bool(case.secrets)] for case in cases]))
+"""
+
+
+@pytest.mark.parametrize('size', [gen.DEFAULT_SIZE, 10 * gen.DEFAULT_SIZE])
+def test_only_password_look_alike_cases_hold_a_password_shaped_look_alike(size: int) -> None:
+    environ = {**os.environ, 'PYTHONPATH': str(ROOT)}
+    result = subprocess.run(
+        [sys.executable, '-c', MARKED_CASES, str(size)], cwd=ROOT, env=environ, capture_output=True, text=True, check=True
+    )
+    marked: list[tuple[str, bool, bool]] = [tuple(row) for row in json.loads(result.stdout)]
+    assert len(marked) == size
+    look_alikes = [row for row in marked if row[0] == LOOK_ALIKE]
+    assert len(look_alikes) >= size // 100
+    assert all(holds and not secrets for _, holds, secrets in look_alikes)
+    assert [category for category, holds, _ in marked if holds and category != LOOK_ALIKE] == []
+
+
+def test_the_fields_of_password_shaped_look_alikes_belong_to_their_category_alone() -> None:
+    own = gen.VALUE_FIELDS[LOOK_ALIKE] - gen.VALUE_FIELDS['chat']
+    assert len(own) == 3
+    for group, fields in gen.VALUE_FIELDS.items():
+        if group != LOOK_ALIKE:
+            assert not own & fields, group
+
+
+def test_the_runner_and_the_documentation_list_the_categories_of_the_generator() -> None:
+    assert run.CATEGORY_ORDER == gen.CATEGORIES
+    page = (ROOT / 'docs' / 'benchmark.md').read_text(encoding='utf-8')
+    listed: dict[str, list[str]] = {}
+    for heading in ('Positive', 'Negative'):
+        section = page.split(f'### {heading} categories', 1)[1].split('\n#', 1)[0]
+        listed[heading] = re.findall(r'^\| `([a-z-]+)` \|', section, flags=re.MULTILINE)
+    assert tuple(listed['Positive']) == gen.POSITIVE_CATEGORIES
+    assert tuple(listed['Negative']) == gen.NEGATIVE_CATEGORIES
 
 
 def test_the_same_seed_gives_the_same_cases_and_another_seed_other_cases() -> None:
@@ -141,9 +226,11 @@ def test_token_spans_are_whole_provider_tokens(cases: list[Case]) -> None:
             ), case.id
 
 
-def test_every_built_in_shape_has_a_token_case(cases: list[Case]) -> None:
+@pytest.mark.parametrize('size', [gen.DEFAULT_SIZE, len(TURNS) * len(builtin_token_shapes())])
+def test_every_built_in_shape_has_a_token_case(size: int) -> None:
     found = set()
-    for value in (value for case in of(cases, 'provider-token') for value in secret_texts(case)):
+    provider_tokens = of(gen.generate(gen.DEFAULT_SEED, size), 'provider-token')
+    for value in (value for case in provider_tokens for value in secret_texts(case)):
         for shape in builtin_token_shapes():
             match = re.compile(shape.pattern, re.ASCII).search(value)
             if match is not None and match.group(shape.group) == value:
@@ -292,28 +379,55 @@ def test_template_connection_strings_end_their_template_password_with_a_semicolo
         ('identifier', r'\b(?:feature|fix|bugfix|chore|release)/[\w.-]+'),
         ('identifier', r'\b(?:src|services|internal|lib|app)/[a-z/]+_[a-z_0-9]+\.'),
         ('identifier', r'\b[A-Z][A-Z0-9_]*\d[A-Z0-9_]*\b'),
-        ('identifier', r'(?:\b[C-G]:|\\\\[A-Za-z]+)\\[A-Za-z]+\d*\\'),
-        ('identifier', r'\b[a-z]+=\d+[;,&+][A-Z][A-Za-z]+=\d+\b'),
-        ('identifier', r'\b[A-Za-z]+=\d+\.\d+\.\d+\+[A-Z][a-z]+\d+\b'),
+        (LOOK_ALIKE, r'(?:\b[C-G]:|\\\\[A-Za-z]+)\\[A-Za-z]+\d*\\'),
+        (LOOK_ALIKE, r'\b[a-z]+=\d+[;,&+][A-Z][A-Za-z]+=\d+\b'),
+        (LOOK_ALIKE, r'\b[A-Za-z]+=\d+\.\d+\.\d+\+[A-Z][a-z]+\d+\b'),
         ('naming-word', r'(?i)(?:password|token|secret|пароль|токен|секрет)\s+\w+,'),
         ('naming-word', r'(?i)(?:password|token|secret|пароль|токен|секрет)\s+[(\[*]'),
         ('naming-word', r'(?i)(?:password|пароль)\s+[A-Z]+-\d+:'),
     ],
 )
-def test_the_look_alike_classes_appear_in_their_categories(cases: list[Case], category: str, pattern: str) -> None:
-    hits = [case for case in of(cases, category) if re.search(pattern, case.text)]
+def test_the_look_alike_classes_appear_in_their_categories(larger_cases: list[Case], category: str, pattern: str) -> None:
+    hits = [case for case in of(larger_cases, category) if re.search(pattern, case.text)]
     assert len(hits) >= 5
     assert {case.language for case in hits} == set(gen.LANGUAGES)
 
 
-def test_password_shaped_look_alikes_are_what_the_opt_in_stage_reports(cases: list[Case]) -> None:
-    shaped = re.compile(
-        r'(?:\b[C-G]:|\\\\[A-Za-z]+)\\[\w\\]+|\b[a-z]+=\d+[;,&+][A-Z][A-Za-z]+=\d+\b|\b[A-Za-z]+=\d+\.\d+\.\d+\+[A-Z][a-z]+\d+\b'
-    )
+def splits_at_a_documented_parameter(text: str) -> bool:
+    """Tell whether a `;` in the text comes before a parameter name the client libraries document.
+
+    The rules read such a `;` as the start of the next connection-string parameter, so two settings
+    joined that way, as in `retries=3;Timeout=30`, give two values, and neither mixes the four classes.
+
+    Args:
+        text: The text of a case.
+
+    Returns:
+        Whether some `;` in the text starts a documented parameter name.
+    """
+    return any(text[offset] == ';' and starts_documented_parameter(text, offset + 1) for offset in range(len(text)))
+
+
+@pytest.mark.parametrize('size', [gen.DEFAULT_SIZE, 10 * gen.DEFAULT_SIZE])
+def test_the_opt_in_stage_flags_password_look_alikes_and_no_other_negative_case(size: int) -> None:
     stage = PasswordShapes()
-    holders = [case for case in of(cases, 'identifier') if shaped.search(case.text)]
-    assert len(holders) >= 25
-    assert all(stage.detect(case.text) for case in holders)
+    cases = gen.generate(gen.DEFAULT_SEED, size)
+    look_alikes = of(cases, LOOK_ALIKE)
+    flagged = [case for case in look_alikes if stage.detect(case.text)]
+    split = [case for case in look_alikes if splits_at_a_documented_parameter(case.text)]
+    assert [case.id for case in look_alikes if case not in split] == [case.id for case in flagged]
+    assert {case.language for case in flagged} == set(gen.LANGUAGES)
+    others = [case.id for case in cases if not case.secrets and case.category != LOOK_ALIKE and stage.detect(case.text)]
+    assert others == []
+
+
+def test_two_settings_joined_before_a_documented_parameter_name_are_read_as_two_values() -> None:
+    stage = PasswordShapes()
+    assert stage.detect('Settings: retries=925;Timeout=993.') == []
+    assert stage.detect('Settings: retries=925;Height=993.') != []
+    assert stage.detect('Settings: retries=925,Timeout=993.') != []
+    look_alikes = of(gen.generate(gen.DEFAULT_SEED, gen.DEFAULT_SIZE), LOOK_ALIKE)
+    assert any(splits_at_a_documented_parameter(case.text) for case in look_alikes)
 
 
 def test_curl_user_passwords_are_quoted_and_env_blocks_hold_several_secrets(cases: list[Case]) -> None:

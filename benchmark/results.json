@@ -864,37 +864,18 @@
       {
         "category": "identifier",
         "language": "ru",
-        "cases": 35,
+        "cases": 23,
         "positives": 0,
         "caught": 0,
         "fully_masked": 0,
         "partial": 0,
         "missed": 0,
-        "negatives": 35,
-        "flagged": 0,
-        "secret_characters": 0,
-        "leaked_characters": 0,
-        "other_characters": 2271,
-        "over_masked_characters": 0,
-        "second_pass_changes": 0,
-        "placeholders_reported": 0,
-        "flagged_by_stage": {}
-      },
-      {
-        "category": "identifier",
-        "language": "en",
-        "cases": 35,
-        "positives": 0,
-        "caught": 0,
-        "fully_masked": 0,
-        "partial": 0,
-        "missed": 0,
-        "negatives": 35,
+        "negatives": 23,
         "flagged": 1,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 2115,
-        "over_masked_characters": 39,
+        "other_characters": 1736,
+        "over_masked_characters": 32,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
@@ -903,18 +884,37 @@
       },
       {
         "category": "identifier",
-        "language": "mixed",
-        "cases": 35,
+        "language": "en",
+        "cases": 23,
         "positives": 0,
         "caught": 0,
         "fully_masked": 0,
         "partial": 0,
         "missed": 0,
-        "negatives": 35,
+        "negatives": 23,
         "flagged": 0,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 4122,
+        "other_characters": 1406,
+        "over_masked_characters": 0,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {}
+      },
+      {
+        "category": "identifier",
+        "language": "mixed",
+        "cases": 24,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 24,
+        "flagged": 0,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 2739,
         "over_masked_characters": 0,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
@@ -1103,6 +1103,67 @@
         "placeholders_reported": 0,
         "flagged_by_stage": {
           "keywords": 3
+        }
+      },
+      {
+        "category": "password-look-alike",
+        "language": "ru",
+        "cases": 12,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 12,
+        "flagged": 1,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 883,
+        "over_masked_characters": 33,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {
+          "entropy": 1
+        }
+      },
+      {
+        "category": "password-look-alike",
+        "language": "en",
+        "cases": 12,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 12,
+        "flagged": 0,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 912,
+        "over_masked_characters": 0,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {}
+      },
+      {
+        "category": "password-look-alike",
+        "language": "mixed",
+        "cases": 11,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 11,
+        "flagged": 1,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 1530,
+        "over_masked_characters": 45,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {
+          "entropy": 1
         }
       }
     ],
@@ -1965,39 +2026,39 @@
       {
         "category": "identifier",
         "language": "ru",
-        "cases": 35,
+        "cases": 23,
         "positives": 0,
         "caught": 0,
         "fully_masked": 0,
         "partial": 0,
         "missed": 0,
-        "negatives": 35,
-        "flagged": 6,
+        "negatives": 23,
+        "flagged": 7,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 2271,
-        "over_masked_characters": 215,
+        "other_characters": 1736,
+        "over_masked_characters": 309,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean": 6
+          "newmean": 7
         }
       },
       {
         "category": "identifier",
         "language": "en",
-        "cases": 35,
+        "cases": 23,
         "positives": 0,
         "caught": 0,
         "fully_masked": 0,
         "partial": 0,
         "missed": 0,
-        "negatives": 35,
+        "negatives": 23,
         "flagged": 2,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 2115,
-        "over_masked_characters": 8,
+        "other_characters": 1406,
+        "over_masked_characters": 26,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
@@ -2007,22 +2068,22 @@
       {
         "category": "identifier",
         "language": "mixed",
-        "cases": 35,
+        "cases": 24,
         "positives": 0,
         "caught": 0,
         "fully_masked": 0,
         "partial": 0,
         "missed": 0,
-        "negatives": 35,
-        "flagged": 4,
+        "negatives": 24,
+        "flagged": 1,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 4122,
-        "over_masked_characters": 75,
+        "other_characters": 2739,
+        "over_masked_characters": 14,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean": 4
+          "newmean": 1
         }
       },
       {
@@ -2202,6 +2263,69 @@
         "placeholders_reported": 0,
         "flagged_by_stage": {
           "newmean": 5
+        }
+      },
+      {
+        "category": "password-look-alike",
+        "language": "ru",
+        "cases": 12,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 12,
+        "flagged": 3,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 883,
+        "over_masked_characters": 52,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {
+          "newmean": 3
+        }
+      },
+      {
+        "category": "password-look-alike",
+        "language": "en",
+        "cases": 12,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 12,
+        "flagged": 2,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 912,
+        "over_masked_characters": 17,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {
+          "newmean": 2
+        }
+      },
+      {
+        "category": "password-look-alike",
+        "language": "mixed",
+        "cases": 11,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 11,
+        "flagged": 1,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 1530,
+        "over_masked_characters": 7,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {
+          "newmean": 1
         }
       }
     ],
@@ -3064,65 +3188,65 @@
       {
         "category": "identifier",
         "language": "ru",
-        "cases": 35,
+        "cases": 23,
         "positives": 0,
         "caught": 0,
         "fully_masked": 0,
         "partial": 0,
         "missed": 0,
-        "negatives": 35,
-        "flagged": 3,
+        "negatives": 23,
+        "flagged": 2,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 2271,
-        "over_masked_characters": 68,
+        "other_characters": 1736,
+        "over_masked_characters": 40,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean": 3
+          "entropy": 1,
+          "newmean": 1
         }
       },
       {
         "category": "identifier",
         "language": "en",
-        "cases": 35,
+        "cases": 23,
         "positives": 0,
         "caught": 0,
         "fully_masked": 0,
         "partial": 0,
         "missed": 0,
-        "negatives": 35,
-        "flagged": 3,
+        "negatives": 23,
+        "flagged": 2,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 2115,
-        "over_masked_characters": 60,
+        "other_characters": 1406,
+        "over_masked_characters": 52,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "entropy": 1,
           "newmean": 2
         }
       },
       {
         "category": "identifier",
         "language": "mixed",
-        "cases": 35,
+        "cases": 24,
         "positives": 0,
         "caught": 0,
         "fully_masked": 0,
         "partial": 0,
         "missed": 0,
-        "negatives": 35,
-        "flagged": 3,
+        "negatives": 24,
+        "flagged": 1,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 4122,
-        "over_masked_characters": 60,
+        "other_characters": 2739,
+        "over_masked_characters": 37,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean": 3
+          "newmean": 1
         }
       },
       {
@@ -3310,6 +3434,71 @@
         "placeholders_reported": 0,
         "flagged_by_stage": {
           "keywords": 3
+        }
+      },
+      {
+        "category": "password-look-alike",
+        "language": "ru",
+        "cases": 12,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 12,
+        "flagged": 4,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 883,
+        "over_masked_characters": 109,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {
+          "entropy": 1,
+          "newmean": 3
+        }
+      },
+      {
+        "category": "password-look-alike",
+        "language": "en",
+        "cases": 12,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 12,
+        "flagged": 2,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 912,
+        "over_masked_characters": 32,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {
+          "newmean": 2
+        }
+      },
+      {
+        "category": "password-look-alike",
+        "language": "mixed",
+        "cases": 11,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 11,
+        "flagged": 2,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 1530,
+        "over_masked_characters": 65,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {
+          "entropy": 1,
+          "newmean": 1
         }
       }
     ],
@@ -4172,65 +4361,65 @@
       {
         "category": "identifier",
         "language": "ru",
-        "cases": 35,
+        "cases": 23,
         "positives": 0,
         "caught": 0,
         "fully_masked": 0,
         "partial": 0,
         "missed": 0,
-        "negatives": 35,
-        "flagged": 3,
+        "negatives": 23,
+        "flagged": 2,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 2271,
-        "over_masked_characters": 68,
+        "other_characters": 1736,
+        "over_masked_characters": 40,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean-onnx": 3
+          "entropy": 1,
+          "newmean-onnx": 1
         }
       },
       {
         "category": "identifier",
         "language": "en",
-        "cases": 35,
+        "cases": 23,
         "positives": 0,
         "caught": 0,
         "fully_masked": 0,
         "partial": 0,
         "missed": 0,
-        "negatives": 35,
-        "flagged": 3,
+        "negatives": 23,
+        "flagged": 2,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 2115,
-        "over_masked_characters": 60,
+        "other_characters": 1406,
+        "over_masked_characters": 52,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "entropy": 1,
           "newmean-onnx": 2
         }
       },
       {
         "category": "identifier",
         "language": "mixed",
-        "cases": 35,
+        "cases": 24,
         "positives": 0,
         "caught": 0,
         "fully_masked": 0,
         "partial": 0,
         "missed": 0,
-        "negatives": 35,
-        "flagged": 3,
+        "negatives": 24,
+        "flagged": 1,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 4122,
-        "over_masked_characters": 60,
+        "other_characters": 2739,
+        "over_masked_characters": 37,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean-onnx": 3
+          "newmean-onnx": 1
         }
       },
       {
@@ -4418,6 +4607,71 @@
         "placeholders_reported": 0,
         "flagged_by_stage": {
           "keywords": 3
+        }
+      },
+      {
+        "category": "password-look-alike",
+        "language": "ru",
+        "cases": 12,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 12,
+        "flagged": 4,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 883,
+        "over_masked_characters": 109,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {
+          "entropy": 1,
+          "newmean-onnx": 3
+        }
+      },
+      {
+        "category": "password-look-alike",
+        "language": "en",
+        "cases": 12,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 12,
+        "flagged": 2,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 912,
+        "over_masked_characters": 32,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {
+          "newmean-onnx": 2
+        }
+      },
+      {
+        "category": "password-look-alike",
+        "language": "mixed",
+        "cases": 11,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 11,
+        "flagged": 2,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 1530,
+        "over_masked_characters": 65,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {
+          "entropy": 1,
+          "newmean-onnx": 1
         }
       }
     ],
@@ -5280,68 +5534,65 @@
       {
         "category": "identifier",
         "language": "ru",
-        "cases": 35,
+        "cases": 23,
         "positives": 0,
         "caught": 0,
         "fully_masked": 0,
         "partial": 0,
         "missed": 0,
-        "negatives": 35,
-        "flagged": 10,
+        "negatives": 23,
+        "flagged": 2,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 2271,
-        "over_masked_characters": 167,
+        "other_characters": 1736,
+        "over_masked_characters": 40,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean": 3,
-          "password-shapes": 8
+          "entropy": 1,
+          "newmean": 1
         }
       },
       {
         "category": "identifier",
         "language": "en",
-        "cases": 35,
+        "cases": 23,
         "positives": 0,
         "caught": 0,
         "fully_masked": 0,
         "partial": 0,
         "missed": 0,
-        "negatives": 35,
-        "flagged": 16,
+        "negatives": 23,
+        "flagged": 2,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 2115,
-        "over_masked_characters": 319,
+        "other_characters": 1406,
+        "over_masked_characters": 52,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "entropy": 1,
-          "newmean": 2,
-          "password-shapes": 15
+          "newmean": 2
         }
       },
       {
         "category": "identifier",
         "language": "mixed",
-        "cases": 35,
+        "cases": 24,
         "positives": 0,
         "caught": 0,
         "fully_masked": 0,
         "partial": 0,
         "missed": 0,
-        "negatives": 35,
-        "flagged": 9,
+        "negatives": 24,
+        "flagged": 1,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 4122,
-        "over_masked_characters": 156,
+        "other_characters": 2739,
+        "over_masked_characters": 37,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean": 3,
-          "password-shapes": 9
+          "newmean": 1
         }
       },
       {
@@ -5529,6 +5780,74 @@
         "placeholders_reported": 0,
         "flagged_by_stage": {
           "keywords": 3
+        }
+      },
+      {
+        "category": "password-look-alike",
+        "language": "ru",
+        "cases": 12,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 12,
+        "flagged": 12,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 883,
+        "over_masked_characters": 285,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {
+          "entropy": 1,
+          "newmean": 3,
+          "password-shapes": 12
+        }
+      },
+      {
+        "category": "password-look-alike",
+        "language": "en",
+        "cases": 12,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 12,
+        "flagged": 12,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 912,
+        "over_masked_characters": 331,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {
+          "newmean": 2,
+          "password-shapes": 12
+        }
+      },
+      {
+        "category": "password-look-alike",
+        "language": "mixed",
+        "cases": 11,
+        "positives": 0,
+        "caught": 0,
+        "fully_masked": 0,
+        "partial": 0,
+        "missed": 0,
+        "negatives": 11,
+        "flagged": 10,
+        "secret_characters": 0,
+        "leaked_characters": 0,
+        "other_characters": 1530,
+        "over_masked_characters": 196,
+        "second_pass_changes": 0,
+        "placeholders_reported": 0,
+        "flagged_by_stage": {
+          "entropy": 1,
+          "newmean": 1,
+          "password-shapes": 10
         }
       }
     ]

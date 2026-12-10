@@ -1,10 +1,12 @@
 """The benchmark's labeled cases, generated from a seed.
 
-`generate(seed, size)` returns `size` cases. Case `i` takes its category from `CATEGORIES` in turn
-and its language from `LANGUAGES` once every category has had a turn, so any size of at least
-`len(CATEGORIES) * len(LANGUAGES)` holds every category in every language. Each case draws its
-randomness from its own `random.Random` seeded with the seed and its index, so a case never depends
-on the size asked for or on the process, and a smaller set is always the start of a larger one.
+`generate(seed, size)` returns `size` cases. Case `i` takes its category from `TURNS` in turn and its
+language from `LANGUAGES` once every category of a round has had a turn. `password-look-alike` has no
+turn of its own: in each block of one round per language it takes the `identifier` turn of one round,
+in a language that moves on from block to block, so it holds a third of those turns. Any size of at
+least `len(LANGUAGES) ** 2` rounds therefore holds every category in every language. Each case draws
+its randomness from its own `random.Random` seeded with the seed and its index, so a case never
+depends on the size asked for or on the process, and a smaller set is always the start of a larger one.
 
 A case writes one or more sentences from `vocab_en` or `vocab_ru`. A `mixed` case writes the
 sentence of its category in one of the two languages, chosen at random, and an ordinary chat sentence
@@ -12,8 +14,10 @@ in the other, in random order, except a `long-message` case, whose chat sentence
 two languages at random and whose last sentence, the one holding the secret, takes the first. Every
 secret comes from the seeded makers of `benchmark.synth`, and its offsets are recorded as the
 template is filled, so the labels are exact by construction. The provider-token cases take the
-built-in token shapes in turn, one per round of categories, so a set of `len(CATEGORIES)` times the
-number of shapes cases holds a token of every shape.
+built-in token shapes in turn, one per round, so a set of `len(TURNS)` times the number of shapes cases
+holds a token of every shape. Only `password-look-alike` cases hold the Windows paths, joined
+settings and versions with build data that `benchmark.synth` makes, harmless strings the opt-in
+`PasswordShapes` stage reports unless a `;` in them starts a documented connection-string parameter.
 """
 
 import base64
@@ -57,13 +61,19 @@ POSITIVE_CATEGORIES = (
 )
 """The categories whose cases hold at least one secret."""
 
-NEGATIVE_CATEGORIES = ('chat', 'identifier', 'naming-word', 'documentation', 'must-stay')
+PASSWORD_LOOK_ALIKE = 'password-look-alike'
+"""The category of the Windows paths, joined settings and build versions, which no other category holds."""
+
+NEGATIVE_CATEGORIES = ('chat', 'identifier', 'naming-word', 'documentation', 'must-stay', PASSWORD_LOOK_ALIKE)
 """The categories whose cases hold no secret: ordinary sentences and look-alikes of secrets."""
 
 CATEGORIES = POSITIVE_CATEGORIES + NEGATIVE_CATEGORIES
 
 TEMPLATE_GROUPS = CATEGORIES
 """The template groups each vocabulary module defines: one per category."""
+
+TURNS = tuple(category for category in CATEGORIES if category != PASSWORD_LOOK_ALIKE)
+"""One round of turns: every category but `password-look-alike`, which takes some turns of `identifier`."""
 
 LONG_MESSAGE_LENGTH = 3700
 """The length of the ordinary chat a long message writes before its last sentence, which holds the secret."""
@@ -427,10 +437,14 @@ _IDENTIFIER_VALUES: dict[str, Maker] = {
     'branch': synth.make_branch_name,
     'source_path': synth.make_source_path,
     'constant': synth.make_constant_name,
+}
+
+_PASSWORD_LOOK_ALIKE_VALUES: dict[str, Maker] = {
     'windows_path': synth.make_windows_path,
     'joined_settings': synth.make_joined_settings,
     'build_version': synth.make_build_version,
 }
+"""The makers of harmless strings that mix lowercase and uppercase letters, a digit and punctuation."""
 
 _GROUP_VALUES: dict[str, dict[str, Maker]] = {
     'named-password': {'secret': _password(8, 32)},
@@ -457,6 +471,7 @@ _GROUP_VALUES: dict[str, dict[str, Maker]] = {
         'prefix': lambda rng: rng.choice(_PREFIXES),
         'placeholder': _placeholder,
     },
+    PASSWORD_LOOK_ALIKE: _PASSWORD_LOOK_ALIKE_VALUES,
 }
 
 
@@ -464,12 +479,34 @@ def _makers(group: str, index: int) -> dict[str, Maker]:
     """Return the value makers of a template group for the case at an index.
 
     A provider-token case takes its token shape from the built-in shapes in turn, one per round of
-    categories, so every shape gets cases.
+    turns, so every shape gets cases.
     """
     makers = {**_COMMON, **_GROUP_VALUES[group]}
     if group == 'provider-token':
-        makers['secret'] = _token_of(_SHAPES[index // len(CATEGORIES) % len(_SHAPES)])
+        makers['secret'] = _token_of(_SHAPES[index // len(TURNS) % len(_SHAPES)])
     return makers
+
+
+def _category_and_language(index: int) -> tuple[str, str]:
+    """Return the category and the language of the case at an index.
+
+    The cases take the categories of `TURNS` in turn, and the language changes after each round. The
+    rounds form blocks of one round per language, and in each block `password-look-alike` takes the
+    `identifier` turn of one round, whose language moves on from block to block, so the category
+    reaches every language and takes a third of the `identifier` turns.
+
+    Args:
+        index: The index of the case.
+
+    Returns:
+        The category and the language.
+    """
+    round_number, turn = divmod(index, len(TURNS))
+    block, position = divmod(round_number, len(LANGUAGES))
+    category = TURNS[turn]
+    if category == 'identifier' and position == block % len(LANGUAGES):
+        category = PASSWORD_LOOK_ALIKE
+    return category, LANGUAGES[position]
 
 
 VALUE_FIELDS: dict[str, frozenset[str]] = {group: frozenset(_makers(group, 0)) for group in TEMPLATE_GROUPS}
@@ -499,8 +536,7 @@ def _long_message(rng: random.Random, vocabularies: Sequence[ModuleType], index:
 
 def _case(seed: int, index: int) -> Case:
     rng = random.Random(f'{seed}:{index}')
-    category = CATEGORIES[index % len(CATEGORIES)]
-    language = LANGUAGES[index // len(CATEGORIES) % len(LANGUAGES)]
+    category, language = _category_and_language(index)
     if language == 'mixed':
         first = rng.choice(('en', 'ru'))
         vocabularies = [_VOCABULARIES[first], _VOCABULARIES['ru' if first == 'en' else 'en']]
