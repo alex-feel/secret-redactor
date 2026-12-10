@@ -76,6 +76,18 @@ print(result.total().caught, result.total().leak_percent)
 
 The example passes no second-pass result, so its second-pass column reads 0. To measure it, redact each redacted text again and pass `second_pass_changed` for each case, as the runner below does.
 
+## The results table
+
+[`benchmark/results.md`](../benchmark/results.md) holds the counts of the five shipped configurations on the default generated set: the totals, then each configuration by category, by language and by the stages that flagged negative cases. It is rendered from `benchmark/results.json`, which holds the same counts per category and language. Only counts are stored; the time a run takes is printed and never stored.
+
+The canonical platform of the table is Linux on x86-64 with CPython 3.14, and the table header names it. The model stages run numeric kernels whose results can differ between processors and operating systems, so a model configuration can count differently elsewhere, and the generator's cases are fixed only for one Python version, as the first section explains. To reproduce the table on that platform, run every configuration with `--check`; the command exits with status 0 when every count matches:
+
+```shell
+uv run python -m benchmark run --config rules --config model --config default --config default-onnx --config default-password-shapes --model-dir models/pii-large --check
+```
+
+The test `test_benchmark_reproduces_results_table`, marked `benchmark`, runs the same check. After a change that moves a count, run the same command with `--write` instead of `--check` on the canonical platform and commit both files.
+
 ## Running the benchmark
 
 `python -m benchmark run` runs configurations over the generated cases, scores them and prints the tables. Run it from the repository root:
