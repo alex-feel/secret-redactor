@@ -7,6 +7,7 @@ generated password in place of each `...`, and checks the text each example leav
 
 import random
 import re
+import statistics
 import subprocess
 import sys
 import tomllib
@@ -36,6 +37,8 @@ SVG_ROOT = f'{SVG}svg'
 HEX_COLOR = re.compile(r'#[0-9A-Fa-f]{6}')
 READABLE_CONTRAST = 4.5
 """The contrast ratio WCAG 2 asks of text against its background."""
+PLACEMENT = re.compile(r'translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)')
+NUMBER = re.compile(r'-?\d+(?:\.\d+)?')
 DOCUMENTED_MODEL_DIR = 'models/pii-large'
 FENCE = re.compile(r'^```(\w*)\n(.*?)^```$', re.MULTILINE | re.DOTALL)
 LINK = re.compile(r'\]\(([^)\s]+)\)')
@@ -184,6 +187,42 @@ def test_logo_paints_an_opaque_plate_of_its_own_before_anything_else() -> None:
     assert not {'opacity', 'fill-opacity', 'transform', 'style'} & set(plate.keys())
     assert all(element.tag != f'{SVG}style' for element in root.iter())
     assert b'prefers-color-scheme' not in data
+
+
+def vertical_placement(element: ET.Element) -> tuple[float, float]:
+    """Return how far down an element placed by `translate(x y) scale(s)` is moved and how much it is scaled.
+
+    Returns:
+        The vertical part of the translation and the scale.
+    """
+    match = PLACEMENT.fullmatch(element.get('transform', ''))
+    assert match is not None, element.get('transform')
+    return float(match[2]), float(match[3])
+
+
+def test_logo_lettering_has_the_body_of_its_lowercase_letters_centered_on_the_bars() -> None:
+    """The lettering is lowercase with a few ascenders and no descender, so centering its whole height would set it low.
+
+    Most outlines of the lettering are lowercase letters without an ascender, so the median top of the
+    outlines is the top of a letter such as `e` and the median bottom is the baseline.
+    """
+    root = ET.fromstring(LOGO.read_bytes())
+    [lettering] = list(root.iter(f'{SVG}path'))
+    [bars] = [group for group in root.iter(f'{SVG}g') if group.find(f'{SVG}rect') is not None]
+    data = lettering.get('d', '')
+    shift, scale = vertical_placement(lettering)
+    bars_shift, bars_scale = vertical_placement(bars)
+
+    outlines = [[float(number) for number in NUMBER.findall(outline)][1::2] for outline in data.split('M')[1:]]
+    body_top = statistics.median(shift + scale * min(heights) for heights in outlines)
+    baseline = statistics.median(shift + scale * max(heights) for heights in outlines)
+    rows = [(float(bar.get('y', '')), float(bar.get('height', ''))) for bar in bars.iter(f'{SVG}rect')]
+    bars_top = bars_shift + bars_scale * min(top for top, _ in rows)
+    bars_bottom = bars_shift + bars_scale * max(top + height for top, height in rows)
+
+    assert set(re.findall(r'[A-Za-z]', data)) <= set('MLCZ')
+    assert len(outlines) > len('secret-redactor')
+    assert abs((body_top + baseline) / 2 - (bars_top + bars_bottom) / 2) < 0.5
 
 
 def test_logo_lettering_contrasts_with_the_plate() -> None:
