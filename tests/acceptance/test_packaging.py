@@ -36,7 +36,7 @@ _EXTRA = re.compile(r"""extra\s*==\s*['"]([^'"]+)['"]""")
 
 @pytest.fixture(scope='module')
 def dist(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Build the source distribution and the wheel once for the module.
+    """Build the source distribution from the source tree, then the wheel from the source distribution, once for the module.
 
     Returns:
         The directory that holds both distributions.
@@ -45,14 +45,15 @@ def dist(tmp_path_factory: pytest.TempPathFactory) -> Path:
     if uv is None:
         pytest.fail('uv is needed to build the distributions; install it and run the tests through `uv run`')
     out = tmp_path_factory.mktemp('dist')
-    result = subprocess.run(
-        [uv, 'build', '--no-build-logs', '--out-dir', str(out), str(ROOT)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stderr
-    assert 'Building wheel from source distribution' in result.stderr, result.stderr
+
+    def build(*args: str) -> None:
+        command = [uv, 'build', '--no-build-logs', '--out-dir', str(out), *args]
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+        assert result.returncode == 0, result.stderr
+
+    build('--sdist', str(ROOT))
+    [built] = out.glob('secret_redactor-*.tar.gz')
+    build('--wheel', str(built))
     return out
 
 
