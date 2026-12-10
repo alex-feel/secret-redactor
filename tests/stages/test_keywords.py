@@ -259,12 +259,22 @@ def test_the_connection_string_password_names_keep_their_reading(template: str) 
 
 @pytest.mark.parametrize('lead', [';', ' '])
 @pytest.mark.parametrize('separator', ['=', ': ', ':=', ' := '])
-@pytest.mark.parametrize('phrase', ['access token', 'token', 'api key', 'password'])
+@pytest.mark.parametrize(
+    ('phrase', 'name'),
+    [
+        ('access token', 'token'),
+        ('token', 'token'),
+        ('api key', 'key'),
+        ('password', 'password'),
+        ('db-token', 'db-token'),
+        ('db.password', 'db.password'),
+        ('password for db;pin', 'pin'),
+    ],
+)
 def test_keywords_reads_the_value_of_an_assignment_as_the_assignment_reading_does(
-    lead: str, separator: str, phrase: str
+    lead: str, separator: str, phrase: str, name: str
 ) -> None:
     text = f'Server=db.example.com{lead}{phrase}{separator}{NAMED};'
-    name = phrase.rpartition(' ')[2]
     view = TextView(text)
 
     values = [text[slice(*item.value)] for item in assignments(view) if text[slice(*item.name)] == name]

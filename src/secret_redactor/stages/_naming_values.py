@@ -185,7 +185,7 @@ class NamingValues:
         for match in self._naming.finditer(text) if self._naming else ():
             if view.overlaps_placeholder(*match.span()):
                 continue
-            slot = self._value_slot(view, match.start(), match.end())
+            slot = self._value_slot(view, match.end())
             if slot is not None:
                 values.append(NamingValue(*slot, self._naming_kinds[(match.lastindex or 1) - 1], match.span()))
         for match in self._pairs.finditer(text) if self._pairs else ():
@@ -203,10 +203,10 @@ class NamingValues:
         index = bisect_left(view.placeholders, (position, position))
         return min(end, view.placeholders[index][0]) if index < len(view.placeholders) else end
 
-    def _value_slot(self, view: TextView, word_start: int, position: int) -> Interval | None:
+    def _value_slot(self, view: TextView, position: int) -> Interval | None:
         limit = self._window_end(view, position)
         direct = self._direct_value(view, position, limit)
-        return direct if direct is not None else self._delimited_value(view, word_start, position, limit)
+        return direct if direct is not None else self._delimited_value(view, position, limit)
 
     def _direct_value(self, view: TextView, position: int, limit: int) -> Interval | None:
         """Return the unquoted token right after a naming word or its connector, when it is a candidate.
@@ -238,7 +238,7 @@ class NamingValues:
         end = trailing_mark_end(text, start, value_end, min_length=self.min_length)
         return self._checked(view, start, end)
 
-    def _delimited_value(self, view: TextView, word_start: int, position: int, limit: int) -> Interval | None:
+    def _delimited_value(self, view: TextView, position: int, limit: int) -> Interval | None:
         """Return the earliest quoted value or value after a separator, when it has the shape of a secret.
 
         A separator inside a URL or a Markdown link target counts for nothing, and a value after a
@@ -269,7 +269,7 @@ class NamingValues:
                 continue
             length = _separator_length(text, at)
             if length:
-                name = glued_name(text, word_start, at)
+                name = glued_name(view, at)
                 start, end = assigned_value(view, name, _skip_blanks(text, at + length))
                 if end - start >= self.min_length:
                     return self._checked(view, start, end)

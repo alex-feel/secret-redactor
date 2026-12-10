@@ -95,6 +95,9 @@ _ASSIGNMENT = re.compile(
 )
 """`NAME=VALUE`, `NAME := VALUE` and `NAME: VALUE`; `export NAME=VALUE` and `.env` lines are the first form."""
 
+_NAME_CHARACTER = re.compile(r'[\w.-]')
+"""A character of the word glued to a separator: a letter or digit of any alphabet, `_`, `.` or `-`."""
+
 _QUOTED_ASSIGNMENT = re.compile(
     r'(?P<quote>["\'])(?P<name>[A-Za-z_][A-Za-z0-9_.-]*)(?P=quote)[ \t]*:[ \t]*',
     re.ASCII,
@@ -324,28 +327,30 @@ def assignments(view: TextView) -> list[Assignment]:
     return sorted(found, key=lambda item: item.name)
 
 
-def glued_name(text: str, start: int, separator: int) -> Interval:
+def glued_name(view: TextView, separator: int) -> Interval:
     """Return the name of an assignment whose separator stands at an offset: the word glued to it.
 
-    The word is the run of characters other than whitespace, `;` and `,` that ends at the separator,
-    or at the blanks right before it, and starts no earlier than `start`, as `token` does in
-    `access token=` and in `access token := `.
+    The word is the run of letters, digits, `_`, `.` and `-`, in any alphabet, that ends at the
+    separator or at the blanks right before it, as `token` does in `access token=` and in
+    `access token := `, and `db-token` in `db-token=`. The characters of an assignment name
+    (`assignments`) are such characters, so a naming word and an assignment read one name. A
+    placeholder ends the word.
 
     Args:
-        text: The text.
-        start: The earliest offset the name may start at, such as the start of the naming phrase it ends.
+        view: The scanned text.
         separator: The offset of the separator's first character.
 
     Returns:
-        The name's interval, empty when the separator follows a `;` or `,` with no word between.
+        The name's interval, empty when no such character stands right before the separator or its blanks.
     """
+    text = view.text
     end = separator
-    while end > start and text[end - 1] in ' \t':
+    while end > 0 and text[end - 1] in ' \t':
         end -= 1
-    name_start = end
-    while name_start > start and not text[name_start - 1].isspace() and text[name_start - 1] not in _CONNECTION_SEPARATORS:
-        name_start -= 1
-    return name_start, end
+    start = end
+    while start > 0 and _NAME_CHARACTER.match(text, start - 1) and not view.overlaps_placeholder(start - 1, start):
+        start -= 1
+    return start, end
 
 
 def assigned_value(view: TextView, name: Interval, start: int) -> Interval:
