@@ -9,6 +9,7 @@ hold and the components a finding widens to stay as they are.
 """
 
 import random
+import re
 import tomllib
 from importlib.resources import files
 
@@ -29,6 +30,7 @@ from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import builtin_token_shapes
 from secret_redactor.stages import default_rules
 from secret_redactor.stages._candidates import token_candidates
+from secret_redactor.stages._inert import find_stand_ins
 from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._positions import credential_positions
@@ -219,6 +221,19 @@ def test_the_data_names_the_forms_that_may_hold_spaces() -> None:
     assert set(data) == {'words', 'patterns', 'spaced_patterns'}
     assert len(data['spaced_patterns']) == 2
     assert all(isinstance(pattern, str) for pattern in data['spaced_patterns'])
+    assert all(re.compile(pattern).groups == 1 for pattern in data['spaced_patterns'])
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('<a b> {{ c }}', [(0, 5, 4), (6, 13, 11)]),
+        ('{{a b}}x <your api key>', [(0, 7, 5), (9, 23, 22)]),
+        ('<a\nb> {{}}', [(6, 10, 8)]),
+    ],
+)
+def test_each_stand_in_carries_where_its_closing_bracket_starts(text: str, expected: list[tuple[int, int, int]]) -> None:
+    assert list(find_stand_ins(text)) == expected
 
 
 @pytest.mark.parametrize('value', ['<your api key>', '<db-pass.1 here>', '{{ secrets.token }}', '{{a b}}'])

@@ -29,6 +29,8 @@ def _load() -> tuple[frozenset[str], int, re.Pattern[str], re.Pattern[str]]:
 
 
 _WORDS, _LONGEST_WORD, _PATTERN, _SPACED_PATTERN = _load()
+_SPACED_GROUPS = range(1, _SPACED_PATTERN.groups + 1)
+"""The groups of the spaced patterns, one per pattern; only the one of the pattern that matched takes part."""
 
 
 def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
@@ -54,23 +56,25 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
     return _PATTERN.fullmatch(text, start, stop) is not None
 
 
-def find_stand_ins(text: str) -> Iterator[tuple[int, int]]:
+def find_stand_ins(text: str) -> Iterator[tuple[int, int, int]]:
     """Find the stand-ins of the forms that may hold spaces, each on one line.
 
     The forms are the `spaced_patterns` of the inert data: a name in angle brackets and a reference
-    in double braces. Each line is searched by itself, left to right, and each stand-in closes at
-    the first closing bracket its pattern allows, so the stand-ins never overlap.
+    in double braces. Each pattern holds one group, around what stands between the brackets, which
+    tells where the closing bracket starts. Each line is searched by itself, left to right, and each
+    stand-in closes at the first closing bracket its pattern allows, so the stand-ins never overlap.
 
     Args:
         text: The text to search.
 
     Yields:
-        The interval of each stand-in, left to right.
+        The start of each stand-in, the offset just past it and the offset where its closing bracket
+        starts, left to right.
     """
     line_start = 0
     while line_start <= len(text):
         line_end = text.find('\n', line_start)
         line_end = len(text) if line_end < 0 else line_end
         for match in _SPACED_PATTERN.finditer(text, line_start, line_end):
-            yield match.span()
+            yield match.start(), match.end(), max(match.end(group) for group in _SPACED_GROUPS)
         line_start = line_end + 1

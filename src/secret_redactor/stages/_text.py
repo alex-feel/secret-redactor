@@ -276,6 +276,7 @@ class TextView:
         '_placeholder_starts',
         '_quotes',
         '_spaced_names',
+        '_stand_in_closers',
         '_stand_in_starts',
         '_stops',
         '_url_starts',
@@ -305,12 +306,14 @@ class TextView:
         self._spaced_names = [offset for offset in self._boundaries if _connection.starts_spaced_name(text, offset)]
         self.tokens: tuple[Interval, ...] = tuple(self._scan_tokens())
         placeholder_ends = frozenset(self._placeholder_ends)
-        self.stand_ins: tuple[Interval, ...] = tuple(
-            (start, end)
-            for start, end in find_stand_ins(_placeholders_as_words(text, self.placeholders))
+        stand_ins = [
+            (start, end, closer)
+            for start, end, closer in find_stand_ins(_placeholders_as_words(text, self.placeholders))
             if end > self.token_end(start) and _may_open_value(text, start, placeholder_ends)
-        )
-        self._stand_in_starts = [start for start, _ in self.stand_ins]
+        ]
+        self.stand_ins: tuple[Interval, ...] = tuple((start, end) for start, end, _ in stand_ins)
+        self._stand_in_starts = [start for start, _, _ in stand_ins]
+        self._stand_in_closers = [closer for _, _, closer in stand_ins]
         self.key_blocks: tuple[Interval, ...] = tuple(
             union(block for block in find_blocks(text) if not in_cut_token(self, block[0]))
         )
@@ -437,10 +440,9 @@ class TextView:
         index = bisect_right(self._stand_in_starts, start)
         if index < len(self.stand_ins) and self._stand_in_starts[index] < end:
             end = self._stand_in_starts[index]
-        around = self.stand_in_at(start)
-        if around is not None and around[0] < start:
-            closer = around[1] - (1 if self.text[around[1] - 1] == '>' else 2)
-            end = min(end, max(start, closer))
+        around = bisect_right(self._stand_in_starts, start) - 1
+        if around >= 0 and self._stand_in_starts[around] < start < self.stand_ins[around][1]:
+            end = min(end, max(start, self._stand_in_closers[around]))
         return end
 
     def value_end(self, offset: int) -> int:
