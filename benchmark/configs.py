@@ -21,8 +21,8 @@ from typing import Protocol
 
 from secret_redactor import Redactor
 from secret_redactor import Stage
+from secret_redactor import Step
 from secret_redactor import default_steps
-from secret_redactor._combine import Step
 from secret_redactor.stages import NewmeanStage
 from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import default_rules
