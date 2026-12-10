@@ -27,6 +27,7 @@ from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import PrivateKeys
 from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import builtin_token_shapes
+from secret_redactor.stages._connection import starts_documented_parameter
 
 ROOT = Path(__file__).resolve().parents[2]
 CYRILLIC = re.compile('[\u0400-\u04ff]')
@@ -392,13 +393,41 @@ def test_the_look_alike_classes_appear_in_their_categories(larger_cases: list[Ca
     assert {case.language for case in hits} == set(gen.LANGUAGES)
 
 
-def test_the_opt_in_stage_flags_password_look_alikes_and_no_other_negative_case(cases: list[Case]) -> None:
+def splits_at_a_documented_parameter(text: str) -> bool:
+    """Tell whether a `;` in the text comes before a parameter name the client libraries document.
+
+    The rules read such a `;` as the start of the next connection-string parameter, so two settings
+    joined that way, as in `retries=3;Timeout=30`, give two values, and neither mixes the four classes.
+
+    Args:
+        text: The text of a case.
+
+    Returns:
+        Whether some `;` in the text starts a documented parameter name.
+    """
+    return any(text[offset] == ';' and starts_documented_parameter(text, offset + 1) for offset in range(len(text)))
+
+
+@pytest.mark.parametrize('size', [gen.DEFAULT_SIZE, 10 * gen.DEFAULT_SIZE])
+def test_the_opt_in_stage_flags_password_look_alikes_and_no_other_negative_case(size: int) -> None:
     stage = PasswordShapes()
-    flagged = [case for case in of(cases, LOOK_ALIKE) if stage.detect(case.text)]
-    assert len(flagged) >= 30
+    cases = gen.generate(gen.DEFAULT_SEED, size)
+    look_alikes = of(cases, LOOK_ALIKE)
+    flagged = [case for case in look_alikes if stage.detect(case.text)]
+    split = [case for case in look_alikes if splits_at_a_documented_parameter(case.text)]
+    assert [case.id for case in look_alikes if case not in split] == [case.id for case in flagged]
     assert {case.language for case in flagged} == set(gen.LANGUAGES)
     others = [case.id for case in cases if not case.secrets and case.category != LOOK_ALIKE and stage.detect(case.text)]
     assert others == []
+
+
+def test_two_settings_joined_before_a_documented_parameter_name_are_read_as_two_values() -> None:
+    stage = PasswordShapes()
+    assert stage.detect('Settings: retries=925;Timeout=993.') == []
+    assert stage.detect('Settings: retries=925;Height=993.') != []
+    assert stage.detect('Settings: retries=925,Timeout=993.') != []
+    look_alikes = of(gen.generate(gen.DEFAULT_SEED, gen.DEFAULT_SIZE), LOOK_ALIKE)
+    assert any(splits_at_a_documented_parameter(case.text) for case in look_alikes)
 
 
 def test_curl_user_passwords_are_quoted_and_env_blocks_hold_several_secrets(cases: list[Case]) -> None:

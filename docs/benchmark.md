@@ -52,7 +52,7 @@ The label covers the secret value only: never the naming word, the header name, 
 | `must-stay` | package-index URLs with a `#sha256=` fragment, download links with a long random path segment, bare provider prefixes, and placeholders with small numbers |
 | `password-look-alike` | harmless strings that mix lowercase and uppercase letters, a digit and a punctuation mark the way a password does, in a build log, a note or a release message: Windows paths with a numbered folder (`D:\Builds\App2\out`), two settings in one token (`width=100;Height=200`, joined by `;`, `,`, `&` or `+`) and versions with build data (`Version=1.2.3+Build5`) |
 
-`password-look-alike` stands apart because the opt-in `PasswordShapes` stage reports such strings by design ([Rules](rules.md#passwordshapes)). No other category holds them, so the row of this category under `default-password-shapes` shows what that stage costs on harmless text.
+`password-look-alike` stands apart because the opt-in `PasswordShapes` stage reports such strings by design ([Rules](rules.md#passwordshapes)). It leaves one kind alone: two settings joined by `;` whose second name a client library documents as a connection-string parameter, as in `retries=3;Timeout=30`. The rules read that token as two parameters, and neither value mixes the four classes ([Rules](rules.md#what-every-rule-shares)). No other category holds such strings, so the row of this category under `default-password-shapes` shows what that stage costs on harmless text.
 
 ## The metrics
 
