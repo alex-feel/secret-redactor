@@ -139,6 +139,14 @@ def test_readme_holds_no_relative_link() -> None:
     assert [target for target in targets if '://' not in target] == []
 
 
+def test_readme_links_github_only_by_the_address_of_a_repository_file() -> None:
+    """A link with a mistyped owner, repository or branch would skip the check of the file it names."""
+    targets = [target for target in link_targets(README) if target.startswith('https://github.com/')]
+
+    assert targets
+    assert [target for target in targets if not target.startswith(BLOB)] == []
+
+
 @pytest.mark.parametrize('page', [README, SECURITY], ids=['readme', 'security'])
 def test_every_link_into_the_repository_names_a_file_and_heading_that_exist(page: Path) -> None:
     links = repository_links(page)
