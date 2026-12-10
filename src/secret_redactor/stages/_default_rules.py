@@ -3,6 +3,7 @@
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._stage import Stage
+from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages.auth_headers import AuthHeaders
 from secret_redactor.stages.entropy import Entropy
 from secret_redactor.stages.key_values import KeyValues
@@ -14,7 +15,9 @@ from secret_redactor.stages.url_credentials import UrlCredentials
 __all__ = ['default_rules']
 
 
-def default_rules(*, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER) -> list[Stage]:
+def default_rules(
+    *, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER, naming_words: NamingWords | None = None
+) -> list[Stage]:
     """Build the built-in rule stages with their default settings, in their default order.
 
     The order is `PrivateKeys`, `TokenShapes`, `UrlCredentials`, `AuthHeaders`, `KeyValues`,
@@ -24,6 +27,9 @@ def default_rules(*, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER) -> li
 
     Args:
         placeholder: The placeholder form every stage recognizes; it must be the redactor's.
+        naming_words: The naming words given to `KeyValues`, `Keywords` and `Entropy`, used as given;
+            the built-in English and Russian words when omitted. To add a language to the built-in
+            words, merge them: `NamingWords.builtin().merged(NamingWords.from_toml(path))`.
 
     Returns:
         A new list of new stage objects.
@@ -33,7 +39,7 @@ def default_rules(*, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER) -> li
         TokenShapes(placeholder=placeholder),
         UrlCredentials(placeholder=placeholder),
         AuthHeaders(placeholder=placeholder),
-        KeyValues(placeholder=placeholder),
-        Keywords(placeholder=placeholder),
-        Entropy(placeholder=placeholder),
+        KeyValues(naming_words=naming_words, placeholder=placeholder),
+        Keywords(naming_words=naming_words, placeholder=placeholder),
+        Entropy(naming_words=naming_words, placeholder=placeholder),
     ]

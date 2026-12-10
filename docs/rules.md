@@ -36,7 +36,7 @@ form = PlaceholderFormat('<<{kind}:{n}>>')
 redactor = Redactor(default_rules(placeholder=form), placeholder=form)
 ```
 
-To change a setting, build the stages yourself. Every setting is a keyword argument:
+`default_rules(naming_words=...)` hands your naming words to the stages that read them ([Adding a language](#adding-a-language)). For any other setting, such as the token shapes, a shortest length or the entropy bound, build the stages yourself. Every setting is a keyword argument:
 
 ```python
 from secret_redactor import Redactor
@@ -294,26 +294,25 @@ words = ['ist', 'lautet', 'auf']
 password = ['passwort', 'kennwort']
 ```
 
-Then merge it with the built-in words and give the result to the stages that read naming words:
+Then merge it with the built-in words and pass the result to `default_rules`:
 
 ```python
 from secret_redactor import Redactor
-from secret_redactor.stages import Entropy, KeyValues, Keywords, NamingWords, TokenShapes
+from secret_redactor.stages import NamingWords, default_rules
 
 words = NamingWords.builtin().merged(NamingWords.from_toml('de.toml'))
-redactor = Redactor(
-    [
-        TokenShapes(),
-        KeyValues(naming_words=words),
-        Keywords(naming_words=words),
-        Entropy(naming_words=words),
-    ]
-)
+redactor = Redactor(default_rules(naming_words=words))
 redactor.redact('das neue Kennwort lautet ...')
 redactor.redact('DB_KENNWORT=...')
 ```
 
-`PasswordShapes` and `Allowlist` read naming words too, so pass them the same words when you use them.
+`default_rules(naming_words=words)` gives the words to `KeyValues`, `Keywords` and `Entropy`, the rule stages that read naming words, and builds the other four stages as it does without them. The stages use the words as given, so merge in the built-in words, as above, to keep finding English and Russian names. The default pipeline takes the same keyword and also gives the words to the `Allowlist` that vetoes the model ([Getting started](getting-started.md#what-the-default-pipeline-runs)):
+
+```python
+redactor = Redactor.default('models/pii-large', naming_words=words)
+```
+
+`default_steps(model, naming_words=words)` does the same around a model stage you build. `PasswordShapes` and `Allowlist` read naming words too, so pass them the same words when you build them yourself.
 
 ## Entropy
 
