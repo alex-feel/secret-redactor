@@ -278,12 +278,12 @@ def _configuration(name: str, groups: list[dict[str, Any]]) -> list[str]:
     if known is not None:
         lines.extend([f'Runs {known.description}.', ''])
     by_category = _sums(groups, 'category')
-    lines.extend(['### By category', ''])
+    lines.extend([f'### {name} by category', ''])
     lines.extend(_table(('Category', *_COLUMNS), ([category, *_cells(c)] for category, (c, _) in by_category.items())))
-    lines.extend(['', '### By language', ''])
+    lines.extend(['', f'### {name} by language', ''])
     rows = ([language, *_cells(c)] for language, (c, _) in sorted(_sums(groups, 'language').items(), key=_language))
     lines.extend(_table(('Language', *_COLUMNS), rows))
-    lines.extend(['', '### Flagged negative cases by stage', ''])
+    lines.extend(['', f'### {name}: flagged negative cases by stage', ''])
     negatives = [(category, c, stages) for category, (c, stages) in by_category.items() if c.negatives]
     rows = ([category, str(c.negatives), str(c.flagged), _stages(stages)] for category, c, stages in negatives)
     lines.extend(_table(('Category', 'Negatives', 'Flagged', 'Flagged by stage'), rows))

@@ -138,6 +138,16 @@ def test_the_markdown_table_is_a_function_of_the_document() -> None:
     assert 'docs/benchmark.md' in page
 
 
+def test_every_heading_of_the_markdown_table_is_unique() -> None:
+    cases = generate(SEED, 40)
+    with configs.open_redactor('rules') as redactor:
+        measurement = run.measure(redactor, cases)
+    page = run.render(run.document({'rules': measurement, 'default': measurement}, seed=SEED, size=40))
+    headings = [line for line in page.splitlines() if line.startswith('#')]
+    assert len(headings) == len(set(headings)) == 10
+    assert '### default by category' in headings
+
+
 def test_the_command_runs_a_configuration_and_prints_its_scores(tmp_path: Path) -> None:
     code, out, err = call(['run', '--config', 'rules', '--size', '40'], tmp_path)
     assert (code, err) == (0, '')
