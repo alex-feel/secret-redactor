@@ -16,7 +16,10 @@ from secret_redactor.stages import _closed_tokens
 from secret_redactor.stages import _connection
 from secret_redactor.stages import _harmless
 from secret_redactor.stages import _naming_values
+from secret_redactor.stages import _positions
 from secret_redactor.stages import _setting_names
+from secret_redactor.stages import _text
+from secret_redactor.stages import _urls
 from secret_redactor.stages import auth_headers
 from secret_redactor.stages import default_rules
 from secret_redactor.stages import entropy
@@ -31,13 +34,16 @@ RULE_MODULES = (
     _connection,
     _harmless,
     _naming_values,
+    _positions,
     _setting_names,
+    _text,
+    _urls,
     auth_headers,
     entropy,
     key_values,
     url_credentials,
 )
-"""The modules of the rule stages and their helpers whose patterns run over the text."""
+"""The modules of the rule stages and of the text, URL and position readers whose patterns run over the text."""
 
 
 RULE_NAMES = ('private-keys', 'token-shapes', 'url-credentials', 'auth-headers', 'key-values', 'keywords', 'entropy')

@@ -40,10 +40,11 @@ _TOKEN = re.compile(r'[^\s`"\']+')
 
 _QUOTES = '`"\''
 _IDENTIFIER = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*', re.ASCII)
-_FLAG = re.compile(r'--?[A-Za-z]+(?:-[A-Za-z]+)*(?:=|\Z)', re.ASCII)
+_FLAG = re.compile(r'--?[A-Za-z](?:[A-Za-z]|-(?=[A-Za-z]))*(?:=|\Z)', re.ASCII)
+"""A command-line flag: `-` or `--`, then letters joined by single `-`, then `=` or the end of the value."""
 _PATH = re.compile(r'(?:/|\./|\.\./|~/)[A-Za-z0-9._/-]*', re.ASCII)
-_LETTER_WORDS = re.compile(r'[^\W\d_]+(?:[-_.][^\W\d_]+)*')
-"""Letters joined by `-`, `_` or `.`; Unicode letters, so a word in any alphabet is a word."""
+_LETTER_WORDS = re.compile(r'[^\W\d_](?:[^\W\d_]|[-_.](?=[^\W\d_]))*')
+"""Letters joined by single `-`, `_` or `.`; Unicode letters, so a word in any alphabet is a word."""
 
 _STAND_IN_OPENERS = frozenset('=:`"\'')
 """The characters a value may follow besides whitespace: quotes, a backtick and the separators `=` and `:`."""
