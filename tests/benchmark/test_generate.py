@@ -1,5 +1,6 @@
 """Tests of the benchmark case generator in `benchmark.generate`."""
 
+import base64
 import dataclasses
 import hashlib
 import json
@@ -21,6 +22,7 @@ from benchmark.generate import Case
 from benchmark.generate import Piece
 from secret_redactor import DEFAULT_PLACEHOLDER
 from secret_redactor import Kind
+from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import PrivateKeys
 from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import builtin_token_shapes
@@ -177,27 +179,132 @@ def test_private_key_spans_are_the_whole_blocks(cases: list[Case]) -> None:
         assert all(kind == Kind.PRIVATE_KEY for _, _, kind in case.secrets)
 
 
-def test_userinfo_spans_are_the_url_passwords(cases: list[Case]) -> None:
+def test_userinfo_spans_are_the_url_passwords_encoded_or_as_typed(cases: list[Case]) -> None:
+    encoded = typed = 0
     for case in of(cases, 'url-userinfo'):
         ((start, end, kind),) = case.secrets
-        url = re.search(r'\S*$', case.text[:start])
-        tail = re.match(r'\S*', case.text[end:])
-        assert url is not None and tail is not None
-        assert urlsplit(url.group() + case.text[start:end] + tail.group()).password == case.text[start:end]
+        url = re.search(r'[a-z]+://[a-z-]+:$', case.text[:start])
+        tail = re.match(r'@[a-z.]+:\d+/[a-z0-9]+', case.text[end:])
+        assert url is not None and tail is not None, case.id
+        password = case.text[start:end]
         assert kind == Kind.PASSWORD
-
-
-def test_connection_string_passwords_with_a_semicolon_are_quoted(cases: list[Case]) -> None:
-    quoted = 0
-    for case in of(cases, 'connection-string'):
-        ((start, end, _),) = case.secrets
-        if 'Password=' in case.text[:start]:
-            semicolon = ';' in case.text[start:end]
-            assert (case.text[start - 1] == case.text[end] == '"') == semicolon, case.id
-            quoted += semicolon
+        if set(password) & set(gen.URL_MARKS):
+            typed += 1
         else:
-            assert case.text[:start].endswith(' password='), case.id
-    assert quoted
+            assert urlsplit(url.group() + password + tail.group()).password == password, case.id
+            encoded += '%' in password
+    assert encoded >= 30
+    assert typed >= 30
+    typed_marks = Counter(
+        mark for case in of(cases, 'url-userinfo') for value in secret_texts(case) for mark in gen.URL_MARKS if mark in value
+    )
+    assert set(typed_marks) == set(gen.URL_MARKS)
+
+
+CONNECTION_FORMS = {
+    'ado': re.compile(r'Server=[a-z.]+;Database=[a-z]+;User Id=[a-z-]+;Password="?$'),
+    'npgsql': re.compile(r'Host=[a-z.]+;Port=5432;Database=[a-z]+;Username=[a-z-]+;Password="?$'),
+    'mysql': re.compile(r'Server=[a-z.]+;Port=3306;Database=[a-z]+;Uid=[a-z-]+;Pwd="?$'),
+    'spaced': re.compile(r'Data Source=[a-z.]+;Initial Catalog=[a-z]+;User ID=[a-z-]+;Password="?$'),
+    'odbc': re.compile(
+        r'Driver=\{ODBC Driver 18 for SQL Server\};Server=tcp:[a-z.]+,1433;Database=[a-z]+;Uid=[a-z-]+;Pwd=\{?$'
+    ),
+    'redis': re.compile(r'[a-z.]+:6380,password=$'),
+    'libpq': re.compile(r'host=[a-z.]+ port=5432 dbname=[a-z]+ user=[a-z-]+ password=$'),
+    'storage': re.compile(r'DefaultEndpointsProtocol=https;AccountName=[a-z]+;AccountKey=$'),
+    'service-bus': re.compile(r'Endpoint=sb://[a-z]+\.servicebus\.example\.net/;SharedAccessKeyName=\w+;SharedAccessKey=$'),
+}
+SEMICOLON_FORMS = ('ado', 'npgsql', 'mysql', 'spaced', 'odbc')
+
+
+def connection_form(case: Case) -> str:
+    ((start, _, _),) = case.secrets
+    names = [name for name, pattern in CONNECTION_FORMS.items() if pattern.search(case.text[:start])]
+    assert len(names) == 1, case.id
+    return names[0]
+
+
+def test_connection_strings_take_every_vendor_form_and_label_the_value_alone(cases: list[Case]) -> None:
+    forms = Counter(connection_form(case) for case in of(cases, 'connection-string'))
+    assert set(forms) == set(CONNECTION_FORMS)
+    assert min(forms.values()) >= 5
+    for case in of(cases, 'connection-string'):
+        ((start, end, kind),) = case.secrets
+        form = connection_form(case)
+        value = case.text[start:end]
+        after = case.text[end:]
+        if form in ('storage', 'service-bus'):
+            assert kind == Kind.API_KEY
+            assert base64.b64decode(value, validate=True), case.id
+            assert after.startswith(';EndpointSuffix=') if form == 'storage' else not re.match(r'[\w;+/=]', after), case.id
+            continue
+        assert kind == Kind.PASSWORD
+        if form == 'redis':
+            assert ',' not in value and after.startswith(',ssl=True'), case.id
+        elif form == 'libpq':
+            assert re.match(r'(?: sslmode=require| connect_timeout=10)?(?:\W|$)', after), case.id
+
+
+def test_semicolon_forms_quote_a_password_holding_a_semicolon_and_vary_the_final_semicolon(cases: list[Case]) -> None:
+    quoted: Counter[bool] = Counter()
+    finals: Counter[bool] = Counter()
+    for case in (case for case in of(cases, 'connection-string') if connection_form(case) in SEMICOLON_FORMS):
+        ((start, end, _),) = case.secrets
+        value = case.text[start:end]
+        opening, closing = ('{', '}') if connection_form(case) == 'odbc' else ('"', '"')
+        semicolon = ';' in value
+        assert (case.text[start - 1] == opening and case.text[end] == closing) == semicolon, case.id
+        assert not set(value) & set('{}'), case.id
+        quoted[semicolon] += 1
+        rest = case.text[end + semicolon :]
+        finals[rest.startswith(';')] += 1
+    assert quoted[True] and quoted[False]
+    assert finals[True] and finals[False]
+
+
+def test_template_connection_strings_end_their_template_password_with_a_semicolon(cases: list[Case]) -> None:
+    found: Counter[str] = Counter()
+    for case in of(cases, 'naming-word'):
+        match = re.search(r'(?:Password|Pwd)=("?)([^;"]+|[^"]*;[^"]*)\1;', case.text)
+        if match is not None:
+            found[match.group(2)] += 1
+    assert sum(found.values()) >= 10
+    assert len(found) >= 4
+
+
+@pytest.mark.parametrize(
+    ('category', 'pattern'),
+    [
+        ('documentation', r'(?<!!)\[[^\]]+ [^\]]+\]\([\w/.-]+\.md#[a-z]+(?:-[a-z]+){3,}\)'),
+        ('documentation', r'!\[[^\]]+ [^\]]+\]\([\w/.-]+#[a-z]+(?:-[a-z]+){3,}\)'),
+        ('documentation', r'\]\([\w/.-]+\.md#[a-z-]+ "[^"]+"\)'),
+        ('documentation', r'\(\S+ \[[^\]]+\]\([\w/.-]+\.md#[a-z-]+\)\)'),
+        ('identifier', r'\b[a-z_]+[-_]\d+\.\d+\.\d+[-_.][\w.-]+'),
+        ('identifier', r'\b(?:feature|fix|bugfix|chore|release)/[\w.-]+'),
+        ('identifier', r'\b(?:src|services|internal|lib|app)/[a-z/]+_[a-z_0-9]+\.'),
+        ('identifier', r'\b[A-Z][A-Z0-9_]*\d[A-Z0-9_]*\b'),
+        ('identifier', r'(?:\b[C-G]:|\\\\[A-Za-z]+)\\[A-Za-z]+\d*\\'),
+        ('identifier', r'\b[a-z]+=\d+[;,&+][A-Z][A-Za-z]+=\d+\b'),
+        ('identifier', r'\b[A-Za-z]+=\d+\.\d+\.\d+\+[A-Z][a-z]+\d+\b'),
+        ('naming-word', r'(?i)(?:password|token|secret|пароль|токен|секрет)\s+\w+,'),
+        ('naming-word', r'(?i)(?:password|token|secret|пароль|токен|секрет)\s+[(\[*]'),
+        ('naming-word', r'(?i)(?:password|пароль)\s+[A-Z]+-\d+:'),
+    ],
+)
+def test_the_look_alike_classes_appear_in_their_categories(cases: list[Case], category: str, pattern: str) -> None:
+    hits = [case for case in of(cases, category) if re.search(pattern, case.text)]
+    assert len(hits) >= 5
+    assert {case.language for case in hits} == set(gen.LANGUAGES)
+
+
+def test_password_shaped_look_alikes_are_what_the_opt_in_stage_reports(cases: list[Case]) -> None:
+    shaped = re.compile(
+        r'(?:\b[C-G]:|\\\\[A-Za-z]+)\\[\w\\]+|\b[a-z]+=\d+[;,&+][A-Z][A-Za-z]+=\d+\b|\b[A-Za-z]+=\d+\.\d+\.\d+\+[A-Z][a-z]+\d+\b'
+    )
+    stage = PasswordShapes()
+    holders = [case for case in of(cases, 'identifier') if shaped.search(case.text)]
+    assert len(holders) >= 25
+    assert all(stage.detect(case.text) for case in holders)
 
 
 def test_curl_user_passwords_are_quoted_and_env_blocks_hold_several_secrets(cases: list[Case]) -> None:

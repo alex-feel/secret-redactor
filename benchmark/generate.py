@@ -95,6 +95,28 @@ _EMAIL_NAMES = ('alerts', 'oncall', 'build-team', 'ops', 'release')
 _DOC_PAGES = ('install', 'configuration', 'reference/cli', 'guides/deploy')
 _DOC_ANCHORS = ('options', 'environment-variables', 'troubleshooting', 'limits')
 _DOC_LABELS = ('the docs', 'the reference', 'this guide', 'the release notes')
+_ACCOUNTS = ('ordersdata', 'reportstore', 'backupvault', 'eventsbus')
+
+URL_MARKS = '/?#@'
+"""The marks a password pasted as typed into a URL holds at least one of."""
+
+_SEMICOLON_FORMS = (
+    'Server={host};Database={db};User Id={user};Password={secret}',
+    'Host={host};Port=5432;Database={db};Username={user};Password={secret}',
+    'Server={host};Port=3306;Database={db};Uid={user};Pwd={secret}',
+    'Data Source={host};Initial Catalog={db};User ID={user};Password={secret}',
+    'Driver={ODBC Driver 18 for SQL Server};Server=tcp:{host},1433;Database={db};Uid={user};Pwd={secret}',
+)
+"""The connection-string forms whose parameters a `;` separates; a final `;` is optional except in ODBC."""
+
+_OTHER_FORMS = (
+    '{host}:6380,password={secret},ssl=True,abortConnect=False',
+    'host={host} port=5432 dbname={db} user={user} password={secret}{tail}',
+    'DefaultEndpointsProtocol=https;AccountName={account};AccountKey={secret};EndpointSuffix=core.example.net',
+    'Endpoint=sb://{account}.servicebus.example.net/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey={secret}',
+)
+"""The other vendor forms: comma-separated after a host and port, space-separated, a storage account
+key, and a key after a first parameter whose value is a URL."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,22 +254,72 @@ def _query_url(rng: random.Random) -> Piece:
 
 
 def _credential_url(rng: random.Random) -> Piece:
-    placed = synth.make_credential_url(rng, synth.make_password(rng, rng.randint(8, 24)))
+    password = synth.make_password(rng, rng.randint(8, 24))
+    if rng.random() < 0.5:
+        placed = synth.make_credential_url(rng, password)
+    else:
+        if not set(password) & set(URL_MARKS):
+            at = rng.randrange(1, len(password))
+            password = password[:at] + rng.choice(URL_MARKS) + password[at:]
+        placed = synth.make_credential_url(rng, password, percent_encode=False)
     return Piece(placed.text, ((placed.start, placed.end, str(Kind.PASSWORD)),))
 
 
-def _connection_string(rng: random.Random) -> Piece:
-    password = _password(10, 24)(rng)
+def _form_password(rng: random.Random, forbidden: str) -> Piece:
+    while True:
+        password = synth.make_password(rng, rng.randint(10, 24))
+        if not set(password) & set(forbidden):
+            return _secret(password, Kind.PASSWORD)
+
+
+def _base64_key(rng: random.Random, size: int) -> Piece:
+    return _secret(base64.b64encode(rng.randbytes(size)).decode('ascii'), Kind.API_KEY)
+
+
+def _quoted(value: Value, opening: str, closing: str) -> Value:
+    text = value.text if isinstance(value, Piece) else value
+    if ';' not in text:
+        return value
+    return join((Piece(opening), value if isinstance(value, Piece) else Piece(value), Piece(closing)), '')
+
+
+def _semicolon_form(rng: random.Random, form: str, value: Value, *, final: bool) -> Piece:
+    odbc = form.startswith('Driver=')
     values: dict[str, Value] = {
         'host': rng.choice(_HOSTS),
         'db': rng.choice(_DATABASES),
         'user': rng.choice(_USERS),
-        'secret': password,
+        'secret': _quoted(value, '{', '}') if odbc else _quoted(value, '"', '"'),
     }
-    if rng.random() < 0.5:
-        return fill('host={host} port=5432 dbname={db} user={user} password={secret}', values)
-    quote = '"' if ';' in password.text else ''
-    return fill(f'Server={{host}};Database={{db}};User Id={{user}};Password={quote}{{secret}}{quote};', values)
+    return fill(form + (';' if final or odbc else ''), values)
+
+
+def _other_form(rng: random.Random, form: str) -> Piece:
+    values: dict[str, Value] = {
+        'host': rng.choice(_HOSTS),
+        'db': rng.choice(_DATABASES),
+        'user': rng.choice(_USERS),
+        'account': rng.choice(_ACCOUNTS),
+        'tail': rng.choice(('', ' sslmode=require', ' connect_timeout=10')),
+    }
+    if 'AccountKey=' in form:
+        values['secret'] = _base64_key(rng, 64)
+    elif 'SharedAccessKey=' in form:
+        values['secret'] = _base64_key(rng, 32)
+    else:
+        values['secret'] = _form_password(rng, ',' if form.startswith('{host}:') else '')
+    return fill(form, values)
+
+
+def _connection_string(rng: random.Random) -> Piece:
+    form = rng.choice(_SEMICOLON_FORMS + _OTHER_FORMS)
+    if form in _OTHER_FORMS:
+        return _other_form(rng, form)
+    return _semicolon_form(rng, form, _form_password(rng, '{}'), final=rng.random() < 0.5)
+
+
+def _template_connection_string(rng: random.Random) -> Piece:
+    return _semicolon_form(rng, rng.choice(_SEMICOLON_FORMS), synth.make_template_value(rng), final=True)
 
 
 def _env_block(rng: random.Random) -> Piece:
@@ -349,6 +421,15 @@ _IDENTIFIER_VALUES: dict[str, Maker] = {
     'setting': lambda rng: f'{rng.choice(_SETTINGS)}={rng.randint(2, 500)}',
     'flag': lambda rng: rng.choice(_FLAGS),
     'identifier': lambda rng: rng.choice(_IDENTIFIERS),
+    'doc_target': synth.make_document_target,
+    'image_target': synth.make_image_target,
+    'file_name': synth.make_versioned_file_name,
+    'branch': synth.make_branch_name,
+    'source_path': synth.make_source_path,
+    'constant': synth.make_constant_name,
+    'windows_path': synth.make_windows_path,
+    'joined_settings': synth.make_joined_settings,
+    'build_version': synth.make_build_version,
 }
 
 _GROUP_VALUES: dict[str, dict[str, Maker]] = {
@@ -368,7 +449,7 @@ _GROUP_VALUES: dict[str, dict[str, Maker]] = {
     'long-message': {'secret': _password(8, 32)},
     'chat': {},
     'identifier': _IDENTIFIER_VALUES,
-    'naming-word': {},
+    'naming-word': {'tracker_key': synth.make_tracker_key, 'template_conn': _template_connection_string},
     'documentation': _IDENTIFIER_VALUES,
     'must-stay': {
         'package_url': synth.make_package_url,

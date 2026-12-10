@@ -74,6 +74,72 @@ _USERS = ('admin', 'app', 'deploy', 'reader', 'service', 'worker')
 _PATH_WORDS = ('api', 'v1', 'v2', 'items', 'orders', 'reports', 'exports', 'users', 'jobs')
 _PACKAGE_NAMES = ('fastgrid', 'tinyparse', 'quickcache', 'textflow', 'logbook')
 _DOCUMENTS = ('report.pdf', 'export.csv', 'backup.tar.gz', 'invoice.pdf', 'archive.zip')
+_DOC_DIRECTORIES = ('docs', 'docs/operations', 'docs/guides', 'handbook', 'runbooks/storage')
+_DOC_FILES = ('deploy.md', 'rollback.md', 'caching.md', 'on-call.md', 'release-process.md', 'monitoring.md')
+_IMAGE_FILES = ('images/architecture.png', 'img/request-flow.svg', 'assets/dashboard-overview.png')
+_ANCHOR_WORDS = (
+    'rolling',
+    'back',
+    'a',
+    'failed',
+    'release',
+    'on',
+    'staging',
+    'how',
+    'retries',
+    'are',
+    'scheduled',
+    'cache',
+    'warmup',
+    'after',
+    'checking',
+    'the',
+    'queue',
+    'depth',
+    'before',
+    'scaling',
+    'workers',
+    'dark',
+    'mode',
+)
+_NAME_WORDS = ('retry', 'timeouts', 'invoice', 'export', 'cache', 'warmup', 'queue', 'metrics', 'billing', 'search')
+_BRANCH_KINDS = ('feature', 'fix', 'bugfix', 'chore', 'release')
+_SOURCE_ROOTS = ('src', 'services', 'internal', 'lib', 'app')
+_SOURCE_SUFFIXES = ('.py', '.go', '.ts', '_test.go', '.spec.ts')
+_ARCHIVE_FORMS = ('{name}-{version}-linux-x86_64.tar.gz', '{name}_{version}_amd64.deb', 'release-notes-{version}-rc{n}.md')
+_CONSTANTS = (
+    'MAX_RETRY_COUNT_V{n}',
+    'HTTP{n}_MAX_CONCURRENT_STREAMS',
+    'S3_UPLOAD_PART_SIZE_MB',
+    'OAUTH{n}_REDIRECT_PATH',
+    'SCHEMA_VERSION_{n}',
+)
+_TRACKER_PROJECTS = ('OPS', 'PLAT', 'INFRA', 'WEB', 'DATA')
+_DRIVES = 'CDEFG'
+_PATH_WORDS_CAPITALIZED = ('Builds', 'Release', 'Agent', 'Projects', 'Deploy', 'Staging', 'Files', 'Shared', 'Tools')
+_PATH_WORDS_LOWER = ('out', 'bin', 'logs', 'artifacts', 'publish', 'cache')
+_SETTING_PAIRS = (
+    ('width', 'Height'),
+    ('rows', 'Columns'),
+    ('retries', 'Timeout'),
+    ('min', 'Max'),
+    ('top', 'Left'),
+    ('page', 'PageSize'),
+)
+_SETTING_JOINS = ';,&+'
+_VERSION_NAMES = ('Version', 'AppVersion', 'Release', 'FileVersion')
+_BUILD_WORDS = ('Build', 'Rev', 'Commit', 'Ci')
+_TEMPLATE_VALUES = (
+    '<password>',
+    '<your password>',
+    '{password}',
+    '{db_password}',
+    '${DB_PASSWORD}',
+    '{{ db_password }}',
+    '%DB_PASSWORD%',
+    'YOUR_PASSWORD',
+    '***',
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -409,3 +475,169 @@ def make_signed_url(rng: random.Random) -> str:
     """
     segment = random_string(rng, WORD_DASH, rng.randint(32, 48))
     return f'https://{rng.choice(_HOSTS)}/download/{segment}/{rng.choice(_DOCUMENTS)}'
+
+
+def make_anchor(rng: random.Random) -> str:
+    """Make a long heading anchor, such as `#rolling-back-a-failed-release`; it holds no secret.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        The anchor with its `#`: four to eight lowercase words joined by `-`.
+    """
+    return '#' + '-'.join(rng.choice(_ANCHOR_WORDS) for _ in range(rng.randint(4, 8)))
+
+
+def make_document_target(rng: random.Random) -> str:
+    """Make the relative target of a Markdown link to a heading of another page; it holds no secret.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        A relative path to a Markdown page followed by a long anchor.
+    """
+    return f'{rng.choice(_DOC_DIRECTORIES)}/{rng.choice(_DOC_FILES)}{make_anchor(rng)}'
+
+
+def make_image_target(rng: random.Random) -> str:
+    """Make the relative target of a Markdown image with a long anchor; it holds no secret.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        A relative path to an image followed by a long anchor.
+    """
+    return f'{rng.choice(_IMAGE_FILES)}{make_anchor(rng)}'
+
+
+def _version(rng: random.Random) -> str:
+    return f'{rng.randint(0, 9)}.{rng.randint(0, 30)}.{rng.randint(0, 20)}'
+
+
+def make_versioned_file_name(rng: random.Random) -> str:
+    """Make a file name that carries a version, such as a release archive; it holds no secret.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        The file name.
+    """
+    form = rng.choice(_ARCHIVE_FORMS)
+    return form.format(name=rng.choice(_PACKAGE_NAMES), version=_version(rng), n=rng.randint(1, 4))
+
+
+def make_branch_name(rng: random.Random) -> str:
+    """Make a branch name of a kind and a few words, sometimes with a version; it holds no secret.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        The branch name, such as a kind, a slash and words joined by `-`.
+    """
+    kind = rng.choice(_BRANCH_KINDS)
+    if kind == 'release':
+        return f'release/{rng.randint(1, 9)}.{rng.randint(0, 30)}'
+    words = '-'.join(rng.sample(_NAME_WORDS, rng.randint(2, 4)))
+    return f'{kind}/{words}' + (f'-v{rng.randint(2, 4)}' if rng.random() < 0.5 else '')
+
+
+def make_source_path(rng: random.Random) -> str:
+    """Make a path to a source file in a repository; it holds no secret.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        A relative path of three to five parts whose file name joins words with `_`.
+    """
+    directories = '/'.join(rng.sample(_NAME_WORDS, rng.randint(1, 3)))
+    stem = '_'.join(rng.sample(_NAME_WORDS, 2)) + (f'_v{rng.randint(2, 3)}' if rng.random() < 0.5 else '')
+    return f'{rng.choice(_SOURCE_ROOTS)}/{directories}/{stem}{rng.choice(_SOURCE_SUFFIXES)}'
+
+
+def make_constant_name(rng: random.Random) -> str:
+    """Make a constant name that holds a digit, such as `HTTP2_MAX_CONCURRENT_STREAMS`; it holds no secret.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        The constant name.
+    """
+    return rng.choice(_CONSTANTS).format(n=rng.randint(2, 3))
+
+
+def make_tracker_key(rng: random.Random) -> str:
+    """Make an issue tracker key, such as `OPS-1234`; it holds no secret.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        A project key, a `-` and a number.
+    """
+    return f'{rng.choice(_TRACKER_PROJECTS)}-{rng.randint(10, 9999)}'
+
+
+def make_windows_path(rng: random.Random) -> str:
+    """Make a Windows path with a capitalized folder that ends in a digit; it holds no secret.
+
+    The path mixes lowercase and uppercase letters, a digit and the backslash, so it has the four
+    character classes a password-shaped string has.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        A path on a drive, such as one under `D:`, or on a network share.
+    """
+    folders: list[str] = rng.sample(_PATH_WORDS_CAPITALIZED, rng.randint(1, 3))
+    numbered = rng.randrange(len(folders))
+    folders[numbered] += str(rng.randint(1, 12))
+    parts = '\\'.join([*folders, rng.choice(_PATH_WORDS_LOWER)])
+    if rng.random() < 0.5:
+        return f'{rng.choice(_DRIVES)}:\\{parts}'
+    return f'\\\\{rng.choice(_PATH_WORDS_CAPITALIZED)}\\{parts}'
+
+
+def make_joined_settings(rng: random.Random) -> str:
+    """Make two numeric settings written as one token, such as `width=100;Height=200`; it holds no secret.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        A lowercase setting and a capitalized one with numeric values, joined by `;`, `,`, `&` or `+`.
+    """
+    first, second = rng.choice(_SETTING_PAIRS)
+    join = rng.choice(_SETTING_JOINS)
+    return f'{first}={rng.randint(1, 999)}{join}{second}={rng.randint(1, 999)}'
+
+
+def make_build_version(rng: random.Random) -> str:
+    """Make a version setting with build data, such as `Version=1.2.3+Build5`; it holds no secret.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        A version name, `=`, a version and `+` followed by a build word and a number.
+    """
+    return f'{rng.choice(_VERSION_NAMES)}={_version(rng)}+{rng.choice(_BUILD_WORDS)}{rng.randint(1, 999)}'
+
+
+def make_template_value(rng: random.Random) -> str:
+    """Make a value that stands where a configuration template expects a password; it holds no secret.
+
+    Args:
+        rng: The source of randomness.
+
+    Returns:
+        A placeholder in a common template syntax, such as `<password>` or `${DB_PASSWORD}`.
+    """
+    return rng.choice(_TEMPLATE_VALUES)

@@ -155,3 +155,85 @@ def test_harmless_urls_hold_no_token_shape() -> None:
         signed = synth.make_signed_url(rng)
         assert re.search(r'#sha256=[0-9a-f]{64}$', package)
         assert TokenShapes().detect(f'{package} {signed}') == []
+
+
+def four_classes(value: str) -> bool:
+    return (
+        any(c.islower() for c in value)
+        and any(c.isupper() for c in value)
+        and any(c.isdigit() for c in value)
+        and any(c in '\\;,&+' for c in value)
+    )
+
+
+def test_link_targets_are_relative_and_end_in_a_long_anchor() -> None:
+    rng = random.Random(SEED)
+    for _ in range(200):
+        for target, suffix in ((synth.make_document_target(rng), '.md'), (synth.make_image_target(rng), '')):
+            path, anchor = target.split('#')
+            assert '://' not in path and not path.startswith('/')
+            assert path.endswith(suffix)
+            assert re.fullmatch(r'[a-z]+(?:-[a-z]+){3,7}', anchor)
+
+
+FILE_NAME = re.compile(r'[a-z_]+[-_]\d+\.\d+\.\d+[-_.][\w.-]+|release-notes-\d+\.\d+\.\d+-rc\d\.md')
+BRANCH = re.compile(r'(?:feature|fix|bugfix|chore)/[a-z]+(?:-[a-z]+)+(?:-v\d)?|release/\d\.\d+')
+SOURCE_PATH = re.compile(r'[a-z]+(?:/[a-z]+){1,3}/[a-z]+_[a-z]+(?:_v\d)?(?:\.py|\.go|\.ts|_test\.go|\.spec\.ts)')
+
+
+def test_long_names_have_their_documented_forms() -> None:
+    rng = random.Random(SEED)
+    for _ in range(300):
+        assert FILE_NAME.fullmatch(synth.make_versioned_file_name(rng))
+        assert BRANCH.fullmatch(synth.make_branch_name(rng))
+        assert SOURCE_PATH.fullmatch(synth.make_source_path(rng))
+        constant = synth.make_constant_name(rng)
+        assert re.fullmatch(r'[A-Z0-9_]+', constant)
+        assert re.search(r'\d', constant)
+        assert re.fullmatch(r'[A-Z]+-\d{2,4}', synth.make_tracker_key(rng))
+
+
+def test_password_shaped_look_alikes_mix_the_four_character_classes() -> None:
+    rng = random.Random(SEED)
+    drives = shares = 0
+    joins: set[str] = set()
+    for _ in range(400):
+        path = synth.make_windows_path(rng)
+        settings = synth.make_joined_settings(rng)
+        version = synth.make_build_version(rng)
+        assert all(four_classes(value) and len(value) >= 8 for value in (path, settings, version))
+        drives += bool(re.fullmatch(r'[C-G]:\\[A-Za-z0-9\\]+', path))
+        shares += bool(re.fullmatch(r'\\\\[A-Za-z]+\\[A-Za-z0-9\\]+', path))
+        match = re.fullmatch(r'[a-z]+=\d+([;,&+])[A-Z][A-Za-z]+=\d+', settings)
+        assert match is not None
+        joins.add(match.group(1))
+        assert re.fullmatch(r'[A-Za-z]+=\d+\.\d+\.\d+\+[A-Z][a-z]+\d+', version)
+    assert drives + shares == 400
+    assert drives and shares
+    assert joins == set(';,&+')
+
+
+def test_template_values_are_the_common_template_forms() -> None:
+    rng = random.Random(SEED)
+    values = {synth.make_template_value(rng) for _ in range(300)}
+    assert {'<password>', '${DB_PASSWORD}', '%DB_PASSWORD%', '{{ db_password }}'} <= values
+
+
+def test_harmless_look_alikes_hold_no_token_shape() -> None:
+    rng = random.Random(SEED)
+    makers = (
+        synth.make_document_target,
+        synth.make_image_target,
+        synth.make_versioned_file_name,
+        synth.make_branch_name,
+        synth.make_source_path,
+        synth.make_constant_name,
+        synth.make_tracker_key,
+        synth.make_windows_path,
+        synth.make_joined_settings,
+        synth.make_build_version,
+        synth.make_template_value,
+    )
+    text = ' '.join(make(rng) for _ in range(100) for make in makers)
+    assert TokenShapes().detect(text) == []
+    assert 'D:\\' in text or 'C:\\' in text
