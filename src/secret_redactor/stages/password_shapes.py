@@ -17,9 +17,9 @@ from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._candidates import Candidate
 from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
+from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import is_inert
 
 __all__ = ['PasswordShapes']
 

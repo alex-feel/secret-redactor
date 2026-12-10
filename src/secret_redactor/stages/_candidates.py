@@ -357,6 +357,27 @@ def _holds_any(offsets: list[int], start: int, end: int) -> bool:
     return index < len(offsets) and offsets[index] < end
 
 
+def _through_stand_in(view: TextView, candidate: Candidate) -> Candidate | None:
+    """Read a candidate that opens with a stand-in that holds spaces to the stand-in's closing bracket.
+
+    The candidate's value, or the piece when it has none, opens such a stand-in when
+    `TextView.stand_in_end` finds one at its start. The candidate then ends where the stand-in does,
+    and a stand-in that holds a placeholder gives no candidate, because what a first pass replaced
+    in it was reported already.
+
+    Returns:
+        The candidate as read, or `None` when it gives none.
+    """
+    start = candidate.piece[0] if candidate.value is None else candidate.value[0]
+    stand_in = view.stand_in_end(start)
+    if stand_in is None:
+        return candidate
+    if view.overlaps_placeholder(start, stand_in):
+        return None
+    value = None if candidate.value is None else (start, stand_in)
+    return Candidate((candidate.piece[0], stand_in), value, empty_value=False)
+
+
 def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[TokenCandidates]:
     """Yield the candidates of every token of a text, left to right.
 
@@ -365,10 +386,14 @@ def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[Toke
     separator as its value, so a rule can score the value and the whole piece separately. A piece
     that is a connection string gives the value of each of its parameters as a piece of its own,
     without the `;` that closes the connection string, and a parameter whose value is a URL gives
-    nothing. A token that a placeholder borders gives no candidate (`ClosedTokens`), though a
-    parameter name of several words that starts in it still carries the connection string to the
-    token after it, and neither does a token that would hold the `=` of a parameter name running
-    through a placeholder, whatever the token before it carries over.
+    nothing. A candidate that opens with a stand-in that holds spaces, as `<your api key>` does, runs
+    to its closing bracket on the same line (`TextView.stand_in_end`), so it is tested whole. The
+    tokens inside any stand-in that holds spaces (`TextView.stand_ins`) give no candidate, and the
+    rest of a token that such a stand-in closes inside is read as a token of its own. A token that
+    a placeholder borders gives no candidate (`ClosedTokens`), though a parameter name of several
+    words that starts in it still carries the connection string to the token after it, and neither
+    does a token that would hold the `=` of a parameter name running through a placeholder, whatever
+    the token before it carries over.
 
     Args:
         view: The scanned text.
@@ -382,22 +407,25 @@ def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[Toke
     closed = ClosedTokens(view)
     ambiguous = _equals_through_placeholders(view, closed)
     continued = False
-    for start, end in view.tokens:
-        if not closed.is_open(start, end) or _holds_any(ambiguous, start, end):
+    for token_start, end in view.tokens:
+        around = view.stand_in_at(token_start)
+        start = token_start if around is None or around[0] == token_start else max(token_start, around[1])
+        if start >= end or not closed.is_open(start, end) or _holds_any(ambiguous, start, end):
             continued = _continues_a_name(view, start, end, continued=continued)
             continue
         pieces, linked = _pieces(text, start, end, links)
-        candidates = tuple(
-            candidate
-            for index, piece in enumerate(pieces)
-            for candidate in _piece_candidates(view, *piece, naming_words, continued=continued and index == 0)
-        )
+        candidates: list[Candidate] = []
+        for index, piece in enumerate(pieces):
+            for found in _piece_candidates(view, *piece, naming_words, continued=continued and index == 0):
+                candidate = _through_stand_in(view, found)
+                if candidate is not None:
+                    candidates.append(candidate)
         whole = None
         if not linked and text.find('](', start, end) >= 0 and find_url(text, start, end) is None:
             whole = _whole(view, start + 1 if text[start] in _CLOSERS else start, end, naming_words, continued=continued)
         continued = _continues_a_name(view, start, end, continued=continued)
         if candidates or whole is not None:
-            yield TokenCandidates((start, end), candidates, whole)
+            yield TokenCandidates((start, end), tuple(candidates), whole)
 
 
 def _opener_is_punctuation(text: str, start: int, end: int) -> bool:

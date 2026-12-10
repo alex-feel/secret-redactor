@@ -198,11 +198,22 @@ def _url_positions(view: TextView, url: Url) -> Iterator[CredentialPosition]:
             continue
         kind = credential_parameter_kind(text[parameter.name[0] : parameter.name[1]])
         if kind is not None:
-            yield CredentialPosition(*parameter.value, kind, CredentialSource.QUERY, (url.start,))
+            start, end = parameter.value
+            yield CredentialPosition(start, _through_stand_in(view, start, end), kind, CredentialSource.QUERY, (url.start,))
     for start, end in url.path:
         match = _BOT_SEGMENT.match(text, start, end)
         if match is not None and match.end() < end:
             yield CredentialPosition(start + 3, end, Kind.TOKEN, CredentialSource.BOT_PATH, (url.start,))
+
+
+def _through_stand_in(view: TextView, start: int, end: int) -> int:
+    """Return where a value read inside its token ends, or the end of the stand-in that holds spaces it opens with.
+
+    Returns:
+        The end of the stand-in (`TextView.stand_in_end`) when one opens at `start`, otherwise `end`.
+    """
+    stand_in = view.stand_in_end(start)
+    return end if stand_in is None else stand_in
 
 
 def _header_positions(view: TextView) -> Iterator[CredentialPosition]:
@@ -260,7 +271,8 @@ def _curl_positions(view: TextView) -> Iterator[CredentialPosition]:
         start, end = view.value_at(match.end())
         colon = text.find(':', start, end)
         if 0 <= colon < end - 1:
-            yield CredentialPosition(colon + 1, end, Kind.PASSWORD, CredentialSource.CURL_USER, (curls[index], flag))
+            password_end = _through_stand_in(view, colon + 1, end)
+            yield CredentialPosition(colon + 1, password_end, Kind.PASSWORD, CredentialSource.CURL_USER, (curls[index], flag))
 
 
 def credential_positions(view: TextView) -> list[CredentialPosition]:
@@ -270,13 +282,16 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     in `CREDENTIAL_PARAMETERS` (a value holding `&` or `;` stays whole unless what follows starts
     the next `name=value`); connection-string `password=`, `pwd=` and `user password=` values after
     `;`, after a `,` that starts the next parameter of the Redis client form, or at the start of a
-    token, by the connection-string value end (`connection_value`); the
-    password after the first `:` of the argument of `curl -u` or `curl --user`, with `curl` earlier
-    in the same command, which continues onto the next line after a line ending in `\\`; the
-    `<id>:<token>` part of a `/bot<id>:<token>` URL path segment; and the values of `Authorization:
-    Bearer|Token|Basic` and of the headers in `CREDENTIAL_HEADERS`, bare, inside `-H "..."` or
-    JSON-like, each running to a quote, backtick or whitespace, or to a `;` before it at which a
-    parameter name of several words starts (`TextView.value_end`). Each position carries the offsets
+    token, by the connection-string value end (`connection_value`); the password after the first
+    `:` of the argument of `curl -u` or `curl --user`, with `curl` earlier in the same command,
+    which continues onto the next line after a line ending in `\\`; the `<id>:<token>` part of a
+    `/bot<id>:<token>` URL path segment; and the values of `Authorization: Bearer|Token|Basic` and
+    of the headers in `CREDENTIAL_HEADERS`, bare, inside `-H "..."` or JSON-like, each running to a
+    quote, backtick or whitespace, or to a `;` before it at which a parameter name of several words
+    starts (`TextView.value_end`). A value of any of these positions but the userinfo and the path
+    segment that opens with a stand-in that holds spaces runs to its closing bracket
+    (`TextView.stand_in_end`), past the end of its token or URL, as `?token=<your token>&page=2`
+    does. Each position carries the offsets
     its recognizer anchored at, so a rule stage can leave out the positions anchored in a token that
     a placeholder borders, while the allowlist and the widening of findings still see them all.
 

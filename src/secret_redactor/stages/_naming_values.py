@@ -135,10 +135,12 @@ class NamingValues:
     """Reads the value that follows each naming word and pair word of a text, on the same line.
 
     A naming word matches only as a whole word, without regard to case, and never inside a
-    placeholder. Within `max_gap` characters after it, on the same line and before the next
-    placeholder, the search looks for a value in three forms: a quoted or backticked value; a value
-    after `:`, `=`, `—` or ` - `, optionally quoted; and the unquoted token right after the naming
-    word, or right after a connector word that follows it, with one trailing sentence mark stripped.
+    placeholder or a stand-in that holds spaces (`TextView.stand_ins`), which reads as one inert
+    value: `<your password here>` holds no naming word. Within `max_gap` characters after it, on the
+    same line and before the next placeholder, the search looks for a value in three forms: a quoted
+    or backticked value; a value after `:`, `=`, `—` or ` - `, optionally quoted; and the unquoted
+    token right after the naming word, or right after a connector word that follows it, with one
+    trailing sentence mark stripped.
     Words may stand between the naming word and a value of the first two forms, and such a value
     shorter than `min_length` is no candidate. A token of the third form is a candidate only when it
     has the shape of a secret (`TextView.has_value_shape`), because the word after a naming word is
@@ -183,13 +185,13 @@ class NamingValues:
         text = view.text
         values: list[NamingValue] = []
         for match in self._naming.finditer(text) if self._naming else ():
-            if view.overlaps_placeholder(*match.span()):
+            if view.overlaps_placeholder(*match.span()) or view.stand_in_at(match.start()) is not None:
                 continue
             slot = self._value_slot(view, match.end())
             if slot is not None:
                 values.append(NamingValue(*slot, self._naming_kinds[(match.lastindex or 1) - 1], match.span()))
         for match in self._pairs.finditer(text) if self._pairs else ():
-            if view.overlaps_placeholder(*match.span()):
+            if view.overlaps_placeholder(*match.span()) or view.stand_in_at(match.start()) is not None:
                 continue
             value = self._pair_value(view, match.end())
             if value is not None:
@@ -241,7 +243,8 @@ class NamingValues:
     def _delimited_value(self, view: TextView, position: int, limit: int) -> Interval | None:
         """Return the earliest quoted value or value after a separator, when it has the shape of a secret.
 
-        A separator inside a URL or a Markdown link target counts for nothing, and a value after a
+        A separator or quote inside a URL, a Markdown link target or a stand-in that holds spaces
+        (`TextView.stand_in_end`) counts for nothing, and a value after a
         separator takes the connection-string value end when the name of the assignment, the word
         glued to the separator (`glued_name`), is a connection-string parameter (`assigned_value`):
         after `access token`, that word is `token`, never the naming phrase as a whole.
@@ -255,6 +258,10 @@ class NamingValues:
                 continue
             if text.startswith('](', at):
                 at = view.token_end(at)
+                continue
+            stand_in = view.stand_in_at(at)
+            if stand_in is not None:
+                at = stand_in[1]
                 continue
             character = text[at]
             if character in _QUOTES:

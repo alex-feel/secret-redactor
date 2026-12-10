@@ -4,10 +4,10 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import is_inert
 
 __all__ = ['AuthHeaders']
 

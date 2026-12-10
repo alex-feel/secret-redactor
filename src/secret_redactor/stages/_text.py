@@ -15,12 +15,10 @@ reads a URL whose userinfo password is a placeholder as the raw URL.
 
 import math
 import re
-import tomllib
 from bisect import bisect_left
 from bisect import bisect_right
 from collections import Counter
 from collections.abc import Iterator
-from importlib.resources import files
 
 from secret_redactor._intervals import Interval
 from secret_redactor._intervals import union
@@ -28,6 +26,8 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor.stages import _connection
 from secret_redactor.stages._anchors import in_cut_token
+from secret_redactor.stages._inert import find_stand_ins
+from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._key_blocks import find_blocks
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import placeholders_between_colon_and_at
@@ -45,41 +45,10 @@ _PATH = re.compile(r'(?:/|\./|\.\./|~/)[A-Za-z0-9._/-]*', re.ASCII)
 _LETTER_WORDS = re.compile(r'[^\W\d_]+(?:[-_.][^\W\d_]+)*')
 """Letters joined by `-`, `_` or `.`; Unicode letters, so a word in any alphabet is a word."""
 
+_STAND_IN_OPENERS = frozenset('=:`"\'')
+"""The characters a value may follow besides whitespace: quotes, a backtick and the separators `=` and `:`."""
 _SENTENCE_MARKS = frozenset('.,;:!?')
 _OPENERS = {')': '(', ']': '[', '}': '{', '>': '<'}
-
-
-def _load_inert_values() -> tuple[frozenset[str], int, re.Pattern[str]]:
-    source = (files('secret_redactor') / 'data' / 'inert_values.toml').read_text(encoding='utf-8')
-    data = tomllib.loads(source)
-    words = frozenset(str(word).casefold() for word in data['words'])
-    pattern = re.compile('|'.join(f'(?:{pattern})' for pattern in data['patterns']), re.IGNORECASE)
-    return words, max(len(word) for word in words), pattern
-
-
-_INERT_WORDS, _LONGEST_INERT_WORD, _INERT_PATTERN = _load_inert_values()
-
-
-def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
-    """Tell whether a value stands in for a secret rather than being one.
-
-    The inert values ship as package data in `data/inert_values.toml`: empty and masked values such
-    as `***` and `xxxx`, `...`, a name in angle brackets, shell and template references such as
-    `${...}`, `$VAR` and `{{...}}`, `%s` and `%(...)s`, `os.environ[...]`, and the words `changeme`,
-    `example`, `null`, `none`, `true` and `false`, all without regard to case.
-
-    Args:
-        text: The text holding the value.
-        start: The offset of the value's first character.
-        end: The offset just past the value; the end of the text when omitted.
-
-    Returns:
-        Whether `text[start:end]` is an inert value.
-    """
-    stop = len(text) if end is None else end
-    if stop - start <= _LONGEST_INERT_WORD and text[start:stop].casefold() in _INERT_WORDS:
-        return True
-    return _INERT_PATTERN.fullmatch(text, start, stop) is not None
 
 
 def is_word(text: str, start: int, end: int) -> bool:
@@ -239,6 +208,28 @@ def _positions_of(text: str, character: str) -> list[int]:
     return positions
 
 
+def _placeholders_as_words(text: str, placeholders: tuple[Interval, ...]) -> str:
+    """Return the text with every placeholder written as a run of letters of the same length."""
+    if not placeholders:
+        return text
+    parts: list[str] = []
+    position = 0
+    for start, end in placeholders:
+        parts += (text[position:start], 'x' * (end - start))
+        position = end
+    parts.append(text[position:])
+    return ''.join(parts)
+
+
+def _may_open_value(text: str, start: int) -> bool:
+    """Tell whether a value can start at an offset.
+
+    Returns:
+        Whether the offset is the start of the text or follows whitespace, a quote, a backtick, `=` or `:`.
+    """
+    return start == 0 or text[start - 1].isspace() or text[start - 1] in _STAND_IN_OPENERS
+
+
 def _continues(text: str, newline: int) -> bool:
     before = newline - 1 if newline > 0 and text[newline - 1] == '\r' else newline
     return before > 0 and text[before - 1] == '\\'
@@ -264,6 +255,15 @@ class TextView:
         key_blocks: The private key blocks a rule may report, merged and sorted: every block
             (`find_blocks`) whose BEGIN line stands in no token that a placeholder borders
             (`in_cut_token`).
+        stand_ins: The stand-ins that hold spaces, sorted: every stand-in of a form that may hold
+            spaces (`find_stand_ins`: a name in angle brackets, as in `<your api key>`, or a
+            reference in double braces, as in `{{ secrets.token }}`) that opens where a value can,
+            at the start of the text or after whitespace, a quote, a backtick, `=` or `:`, and closes
+            on its line past the run of token characters it opens. A placeholder counts as a word of
+            a stand-in, so a stand-in whose inner word a first pass replaced is the same stand-in on
+            a second pass, while a bracket glued to other characters, as inside a password that
+            holds `<`, opens none, so a finding that takes it in never takes away a stand-in that the
+            first pass read.
     """
 
     __slots__ = (
@@ -274,10 +274,12 @@ class TextView:
         '_placeholder_starts',
         '_quotes',
         '_spaced_names',
+        '_stand_in_starts',
         '_stops',
         '_url_starts',
         'key_blocks',
         'placeholders',
+        'stand_ins',
         'text',
         'tokens',
         'urls',
@@ -300,6 +302,12 @@ class TextView:
         self._boundaries = _connection.parameter_boundaries(text)
         self._spaced_names = [offset for offset in self._boundaries if _connection.starts_spaced_name(text, offset)]
         self.tokens: tuple[Interval, ...] = tuple(self._scan_tokens())
+        self.stand_ins: tuple[Interval, ...] = tuple(
+            (start, end)
+            for start, end in find_stand_ins(_placeholders_as_words(text, self.placeholders))
+            if end > self.token_end(start) and _may_open_value(text, start)
+        )
+        self._stand_in_starts = [start for start, _ in self.stand_ins]
         self.key_blocks: tuple[Interval, ...] = tuple(
             union(block for block in find_blocks(text) if not in_cut_token(self, block[0]))
         )
@@ -381,6 +389,34 @@ class TextView:
             return self._spaced_names[index]
         return None
 
+    def stand_in_end(self, start: int) -> int | None:
+        """Return where a stand-in that holds spaces ends, when one opens at an offset (`stand_ins`).
+
+        Args:
+            start: The offset where a value starts.
+
+        Returns:
+            The offset just past the closing bracket, or `None` when no such stand-in opens at `start`.
+        """
+        index = bisect_left(self._stand_in_starts, start)
+        if index < len(self.stand_ins) and self._stand_in_starts[index] == start:
+            return self.stand_ins[index][1]
+        return None
+
+    def stand_in_at(self, offset: int) -> Interval | None:
+        """Return the stand-in that holds spaces and holds the character at an offset (`stand_ins`).
+
+        Args:
+            offset: An offset into the text.
+
+        Returns:
+            The stand-in's interval, or `None` when no stand-in holds the character.
+        """
+        index = bisect_right(self._stand_in_starts, offset) - 1
+        if index >= 0 and self.stand_ins[index][1] > offset:
+            return self.stand_ins[index]
+        return None
+
     def value_end(self, offset: int) -> int:
         """Return where an unquoted value that starts at an offset ends.
 
@@ -388,7 +424,8 @@ class TextView:
         at which a parameter name of several words starts (`starts_spaced_name`), whichever comes
         first. The reading of a connection string carries such a name on to the token that holds its
         `=`, so no value takes the `;` and the first word of the name in, inside a connection string
-        or outside one, and a redacted text keeps the name for every later reading.
+        or outside one, and a redacted text keeps the name for every later reading. A value that
+        opens with a stand-in that holds spaces runs to its closing bracket instead (`stand_in_end`).
 
         Args:
             offset: Any offset into the text, or its length.
@@ -396,6 +433,9 @@ class TextView:
         Returns:
             The offset just past the value.
         """
+        stand_in = self.stand_in_end(offset)
+        if stand_in is not None:
+            return stand_in
         end = self.token_end(offset)
         spaced_name = self.spaced_name_start(offset, end)
         return end if spaced_name is None else spaced_name
@@ -456,7 +496,9 @@ class TextView:
         backtick runs to the matching closing character on the same line and excludes both; without
         one, it is read unquoted after the opening quote. With `parameters`, as inside a connection
         string or a URL query, a `;` or `&` also ends the value, but only where it starts the next
-        `name=value` parameter, so a password holding `&` or `;` comes back whole. A value never runs
+        `name=value` parameter, so a password holding `&` or `;` comes back whole. An unquoted value
+        that opens with a stand-in that holds spaces, as `<your api key>` does, runs to its closing
+        bracket on the same line (`stand_in_end`), whatever stands in it. Any other value never runs
         into a placeholder.
 
         Args:
@@ -476,7 +518,7 @@ class TextView:
                 return start + 1, min(close, self._next_placeholder_start(start + 1))
             start += 1
         end = self.value_end(start)
-        if parameters:
+        if parameters and self.stand_in_end(start) is None:
             index = bisect_left(self._boundaries, start)
             if index < len(self._boundaries):
                 end = min(end, self._boundaries[index])
