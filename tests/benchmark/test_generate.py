@@ -224,11 +224,16 @@ def connection_form(case: Case) -> str:
     return names[0]
 
 
-def test_connection_strings_take_every_vendor_form_and_label_the_value_alone(cases: list[Case]) -> None:
-    forms = Counter(connection_form(case) for case in of(cases, 'connection-string'))
+@pytest.fixture(scope='module')
+def connection_cases() -> list[Case]:
+    return of(gen.generate(gen.DEFAULT_SEED, 8 * gen.DEFAULT_SIZE), 'connection-string')
+
+
+def test_connection_strings_take_every_vendor_form_and_label_the_value_alone(connection_cases: list[Case]) -> None:
+    forms = Counter(connection_form(case) for case in connection_cases)
     assert set(forms) == set(CONNECTION_FORMS)
-    assert min(forms.values()) >= 5
-    for case in of(cases, 'connection-string'):
+    assert min(forms.values()) >= 40
+    for case in connection_cases:
         ((start, end, kind),) = case.secrets
         form = connection_form(case)
         value = case.text[start:end]
@@ -245,10 +250,12 @@ def test_connection_strings_take_every_vendor_form_and_label_the_value_alone(cas
             assert re.match(r'(?: sslmode=require| connect_timeout=10)?(?:\W|$)', after), case.id
 
 
-def test_semicolon_forms_quote_a_password_holding_a_semicolon_and_vary_the_final_semicolon(cases: list[Case]) -> None:
+def test_semicolon_forms_quote_a_password_holding_a_semicolon_and_vary_the_final_semicolon(
+    connection_cases: list[Case],
+) -> None:
     quoted: Counter[bool] = Counter()
     finals: Counter[bool] = Counter()
-    for case in (case for case in of(cases, 'connection-string') if connection_form(case) in SEMICOLON_FORMS):
+    for case in (case for case in connection_cases if connection_form(case) in SEMICOLON_FORMS):
         ((start, end, _),) = case.secrets
         value = case.text[start:end]
         opening, closing = ('{', '}') if connection_form(case) == 'odbc' else ('"', '"')
@@ -258,6 +265,8 @@ def test_semicolon_forms_quote_a_password_holding_a_semicolon_and_vary_the_final
         quoted[semicolon] += 1
         rest = case.text[end + semicolon :]
         finals[rest.startswith(';')] += 1
+        if connection_form(case) == 'odbc':
+            assert rest.startswith(';'), case.id
     assert quoted[True] and quoted[False]
     assert finals[True] and finals[False]
 

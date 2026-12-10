@@ -117,6 +117,8 @@ def test_merging_keeps_other_configurations_and_refuses_another_setting() -> Non
     added = run.merge(base, {**base, 'configurations': {'default': [3]}})
     assert list(added['configurations']) == ['rules', 'model', 'default']
     assert run.merge(None, new) == new
+    earlier = run.merge({**base, 'configurations': {'model': [1]}}, new)
+    assert list(earlier['configurations']) == ['rules', 'model']
     for field in ('seed', 'size', 'platform', 'python'):
         with pytest.raises(configs.UsageError, match=field):
             run.merge(base, {**new, field: 'other'})
@@ -187,6 +189,18 @@ def test_check_without_a_results_file_is_refused(tmp_path: Path) -> None:
     code, _, err = call(['run', '--config', 'rules', '--size', '10', '--check'], tmp_path)
     assert code == 2
     assert 'no results.json' in err
+
+
+def test_a_missing_model_directory_fails_before_any_configuration_runs(tmp_path: Path) -> None:
+    code, out, err = call(['run', '--config', 'rules', '--config', 'default', '--size', '5'], tmp_path)
+    assert code == 2
+    assert out == ''
+    assert 'the default configuration runs a model: pass --model-dir' in err
+
+
+def test_a_results_document_is_stored_as_indented_json_ending_in_one_line_break() -> None:
+    text = run.dump({'seed': 1, 'configurations': {}})
+    assert text == '{\n  "seed": 1,\n  "configurations": {}\n}\n'
 
 
 @pytest.mark.parametrize(
