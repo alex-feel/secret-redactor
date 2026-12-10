@@ -121,7 +121,7 @@ The configurations live in `benchmark/configs.py`:
 | `default-password-shapes` | `default_steps` around `NewmeanStage`, followed by `PasswordShapes()` |
 | `transformers` | `default_steps` around a `TransformersTokenClassifier` loaded from `--model-dir` with the `--label` mapping; it needs the `transformers` extra |
 
-The ONNX route is a row of its own and is not expected to give the counts of `default`, because its kernels differ. The `transformers` configuration is for your own model and is not part of the results table.
+The ONNX route has a row of its own, and no check asserts that its counts equal those of `default`: it runs the model through other kernels, so the two rows can differ, and the table shows whether they do. The `transformers` configuration is for your own model and is not part of the results table.
 
 ## Scoring a labeled file
 
