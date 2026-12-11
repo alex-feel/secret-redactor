@@ -424,9 +424,11 @@ def token_components(view: TextView) -> list[Interval]:
     parameter value (`url_value_end`), and the text after it splits as other text does. Other text
     splits at an assignment with an identifier-like name (`split_assignment`) into name and value, a
     value splits further where a `;`, `&` or `,` starts the next parameter
-    (`parameter_boundaries`), and the argument of `curl -u` splits into user and password. The separators between
-    components belong to none, so growing a finding to the components it touches never swallows
-    the name of the assignment or parameter it belongs to. A value is split at no further `=`:
+    (`parameter_boundaries`), text that opens with no such name, as the host and port of a Redis
+    client string or the end of a braced ODBC value does, splits there too, and the argument of
+    `curl -u` splits into user and password. The separators between components belong to none, so
+    growing a finding to the components it touches never swallows the name of the assignment or
+    parameter it belongs to. A value is split at no further `=`:
     a password may hold one, and a finding on part of such a value has to grow to all of it, so in
     `a=b=c` the components are `a` and `b=c`.
 
@@ -475,8 +477,12 @@ def _plain_components(view: TextView, curl_passwords: list[int], start: int, end
     while start < end:
         split = split_assignment(text, start, end)
         if split is None:
-            parts.append((start, end))
-            return
+            head_end = view.parameter_boundary(start, end)
+            parts.append((start, end if head_end is None else head_end))
+            if head_end is None:
+                return
+            start = head_end + 1
+            continue
         name, (value_start, value_end) = split
         parts.append(name)
         boundary = view.parameter_boundary(value_start, value_end)
