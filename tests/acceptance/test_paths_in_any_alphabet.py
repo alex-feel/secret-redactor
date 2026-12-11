@@ -16,6 +16,8 @@ DRIVE_PATH = f'C:\\{russian.USERS}\\{russian.IVAN}\\Downloads\\sa.json'
 """A Windows drive path into a Russian user profile, as a cloud vendor's guide shows the key file's place."""
 DECOMPOSED_HOME = unicodedata.normalize('NFD', f'/Users/{russian.ANDREY}')
 """A macOS home directory whose name holds a letter that the file system writes as a base letter and a combining mark."""
+DECOMPOSED_TWO_MARK_HOME = unicodedata.normalize('NFD', '/Users/nguy\u1ec5n')
+"""A macOS home directory whose name holds a letter that the file system writes as a base letter and two combining marks."""
 PASSWORD_PATH = f'/{russian.PASSWORD.capitalize()}2024'
 """A password shaped exactly like a path, as a person types it after `password=`."""
 
@@ -58,6 +60,8 @@ def test_a_path_in_another_alphabet_after_a_naming_word_or_a_pair_word_stays_as_
         f'password={PASSWORD_PATH}',
         f'pwd={DRIVE_PATH}',
         f'PWD={DECOMPOSED_HOME}/work',
+        f'PWD={DECOMPOSED_TWO_MARK_HOME}/work',
+        f'password={DECOMPOSED_TWO_MARK_HOME}/work',
     ],
 )
 def test_a_path_in_another_alphabet_after_a_token_start_password_name_stays_as_written(text: str) -> None:
