@@ -12,6 +12,7 @@ from hypothesis import strategies as st
 from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor.stages._inert import is_inert
+from secret_redactor.stages._marks import sentence_tail_start
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._text import TextView
@@ -563,6 +564,15 @@ def test_no_tail_is_stripped_before_other_characters(after: str) -> None:
     text = f'Xy7#mQ2).{after}'
 
     assert strip_trailing_marks(text, 0, 9) == 9
+
+
+@pytest.mark.parametrize('after', ['x', '`', '"', ' ', ''])
+@pytest.mark.parametrize(('tail', 'kept'), [(').', 7), ('.)', 7), ('.', 7), (')', 7), ('.,', 8), ('))', 8), ('f(x).', 11)])
+def test_the_sentence_tail_start_reads_the_tail_whatever_follows_it(after: str, tail: str, kept: int) -> None:
+    text = f'Xy7#mQ2{tail}{after}'
+
+    assert sentence_tail_start(text, 0, 7 + len(tail)) == kept
+    assert strip_trailing_marks(text, 0, 7 + len(tail)) == (kept if after in {' ', ''} else 7 + len(tail))
 
 
 def test_an_empty_candidate_and_one_made_only_of_the_tail() -> None:
