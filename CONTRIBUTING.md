@@ -79,6 +79,8 @@ Run the suite with:
 uv run pytest -n 4 -m "not network and not benchmark"
 ```
 
+The tests of the workflows run their bash steps. On Windows they run them with the bash of [Git for Windows](https://gitforwindows.org/), found from the `git` on PATH, so a `bash` that PATH finds first, such as the launcher of WSL, does not take its place.
+
 Write the test before the code that makes it pass. Coverage is measured with branch coverage and an 80 percent floor; it counts only for a run of the whole suite with every extra installed and the model files present, so pass `--cov` on such a run:
 
 ```bash
