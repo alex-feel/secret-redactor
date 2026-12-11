@@ -12,11 +12,11 @@ from hypothesis import strategies as st
 from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor.stages._inert import is_inert
+from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import shannon_entropy
 from secret_redactor.stages._text import split_assignment
 from secret_redactor.stages._text import split_markdown
-from secret_redactor.stages._text import strip_trailing_mark
 from secret_redactor.stages._text import trailing_mark_end
 
 ADMINISTRATOR_RU = '\u0430\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0430'

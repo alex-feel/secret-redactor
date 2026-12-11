@@ -18,6 +18,8 @@ import tomllib
 from collections.abc import Mapping
 from importlib.resources import files
 
+from secret_redactor.stages._marks import strip_trailing_mark
+
 __all__ = [
     'PARAMETER_BOUNDARY',
     'PASSWORD_PARAMETER',
@@ -441,7 +443,8 @@ def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None
 def last_host_at(text: str, start: int, end: int) -> int:
     """Return the offset of the last `@` of a stretch that a host with an optional numeric port follows.
 
-    The host runs up to a `/`, `?`, `#`, `;` or the end of the stretch. Reading this once for a piece
+    The host runs up to a `/`, `?`, `#`, `;` or the end of the stretch, or up to one sentence mark
+    or unbalanced closer that ends the stretch before whitespace or the end of the text. Reading this once for a piece
     that holds several URLs keeps the scan of the piece linear in its length.
 
     Args:
@@ -459,8 +462,20 @@ def last_host_at(text: str, start: int, end: int) -> int:
 
 
 def _host_follows(text: str, start: int, end: int) -> bool:
+    """Tell whether a host with an optional numeric port starts a stretch.
+
+    The host ends the stretch, or a `/`, `?`, `#` or `;` follows it, or the one character after it
+    is a sentence mark or unbalanced closer that ends the stretch before whitespace or the end of
+    the text, as the `)` after the host in `(redis://:...@cache.example.com:6379)` is.
+
+    Returns:
+        Whether a host follows.
+    """
     host = _HOST_AND_PORT.match(text, start, end)
-    return host is not None and (host.end() == end or text[host.end()] in '/?#;')
+    if host is None:
+        return False
+    after = host.end()
+    return after == end or text[after] in '/?#;' or (after == end - 1 and strip_trailing_mark(text, start, end) == after)
 
 
 def _can_be_host(text: str, start: int, end: int) -> bool:

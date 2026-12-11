@@ -62,11 +62,11 @@ from secret_redactor.stages._connection import equals_behind_replaced_text
 from secret_redactor.stages._connection import starts_capitalized_spaced_name
 from secret_redactor.stages._connection import starts_documented_parameter
 from secret_redactor.stages._connection import starts_spaced_name
+from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import split_assignment
-from secret_redactor.stages._text import strip_trailing_mark
 from secret_redactor.stages._text import trailing_mark_end
 from secret_redactor.stages._urls import find_url
 

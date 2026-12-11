@@ -4,7 +4,9 @@ import re
 
 import pytest
 
+from secret_redactor import Redactor
 from secret_redactor._types import Kind
+from secret_redactor.stages import default_rules
 from secret_redactor.stages._connection import last_host_at
 from secret_redactor.stages._connection import url_value_end
 from secret_redactor.stages._connection import userinfo_end
@@ -76,6 +78,35 @@ def test_a_userinfo_holding_a_password_runs_to_the_last_at_sign_a_host_follows_w
     text: str, expected: str
 ) -> None:
     assert userinfo(text) == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'password'),
+    [
+        ('see (redis://:p#ss@cache.example.com:6379)', 'p#ss'),
+        ('see (redis://:p/ss@cache.example.com) now', 'p/ss'),
+        ('use redis://:p/ss@cache.example.com:6379, then restart', 'p/ss'),
+        ('connect with postgres://app:p#ss1Word@db.example.com:5432.', 'p#ss1Word'),
+        ('connect with postgres://app:p?ss@db.example.com:5432! now', 'p?ss'),
+        ('hosts: [https://u:ef/gh@h2:9200]', 'ef/gh'),
+    ],
+)
+def test_a_host_followed_by_a_sentence_mark_or_an_unbalanced_closer_ends_a_raw_password(text: str, password: str) -> None:
+    assert positions(text) == [(password, Kind.PASSWORD, CredentialSource.USERINFO)]
+    assert Redactor(default_rules()).redact(text) == text.replace(password, '[redacted password 1]')
+
+
+def test_every_raw_password_of_a_flow_list_is_found() -> None:
+    text = 'hosts: [https://u:ab/cd@h1:9200,https://u:ef/gh@h2:9200]'
+
+    assert Redactor(default_rules()).redact(text) == (
+        'hosts: [https://u:[redacted password 1]@h1:9200,https://u:[redacted password 2]@h2:9200]'
+    )
+
+
+@pytest.mark.parametrize('text', ['a@h.example.com:5432).x', 'a@h.example.com:5432)) ', 'a@h.example.com:5432..'])
+def test_a_host_followed_by_more_than_one_trailing_mark_or_by_text_is_no_host(text: str) -> None:
+    assert last_host_at(text.rstrip(), 0, len(text.rstrip())) == -1
 
 
 @pytest.mark.parametrize(

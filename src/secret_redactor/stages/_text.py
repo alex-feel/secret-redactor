@@ -29,6 +29,7 @@ from secret_redactor.stages._anchors import in_cut_token
 from secret_redactor.stages._inert import find_stand_ins
 from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._key_blocks import find_blocks
+from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import placeholders_between_colon_and_at
 from secret_redactor.stages._urls import starts_url
@@ -48,8 +49,6 @@ _LETTER_WORDS = re.compile(r'[^\W\d_](?:[^\W\d_]|[-_.](?=[^\W\d_]))*')
 
 _STAND_IN_OPENERS = frozenset('=:`"\'')
 """The characters a value may follow besides whitespace: quotes, a backtick and the separators `=` and `:`."""
-_SENTENCE_MARKS = frozenset('.,;:!?')
-_OPENERS = {')': '(', ']': '[', '}': '{', '>': '<'}
 
 
 def is_word(text: str, start: int, end: int) -> bool:
@@ -82,31 +81,6 @@ def shannon_entropy(value: str) -> float:
         return 0.0
     length = len(value)
     return -sum(count / length * math.log2(count / length) for count in Counter(value).values())
-
-
-def strip_trailing_mark(text: str, start: int, end: int) -> int:
-    """Return the end of a candidate without one trailing sentence mark or unbalanced closer.
-
-    The last character is stripped when the candidate stands before whitespace or the end of the
-    text and that character is one of `.`, `,`, `;`, `:`, `!` and `?`, or a closer `)`, `]`, `}` or
-    `>` that has fewer matching openers than closers in the candidate.
-
-    Args:
-        text: The text holding the candidate.
-        start: The offset of the candidate's first character.
-        end: The offset just past the candidate.
-
-    Returns:
-        `end - 1` when the last character is stripped, otherwise `end`.
-    """
-    if end <= start or (end < len(text) and not text[end].isspace()):
-        return end
-    last = text[end - 1]
-    if last in _SENTENCE_MARKS:
-        return end - 1
-    if (opener := _OPENERS.get(last)) is not None and text.count(opener, start, end) < text.count(last, start, end):
-        return end - 1
-    return end
 
 
 def trailing_mark_end(text: str, start: int, end: int, *, min_length: int) -> int:
