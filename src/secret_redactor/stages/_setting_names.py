@@ -48,9 +48,10 @@ def secret_name_kind(naming_words: NamingWords, name: str) -> str | None:
 
     A name names a secret when one of its components is an identifier word, when two adjacent
     components form a naming-word form or join into an identifier word, when `key` is its last
-    component after another one, or when a component ends in `password` after at least one other
-    letter and the naming words list `password` as an identifier word, as `PGPASSWORD` and
-    `dbpassword` do; such a component takes the kind of the identifier word `password`. The kind is
+    component after another one, or when a longer component ends in `password` and the naming
+    words list `password` as an identifier word, as `PGPASSWORD` and `dbpassword` do; such a
+    component takes the kind of the identifier word `password`, and the bare word `password` is
+    read as the identifier word it is. The kind is
     the kind of the last naming word in the name, the longer match first.
 
     Args:
@@ -78,6 +79,6 @@ def secret_name_kind(naming_words: NamingWords, name: str) -> str | None:
                 found = Kind.SECRET
         elif component in naming_words.identifiers:
             found = naming_words.identifiers[component]
-        elif _GLUED_WORD in naming_words.identifiers and len(component) > len(_GLUED_WORD) and component.endswith(_GLUED_WORD):
+        elif _GLUED_WORD in naming_words.identifiers and component.endswith(_GLUED_WORD):
             found = naming_words.identifiers[_GLUED_WORD]
     return found
