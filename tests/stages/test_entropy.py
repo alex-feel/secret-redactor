@@ -143,6 +143,50 @@ def test_one_join_may_hold_several_backslashes() -> None:
     assert found(r'see build_v2\\release\\\candidate\final now', LENIENT) == []
 
 
+SHAPED_31 = ('app/warmup/timeouts_cache_v2.go', 'INGEST_RETRY_BILLING_SCHEMA_306')
+"""Identifier-like values one character shorter than the default `min_length`."""
+SHAPED_30 = ('app/warmup/timeout_cache_v2.go', 'INGEST_RETRY_BILLING_SCHEMA_36')
+"""Identifier-like values two characters shorter than the default `min_length`."""
+SHAPED_OPENED = (
+    'queue/billing/warmup/app_v18.ts',
+    'queue/billing/warmup/app_v186.ts',
+    'queue/billing/warmup/handlers/app_v18.ts',
+    'INGEST_RETRY_BILLING_SCHEMA_306',
+    'INGEST_RETRY_BILLING_SCHEMA_3061',
+    'INGEST_RETRY_BILLING_SCHEMA_V2_LIMIT_306',
+)
+"""Identifier-like values of 31, 32 and 40 characters."""
+
+
+@pytest.mark.parametrize('value', SHAPED_31)
+@pytest.mark.parametrize('mark', [',', ';', ':', '!', '?', ')', '.'])
+def test_an_identifier_like_value_is_left_with_a_mark_the_scored_form_keeps(value: str, mark: str) -> None:
+    assert found(f'the bug is in {value}{mark} around the retry loop') == []
+    assert found(f'the bug is in {value}{mark}') == []
+
+
+@pytest.mark.parametrize('value', SHAPED_31 + SHAPED_30)
+@pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
+def test_an_identifier_like_value_is_left_inside_brackets_the_scored_form_keeps(value: str, opener: str, closer: str) -> None:
+    assert found(f'the file {opener}{value}{closer} moved') == []
+    assert found(f'the file {opener}{value}{closer}') == []
+    assert found(f'the file {opener}see {value}{closer} moved') == []
+
+
+@pytest.mark.parametrize('value', SHAPED_OPENED)
+@pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
+def test_an_identifier_like_value_is_left_after_a_bracket_whose_closer_comes_later(
+    value: str, opener: str, closer: str
+) -> None:
+    assert found(f'the file {opener}{value} is the new one{closer} moved') == []
+
+
+def test_a_value_of_plain_runs_joined_by_hyphens_is_left_with_a_mark_as_it_is_without_one() -> None:
+    for value in ('rjtw91-smB3-fpa98-wD375-oCYC038', 'rjtw91-smB3-fpa98-wD375-oCYCq038'):
+        assert found(f'use {value} now') == [], value
+        assert found(f'use {value}, now') == [], value
+
+
 @pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
 def test_a_leading_opener_without_its_closer_belongs_to_the_value(opener: str, closer: str) -> None:
     for value in (opener + SECRET[:31], opener + SECRET, f'{opener}{SECRET[:20]}({SECRET[20:30]}'):

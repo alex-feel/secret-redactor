@@ -66,15 +66,19 @@ class Entropy:
     across a parameter boundary (`token_candidates`).
 
     A form is scored without one trailing sentence mark or unbalanced closer, unless that leaves it
-    shorter than `min_length`, and with a leading `[` or `(` only when that bracket is part of the
-    value (`scored_form`). A form passes when it has at least `min_length` characters, holds both a
-    letter and a digit, is not made only of hexadecimal digits, is no digest, uuid or package file
-    name, is not identifier-like (at least three parts joined by one or more of `_`, `-`, `.`, `/`,
-    `\\`, `:` and `@`, each made of letters, digits, or letters followed by digits, as a POSIX or
-    Windows path of plain parts is), is no inert value, and
-    its Shannon entropy is at least `min_bits_per_char` bits per character. A token that a placeholder
-    borders gives no candidate at all, and neither does a token that would hold the `=` of a
-    parameter name that runs through a placeholder (`token_candidates`).
+    shorter than `min_length`, and with the token's leading `[` or `(` when that bracket is part of
+    the value or leaving it out would make the form shorter than `min_length` (`scored_form`). A
+    form passes when it has at least `min_length` characters, holds both a letter and a digit, and
+    its Shannon entropy is at least `min_bits_per_char` bits per character, unless its shape
+    excludes it: made only of hexadecimal digits, a digest, uuid or package file name,
+    identifier-like (at least three parts joined by one or more of `_`, `-`, `.`, `/`, `\\`, `:` and
+    `@`, each made of letters, digits, or letters followed by digits, as a POSIX or Windows path of
+    plain parts is), or an inert value. The shape is judged both on the scored form and on the
+    candidate without the token's leading bracket and without one trailing mark, and either
+    excludes it, so neither a mark or bracket that the scored form keeps for its length nor a
+    leading bracket whose closer comes later in the text makes a harmless shape a finding. A token
+    that a placeholder borders gives no candidate at all, and neither does a token that would hold
+    the `=` of a parameter name that runs through a placeholder (`token_candidates`).
 
     Attributes:
         name: The stage name, `entropy`.
@@ -177,14 +181,22 @@ class Entropy:
         return split is not None and secret_name_kind(self.naming_words, text[slice(*split[0])]) is not None
 
     def _passing(self, view: TextView, token: Interval, start: int, end: int) -> Interval | None:
-        """Return the form of a candidate that the score is taken on, when it passes."""
+        """Return the form of a candidate that the score is taken on, when it passes.
+
+        The shape exclusions read both the scored form and the candidate as given, which leaves out
+        the token's leading bracket, without one trailing mark: a mark or a bracket that the scored
+        form keeps for its length never turns an excluded value into a scored one.
+        """
         text = view.text
+        shape_end = strip_trailing_mark(text, start, end)
+        shape_start = start
         start, end = scored_form(text, token, start, end, min_length=self.min_length)
         if end - start < self.min_length:
             return None
         value = text[start:end]
         if (
-            _excluded(text, start, end)
+            _excluded(text, shape_start, shape_end)
+            or _excluded(text, start, end)
             or not any(character.isalpha() for character in value)
             or not any(character.isdigit() for character in value)
         ):
