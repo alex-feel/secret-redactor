@@ -569,6 +569,7 @@ def test_an_empty_candidate_and_one_made_only_of_the_tail() -> None:
     assert strip_trailing_marks('a', 1, 1) == 1
     assert strip_trailing_marks('see ). next', 4, 6) == 4
     assert strip_trailing_marks('see . next', 4, 5) == 4
+    assert strip_trailing_marks('see a.) next', 6, 7) == 6
 
 
 def test_trailing_mark_end_prefers_the_stripped_form() -> None:
