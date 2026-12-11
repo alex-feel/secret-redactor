@@ -18,10 +18,10 @@ from secret_redactor._intervals import Interval
 from secret_redactor._types import Kind
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._positions import assigned_value
 from secret_redactor.stages._positions import glued_name
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import is_path
 from secret_redactor.stages._text import trailing_mark_end
 
 __all__ = ['DEFAULT_MAX_GAP', 'DEFAULT_MIN_LENGTH', 'NamingValue', 'NamingValues']
