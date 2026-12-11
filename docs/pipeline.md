@@ -85,7 +85,7 @@ So the list order decides between two specific kinds, and you control it. The re
 
 ## Repeated values
 
-When a value found somewhere occurs again elsewhere in the text, the other occurrences are replaced with the same placeholder, even where no stage flagged them. Such a copy region reports empty `stages`. A copy is taken only when it does not overlap a placeholder or another region, when no letter or digit touches it on either side, and when the value has at least `min_repeat_length` characters. Values are processed longest first, so a copy of a longer value is never cut by a copy of a shorter one. [Placeholders](placeholders.md) explains the setting and its default.
+When a value found somewhere occurs again elsewhere in the text, the other occurrences are replaced with the same placeholder, even where no stage flagged them. Such a copy region reports empty `stages`. A copy is taken only when it does not overlap a placeholder or another region, when no letter or digit touches it on either side, and when the value has at least `min_repeat_length` characters. Values are processed longest first, so a copy of a longer value is never cut by a copy of a shorter one. The search for copies reads the text once for all values together, so its time grows with the length of the text whatever the number of values found, as in a long log with a different secret on every line. [Placeholders](placeholders.md) explains the setting and its default.
 
 ## A pipeline under full control
 
