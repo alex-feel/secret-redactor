@@ -178,6 +178,20 @@ class TestWholeValues:
         for text in (f'commit {value} landed', f'see `{value}`', f'({value})', f'fixed in {value}.', f'<{value}>'):
             assert marked(text) == [(value, 'hex id')], text
 
+    @pytest.mark.parametrize('mark', ['.', ',', ';', ':', '!', '?'])
+    @pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']'), ('<', '>'), ('{', '}')])
+    def test_a_bracketed_hex_id_before_a_sentence_mark_is_marked(self, opener: str, closer: str, mark: str) -> None:
+        value = hex_value(40, 40)
+
+        for text in (f'fixed in {opener}{value}{closer}{mark} done', f'fixed in {opener}{value}{closer}{mark}'):
+            assert marked(text) == [(value, 'hex id')], text
+
+    def test_a_hex_id_followed_by_a_closer_it_has_no_opener_for_and_a_mark_is_not_marked(self) -> None:
+        value = hex_value(40, 40)
+
+        for text in (f'fixed in {value}). done', f'fixed in ({value})). done', f'fixed in ({value}]. done'):
+            assert marked(text) == [], text
+
     @pytest.mark.parametrize('length', [31, 33, 39, 41, 63, 65])
     def test_hex_of_another_length_is_not_marked(self, length: int) -> None:
         assert marked(f'see {hex_value(length, length)} here') == []
