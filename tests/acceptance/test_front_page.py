@@ -34,7 +34,8 @@ SCHEME_SWITCHES = ('<picture', '<source', 'prefers-color-scheme', '#gh-light-mod
 """What makes a page choose between images by a color scheme."""
 SVG = '{http://www.w3.org/2000/svg}'
 SVG_ROOT = f'{SVG}svg'
-HEX_COLOR = re.compile(r'#[0-9A-Fa-f]{6}')
+PLATE_FILL = '#F0F1F3'
+"""The light gray of the plate behind the logo, on which its dark lettering reads on every page."""
 READABLE_CONTRAST = 4.5
 """The contrast ratio WCAG 2 asks of text against its background."""
 PLACEMENT = re.compile(r'translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)')
@@ -183,7 +184,7 @@ def test_logo_paints_an_opaque_plate_of_its_own_before_anything_else() -> None:
     assert plate.tag == f'{SVG}rect'
     assert plate in list(root)
     assert (plate.get('x'), plate.get('y'), plate.get('width'), plate.get('height')) == ('0', '0', width, height)
-    assert HEX_COLOR.fullmatch(plate.get('fill', ''))
+    assert plate.get('fill', '').upper() == PLATE_FILL
     assert not {'opacity', 'fill-opacity', 'transform', 'style'} & set(plate.keys())
     assert all(element.tag != f'{SVG}style' for element in root.iter())
     assert b'prefers-color-scheme' not in data

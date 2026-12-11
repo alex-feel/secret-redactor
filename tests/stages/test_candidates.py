@@ -218,6 +218,27 @@ def test_a_token_of_two_parameters_whose_second_names_a_secret_is_a_connection_s
     assert pieces('Host=db;SharedAccessKey=Xy7#mQ2') == [('db', None), ('Xy7#mQ2', None)]
 
 
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('password=Xy7#mQ2;', [('password=Xy7#mQ2', 'Xy7#mQ2')]),
+        (
+            'host=db.example.com pwd=Xy7#mQ2; next',
+            [('host=db.example.com', 'db.example.com'), ('pwd=Xy7#mQ2', 'Xy7#mQ2'), ('next', None)],
+        ),
+        ('user password=Xy7#mQ2;', [('user', None), ('password=Xy7#mQ2', 'Xy7#mQ2')]),
+    ],
+)
+def test_a_password_parameter_of_its_own_token_leaves_the_closing_semicolon_out_of_its_piece_and_its_value(
+    text: str, expected: list[tuple[str, str | None]]
+) -> None:
+    assert pieces(text) == expected
+
+
+def test_any_other_assignment_keeps_the_closing_semicolon_in_its_piece_and_its_value() -> None:
+    assert pieces('NOTE=Xy7#mQ2;') == [('NOTE=Xy7#mQ2;', 'Xy7#mQ2;')]
+
+
 def test_the_naming_words_given_tell_a_parameter_that_names_a_secret() -> None:
     words = NamingWords.builtin().merged(NamingWords(identifiers={'password': ['kennwort']}))
     tokens = list(token_candidates(TextView('Server=db;Kennwort=Xy7#mQ2'), words))

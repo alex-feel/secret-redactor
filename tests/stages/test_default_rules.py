@@ -15,8 +15,13 @@ from secret_redactor.stages import _candidates
 from secret_redactor.stages import _closed_tokens
 from secret_redactor.stages import _connection
 from secret_redactor.stages import _harmless
+from secret_redactor.stages import _inert
+from secret_redactor.stages import _key_blocks
 from secret_redactor.stages import _naming_values
+from secret_redactor.stages import _positions
 from secret_redactor.stages import _setting_names
+from secret_redactor.stages import _text
+from secret_redactor.stages import _urls
 from secret_redactor.stages import auth_headers
 from secret_redactor.stages import default_rules
 from secret_redactor.stages import entropy
@@ -30,14 +35,21 @@ RULE_MODULES = (
     _closed_tokens,
     _connection,
     _harmless,
+    _inert,
+    _key_blocks,
     _naming_values,
+    _positions,
     _setting_names,
+    _text,
+    _urls,
     auth_headers,
     entropy,
     key_values,
     url_credentials,
 )
-"""The modules of the rule stages and their helpers whose patterns run over the text."""
+"""The modules of the rule stages and of the readers they share whose patterns run over the text.
+
+The allowlist lints its own patterns, and the token-shape table has a lint of its own."""
 
 
 RULE_NAMES = ('private-keys', 'token-shapes', 'url-credentials', 'auth-headers', 'key-values', 'keywords', 'entropy')

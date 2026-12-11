@@ -289,6 +289,13 @@ def test_cli_flag_fails(flag: str) -> None:
     assert not view.is_value_shaped(0, len(flag), min_length=1)
 
 
+@pytest.mark.parametrize('value', ['--dry--run', '-verbose-', '--a-=x', '---v', '-9v'])
+def test_dashes_that_join_no_two_letters_make_no_flag(value: str) -> None:
+    view = TextView(value)
+
+    assert view.is_value_shaped(0, len(value), min_length=1)
+
+
 @pytest.mark.parametrize('path', ['/etc/ssl/certs', './build/out.txt', '../shared/lib-1.2', '~/.config/tool_rc'])
 def test_path_fails(path: str) -> None:
     view = TextView(path)
