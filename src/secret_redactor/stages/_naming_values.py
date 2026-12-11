@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 from secret_redactor._intervals import Interval
 from secret_redactor._types import Kind
+from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._positions import assigned_value
 from secret_redactor.stages._positions import glued_name
@@ -109,19 +110,39 @@ def _is_no_value(text: str, start: int, end: int) -> bool:
     return start == end or any(pattern.fullmatch(text, start, end) is not None for pattern in (_WORD, _TRACKER_KEY))
 
 
+def _is_path_value(view: TextView, start: int) -> bool:
+    """Tell whether the value from an offset is a path as a whole (`is_path`), read without its sentence tail.
+
+    The value runs to the shared value end and is read without the punctuation a sentence puts
+    after it, one unbalanced closer and one sentence mark in either order (`strip_trailing_marks`),
+    as in `C:\\Users\\me\\db.txt,` and `(C:\\secrets\\db.txt).`.
+
+    Returns:
+        Whether the value without that tail is a path.
+    """
+    text = view.text
+    return is_path(text, start, strip_trailing_marks(text, start, view.value_end(start)))
+
+
 def _is_drive_colon(view: TextView, at: int) -> bool:
     """Tell whether the `:` at an offset is the drive colon of a Windows path that starts a value, as in `C:\\Users\\me`.
 
     Returns:
         Whether one letter that starts its token, at the start of the text or after whitespace, a
-        quote or a backtick, stands before the `:`, and the value from that letter is a path as a
-        whole (`is_path`).
+        quote or a backtick, with only openers and emphasis marks before it in the token, as in
+        `(C:\\secrets\\db.txt)`, stands before the `:`, and the value from that letter is a path as
+        a whole (`_is_path_value`).
     """
     text = view.text
     start = at - 1
-    if start < 0 or text[at] != ':' or (start > 0 and not (text[start - 1].isspace() or text[start - 1] in _QUOTES)):
+    if start < 0 or text[at] != ':':
         return False
-    return is_path(text, start, view.value_end(start))
+    opener = start
+    while opener > 0 and text[opener - 1] in _OPENING_MARKS:
+        opener -= 1
+    if opener > 0 and not (text[opener - 1].isspace() or text[opener - 1] in _QUOTES):
+        return False
+    return _is_path_value(view, start)
 
 
 def _skip_blanks(text: str, position: int) -> int:
@@ -167,7 +188,8 @@ class NamingValues:
     occurrence gives nothing. After a pair word, such as `creds` or `login`, the password of
     `USER:PASSWORD` or `USER / PASSWORD` is read when it has the shape of a secret; a value that is
     a path as a whole (`is_path`), such as `C:\\Users\\me\\.aws\\credentials`, is no such pair, so
-    its drive colon never splits it into a user and a password.
+    its drive colon never splits it into a user and a password. A path keeps this reading inside
+    brackets and before the punctuation a sentence puts after it, as in `(C:\\secrets\\db.txt).`.
 
     Attributes:
         naming_words: The naming words, pair words and connector words.
@@ -316,7 +338,10 @@ class NamingValues:
         start = _skip_blanks(text, position)
         if start < limit and (text[start] in ':=-' or text[start] == '—'):
             start = _skip_blanks(text, start + 1)
-        if is_path(text, start, view.value_end(start)):
+        path_start = start
+        while path_start < limit and text[path_start] in _OPENING_MARKS:
+            path_start += 1
+        if _is_path_value(view, path_start):
             return None
         user = _PAIR_USER.match(text, start, limit)
         if user is None:

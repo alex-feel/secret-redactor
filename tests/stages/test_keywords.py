@@ -11,8 +11,10 @@ from benchmark import synth
 from secret_redactor import ConfigurationError
 from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
+from secret_redactor import Redactor
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
+from secret_redactor.stages import default_rules
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._text import TextView
@@ -345,6 +347,23 @@ def test_separators_inside_a_url_are_skipped() -> None:
 )
 def test_the_drive_colon_of_a_windows_path_is_no_separator(text: str) -> None:
     assert found(text) == []
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'the password file is C:\\Users\\me\\secrets\\db_password.txt, see the wiki',
+        'the token is in C:\\Users\\me\\AppData\\tool\\token.json, then restart',
+        'the password file (C:\\secrets\\db.txt) moved',
+        'the password file (C:\\secrets\\db.txt).',
+        'the api key sits in [D:/keys/service_key.json].',
+        'creds C:\\Users\\me\\.aws\\credentials, see',
+        'creds (C:\\Users\\me\\.aws\\credentials)',
+    ],
+)
+def test_the_drive_colon_of_a_windows_path_in_punctuation_is_no_separator(text: str) -> None:
+    assert found(text) == []
+    assert Redactor(default_rules()).redact(text) == text
 
 
 def test_a_colon_glued_to_a_longer_name_is_still_a_separator() -> None:
