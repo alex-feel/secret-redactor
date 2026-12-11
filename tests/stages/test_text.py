@@ -13,6 +13,7 @@ from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._marks import strip_trailing_mark
+from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import shannon_entropy
 from secret_redactor.stages._text import split_assignment
@@ -517,6 +518,57 @@ def test_other_trailing_characters_are_kept() -> None:
 
 def test_strip_of_an_empty_range_changes_nothing() -> None:
     assert strip_trailing_mark('a', 1, 1) == 1
+
+
+# The two-character tail: an unbalanced closer and a sentence mark, in either order
+
+
+@pytest.mark.parametrize('tail', [').', '),', '].', '}!', '>?', '.)', ',]'])
+def test_a_closer_and_a_mark_after_a_value_are_both_recognized(tail: str) -> None:
+    text = f'Xy7#mQ2{tail} next'
+
+    assert strip_trailing_marks(text, 0, 9) == 7
+    assert strip_trailing_marks(f'Xy7#mQ2{tail}', 0, 9) == 7
+
+
+@pytest.mark.parametrize('tail', ['.,', '))', ',;', ']]'])
+def test_two_marks_or_two_closers_lose_one_character_only(tail: str) -> None:
+    text = f'Xy7#mQ2{tail} next'
+
+    assert strip_trailing_marks(text, 0, 9) == 8
+
+
+@pytest.mark.parametrize('tail', ['.', ')', ']', ','])
+def test_one_mark_or_one_closer_alone_is_stripped(tail: str) -> None:
+    text = f'Xy7#mQ2{tail} next'
+
+    assert strip_trailing_marks(text, 0, 8) == 7
+
+
+@pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']'), ('{', '}'), ('<', '>')])
+def test_a_balanced_closer_before_a_mark_is_kept(opener: str, closer: str) -> None:
+    text = f'f{opener}x{closer}. next'
+
+    assert strip_trailing_marks(text, 0, 5) == 4
+
+
+def test_a_mark_before_a_balanced_closer_strips_nothing() -> None:
+    text = 'f(x.) next'
+
+    assert strip_trailing_marks(text, 0, 5) == 5
+
+
+@pytest.mark.parametrize('after', ['x', '`', '='])
+def test_no_tail_is_stripped_before_other_characters(after: str) -> None:
+    text = f'Xy7#mQ2).{after}'
+
+    assert strip_trailing_marks(text, 0, 9) == 9
+
+
+def test_an_empty_candidate_and_one_made_only_of_the_tail() -> None:
+    assert strip_trailing_marks('a', 1, 1) == 1
+    assert strip_trailing_marks('see ). next', 4, 6) == 4
+    assert strip_trailing_marks('see . next', 4, 5) == 4
 
 
 def test_trailing_mark_end_prefers_the_stripped_form() -> None:

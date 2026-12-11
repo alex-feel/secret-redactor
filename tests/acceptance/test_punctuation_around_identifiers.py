@@ -18,6 +18,9 @@ TEXTS = (
     'файл (queue/billing/warmup/app_v18.ts теперь основной) переехал',
     'the handler lives in [app/warmup/timeouts_cache_v2.go] for now',
     'the retry loop is slow (see app/warmup/timeouts_cache_v2.go) under load',
+    'see (services/billing/app/warmup/timeouts_cache_v2.go). next',
+    'see [services/billing/app/warmup/timeouts_cache_v2.go], next',
+    'смотри (services/billing/app/warmup/timeouts_cache_v2.go). дальше',
 )
 
 
@@ -37,6 +40,19 @@ def test_a_random_secret_of_31_characters_followed_by_a_comma_is_still_replaced(
 
         assert [text[f.start : f.end] for f in redaction.findings] == [f'{secret},'], secret
         assert redactor.redact(redaction.text) == redaction.text, secret
+
+
+def test_a_random_secret_of_40_characters_in_brackets_before_a_mark_is_still_replaced() -> None:
+    rng = random.Random(SEED)
+    redactor = Redactor(default_rules())
+    for _ in range(20):
+        secret = synth.random_string(rng, synth.ALNUM, 39) + rng.choice(synth.DIGITS)
+        text = f'see ({secret}). next'
+
+        redacted = redactor.redact(text)
+
+        assert redacted == 'see ([redacted secret 1]. next', secret
+        assert redactor.redact(redacted) == redacted, secret
 
 
 @pytest.mark.parametrize('text', TEXTS)

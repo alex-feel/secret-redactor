@@ -195,6 +195,68 @@ def test_a_value_of_plain_runs_joined_by_hyphens_is_left_with_a_mark_as_it_is_wi
         assert found(f'use {value}, now') == [], value
 
 
+CLOSER_AND_MARK_FRAMES = (
+    'see ({}). next',
+    'see ({}), next',
+    'see [{}]. next',
+    'see [{}], next',
+    '(see {}). Next',
+    'it is here {}). Next',
+    '(It is in {}.) Next',
+    'see ({})! Next',
+)
+"""Sentences that put a closer and a sentence mark, in either order, after a value."""
+SHAPED_AT_EVERY_LENGTH = (
+    'app/warmup/timeouts_cache_v2.go',
+    'app/warmup/timeouts_cache_v22.go',
+    'services/warmup/timeouts_cache_v2.go',
+    'services/billing/warmup/caches_v2.go',
+    'INGEST_RETRY_BILLING_SCHEMA_306',
+    'INGEST_RETRY_BILLING_SCHEMA_3061',
+    'INGEST_RETRY_BILLING_SCHEMA_V2_30612',
+    'INGEST_RETRY_BILLING_SCHEMA_V2_LIMIT_306',
+)
+"""A path and a constant name of 31, 32, 36 and 40 characters."""
+RANDOM_40 = synth.random_string(random.Random(20261211), synth.ALNUM, 40)
+"""An unbroken random value of 40 letters and digits."""
+
+
+@pytest.mark.parametrize('value', SHAPED_AT_EVERY_LENGTH)
+@pytest.mark.parametrize('frame', CLOSER_AND_MARK_FRAMES)
+def test_an_identifier_like_value_is_left_before_a_closer_and_a_mark(value: str, frame: str) -> None:
+    assert len(value) in {31, 32, 36, 40}
+
+    assert found(frame.format(value)) == []
+
+
+@pytest.mark.parametrize(
+    ('frame', 'reported'),
+    [
+        ('see ({}). next', '{})'),
+        ('see ({}), next', '{})'),
+        ('see [{}]. next', '{}]'),
+        ('see [{}], next', '{}]'),
+        ('(see {}). Next', '{})'),
+        ('it is here {}). Next', '{})'),
+        ('(It is in {}.) Next', '{}.'),
+        ('see ({})! Next', '{})'),
+    ],
+)
+def test_a_random_value_before_a_closer_and_a_mark_keeps_one_of_them_in_its_finding(frame: str, reported: str) -> None:
+    assert found(frame.format(RANDOM_40)) == [reported.format(RANDOM_40)]
+
+
+@pytest.mark.parametrize('value', ['rjtwq91-smBkd3-fpa98-wD375-oCYC3', 'rjtwq91-smBkd3-fpa98-wDxz375-oCYCq038-k7'])
+@pytest.mark.parametrize('frame', CLOSER_AND_MARK_FRAMES)
+def test_a_value_of_plain_runs_joined_by_hyphens_is_left_before_a_closer_and_a_mark(value: str, frame: str) -> None:
+    assert found(frame.format(value)) == []
+
+
+@pytest.mark.parametrize('prefix', ['', '(set '])
+def test_an_assignment_whose_value_is_identifier_like_before_a_closer_and_a_mark_is_left(prefix: str) -> None:
+    assert found(f'{prefix}CONFIG_PATH=services/billing/app/warmup/timeouts_cache_v2.go). next') == []
+
+
 @pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
 def test_a_leading_opener_without_its_closer_belongs_to_the_value(opener: str, closer: str) -> None:
     for value in (opener + SECRET[:31], opener + SECRET, f'{opener}{SECRET[:20]}({SECRET[20:30]}'):

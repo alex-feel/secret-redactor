@@ -14,12 +14,12 @@ from secret_redactor.stages._candidates import token_candidates
 from secret_redactor.stages._harmless import is_harmless
 from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._marks import strip_trailing_mark
+from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import shannon_entropy
 from secret_redactor.stages._text import split_assignment
-from secret_redactor.stages._text import trailing_mark_end
 
 __all__ = ['Entropy']
 
@@ -57,8 +57,8 @@ class Entropy:
     masked with a long value; otherwise the whole piece, which is the finding when it passes. When
     the name names a secret for `KeyValues` with the stage's naming words, as `DB_PASSWORD` does,
     the finding of a passing whole piece is its value alone, so the setting name stays visible. The
-    whole piece is not scored when the value, without one trailing mark, is excluded by its shape
-    (listed below), so `COMMIT=<commit id>` stays as it is, nor when that value stays below
+    whole piece is not scored when the value, without the punctuation a sentence puts after it, is
+    excluded by its shape (listed below), so `COMMIT=<commit id>` stays as it is, nor when that value stays below
     `min_bits_per_char`, which makes the piece read as an ordinary assignment such as
     `LONG_SETTING_NAME=10`. A piece whose value is empty or made only of `=` signs, as `NAME=` or
     a padded encoding is, is scored without its separator and those signs, and reported whole when
@@ -73,10 +73,11 @@ class Entropy:
     excludes it: made only of hexadecimal digits, a digest, uuid or package file name,
     identifier-like (at least three parts joined by one or more of `_`, `-`, `.`, `/`, `\\`, `:` and
     `@`, each made of letters, digits, or letters followed by digits, as a POSIX or Windows path of
-    plain parts is), or an inert value. The shape is judged both on the scored form and on the
-    candidate without the token's leading bracket and without one trailing mark, and either
-    excludes it, so neither a mark or bracket that the scored form keeps for its length nor a
-    leading bracket whose closer comes later in the text makes a harmless shape a finding. A token
+    plain parts is), or an inert value. The shape is judged on the candidate as given, which leaves
+    out the token's leading bracket, without the punctuation a sentence puts after a value: one
+    unbalanced closer and one sentence mark, in either order (`strip_trailing_marks`). So neither a
+    mark or bracket that the scored form keeps, as the closer of `(VALUE).` is kept, nor a leading
+    bracket whose closer comes later in the text makes a harmless shape a finding. A token
     that a placeholder borders gives no candidate at all, and neither does a token that would hold
     the `=` of a parameter name that runs through a placeholder (`token_candidates`).
 
@@ -163,7 +164,7 @@ class Entropy:
         if value is not None:
             return value
         value_start, value_end = candidate.value
-        value_end = trailing_mark_end(text, value_start, value_end, min_length=1)
+        value_end = strip_trailing_marks(text, value_start, value_end)
         if _excluded(text, value_start, value_end) or shannon_entropy(text[value_start:value_end]) < self.min_bits_per_char:
             return None
         whole = self._passing(view, token, *candidate.piece)
@@ -183,12 +184,12 @@ class Entropy:
     def _passing(self, view: TextView, token: Interval, start: int, end: int) -> Interval | None:
         """Return the form of a candidate that the score is taken on, when it passes.
 
-        The shape exclusions read both the scored form and the candidate as given, which leaves out
-        the token's leading bracket, without one trailing mark: a mark or a bracket that the scored
-        form keeps for its length never turns an excluded value into a scored one.
+        The shape exclusions read the candidate as given, which leaves out the token's leading
+        bracket, without one unbalanced closer and one sentence mark after it: a mark or a bracket
+        that the scored form keeps never turns an excluded value into a scored one.
         """
         text = view.text
-        shape_end = strip_trailing_mark(text, start, end)
+        shape_end = strip_trailing_marks(text, start, end)
         shape_start = start
         start, end = scored_form(text, token, start, end, min_length=self.min_length)
         if end - start < self.min_length:
@@ -196,7 +197,6 @@ class Entropy:
         value = text[start:end]
         if (
             _excluded(text, shape_start, shape_end)
-            or _excluded(text, start, end)
             or not any(character.isalpha() for character in value)
             or not any(character.isdigit() for character in value)
         ):
