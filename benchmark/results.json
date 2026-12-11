@@ -909,16 +909,14 @@
         "partial": 0,
         "missed": 0,
         "negatives": 24,
-        "flagged": 1,
+        "flagged": 0,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 3000,
-        "over_masked_characters": 32,
+        "over_masked_characters": 0,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
-        "flagged_by_stage": {
-          "entropy": 1
-        }
+        "flagged_by_stage": {}
       },
       {
         "category": "naming-word",
@@ -3237,15 +3235,14 @@
         "partial": 0,
         "missed": 0,
         "negatives": 24,
-        "flagged": 4,
+        "flagged": 3,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 3000,
-        "over_masked_characters": 135,
+        "over_masked_characters": 103,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "entropy": 1,
           "newmean": 3
         }
       },
@@ -4410,15 +4407,14 @@
         "partial": 0,
         "missed": 0,
         "negatives": 24,
-        "flagged": 4,
+        "flagged": 3,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 3000,
-        "over_masked_characters": 135,
+        "over_masked_characters": 103,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "entropy": 1,
           "newmean-onnx": 3
         }
       },
@@ -5583,15 +5579,14 @@
         "partial": 0,
         "missed": 0,
         "negatives": 24,
-        "flagged": 4,
+        "flagged": 3,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 3000,
-        "over_masked_characters": 135,
+        "over_masked_characters": 103,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "entropy": 1,
           "newmean": 3
         }
       },

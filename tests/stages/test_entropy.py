@@ -17,6 +17,7 @@ from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages._harmless import is_harmless
+from secret_redactor.stages._text import shannon_entropy
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 
@@ -141,6 +142,141 @@ def test_two_parts_are_not_identifier_like() -> None:
 
 def test_one_join_may_hold_several_backslashes() -> None:
     assert found(r'see build_v2\\release\\\candidate\final now', LENIENT) == []
+
+
+SHAPED_31 = ('app/warmup/timeouts_cache_v2.go', 'INGEST_RETRY_BILLING_SCHEMA_306')
+"""Identifier-like values one character shorter than the default `min_length`."""
+SHAPED_30 = ('app/warmup/timeout_cache_v2.go', 'INGEST_RETRY_BILLING_SCHEMA_36')
+"""Identifier-like values two characters shorter than the default `min_length`."""
+SHAPED_OPENED = (
+    'queue/billing/warmup/app_v18.ts',
+    'queue/billing/warmup/app_v186.ts',
+    'queue/billing/warmup/handlers/app_v18.ts',
+    'INGEST_RETRY_BILLING_SCHEMA_306',
+    'INGEST_RETRY_BILLING_SCHEMA_3061',
+    'INGEST_RETRY_BILLING_SCHEMA_V2_LIMIT_306',
+)
+"""Identifier-like values of 31, 32 and 40 characters."""
+
+
+@pytest.mark.parametrize('value', SHAPED_31)
+@pytest.mark.parametrize('mark', [',', ';', ':', '!', '?', ')', '.'])
+def test_an_identifier_like_value_is_left_with_a_mark_the_scored_form_keeps(value: str, mark: str) -> None:
+    assert found(f'the bug is in {value}{mark} around the retry loop') == []
+    assert found(f'the bug is in {value}{mark}') == []
+
+
+@pytest.mark.parametrize('value', SHAPED_31 + SHAPED_30)
+@pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
+def test_an_identifier_like_value_is_left_inside_brackets_the_scored_form_keeps(value: str, opener: str, closer: str) -> None:
+    assert found(f'the file {opener}{value}{closer} moved') == []
+    assert found(f'the file {opener}{value}{closer}') == []
+    assert found(f'the file {opener}see {value}{closer} moved') == []
+
+
+@pytest.mark.parametrize('value', SHAPED_OPENED)
+@pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
+def test_an_identifier_like_value_is_left_after_a_bracket_whose_closer_comes_later(
+    value: str, opener: str, closer: str
+) -> None:
+    assert found(f'the file {opener}{value} is the new one{closer} moved') == []
+
+
+@pytest.mark.parametrize(
+    'value', [str(uuid.UUID(int=0x1234567890ABCDEF1234567890ABCDEF)), 'secret_redactor-0.1.0-py3-none-any.whl']
+)
+@pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
+def test_a_harmless_shape_is_left_after_a_bracket_whose_closer_comes_later(value: str, opener: str, closer: str) -> None:
+    assert found(f'the file {opener}{value} is the new one{closer} moved') == []
+
+
+def test_a_value_of_plain_runs_joined_by_hyphens_is_left_with_a_mark_as_it_is_without_one() -> None:
+    for value in ('rjtw91-smB3-fpa98-wD375-oCYC038', 'rjtw91-smB3-fpa98-wD375-oCYCq038'):
+        assert found(f'use {value} now') == [], value
+        assert found(f'use {value}, now') == [], value
+
+
+CLOSER_AND_MARK_FRAMES = (
+    'see ({}). next',
+    'see ({}), next',
+    'see [{}]. next',
+    'see [{}], next',
+    '(see {}). Next',
+    'it is here {}). Next',
+    '(It is in {}.) Next',
+    'see ({})! Next',
+)
+"""Sentences that put a closer and a sentence mark, in either order, after a value."""
+SHAPED_AT_EVERY_LENGTH = (
+    'app/warmup/timeouts_cache_v2.go',
+    'app/warmup/timeouts_cache_v22.go',
+    'services/warmup/timeouts_cache_v2.go',
+    'services/billing/warmup/caches_v2.go',
+    'INGEST_RETRY_BILLING_SCHEMA_306',
+    'INGEST_RETRY_BILLING_SCHEMA_3061',
+    'INGEST_RETRY_BILLING_SCHEMA_V2_30612',
+    'INGEST_RETRY_BILLING_SCHEMA_V2_LIMIT_306',
+)
+"""A path and a constant name of 31, 32, 36 and 40 characters."""
+RANDOM_40 = synth.random_string(random.Random(20261211), synth.ALNUM, 40)
+"""An unbroken random value of 40 letters and digits."""
+
+
+@pytest.mark.parametrize('value', SHAPED_AT_EVERY_LENGTH)
+@pytest.mark.parametrize('frame', CLOSER_AND_MARK_FRAMES)
+def test_an_identifier_like_value_is_left_before_a_closer_and_a_mark(value: str, frame: str) -> None:
+    assert len(value) in {31, 32, 36, 40}
+
+    assert found(frame.format(value)) == []
+
+
+@pytest.mark.parametrize(
+    ('frame', 'reported'),
+    [
+        ('see ({}). next', '{})'),
+        ('see ({}), next', '{})'),
+        ('see [{}]. next', '{}]'),
+        ('see [{}], next', '{}]'),
+        ('(see {}). Next', '{})'),
+        ('it is here {}). Next', '{})'),
+        ('(It is in {}.) Next', '{}.'),
+        ('see ({})! Next', '{})'),
+    ],
+)
+def test_a_random_value_before_a_closer_and_a_mark_keeps_one_of_them_in_its_finding(frame: str, reported: str) -> None:
+    assert found(frame.format(RANDOM_40)) == [reported.format(RANDOM_40)]
+
+
+@pytest.mark.parametrize('value', ['rjtwq91-smBkd3-fpa98-wD375-oCYC3', 'rjtwq91-smBkd3-fpa98-wDxz375-oCYCq038-k7'])
+@pytest.mark.parametrize('frame', CLOSER_AND_MARK_FRAMES)
+def test_a_value_of_plain_runs_joined_by_hyphens_is_left_before_a_closer_and_a_mark(value: str, frame: str) -> None:
+    assert found(frame.format(value)) == []
+
+
+@pytest.mark.parametrize('prefix', ['', '(set '])
+def test_an_assignment_whose_value_is_identifier_like_before_a_closer_and_a_mark_is_left(prefix: str) -> None:
+    assert found(f'{prefix}CONFIG_PATH=services/billing/app/warmup/timeouts_cache_v2.go). next') == []
+
+
+UNDER_THE_THRESHOLD = 'aB3dE5gH7jK9mN1pa'
+"""Seventeen letters and digits, one of them twice: under the default score alone, above it with a closer added."""
+
+
+@pytest.mark.parametrize('frame', ['set {} now', *CLOSER_AND_MARK_FRAMES])
+def test_an_assignment_whose_value_scores_under_the_threshold_is_left_before_a_closer_and_a_mark(frame: str) -> None:
+    assert shannon_entropy(UNDER_THE_THRESHOLD) < Entropy().min_bits_per_char < shannon_entropy(UNDER_THE_THRESHOLD + ')')
+
+    assert found(frame.format(f'SERVICE_BUILD_LABEL={UNDER_THE_THRESHOLD}')) == []
+
+
+@pytest.mark.parametrize(
+    ('frame', 'reported'),
+    [('set {} now', '{}'), ('see ({}). next', '{})'), ('see [{}], next', '{}]'), ('(It is in {}.) Next', '{}.')],
+)
+def test_an_assignment_whose_value_passes_the_threshold_is_found_before_a_closer_and_a_mark(frame: str, reported: str) -> None:
+    assignment = 'SERVICE_BUILD_LABEL=aB3dE5gH7jK9mN1pQ'
+
+    assert found(frame.format(assignment)) == [reported.format(assignment)]
 
 
 @pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])

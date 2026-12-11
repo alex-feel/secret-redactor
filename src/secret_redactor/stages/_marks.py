@@ -1,11 +1,16 @@
-"""The trailing sentence mark or unbalanced closer that the rules leave out of what they read.
+"""The punctuation a sentence puts after a value, which the rules leave out of what they read.
 
 A value typed in a sentence is often followed by a period, a comma or the closer of a bracket that
-opened before it, as in `(see VALUE).`. The rules read such a value without that one character, so
-punctuation around a secret neither hides it nor goes into its placeholder.
+opened before it, as in `see VALUE.` or `(see VALUE)`. A stage that reports a value leaves out one
+such character (`strip_trailing_mark`), so that punctuation neither hides the value nor goes into
+its placeholder. A sentence may also put two characters after a value, a closer and a mark, as in
+`(see VALUE).`: a stage that reports the value still leaves out one character, so the mark stays out
+and the closer goes into the placeholder, as in `(see [redacted secret 1].`. Where no reported span
+is decided, as when a rule judges the shape of a value or tests whether a host ends a URL,
+`strip_trailing_marks` recognizes that two-character tail.
 """
 
-__all__ = ['SENTENCE_MARKS', 'strip_trailing_mark']
+__all__ = ['SENTENCE_MARKS', 'strip_trailing_mark', 'strip_trailing_marks']
 
 SENTENCE_MARKS = frozenset('.,;:!?')
 """The marks that may end a sentence or a clause right after a value."""
@@ -32,6 +37,41 @@ def strip_trailing_mark(text: str, start: int, end: int) -> int:
     last = text[end - 1]
     if last in SENTENCE_MARKS:
         return end - 1
-    if (opener := _OPENERS.get(last)) is not None and text.count(opener, start, end) < text.count(last, start, end):
+    if _unbalanced_closer(text, start, end - 1):
         return end - 1
     return end
+
+
+def strip_trailing_marks(text: str, start: int, end: int) -> int:
+    """Return the end of a candidate without one unbalanced closer and one sentence mark after it, in either order.
+
+    It strips what `strip_trailing_mark` strips, and then the character before that when it is of
+    the other kind: an unbalanced closer before a stripped sentence mark, as in `VALUE).`, or a
+    sentence mark before a stripped closer, as in `VALUE.)`. Two marks, as in `VALUE.,`, and two
+    closers, as in `VALUE))`, lose one character only, and a balanced closer stays, as in `f(x).`.
+    The end it returns recognizes the tail and decides no reported span.
+
+    Args:
+        text: The text holding the candidate.
+        start: The offset of the candidate's first character.
+        end: The offset just past the candidate.
+
+    Returns:
+        The end without that tail: `end`, `end - 1` or `end - 2`.
+    """
+    stripped = strip_trailing_mark(text, start, end)
+    if stripped in {end, start}:
+        return stripped
+    if text[stripped] in SENTENCE_MARKS:
+        return stripped - 1 if _unbalanced_closer(text, start, stripped - 1) else stripped
+    return stripped - 1 if text[stripped - 1] in SENTENCE_MARKS else stripped
+
+
+def _unbalanced_closer(text: str, start: int, at: int) -> bool:
+    """Tell whether the character at `at` is a closer with fewer matching openers than closers from `start` through it.
+
+    Returns:
+        Whether the character is an unbalanced closer.
+    """
+    opener = _OPENERS.get(text[at])
+    return opener is not None and text.count(opener, start, at + 1) < text.count(text[at], start, at + 1)

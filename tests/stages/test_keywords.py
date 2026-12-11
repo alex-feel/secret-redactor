@@ -132,6 +132,11 @@ def test_one_trailing_sentence_mark_of_an_unquoted_token_is_stripped() -> None:
     assert found(f'the password is {VALUE}), see') == [(f'{VALUE})', Kind.PASSWORD)]
 
 
+@pytest.mark.parametrize('text', ['(the password is {}). next', '(creds admin:{}). next', '(login admin / {}). next'])
+def test_a_closer_before_a_sentence_mark_goes_into_the_finding(text: str) -> None:
+    assert found(text.format(VALUE)) == [(f'{VALUE})', Kind.PASSWORD)]
+
+
 @pytest.mark.parametrize(
     'text',
     [

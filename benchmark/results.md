@@ -10,11 +10,11 @@ This page is rendered from `results.json` by `python -m benchmark run --write`. 
 
 | Configuration | Cases | Caught | Fully masked | Partial | Missed | Flagged | Leak % | Over-masking % | Second-pass changes | Placeholders reported |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| rules | 2000 | 1220 | 1214 | 0 | 255 | 18 | 2.48 | 0.06 | 0 | 0 |
+| rules | 2000 | 1220 | 1214 | 0 | 255 | 17 | 2.48 | 0.05 | 0 | 0 |
 | model | 2000 | 1146 | 986 | 175 | 154 | 50 | 2.88 | 2.13 | 19 | 0 |
-| default | 2000 | 1397 | 1396 | 2 | 76 | 36 | 0.73 | 0.28 | 6 | 0 |
-| default-onnx | 2000 | 1397 | 1396 | 2 | 76 | 36 | 0.73 | 0.28 | 6 | 0 |
-| default-password-shapes | 2000 | 1470 | 1466 | 4 | 1 | 64 | 0.03 | 0.40 | 7 | 0 |
+| default | 2000 | 1397 | 1396 | 2 | 76 | 35 | 0.73 | 0.27 | 6 | 0 |
+| default-onnx | 2000 | 1397 | 1396 | 2 | 76 | 35 | 0.73 | 0.27 | 6 | 0 |
+| default-password-shapes | 2000 | 1470 | 1466 | 4 | 1 | 63 | 0.03 | 0.39 | 7 | 0 |
 
 ## rules
 
@@ -39,7 +39,7 @@ Runs the built-in rule stages of `default_rules()` alone.
 | private-key | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
 | long-message | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.01 | 0 | 0 |
 | chat | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
-| identifier | 70 | 0 | 0 | 0 | 0 | 1 | 0.00 | 0.52 | 0 | 0 |
+| identifier | 70 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
 | naming-word | 105 | 0 | 0 | 0 | 0 | 14 | 0.00 | 1.75 | 0 | 0 |
 | documentation | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
 | must-stay | 105 | 0 | 0 | 0 | 0 | 3 | 0.00 | 0.27 | 0 | 0 |
@@ -51,14 +51,14 @@ Runs the built-in rule stages of `default_rules()` alone.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ru | 670 | 396 | 395 | 0 | 99 | 3 | 3.03 | 0.04 | 0 | 0 |
 | en | 665 | 417 | 415 | 0 | 73 | 7 | 2.27 | 0.05 | 0 | 0 |
-| mixed | 665 | 407 | 404 | 0 | 83 | 8 | 2.18 | 0.07 | 0 | 0 |
+| mixed | 665 | 407 | 404 | 0 | 83 | 7 | 2.18 | 0.05 | 0 | 0 |
 
 ### rules: flagged negative cases by stage
 
 | Category | Negatives | Flagged | Flagged by stage |
 | --- | --- | --- | --- |
 | chat | 105 | 0 | none |
-| identifier | 70 | 1 | entropy 1 |
+| identifier | 70 | 0 | none |
 | naming-word | 105 | 14 | key-values 11, keywords 5, url-credentials 8 |
 | documentation | 105 | 0 | none |
 | must-stay | 105 | 3 | keywords 3 |
@@ -135,7 +135,7 @@ Runs the default pipeline: `default_steps` around the default model.
 | private-key | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.08 | 1 | 0 |
 | long-message | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.03 | 0 | 0 |
 | chat | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
-| identifier | 70 | 0 | 0 | 0 | 0 | 12 | 0.00 | 5.95 | 0 | 0 |
+| identifier | 70 | 0 | 0 | 0 | 0 | 11 | 0.00 | 5.44 | 0 | 0 |
 | naming-word | 105 | 0 | 0 | 0 | 0 | 14 | 0.00 | 2.00 | 0 | 0 |
 | documentation | 105 | 0 | 0 | 0 | 0 | 1 | 0.00 | 0.07 | 0 | 0 |
 | must-stay | 105 | 0 | 0 | 0 | 0 | 3 | 0.00 | 0.27 | 0 | 0 |
@@ -147,14 +147,14 @@ Runs the default pipeline: `default_steps` around the default model.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ru | 670 | 472 | 472 | 0 | 23 | 9 | 0.66 | 0.25 | 1 | 0 |
 | en | 665 | 468 | 468 | 1 | 21 | 15 | 0.73 | 0.34 | 1 | 0 |
-| mixed | 665 | 457 | 456 | 1 | 32 | 12 | 0.79 | 0.25 | 4 | 0 |
+| mixed | 665 | 457 | 456 | 1 | 32 | 11 | 0.79 | 0.24 | 4 | 0 |
 
 ### default: flagged negative cases by stage
 
 | Category | Negatives | Flagged | Flagged by stage |
 | --- | --- | --- | --- |
 | chat | 105 | 0 | none |
-| identifier | 70 | 12 | entropy 1, newmean 11 |
+| identifier | 70 | 11 | newmean 11 |
 | naming-word | 105 | 14 | key-values 11, keywords 5, newmean 5, url-credentials 8 |
 | documentation | 105 | 1 | newmean 1 |
 | must-stay | 105 | 3 | keywords 3 |
@@ -183,7 +183,7 @@ Runs the default steps around the ONNX route of the default model.
 | private-key | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.08 | 1 | 0 |
 | long-message | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.03 | 0 | 0 |
 | chat | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
-| identifier | 70 | 0 | 0 | 0 | 0 | 12 | 0.00 | 5.95 | 0 | 0 |
+| identifier | 70 | 0 | 0 | 0 | 0 | 11 | 0.00 | 5.44 | 0 | 0 |
 | naming-word | 105 | 0 | 0 | 0 | 0 | 14 | 0.00 | 2.00 | 0 | 0 |
 | documentation | 105 | 0 | 0 | 0 | 0 | 1 | 0.00 | 0.07 | 0 | 0 |
 | must-stay | 105 | 0 | 0 | 0 | 0 | 3 | 0.00 | 0.27 | 0 | 0 |
@@ -195,14 +195,14 @@ Runs the default steps around the ONNX route of the default model.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ru | 670 | 472 | 472 | 0 | 23 | 9 | 0.66 | 0.25 | 1 | 0 |
 | en | 665 | 468 | 468 | 1 | 21 | 15 | 0.73 | 0.34 | 1 | 0 |
-| mixed | 665 | 457 | 456 | 1 | 32 | 12 | 0.79 | 0.25 | 4 | 0 |
+| mixed | 665 | 457 | 456 | 1 | 32 | 11 | 0.79 | 0.24 | 4 | 0 |
 
 ### default-onnx: flagged negative cases by stage
 
 | Category | Negatives | Flagged | Flagged by stage |
 | --- | --- | --- | --- |
 | chat | 105 | 0 | none |
-| identifier | 70 | 12 | entropy 1, newmean-onnx 11 |
+| identifier | 70 | 11 | newmean-onnx 11 |
 | naming-word | 105 | 14 | key-values 11, keywords 5, newmean-onnx 5, url-credentials 8 |
 | documentation | 105 | 1 | newmean-onnx 1 |
 | must-stay | 105 | 3 | keywords 3 |
@@ -231,7 +231,7 @@ Runs the default steps followed by the opt-in `PasswordShapes` stage.
 | private-key | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.08 | 1 | 0 |
 | long-message | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.03 | 0 | 0 |
 | chat | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
-| identifier | 70 | 0 | 0 | 0 | 0 | 12 | 0.00 | 5.95 | 0 | 0 |
+| identifier | 70 | 0 | 0 | 0 | 0 | 11 | 0.00 | 5.44 | 0 | 0 |
 | naming-word | 105 | 0 | 0 | 0 | 0 | 14 | 0.00 | 2.00 | 0 | 0 |
 | documentation | 105 | 0 | 0 | 0 | 0 | 1 | 0.00 | 0.07 | 0 | 0 |
 | must-stay | 105 | 0 | 0 | 0 | 0 | 3 | 0.00 | 0.27 | 0 | 0 |
@@ -243,14 +243,14 @@ Runs the default steps followed by the opt-in `PasswordShapes` stage.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ru | 670 | 494 | 494 | 1 | 0 | 18 | 0.01 | 0.37 | 1 | 0 |
 | en | 665 | 488 | 487 | 2 | 0 | 25 | 0.03 | 0.51 | 1 | 0 |
-| mixed | 665 | 488 | 485 | 1 | 1 | 21 | 0.04 | 0.34 | 5 | 0 |
+| mixed | 665 | 488 | 485 | 1 | 1 | 20 | 0.04 | 0.32 | 5 | 0 |
 
 ### default-password-shapes: flagged negative cases by stage
 
 | Category | Negatives | Flagged | Flagged by stage |
 | --- | --- | --- | --- |
 | chat | 105 | 0 | none |
-| identifier | 70 | 12 | entropy 1, newmean 11 |
+| identifier | 70 | 11 | newmean 11 |
 | naming-word | 105 | 14 | key-values 11, keywords 5, newmean 5, url-credentials 8 |
 | documentation | 105 | 1 | newmean 1 |
 | must-stay | 105 | 3 | keywords 3 |
