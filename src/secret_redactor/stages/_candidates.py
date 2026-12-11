@@ -87,10 +87,11 @@ class Candidate:
 
     Attributes:
         piece: The piece: a token, the end of a link label, or text around link syntax.
-        value: The non-empty part after the first `=`, `:` or `:=` when an identifier-like name
-            stands before it, otherwise `None`.
-        empty_value: Whether the piece is such a name and its separator with nothing after them,
-            as `NAME=` is. A parameter value of a connection string is a value already, so it never is.
+        value: The part after the first `=`, `:` or `:=` when an identifier-like name stands
+            before it and that part is not empty, otherwise `None`.
+        empty_value: Whether the piece is such a name and its separator with nothing after them but
+            `=` signs and one trailing sentence mark or unbalanced closer, as `NAME=`, `Pwd=;` and
+            `QUJD==` are. A parameter value of a connection string is a value already, so it never is.
     """
 
     piece: Interval
@@ -227,7 +228,9 @@ def _candidate(text: str, start: int, end: int) -> Candidate:
 
     A connection-string password parameter, as `password=` is in the libpq form or alone, ends its
     value where a connection-string value ends: the `;` that closes the string is no part of the
-    value or of the piece.
+    value or of the piece. A value that holds nothing but `=` signs, not counting one trailing
+    sentence mark or unbalanced closer, is empty, as the value of `NAME=`, `Pwd=;` and the padded
+    encoding `QUJD==` is: the piece is a name and its separator, or an encoded body and its padding.
 
     Returns:
         The candidate.
@@ -236,11 +239,11 @@ def _candidate(text: str, start: int, end: int) -> Candidate:
     if split is None:
         return Candidate((start, end), None, empty_value=False)
     value_start, value_end = split[1]
-    if value_start == value_end:
-        return Candidate((start, end), None, empty_value=True)
     if PASSWORD_PARAMETER.match(text, split[0][0], value_start) is not None:
         value_end = closing_semicolon_end(text, value_start, value_end)
         end = min(end, value_end)
+    if not text[value_start : strip_trailing_mark(text, value_start, value_end)].strip('='):
+        return Candidate((start, end), None, empty_value=True)
     return Candidate((start, end), (value_start, value_end), empty_value=False)
 
 

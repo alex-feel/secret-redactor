@@ -338,6 +338,26 @@ def test_a_piece_that_is_a_name_and_its_separator_alone_has_an_empty_value() -> 
     ]
 
 
+def test_a_value_made_only_of_equals_signs_is_an_empty_value() -> None:
+    assert empty_values('NAME== Body1== Body2=== a=b= x==y') == [
+        ('NAME==', True),
+        ('Body1==', True),
+        ('Body2===', True),
+        ('a=b=', False),
+        ('x==y', False),
+    ]
+    assert pieces('Body1==') == [('Body1==', None)]
+
+
+@pytest.mark.parametrize(
+    ('text', 'piece'),
+    [('Pwd=;', 'Pwd='), ('Uid=sa; Pwd=;', 'Pwd='), ('set Pwd=; then', 'Pwd='), ('password=; x', 'password=')],
+)
+def test_a_password_parameter_whose_closing_semicolon_leaves_nothing_is_an_empty_value(text: str, piece: str) -> None:
+    assert (piece, True) in empty_values(text)
+    assert (piece, None) in pieces(text)
+
+
 def test_a_parameter_value_of_a_connection_string_is_never_an_empty_assignment() -> None:
     assert empty_values('Server=db.example.com;Database=orders;Pwd=Abc12xyz=;') == [
         ('db.example.com', False),
@@ -377,7 +397,7 @@ def test_the_candidate_scan_finishes_on_a_megabyte_of_repetition(unit: str) -> N
     assert sum(len(token.pieces) for token in tokens) <= len(text)
 
 
-UNITS = ['a', 'b', '1', '[', ']', '(', ')', '](', ' ', '\n', '=', ':', 'x://', PLACEHOLDER]
+UNITS = ['a', 'b', '1', '[', ']', '(', ')', '](', ' ', '\n', '=', ':', ';', 'pwd=', 'x://', PLACEHOLDER]
 hostile_texts = st.lists(st.sampled_from(UNITS), max_size=30).map(''.join)
 
 
