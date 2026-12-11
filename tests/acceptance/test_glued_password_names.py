@@ -74,6 +74,46 @@ def test_a_harmless_value_under_a_glued_name_stays_as_written(text: str) -> None
 @pytest.mark.parametrize(
     ('text', 'value'),
     [
+        ('sets showpassword: false.', 'false.'),
+        ('sets showpassword: false, then restarts', 'false,'),
+        ('sets showpassword: false!', 'false!'),
+        ('sets showpassword: false; then restarts', 'false;'),
+        ('(sets showpassword: false)', 'false)'),
+        ('sets changepassword=required.', 'required.'),
+        ('sets changepassword=required, then logs out', 'required,'),
+        ('sets changepassword=required!', 'required!'),
+        ('sets changepassword=required; then logs out', 'required;'),
+        ('(sets changepassword=required)', 'required)'),
+        ('the password: required.', 'required.'),
+    ],
+)
+def test_a_plain_value_with_a_glued_sentence_mark_under_a_glued_name_is_replaced_with_its_mark(text: str, value: str) -> None:
+    redactor = Redactor(default_rules())
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert [(text[f.start : f.end], f.kind) for f in redaction.findings] == [(value, Kind.PASSWORD)]
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize('text', ['sets nopassword=true.', 'sets showpassword: false', 'sets changepassword=required'])
+def test_a_bare_plain_value_or_one_too_short_with_its_mark_stays_as_written(text: str) -> None:
+    assert Redactor(default_rules()).redact(text) == text
+
+
+@pytest.mark.parametrize('name', ['showpassword', 'show_password', 'showPassword', 'password'])
+def test_a_separated_name_gives_the_same_sentence_final_outcome_as_the_glued_one(name: str) -> None:
+    text = f'sets {name}: false.'
+
+    redaction = Redactor(default_rules()).redact_with_findings(text)
+
+    assert [(text[f.start : f.end], f.kind) for f in redaction.findings] == [('false.', Kind.PASSWORD)]
+    assert redaction.text == f'sets {name}: [redacted password 1]'
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
         ('autopassword=disabled-2024', 'disabled-2024'),
         ('forgotpassword: sent-on-2024-05-01', 'sent-on-2024-05-01'),
         ('lastpassword=changed_2024_05', 'changed_2024_05'),
