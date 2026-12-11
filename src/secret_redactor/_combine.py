@@ -2,7 +2,8 @@
 
 A pipeline is a list of steps. A step is a stage, or a combinator over a step: `veto` cuts the
 regions of a stage out of a step's findings, `confirm` keeps the findings of a step that a stage
-agrees with, and `widen` grows the findings of a step to the token components they touch. Listing
+agrees with, and `widen` grows the findings of a step to the token components they share a
+character with. Listing
 steps means union.
 
 One call protects the placeholders already in the text, runs each distinct stage once, clips every
@@ -258,9 +259,11 @@ def confirm(step: Step, *, by: Stage) -> Combined:
 
 
 def widen(step: Step) -> Combined:
-    """Grow each finding of a step to the token components it touches.
+    """Grow each finding of a step to the token components it shares at least one character with.
 
-    A token is a run of characters other than whitespace, backticks and quotes. A URL splits into its
+    A component that only borders a finding, across a separator such as `:`, `=` or `@`, is not
+    taken, so `:p4ss` in `admin:p4ss` stays `:p4ss`. A token is a run of characters other than
+    whitespace, backticks and quotes. A URL splits into its
     parts, Markdown link syntax into label and target, and an assignment into name and value, so a
     finding grows to the whole value it covers part of and never swallows the name the value belongs
     to. A value that is a token of its own, as in `NAME: VALUE`, splits again when it opens with a

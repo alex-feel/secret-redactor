@@ -433,7 +433,7 @@ def token_components(view: TextView) -> list[Interval]:
     (`parameter_boundaries`), text that opens with no such name, as the host and port of a Redis
     client string or the end of a braced ODBC value does, splits there too, and the argument of
     `curl -u` splits into user and password. The separators between components belong to none, so
-    growing a finding to the components it touches never swallows the name of the assignment or
+    growing a finding to the components it shares a character with never swallows the name of the assignment or
     parameter it belongs to. Inside one token, the value of an assignment is split at no further
     `=`: a password may hold one, and a finding on part of such a value has to grow to all of it, so
     in `a=b=c` the components are `a` and `b=c`. A value that is a token of its own, as in `NAME = VALUE`

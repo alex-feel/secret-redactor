@@ -57,7 +57,7 @@ A finding of `step` is kept when at least one span of `by` shares a character wi
 
 ## `widen(step)`
 
-Each finding of `step` grows to the token components it touches. A token is a maximal run of characters other than whitespace, backticks and quotes; all other punctuation stays inside the token, because generated passwords contain it. Structured tokens are split before widening, and growth stops at the component:
+Each finding of `step` grows to the token components it shares at least one character with. A component that only borders the finding, across a separator such as `:`, `=` or `@`, is not taken: a finding `:p4ss` in `curl -u admin:p4ss` stays `:p4ss` and leaves `admin` alone. A token is a maximal run of characters other than whitespace, backticks and quotes; all other punctuation stays inside the token, because generated passwords contain it. Structured tokens are split before widening, and growth stops at the component:
 
 - a URL splits into scheme, user, password, host, port, each path segment, each query or fragment name and value;
 - Markdown link syntax `[label](target)` splits into label and target;
@@ -157,7 +157,7 @@ if __name__ == '__main__':
 What each step does:
 
 - `AcmeKeys` is a stage of your own: a `name` and a `detect` method that returns spans of the text it was given. The key format is made up for the example and belongs to no real provider. The stage is the first step, so when it and a later step name different specific kinds for one value, its kind wins. [Writing a stage](stages.md) describes the contract a stage keeps.
-- `veto(widen(base), by=Allowlist())` takes the default model's findings, grows each to the token components it touches, and cuts out the harmless shapes the allowlist marks, such as commit ids and the hosts and paths of URLs. The veto changes only this step, so it never removes what the custom stage or a rule stage finds.
+- `veto(widen(base), by=Allowlist())` takes the default model's findings, grows each to the token components it shares a character with, and cuts out the harmless shapes the allowlist marks, such as commit ids and the hosts and paths of URLs. The veto changes only this step, so it never removes what the custom stage or a rule stage finds.
 - `confirm(second, by=base)` keeps a finding of the second model only where the default model finds at least one of its characters too. The default model appears twice in the list and still runs once per call.
 - `*default_rules()` adds the built-in rule stages, each a step of its own.
 

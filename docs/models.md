@@ -116,7 +116,7 @@ The edges of a span can still differ, because newmean-pii adjusts spans in its n
 
 With the package's whole-word widening and emoji exclusion turned off, the two routes returned identical spans on every generated text compared. In the emoji and combining-mark texts that still differed, the ONNX span ended inside a grapheme cluster, before a combining mark or between an emoji and its modifier, and the package's span ran on to the end of that cluster. The comparison ran on one platform with the CPU execution provider, and every text in it fit in one window, so it says nothing about how the routes join the windows of a long text. Read the list above as the kinds of difference to expect, not as an exact list.
 
-In this comparison, [`widen`](pipeline.md#widenstep) removed these differences. It grows each finding to the whole token around it, and wrapped in it the two routes reported the same findings on every text compared, the three shapes above included. The test suite checks this on the same runs.
+In this comparison, [`widen`](pipeline.md#widenstep) removed these differences. It grows each finding to the token components it shares a character with, and wrapped in it the two routes reported the same findings on every text compared, the three shapes above included. The test suite checks this on the same runs.
 
 ### Your own ONNX model
 
