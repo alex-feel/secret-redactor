@@ -68,6 +68,10 @@ _WHOLE_VALUES = ((HEX_ID, HEX), (DIGEST, DIGEST_KIND), (UUID, UUID_KIND), (PACKA
 
 _OPENERS = '<{'
 """The brackets a piece may open with besides `[` and `(`, which the Markdown split already sets aside."""
+_CLOSER_OF = {'(': ')', '[': ']', '<': '>', '{': '}'}
+"""The closer of each bracket a piece may open with."""
+_SENTENCE_MARKS = frozenset('.,;:!?')
+"""The marks that may follow the closer of a bracketed whole value."""
 
 _REFERENCE_DEFINITION = re.compile(
     r'^[ \t]{0,3}\[[^\]\n]+\]:[ \t]+(?P<target>[^\s`"\']+)'
@@ -351,18 +355,31 @@ def _whole_values(view: TextView) -> Iterator[tuple[Interval, str]]:
 
     A piece is a token split at Markdown link syntax, without the `[` or `(` it opens with; one
     more opening `<` or `{` is set aside, and the piece is tested without one trailing sentence mark
-    or unbalanced closer first, then whole.
+    or unbalanced closer first, then whole. When an opener was set aside and the piece ends in its
+    closer and one sentence mark, as `(id).` does, the piece is also tested without both.
     """
     text = view.text
     for token_start, token_end in view.tokens:
         for start, end in split_markdown(text, token_start, token_end):
             if text[start] in _OPENERS:
                 start += 1
-            for form_end in dict.fromkeys((strip_trailing_mark(text, start, end), end)):
+            for form_end in dict.fromkeys((strip_trailing_mark(text, start, end), _closed_end(text, start, end), end)):
                 kind = _whole_value_kind(text, start, form_end)
                 if kind is not None:
                     yield (start, form_end), kind
                     break
+
+
+def _closed_end(text: str, start: int, end: int) -> int:
+    """Return where a piece ends without the closer of the opener before it and one sentence mark after that closer.
+
+    Returns:
+        The end before the closer, or `end` when the piece does not end that way.
+    """
+    closer = _CLOSER_OF.get(text[start - 1]) if start > 0 else None
+    if closer is None or end - start < 3 or text[end - 1] not in _SENTENCE_MARKS or text[end - 2] != closer:
+        return end
+    return end - 2 if strip_trailing_mark(text, start, end) == end - 1 else end
 
 
 def _whole_value_kind(text: str, start: int, end: int) -> str | None:
