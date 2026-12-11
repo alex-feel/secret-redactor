@@ -301,6 +301,20 @@ class TestProviderPrefixes:
     def test_a_bare_prefix_ends_at_whitespace_a_backtick_or_a_quote(self, text: str) -> None:
         assert marked(text) == [('ghp_', 'provider prefix')]
 
+    @pytest.mark.parametrize(
+        ('text', 'expected'),
+        [
+            ('see (ghp_...)', 'ghp_...'),
+            ('see [ghp_...]', 'ghp_...'),
+            ('see {ghp_...}', 'ghp_...'),
+            ('see <ghp_...>', 'ghp_...'),
+            ('tokens look like (ghp_ ...)', 'ghp_'),
+            ('see x(ghp_...)', 'ghp_...'),
+        ],
+    )
+    def test_a_bare_prefix_right_after_an_opening_bracket_is_marked(self, text: str, expected: str) -> None:
+        assert marked(text) == [(expected, 'provider prefix')]
+
     def test_a_bare_prefix_before_any_other_character_is_not_marked(self) -> None:
         assert marked('the prefix ghp_, is public') == []
         assert marked('the old key ghp_[redacted token 1] expired') == [('[redacted token 1]', 'placeholder')]

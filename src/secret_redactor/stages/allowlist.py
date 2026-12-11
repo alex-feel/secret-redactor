@@ -86,7 +86,7 @@ _HEADER_FLAG = re.compile(
 """A header passed to `curl -H`, as in `-H "X-Request-Id: ..."`; the name ends at the colon."""
 
 _PREFIX_START = r'(?<![^\s`"\'(\[{<])'
-"""A prefix starts a token, or follows one opening bracket at its start."""
+"""A prefix starts a token or stands right after an opening bracket, whatever precedes the bracket."""
 _PREFIX_END = r'(?:\.\.\.|(?=[\s`"\']|\Z))'
 """A prefix with no body: `...` follows it, or whitespace, a backtick, a quote or the end of the text."""
 
@@ -134,8 +134,9 @@ class Allowlist:
     - `package file`: a wheel or source archive file name as a token of its own, set apart as a hex
       id is;
     - `header name`: an HTTP header name in backticks, or the name of a header passed to `-H`;
-    - `provider prefix`: a prefix a token shape declares, standing alone at the start of a token and
-      followed by `...`, whitespace, a backtick, a quote or the end of the text, as in `ghp_...`;
+    - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
+      opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
+      the end of the text, as in `ghp_...` and `(ghp_...)`;
     - `placeholder`: a placeholder already in the text.
 
     Every marked region is cut down by the exclusions: the credential positions (URL userinfo
