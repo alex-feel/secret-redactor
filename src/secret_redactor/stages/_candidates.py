@@ -91,15 +91,21 @@ class Candidate:
         piece: The piece: a token, the end of a link label, or text around link syntax.
         value: The part after the first `=`, `:` or `:=` when an identifier-like name stands
             before it and that part is not empty, otherwise `None`.
-        empty_value: Whether the piece is such a name and its separator with nothing after them but
-            `=` signs and the punctuation a sentence puts after a value, one unbalanced closer and
-            one sentence mark in either order, as `NAME=`, `Pwd=;`, `QUJD==` and `QUJD==).` are. A
-            parameter value of a connection string is a value already, so it never is.
+        name_end: Where the name ends, the offset of its separator, when the piece is such a name and
+            its separator with nothing after them but `=` signs and the punctuation a sentence puts
+            after a value, one unbalanced closer and one sentence mark in either order, as `NAME=`,
+            `Pwd=;`, `QUJD==` and `QUJD==).` are; otherwise `None`. A parameter value of a connection
+            string is a value already, so it never has one.
     """
 
     piece: Interval
     value: Interval | None
-    empty_value: bool
+    name_end: int | None = None
+
+    @property
+    def empty_value(self) -> bool:
+        """Whether the piece is a name and its separator with an empty value (`name_end`)."""
+        return self.name_end is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,7 +249,7 @@ def _candidate(text: str, start: int, end: int) -> Candidate:
     """
     split = split_assignment(text, start, end)
     if split is None:
-        return Candidate((start, end), None, empty_value=False)
+        return Candidate((start, end), None)
     value_start, value_end = split[1]
     parameter = PASSWORD_PARAMETER.match(text, split[0][0], value_start)
     if parameter is not None:
@@ -252,8 +258,8 @@ def _candidate(text: str, start: int, end: int) -> Candidate:
             value_end = closed_end
             end = min(end, value_end)
     if not text[value_start : strip_trailing_marks(text, value_start, value_end)].strip('='):
-        return Candidate((start, end), None, empty_value=True)
-    return Candidate((start, end), (value_start, value_end), empty_value=False)
+        return Candidate((start, end), None, name_end=split[0][1])
+    return Candidate((start, end), (value_start, value_end))
 
 
 def _connection_boundaries(
@@ -326,7 +332,7 @@ def _piece_candidates(
         value_start, value_end = (part_start, part_end) if split is None else split[1]
         value_end = closing_semicolon_end(text, value_start, value_end)
         if value_start < value_end:
-            candidates.append(Candidate((value_start, value_end), None, empty_value=False))
+            candidates.append(Candidate((value_start, value_end), None))
     return tuple(candidates)
 
 
@@ -402,12 +408,12 @@ def _through_stand_in(view: TextView, candidate: Candidate) -> Candidate | None:
         if end == piece_end:
             return candidate
         if candidate.value is None or candidate.value[0] >= end:
-            return Candidate((piece_start, end), None, empty_value=False) if piece_start < end else None
-        return Candidate((piece_start, end), (candidate.value[0], end), empty_value=False)
+            return Candidate((piece_start, end), None) if piece_start < end else None
+        return Candidate((piece_start, end), (candidate.value[0], end))
     if view.overlaps_placeholder(start, stand_in):
         return None
     value = None if candidate.value is None else (start, stand_in)
-    return Candidate((candidate.piece[0], stand_in), value, empty_value=False)
+    return Candidate((candidate.piece[0], stand_in), value)
 
 
 def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[TokenCandidates]:

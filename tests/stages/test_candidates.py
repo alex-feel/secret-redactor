@@ -331,7 +331,7 @@ def test_a_placeholder_opens_any_number_of_labels() -> None:
 
 
 def test_candidates_are_value_objects() -> None:
-    expected = TokenCandidates((0, 3), (Candidate((0, 3), (2, 3), empty_value=False),), None)
+    expected = TokenCandidates((0, 3), (Candidate((0, 3), (2, 3)),), None)
 
     assert next(token_candidates(TextView('a=b'), BUILTIN_WORDS)) == expected
 
@@ -349,6 +349,20 @@ def test_a_piece_that_is_a_name_and_its_separator_alone_has_an_empty_value() -> 
         ('a=b', False),
         ('9x=', False),
         ('plain', False),
+    ]
+
+
+def test_an_empty_value_records_where_its_name_ends() -> None:
+    text = 'NAME= x:= Body1==). Pwd=; a=b'
+    tokens = token_candidates(TextView(text), BUILTIN_WORDS)
+    name_ends = [(text[slice(*candidate.piece)], candidate.name_end) for token in tokens for candidate in token.pieces]
+
+    assert name_ends == [
+        ('NAME=', text.index('=')),
+        ('x:=', text.index(':')),
+        ('Body1==).', text.index('==')),
+        ('Pwd=', text.index('=;')),
+        ('a=b', None),
     ]
 
 

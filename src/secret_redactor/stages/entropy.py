@@ -154,10 +154,8 @@ class Entropy:
         unbalanced closer.
         """
         text = view.text
-        if candidate.empty_value:
-            split = split_assignment(text, *candidate.piece)
-            name_end = candidate.piece[1] if split is None else split[0][1]
-            body = self._passing(view, token, candidate.piece[0], name_end)
+        if candidate.name_end is not None:
+            body = self._passing(view, token, candidate.piece[0], candidate.name_end)
             return None if body is None else (body[0], strip_trailing_mark(text, *candidate.piece))
         if candidate.value is None:
             return self._passing(view, token, *candidate.piece)
