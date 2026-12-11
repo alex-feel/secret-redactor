@@ -144,6 +144,8 @@ TEMPLATES: dict[str, tuple[str, ...]] = {
         'The service listens on {address}.',
         'Write to {email} if the build breaks.',
         'Logs are in {path}.',
+        'On the Windows agent the logs are in {windows_log_path}.',
+        'The {service} job wrote its output to {windows_log_path} on the build agent.',
         'Add {setting} to the config to raise the limit.',
         'Uploaded {file_name} to the release page.',
         'Pushed {branch} with the {topic} changes.',

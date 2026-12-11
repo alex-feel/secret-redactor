@@ -108,6 +108,10 @@ def test_a_label_opened_on_another_line_makes_no_link() -> None:
         'tests/stages/__init__.py::test_module_v2',
         'app::services::billing::InvoiceV2::render',
         'build_v2_release__candidate_final',
+        r'D:\work\release-2024-05-01\artifacts\app-1.4.2-win-amd64.zip',
+        r'C:\Users\me\source\repos\Project2024\src\Module1\bin\Debug\net8.0',
+        r'\\fs01\projects2024\team-a\release-1.2.3\notes.txt',
+        r'src\secret_redactor/stages\entropy_v2.py',
     ],
 )
 def test_identifier_like_values_are_left(identifier: str) -> None:
@@ -132,6 +136,11 @@ def test_a_part_with_digits_before_letters_is_no_identifier_part() -> None:
 
 def test_two_parts_are_not_identifier_like() -> None:
     assert found('see releasecandidate20_finalbuildnumber7 now', LENIENT) == ['releasecandidate20_finalbuildnumber7']
+    assert found(r'see releasecandidate20\finalbuildnumber7 now', LENIENT) == [r'releasecandidate20\finalbuildnumber7']
+
+
+def test_one_join_may_hold_several_backslashes() -> None:
+    assert found(r'see build_v2\\release\\\candidate\final now', LENIENT) == []
 
 
 @pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])

@@ -449,6 +449,19 @@ def _path(rng: random.Random) -> str:
     return '/' + '/'.join(parts) + f'/{rng.choice(_PACKAGES)}-{rng.randint(1, 30)}.log'
 
 
+def _windows_log_path(rng: random.Random) -> str:
+    """Make a long Windows path to a log file, the twin of `_path` on a drive, such as `D:\\srv\\app\\logs\\textflow-7.log`.
+
+    Its folder and file names are lowercase, so the path does not mix the four character classes of
+    a password.
+
+    Returns:
+        A path on drive `C:`, `D:` or `E:`, its parts joined by `\\`, whose file name holds a number.
+    """
+    parts = rng.sample(_PATH_PARTS, rng.randint(4, 7))
+    return f'{rng.choice("CDE")}:\\' + '\\'.join(parts) + f'\\{rng.choice(_PACKAGES)}-{rng.randint(1, 30)}.log'
+
+
 def _spaced_hex(rng: random.Random) -> str:
     name, length = rng.choice(_SPACED_HEX_NAMES)
     return f'{name} = {synth.make_hex(rng, length)}'
@@ -503,6 +516,7 @@ _IDENTIFIER_VALUES: dict[str, Maker] = {
     'address': _address,
     'email': _email,
     'path': _path,
+    'windows_log_path': _windows_log_path,
     'image': lambda rng: f'registry.example.com/{rng.choice(_TEAMS)}/{rng.choice(_PACKAGES)}:{_version(rng)}',
     'setting': lambda rng: f'{rng.choice(_SETTINGS)}={rng.randint(2, 500)}',
     'spaced_setting': lambda rng: f'{rng.choice(_SPACED_SETTINGS)} = {rng.randint(2, 500)}',
