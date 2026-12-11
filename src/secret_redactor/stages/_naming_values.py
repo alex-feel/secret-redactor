@@ -172,7 +172,7 @@ class NamingValues:
     """Reads the value that follows each naming word and pair word of a text, on the same line.
 
     A naming word matches only as a whole word, without regard to case, and never inside a
-    placeholder or a stand-in that holds spaces (`TextView.stand_ins`), which reads as one inert
+    placeholder or a stand-in that spans tokens (`TextView.stand_ins`), which reads as one inert
     value: `<your password here>` holds no naming word. Within `max_gap` characters after it, on the
     same line and before the next placeholder, the search looks for a value in three forms: a quoted
     or backticked value; a value after `:`, `=`, `—` or ` - `, optionally quoted; and the unquoted
@@ -283,7 +283,7 @@ class NamingValues:
     def _delimited_value(self, view: TextView, position: int, limit: int) -> Interval | None:
         """Return the earliest quoted value or value after a separator, when it has the shape of a secret.
 
-        A separator or quote inside a URL, a Markdown link target or a stand-in that holds spaces
+        A separator or quote inside a URL, a Markdown link target or a stand-in that spans tokens
         (`TextView.stand_in_end`) counts for nothing, nor does the drive colon of a Windows path
         that is a value as a whole (`_is_drive_colon`), and a value after a
         separator takes the connection-string value end when the name of the assignment, the word

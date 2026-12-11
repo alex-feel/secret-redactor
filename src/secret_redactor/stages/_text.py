@@ -275,9 +275,11 @@ class TextView:
         key_blocks: The private key blocks a rule may report, merged and sorted: every block
             (`find_blocks`) whose BEGIN line stands in no token that a placeholder borders
             (`in_cut_token`).
-        stand_ins: The stand-ins that hold spaces, sorted: every stand-in of a form that may hold
-            spaces (`find_stand_ins`: a name in angle brackets, as in `<your api key>`, or a
-            reference in double braces, as in `{{ secrets.token }}`) that opens where a value can,
+        stand_ins: The stand-ins that span tokens, sorted: every stand-in of a form that may hold
+            a character that ends a token (`find_stand_ins`: a name in angle brackets, as in
+            `<your api key>`, or a reference in double braces, as in `{{ secrets.token }}`, which
+            may hold spaces, or a Python environment lookup, as in `os.environ['DB_PASSWORD']`,
+            whose key may hold quotes) that opens where a value can,
             at the start of the text or after whitespace, a quote, a backtick, `=`, `:` or a
             placeholder, and closes on its line past the run of token characters it opens. A
             placeholder counts as a word of a stand-in, so a stand-in whose inner word a first pass
@@ -415,7 +417,7 @@ class TextView:
         return None
 
     def stand_in_end(self, start: int) -> int | None:
-        """Return where a stand-in that holds spaces ends, when one opens at an offset (`stand_ins`).
+        """Return where a stand-in that spans tokens ends, when one opens at an offset (`stand_ins`).
 
         Args:
             start: The offset where a value starts.
@@ -429,7 +431,7 @@ class TextView:
         return None
 
     def stand_in_at(self, offset: int) -> Interval | None:
-        """Return the stand-in that holds spaces and holds the character at an offset (`stand_ins`).
+        """Return the stand-in that spans tokens and holds the character at an offset (`stand_ins`).
 
         Args:
             offset: An offset into the text.
@@ -443,7 +445,7 @@ class TextView:
         return None
 
     def stand_in_bound(self, start: int, end: int) -> int:
-        """Return where a value that does not open with a stand-in that holds spaces must end to keep clear of one.
+        """Return where a value that does not open with a stand-in that spans tokens must end to keep clear of one.
 
         Such a value ends before the opening bracket of a stand-in that opens inside it (`stand_ins`),
         and a value that starts inside a stand-in ends before its closing bracket, so no finding takes
@@ -472,7 +474,7 @@ class TextView:
         first. The reading of a connection string carries such a name on to the token that holds its
         `=`, so no value takes the `;` and the first word of the name in, inside a connection string
         or outside one, and a redacted text keeps the name for every later reading. A value that
-        opens with a stand-in that holds spaces runs to its closing bracket instead (`stand_in_end`),
+        opens with a stand-in that spans tokens runs to its closing bracket instead (`stand_in_end`),
         and any other value keeps clear of the brackets of such a stand-in (`stand_in_bound`).
 
         Args:
@@ -545,7 +547,7 @@ class TextView:
         one, it is read unquoted after the opening quote. With `parameters`, as inside a connection
         string or a URL query, a `;` or `&` also ends the value, but only where it starts the next
         `name=value` parameter, so a password holding `&` or `;` comes back whole. An unquoted value
-        that opens with a stand-in that holds spaces, as `<your api key>` does, runs to its closing
+        that opens with a stand-in that spans tokens, as `<your api key>` does, runs to its closing
         bracket on the same line (`stand_in_end`), whatever stands in it. Any other value never runs
         into a placeholder.
 

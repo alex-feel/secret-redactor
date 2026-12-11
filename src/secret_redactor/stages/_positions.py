@@ -215,7 +215,7 @@ def _url_positions(view: TextView, url: Url) -> Iterator[CredentialPosition]:
 
 
 def _through_stand_in(view: TextView, start: int, end: int) -> int:
-    """Return where a value read inside its token ends, or the end of the stand-in that holds spaces it opens with.
+    """Return where a value read inside its token ends, or the end of the stand-in that spans tokens it opens with.
 
     Returns:
         The end of the stand-in (`TextView.stand_in_end`) when one opens at `start`, otherwise `end`.
@@ -297,7 +297,7 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     of the headers in `CREDENTIAL_HEADERS`, bare, inside `-H "..."` or JSON-like, each running to a
     quote, backtick or whitespace, or to a `;` before it at which a parameter name of several words
     starts (`TextView.value_end`). A value of any of these positions but the userinfo and the path
-    segment that opens with a stand-in that holds spaces runs to its closing bracket
+    segment that opens with a stand-in that spans tokens runs to its closing bracket
     (`TextView.stand_in_end`), past the end of its token or URL, as `?token=<your token>&page=2`
     does, and every other value keeps clear of the brackets of such a stand-in
     (`TextView.stand_in_bound`). Each position carries the offsets

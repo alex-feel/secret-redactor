@@ -5,7 +5,9 @@ double-brace form, and the default rules report no character of it. The same pos
 generated value still reports the value whole, so reading the stand-in whole costs no secret. The
 forms the change leaves alone keep their findings: a bracket that does not close on the line, a
 value whose angle brackets hold other punctuation, a stand-in without spaces, the other inert
-forms with spaces in them, and the forms that are no inert value in a credential position.
+forms with spaces in them, and the forms that are no inert value in a credential position. A
+Python environment lookup with a quoted key, as in `os.environ['DB_PASSWORD']`, spans tokens the
+same way and is never reported either.
 """
 
 import random
@@ -119,6 +121,37 @@ def test_what_is_no_stand_in_with_spaces_keeps_its_finding(text: str, expected: 
 )
 def test_a_stand_in_without_spaces_and_the_other_inert_forms_stay_inert(text: str) -> None:
     assert reported(text) == []
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        "DB_PASSWORD = os.environ['DB_PASSWORD']",
+        'DB_PASSWORD = os.environ["DB_PASSWORD"]',
+        "DB_PASSWORD=os.environ['DB_PASSWORD']",
+        "SECRET_KEY = os.environ['SECRET_KEY']",
+        "password = os.environ['DB_PASSWORD']",
+        "    'PASSWORD': os.environ['DB_PASSWORD'],",
+        "Authorization: Bearer os.environ['API_TOKEN']",
+        "the password is os.environ['DB_PASSWORD'] in production",
+    ],
+)
+def test_a_python_environment_lookup_with_a_quoted_key_is_inert(text: str) -> None:
+    redactor = Redactor(default_rules())
+
+    assert reported(text) == []
+    assert redactor.redact(text) == text
+
+
+def test_a_value_after_a_python_environment_lookup_on_the_same_line_is_still_reported() -> None:
+    value = generated_value()
+    text = f"DB_PASSWORD = os.environ['DB_PASSWORD']; API_KEY={value}"
+    redactor = Redactor(default_rules())
+    first = redactor.redact(text)
+
+    assert reported(text) == [value]
+    assert first == "DB_PASSWORD = os.environ['DB_PASSWORD']; API_KEY=[redacted api key 1]"
+    assert redactor.redact(first) == first
 
 
 @pytest.mark.parametrize(
