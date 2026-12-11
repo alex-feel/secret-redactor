@@ -191,16 +191,19 @@ class NamingValues:
     Words may stand between the naming word and a value of the first two forms, and such a value
     shorter than `min_length` is no candidate. A token of the third form is a candidate only when it
     has the shape of a secret (`TextView.has_value_shape`), because the word after a naming word is
-    usually the next word of the sentence; it is judged by its core, without the punctuation around
-    it, only its part before `](` is judged, and a word or a tracker key such as `OPS-1234` is no
-    candidate. A token of the third form that is no candidate does not end the search. The earliest
-    candidate is the value slot: it is read when it has the shape of a secret, and otherwise the
-    occurrence gives nothing. After a pair word, such as `creds` or `login`, the password of
-    `USER:PASSWORD` or `USER / PASSWORD` is read when it has the shape of a secret; a value that is
-    a path as a whole (`is_path`), such as `C:\\Users\\me\\.aws\\credentials`, is no such pair, so
-    its drive colon never splits it into a user and a password. A path keeps this reading inside
-    brackets and before the punctuation a sentence puts after it at the end of a token that
-    whitespace or the end of the text follows (`_is_path_value`), as in `(C:\\secrets\\db.txt).`.
+    usually the next word of the sentence; only its part before `](` is judged, and a word or a
+    tracker key such as `OPS-1234` is no candidate, judged by its core without the punctuation
+    around it. The shape test reads the token with its leading openers, so a path in brackets there,
+    as in `(~/.config/gh/hosts.yml)`, is no path and is read. A token of the third form that is no
+    candidate does not end the search. The earliest candidate is the value slot: it is read when it
+    has the shape of a secret, and otherwise the occurrence gives nothing. After a pair word, such
+    as `creds` or `login`, the password of `USER:PASSWORD` or `USER / PASSWORD` is read when it has
+    the shape of a secret; a value that is a path as a whole (`is_path`), such as
+    `C:\\Users\\me\\.aws\\credentials`, is no such pair, so its drive colon never splits it into a
+    user and a password. The drive colon of a path that stands later in the text, after a word that
+    is no connector, is no separator either. A path keeps these readings inside brackets and before
+    the punctuation a sentence puts after it at the end of a token that whitespace or the end of
+    the text follows (`_is_path_value`), as in `(C:\\secrets\\db.txt).`.
     A Windows drive path that one line reference ends, as a stack frame prints it in
     `C:\\src\\App\\Auth.cs:line 57` or `C:\\src\\app\\auth.js:57:12`, keeps it too
     (`is_drive_path_before_line_reference`), in both readings of a drive colon: after a separator
@@ -272,7 +275,8 @@ class NamingValues:
         a parameter name of several words starts. A token holding Markdown link syntax `](` is the
         end of a link label glued to its target, so only the part before `](` is judged. That part is
         no candidate when its core is a word or a tracker key (`_is_no_value`), and otherwise when it
-        has no shape of a secret.
+        has no shape of a secret, judged with its leading openers, so `(~/.ssh/id_ed25519.pub)` is
+        no path and is a candidate.
         """
         text = view.text
         start = _skip_blanks(text, position)
@@ -304,7 +308,9 @@ class NamingValues:
         value after a
         separator takes the connection-string value end when the name of the assignment, the word
         glued to the separator (`glued_name`), is a connection-string parameter (`assigned_value`):
-        after `access token`, that word is `token`, never the naming phrase as a whole.
+        after `access token`, that word is `token`, never the naming phrase as a whole. The shape
+        test reads a value after a separator as written, an opening bracket included, so the path
+        of `token: (/etc/app/token.txt).` is no path and is read.
         """
         text = view.text
         at = position
