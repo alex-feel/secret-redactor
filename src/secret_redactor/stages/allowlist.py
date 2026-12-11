@@ -30,7 +30,6 @@ from secret_redactor.stages._harmless import HEADER_NAME
 from secret_redactor.stages._harmless import HEX_ID
 from secret_redactor.stages._harmless import PACKAGE_FILE
 from secret_redactor.stages._harmless import UUID
-from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
@@ -263,9 +262,8 @@ class Allowlist:
         harmless parts and never its credential positions, and a value that is a prefixed digest,
         such as `sha256:...` or `app@sha256:...`, is no secret; any other value, a bare hex id or
         uuid included, is never marked, because a secret has that shape too. The digest is tested
-        without one trailing sentence mark or unbalanced closer, then without one unbalanced closer
-        and one sentence mark in either order (`strip_trailing_marks`), as in `(set NAME=digest).`,
-        then whole.
+        without the punctuation a sentence puts after a value, one unbalanced closer and one
+        sentence mark in either order (`strip_trailing_marks`), as in `(set NAME=digest).`.
         """
         text = view.text
         start, end = assignment.value
@@ -273,9 +271,9 @@ class Allowlist:
             return [(start, end)]
         if starts_url(text, start, end):
             return subtract((start, end), urls)
-        for form_end in _form_ends(text, start, end):
-            if DIGEST.fullmatch(text, start, form_end) is not None:
-                return subtract((start, end), [(start, form_end)])
+        form_end = strip_trailing_marks(text, start, end)
+        if DIGEST.fullmatch(text, start, form_end) is not None:
+            return subtract((start, end), [(start, form_end)])
         return [(start, end)]
 
     def _regions(self, view: TextView, separators: list[Interval]) -> Iterator[tuple[Interval, str]]:
@@ -356,30 +354,20 @@ def _whole_values(view: TextView) -> Iterator[tuple[Interval, str]]:
     """Yield the token pieces that are a hex id, a digest, a uuid or a package file name as a whole.
 
     A piece is a token split at Markdown link syntax, without the `[` or `(` it opens with; one
-    more opening `<` or `{` is set aside. The piece is tested without one trailing sentence mark or
-    unbalanced closer first, then without the punctuation a sentence puts after a value, one
-    unbalanced closer and one sentence mark in either order (`strip_trailing_marks`), as in `(id).`,
-    `(see id).` and `(It is in id.)`, then whole.
+    more opening `<` or `{` is set aside. The piece is tested without the punctuation a sentence
+    puts after a value, one unbalanced closer and one sentence mark in either order
+    (`strip_trailing_marks`), as in `id.`, `(id)`, `(id).`, `(see id).` and `(It is in id.)`. None
+    of these values ends in such a character itself, so that one end decides.
     """
     text = view.text
     for token_start, token_end in view.tokens:
         for start, end in split_markdown(text, token_start, token_end):
             if text[start] in _OPENERS:
                 start += 1
-            for form_end in _form_ends(text, start, end):
-                kind = _whole_value_kind(text, start, form_end)
-                if kind is not None:
-                    yield (start, form_end), kind
-                    break
-
-
-def _form_ends(text: str, start: int, end: int) -> tuple[int, ...]:
-    """Return the ends a whole value is tested at, in order, each once.
-
-    They are the end without one trailing sentence mark or unbalanced closer, the end without one
-    unbalanced closer and one sentence mark in either order, and the end itself.
-    """
-    return tuple(dict.fromkeys((strip_trailing_mark(text, start, end), strip_trailing_marks(text, start, end), end)))
+            form_end = strip_trailing_marks(text, start, end)
+            kind = _whole_value_kind(text, start, form_end)
+            if kind is not None:
+                yield (start, form_end), kind
 
 
 def _whole_value_kind(text: str, start: int, end: int) -> str | None:
