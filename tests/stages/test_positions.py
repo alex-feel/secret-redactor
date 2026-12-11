@@ -2,6 +2,7 @@
 
 import random
 import string
+import unicodedata
 from itertools import pairwise
 
 import pytest
@@ -22,6 +23,7 @@ from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._positions import token_components
 from secret_redactor.stages._text import TextView
+from tests.stages import russian
 
 TOKEN_RU = '\u0422\u043e\u043a\u0435\u043d'
 """The Russian word for 'token', written with escapes so the source holds only ASCII."""
@@ -210,6 +212,10 @@ def test_connection_string_names_are_ascii_only() -> None:
         'password=/srv/app/releases/current',
         'declare -x PWD="/srv/app"',
         'PWD=/srv/app;',
+        f'HOME=/root PWD=/srv/{russian.DATA}/app ./run.sh',
+        f'password=/{russian.PASSWORD.capitalize()}2024',
+        f'pwd=C:\\{russian.USERS}\\{russian.IVAN}',
+        f'PWD=/Users/{unicodedata.normalize("NFD", russian.ANDREY)}/work',
     ],
 )
 def test_a_path_after_a_password_name_at_the_start_of_a_token_is_no_position(text: str) -> None:
@@ -223,6 +229,7 @@ def test_a_path_after_a_password_name_at_the_start_of_a_token_is_no_position(tex
         ('Server=db.example.com;Pwd=/x1/y2;', '/x1/y2'),
         ('cache.example.net:6380,password=/x1/y2,ssl=True', '/x1/y2'),
         ('PWD=/x1!y2#z3', '/x1!y2#z3'),
+        (f'PWD=/srv/{russian.DATA}#2', f'/srv/{russian.DATA}#2'),
         ('pwd=~x1/y2', '~x1/y2'),
         ('User Password=/x1/y2', '/x1/y2'),
     ],

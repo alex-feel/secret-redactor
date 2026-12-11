@@ -15,6 +15,7 @@ reads a URL whose userinfo password is a placeholder as the raw URL.
 
 import math
 import re
+import unicodedata
 from bisect import bisect_left
 from bisect import bisect_right
 from collections import Counter
@@ -43,8 +44,12 @@ _QUOTES = '`"\''
 _IDENTIFIER = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*', re.ASCII)
 _FLAG = re.compile(r'--?[A-Za-z](?:[A-Za-z]|-(?=[A-Za-z]))*(?:=|\Z)', re.ASCII)
 """A command-line flag: `-` or `--`, then letters joined by single `-`, then `=` or the end of the value."""
-_PATH = re.compile(r'(?:/|\./|\.\./|~/)[A-Za-z0-9._/-]*|[A-Za-z]:[\\/][A-Za-z0-9._\\/-]*', re.ASCII)
-"""A POSIX path that starts with `/`, `./`, `../` or `~/`, or a Windows drive path such as `C:\\Users\\me`."""
+_PATH_START = re.compile(r'\.{0,2}/|~/|[A-Za-z]:[\\/]', re.ASCII)
+"""The start of a path: `/`, `./`, `../` or `~/`, or an ASCII drive letter, `:` and `\\` or `/`, as in `C:\\`."""
+_OUTSIDE_POSIX_PATH = re.compile(r'[^\w./-]')
+"""A character outside a POSIX path's rest, which holds letters and digits of any alphabet, `_`, `.`, `-` and `/`."""
+_OUTSIDE_DRIVE_PATH = re.compile(r'[^\w.\\/-]')
+"""A character outside a drive path's rest, which holds letters and digits of any alphabet, `_`, `.`, `-`, `\\` and `/`."""
 _PATH_PASSWORD_NAME = re.compile(r'(?:password|pwd)=', re.ASCII | re.IGNORECASE)
 """The password parameter names that a path after them turns into no password parameter (`password_name_before_path`)."""
 _LETTER_WORDS = re.compile(r'[^\W\d_](?:[^\W\d_]|[-_.](?=[^\W\d_]))*')
@@ -75,11 +80,13 @@ def is_path(text: str, start: int, end: int) -> bool:
     """Tell whether a value is a path, by the path clause of the value-shape test.
 
     A path starts with `/`, `./`, `../` or `~/` and holds only letters, digits, `.`, `_`, `-` and
-    `/`, or it is a Windows drive path: a letter, `:`, then `\\` or `/`, then only letters, digits,
-    `.`, `_`, `-`, `\\` and `/`, as in `C:\\Users\\me\\keys\\sa.json`. A network share
-    (`\\\\server\\share`) and a relative path (`keys/sa.json`) are no paths, because a random secret
-    can have their shape. The clause tests the whole value, never its first character alone, because
-    a generated password may start with `/`.
+    `/`, or it is a Windows drive path: an ASCII letter, `:`, then `\\` or `/`, then only letters,
+    digits, `.`, `_`, `-`, `\\` and `/`, as in `C:\\Users\\me\\keys\\sa.json`. The letters and digits
+    after that start may be of any alphabet, so `/home/иван/keys/sa.json` is a path, and a letter
+    written as a base letter and combining marks, as macOS writes `й` and `ё` in file names, counts
+    as that letter. A network share (`\\\\server\\share`) and a relative path (`keys/sa.json`) are
+    no paths, because a random secret can have their shape. The clause tests the whole value, never
+    its first character alone, because a generated password may start with `/`.
 
     Args:
         text: The text holding the value.
@@ -89,7 +96,32 @@ def is_path(text: str, start: int, end: int) -> bool:
     Returns:
         Whether the whole value is such a path.
     """
-    return _PATH.fullmatch(text, start, end) is not None
+    head = _PATH_START.match(text, start, end)
+    if head is None:
+        return False
+    other = _OUTSIDE_POSIX_PATH if text[start] in './~' else _OUTSIDE_DRIVE_PATH
+    position = head.end()
+    while (found := other.search(text, position, end)) is not None:
+        position = found.start()
+        if not (_is_combining_mark(text[position]) and _ends_a_letter(text, position)):
+            return False
+        position += 1
+    return True
+
+
+def _is_combining_mark(character: str) -> bool:
+    return unicodedata.category(character).startswith('M')
+
+
+def _ends_a_letter(text: str, position: int) -> bool:
+    """Tell whether a letter, with any combining marks after it, ends right before an offset.
+
+    Returns:
+        Whether the character before the offset, past any combining marks, is a letter.
+    """
+    while position > 0 and _is_combining_mark(text[position - 1]):
+        position -= 1
+    return position > 0 and text[position - 1].isalpha()
 
 
 def password_name_before_path(text: str, name: Interval, value: Interval) -> bool:
