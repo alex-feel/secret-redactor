@@ -106,16 +106,33 @@ def test_a_letter_or_digit_is_exactly_what_the_copy_search_skips_a_start_after()
     assert skipped == {index for index, character in enumerate(every) if character.isalnum()}
 
 
-def test_a_long_log_with_a_distinct_value_on_every_line_is_combined_in_time_that_grows_with_its_length() -> None:
+def seconds_to_combine_a_log(lines: int) -> float:
+    """Combine a log whose every line holds a found value of its own and one free copy of it.
+
+    Returns:
+        The seconds the combination took.
+    """
     rng = random.Random(11)
     alphabet = string.ascii_letters + string.digits
-    values = [''.join(rng.choice(alphabet) for _ in range(40)) for _ in range(40_000)]
+    values = [''.join(rng.choice(alphabet) for _ in range(40)) for _ in range(lines)]
     text = ''.join(f'api_key={value} seen {value}\n' for value in values)
     stage = FakeStage('s', find=lambda text: (Span(m.start(), m.end(), Kind.TOKEN) for m in re.finditer(r'(?<==)\w+', text)))
     pipeline = Pipeline([stage], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
 
     started = time.perf_counter()
     regions = pipeline.combine(text).regions
-    assert time.perf_counter() - started < 5
-    assert len(regions) == 2 * len(values)
+    elapsed = time.perf_counter() - started
+
+    assert len(regions) == 2 * lines
     assert all(text[region.start : region.end] == values[index // 2] for index, region in enumerate(regions))
+    return elapsed
+
+
+def test_a_long_log_with_a_distinct_value_on_every_line_is_combined_in_time_that_grows_with_its_length() -> None:
+    shorter = seconds_to_combine_a_log(5_000)
+    longer = min(seconds_to_combine_a_log(20_000) for _ in range(3))
+
+    # Four times the lines take about four times as long when the time grows with the length, and
+    # about sixteen times as long when every value costs a search of the whole text. The comparison
+    # of two runs on one machine holds on a slow machine too, where a bound in seconds would not.
+    assert longer < 8 * shorter
