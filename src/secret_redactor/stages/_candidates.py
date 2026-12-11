@@ -19,7 +19,8 @@ passwords hold brackets; the whole token carries its value when it opens with an
 token of a connection string is never scored whole.
 
 A leading `[` or `(` is set aside as punctuation only when the token holds link syntax or the
-bracket's matching closer ends the token, and even then it is taken back when leaving it out would
+bracket's matching closer ends the token, not counting one trailing sentence mark or unbalanced
+closer before whitespace or the end of the text, and even then it is taken back when leaving it out would
 make the form shorter than the rule's minimum length.
 
 A connection string is read one parameter at a time: a piece that is one splits where each
