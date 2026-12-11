@@ -109,6 +109,12 @@ def test_a_host_followed_by_more_than_one_trailing_mark_or_by_text_is_no_host(te
     assert last_host_at(text.rstrip(), 0, len(text.rstrip())) == -1
 
 
+@pytest.mark.parametrize('last', ['=', '*', '&', '|'])
+def test_a_host_followed_by_one_character_that_is_no_sentence_mark_and_no_closer_is_no_host(last: str) -> None:
+    text = f'a@h.example.com:5432{last}'
+    assert last_host_at(text, 0, len(text)) == -1
+
+
 @pytest.mark.parametrize(
     ('text', 'expected'),
     [
