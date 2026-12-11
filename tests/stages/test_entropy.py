@@ -253,6 +253,15 @@ def test_a_value_of_plain_runs_joined_by_hyphens_is_left_before_a_closer_and_a_m
     assert found(frame.format(value)) == []
 
 
+@pytest.mark.parametrize('value', ['app/warmup/timeouts_cache_v2.go', 'services/billing/app/warmup/timeouts_cache_v2.go'])
+def test_an_identifier_like_value_whose_tail_a_closing_quote_or_backtick_ends_is_judged_with_its_punctuation(
+    value: str,
+) -> None:
+    assert found(f'see `{value},` now') == [f'{value},']
+    assert found(f'see "({value})." now') == [f'({value}).']
+    assert found(f'see ({value}). now') == []
+
+
 @pytest.mark.parametrize('prefix', ['', '(set '])
 def test_an_assignment_whose_value_is_identifier_like_before_a_closer_and_a_mark_is_left(prefix: str) -> None:
     assert found(f'{prefix}CONFIG_PATH=services/billing/app/warmup/timeouts_cache_v2.go). next') == []

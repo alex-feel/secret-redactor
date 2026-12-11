@@ -222,6 +222,13 @@ class TestWholeValues:
         for text in (f'fixed in {value}). done', f'fixed in ({value}]. done'):
             assert marked(text) == [(value, 'hex id')], text
 
+    def test_a_hex_id_whose_tail_a_closing_quote_or_backtick_ends_is_not_marked(self) -> None:
+        value = hex_value(40, 40)
+
+        assert marked(f'see "({value})." now') == []
+        assert marked(f'see `{value}.` now') == []
+        assert marked(f'see ({value}). now') == [(value, 'hex id')]
+
     def test_a_hex_id_followed_by_two_closers_is_not_marked(self) -> None:
         value = hex_value(40, 40)
 
