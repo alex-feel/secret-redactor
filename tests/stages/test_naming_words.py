@@ -34,6 +34,7 @@ def test_builtin_identifier_words_carry_their_own_kinds() -> None:
         'passwd': Kind.PASSWORD,
         'pwd': Kind.PASSWORD,
         'pass': Kind.PASSWORD,
+        'sshpass': Kind.PASSWORD,
         'token': Kind.TOKEN,
         'apikey': Kind.API_KEY,
         'secret': Kind.SECRET,

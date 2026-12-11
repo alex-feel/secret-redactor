@@ -93,6 +93,10 @@ _DATABASES = ('orders', 'billing', 'analytics', 'inventory')
 _QUERY_NAMES = ('token', 'access_token', 'api_key', 'key', 'auth')
 _QUERY_TAILS = ('lang=en', 'page=2', 'format=json', 'limit=50', 'sort=desc')
 _TOKEN_VARIABLES = ('API_TOKEN', 'ACCESS_TOKEN', 'SERVICE_KEY', 'AUTH_TOKEN', 'SECRET_KEY')
+_GLUED_PASSWORD_NAMES = ('DBPASSWORD', 'MYSQLPASSWORD', 'REDISPASSWORD', 'SMTPPASSWORD', 'rootpassword')
+"""Setting names glued from words with no separator that end in `password`, as vendors document and people choose."""
+_SHELL_MARKS = ';&|<>()#$'
+"""The characters a password written unquoted on a shell or `.env` line cannot hold as typed."""
 _URL_PATHS = ('api/v1/items', 'api/v2/orders', 'internal/health', 'reports/latest', 'v1/jobs')
 _PACKAGES = ('fastgrid', 'tinyparse', 'quickcache', 'textflow', 'logbook')
 _TEAMS = ('platform', 'payments', 'search', 'data')
@@ -371,8 +375,18 @@ def _env_block(rng: random.Random) -> Piece:
         'variable': rng.choice(_TOKEN_VARIABLES),
         'token': _token(rng),
     }
-    if rng.random() < 0.5:
+    form = rng.randrange(3)
+    lines: tuple[str, ...]
+    if form == 0:
         lines = ('DB_HOST={host}', 'DB_USER={user}', "DB_PASSWORD='{secret}'", '{variable}={token}', 'LOG_LEVEL=info')
+    elif form == 1:
+        values['secret'] = _form_password(rng, _SHELL_MARKS)
+        values['db'] = rng.choice(_DATABASES)
+        values['glued'] = rng.choice(_GLUED_PASSWORD_NAMES)
+        if rng.random() < 0.5:
+            lines = ('export {variable}={token}', 'PGPASSWORD={secret} psql -h {host} -U {user} {db}')
+        else:
+            lines = ('DB_HOST={host}', '{glued}={secret}', '{variable}={token}')
     else:
         values['variable'] = str(values['variable']).lower()
         lines = ('[database]', 'host = {host}', 'user = {user}', 'db_password = "{secret}"', '{variable} = {token}')

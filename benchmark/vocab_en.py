@@ -182,6 +182,8 @@ TEMPLATES: dict[str, tuple[str, ...]] = {
         'connection string template: {template_conn}',
         'set `{template_conn}` and take the password from the vault',
         'the sample config ships with {template_conn}',
+        'The {service} kiosk profile sets nopassword=true and showpassword: false.',
+        'changepassword=required is set for new users on {env}.',
     ),
     'documentation': (
         'Run the tool with `{flag}` to see what would change; see {link} for details.',

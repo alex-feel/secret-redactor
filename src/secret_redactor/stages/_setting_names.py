@@ -19,6 +19,13 @@ capitals that is not the capital of the next component, or a run of digits."""
 _TRAILING_WORD = 'key'
 """The word that names a secret only as the last component of a name, after another one, with the kind `secret`."""
 
+_GLUED_WORD = 'password'
+"""The identifier word that names a secret also at the end of a longer component, as in `PGPASSWORD` or `dbpassword`.
+
+No other identifier word is read this way, because `pass`, `key` and `auth` end ordinary words such
+as `bypass`, `monkey` and `oauth`, and `passwd` ends `NOPASSWD` of a sudoers line.
+"""
+
 
 def name_components(name: str) -> list[str]:
     """Split a setting name into its lowercase components.
@@ -40,9 +47,11 @@ def secret_name_kind(naming_words: NamingWords, name: str) -> str | None:
     """Return the kind a setting name names, when it names a secret.
 
     A name names a secret when one of its components is an identifier word, when two adjacent
-    components form a naming-word form or join into an identifier word, or when `key` is its last
-    component after another one. The kind is the kind of the last naming word in the name, the
-    longer match first.
+    components form a naming-word form or join into an identifier word, when `key` is its last
+    component after another one, or when a component ends in `password` after at least one other
+    letter and the naming words list `password` as an identifier word, as `PGPASSWORD` and
+    `dbpassword` do; such a component takes the kind of the identifier word `password`. The kind is
+    the kind of the last naming word in the name, the longer match first.
 
     Args:
         naming_words: The naming words whose identifier words and forms qualify a name.
@@ -69,4 +78,6 @@ def secret_name_kind(naming_words: NamingWords, name: str) -> str | None:
                 found = Kind.SECRET
         elif component in naming_words.identifiers:
             found = naming_words.identifiers[component]
+        elif _GLUED_WORD in naming_words.identifiers and len(component) > len(_GLUED_WORD) and component.endswith(_GLUED_WORD):
+            found = naming_words.identifiers[_GLUED_WORD]
     return found

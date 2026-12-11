@@ -182,6 +182,8 @@ TEMPLATES: dict[str, tuple[str, ...]] = {
         'шаблон строки подключения: {template_conn}',
         'пропиши `{template_conn}`, пароль возьми из хранилища',
         'в примере конфига стоит {template_conn}',
+        'Профиль киоска {service} задаёт nopassword=true и showpassword: false.',
+        'Для новых пользователей на {env} стоит changepassword=required.',
     ),
     'documentation': (
         'Запустите утилиту, добавив `{flag}`, чтобы увидеть изменения; подробнее в {link}.',

@@ -40,6 +40,8 @@ SHARED_TURN = ('identifier', LOOK_ALIKE)
 TURNS = tuple(category for category in gen.CATEGORIES if category != LOOK_ALIKE)
 DRIVE_PATH_SETTING = r'(?:_CREDENTIALS=|PASSWORD_FILE=|credentials: )[C-E]:[\\/]Users[\\/]'
 """A Windows drive path under a secret-naming name, which the rules leave as written."""
+GLUED_PASSWORD_LINE = r'(?:\bPGPASSWORD=\S+ psql |\n(?:DBPASSWORD|MYSQLPASSWORD|REDISPASSWORD|SMTPPASSWORD|rootpassword)=)'
+"""A password under a setting name glued from words that ends in `password`."""
 
 
 @pytest.fixture(scope='module')
@@ -400,7 +402,9 @@ def test_template_connection_strings_end_their_template_password_with_a_semicolo
         ('env-block', r'\ndb_password = "[^"]+"\n[a-z_]+ = \S'),
         ('identifier', r'\bPWD=(?:/|\./|~/)[a-z/._-]+'),
         ('env-block', r'\nDB_PASSWORD=\'[^\']+\'\n'),
+        ('env-block', GLUED_PASSWORD_LINE),
         ('identifier', DRIVE_PATH_SETTING),
+        ('naming-word', r'\b(?:nopassword=true|showpassword: false|changepassword=required)\b'),
         (LOOK_ALIKE, r'(?:\b[C-G]:|\\\\[A-Za-z]+)\\[A-Za-z]+\d*\\'),
         (LOOK_ALIKE, r'\b[a-z]+=\d+[;,&+][A-Z][A-Za-z]+=\d+\b'),
         (LOOK_ALIKE, r'\b[A-Za-z]+=\d+\.\d+\.\d+\+[A-Z][a-z]+\d+\b'),
@@ -415,11 +419,18 @@ def test_the_look_alike_classes_appear_in_their_categories(larger_cases: list[Ca
     assert {case.language for case in hits} == set(gen.LANGUAGES)
 
 
-def test_the_rules_leave_a_drive_path_under_a_secret_naming_name(larger_cases: list[Case]) -> None:
+def test_the_rules_leave_a_drive_path_under_a_secret_naming_name_and_find_a_password_under_a_glued_name(
+    larger_cases: list[Case],
+) -> None:
     redactor = Redactor(default_rules())
     drive_paths = [case for case in of(larger_cases, 'identifier') if re.search(DRIVE_PATH_SETTING, case.text)]
     assert drive_paths
     assert [case.id for case in drive_paths if redactor.find(case.text)] == []
+    glued = [case for case in of(larger_cases, 'env-block') if re.search(GLUED_PASSWORD_LINE, case.text)]
+    assert glued
+    for case in glued:
+        found = {(finding.start, finding.end) for finding in redactor.find(case.text)}
+        assert {(start, end) for start, end, _ in case.secrets} <= found, case.id
 
 
 def splits_at_a_documented_parameter(text: str) -> bool:

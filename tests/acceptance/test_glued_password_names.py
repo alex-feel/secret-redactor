@@ -1,0 +1,103 @@
+"""Acceptance tests of setting names that end in `password` with no separator, driven through the public API."""
+
+import random
+
+import pytest
+
+from benchmark import synth
+from secret_redactor import Kind
+from secret_redactor import Redactor
+from secret_redactor.stages import KeyValues
+from secret_redactor.stages import NamingWords
+from secret_redactor.stages import default_rules
+
+SEED = 20261208
+"""The fixed seed of every generated password in these tests."""
+
+GLUED_FORMS = (
+    'PGPASSWORD={v} psql -h db.example.com -U app orders',
+    'export PGPASSWORD={v}',
+    'PGPASSWORD: {v}',
+    'SSHPASS={v} sshpass -e ssh deploy@host.example.com',
+    'export SSHPASS={v}',
+    'MYSQLPASSWORD={v}',
+    'REDISPASSWORD: {v}',
+    'MONGOPASSWORD={v}',
+    'DBPASSWORD={v}',
+    'dbpassword: {v}',
+    'SMTPPASSWORD={v}',
+    'rootpassword={v}',
+    'adminpassword: {v}',
+    'LDAPPASSWORD={v}',
+)
+
+
+def passwords(count: int) -> list[str]:
+    rng = random.Random(SEED)
+    return [synth.make_password(rng, rng.randint(10, 16), alphabet=synth.ALNUM + '!#$%*+^~') for _ in range(count)]
+
+
+@pytest.mark.parametrize('form', GLUED_FORMS)
+def test_a_password_under_a_glued_name_is_replaced(form: str) -> None:
+    redactor = Redactor(default_rules())
+    for password in passwords(10):
+        text = form.format(v=password)
+
+        redaction = redactor.redact_with_findings(text)
+
+        assert [(text[f.start : f.end], f.kind) for f in redaction.findings] == [(password, Kind.PASSWORD)], text
+        assert redactor.redact(redaction.text) == redaction.text, text
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'nopassword=true',
+        'forgotpassword=/account/recover',
+        'showpassword: false',
+        'resetpassword=https://example.com/account/reset',
+        'changepassword=required',
+        'haspassword=1',
+        'BYPASS=enabled-for-admins',
+        'COMPASS=north-east-2',
+        '%wheel ALL=(ALL) NOPASSWD: ALL',
+        'OLDPWD=/tmp',
+        'PWD=/srv/app',
+        'monkey=banana-split-2',
+        'oauth=github-app-2024',
+    ],
+)
+def test_a_harmless_value_under_a_glued_name_stays_as_written(text: str) -> None:
+    assert Redactor(default_rules()).redact(text) == text
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('autopassword=disabled-2024', 'disabled-2024'),
+        ('forgotpassword: sent-on-2024-05-01', 'sent-on-2024-05-01'),
+        ('lastpassword=changed_2024_05', 'changed_2024_05'),
+    ],
+)
+def test_a_value_under_a_glued_name_that_is_no_plain_word_number_or_path_is_replaced(text: str, value: str) -> None:
+    redaction = Redactor(default_rules()).redact_with_findings(text)
+
+    assert [(text[f.start : f.end], f.kind) for f in redaction.findings] == [(value, Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize('name', ['DB_PASSWORD', 'dbPassword', 'db.password'])
+def test_separated_names_read_as_before(name: str) -> None:
+    for password in passwords(5):
+        text = f'{name}={password}'
+
+        redaction = Redactor(default_rules()).redact_with_findings(text)
+
+        assert [(text[f.start : f.end], f.kind) for f in redaction.findings] == [(password, Kind.PASSWORD)], text
+
+
+def test_naming_words_that_do_not_list_password_give_no_glued_reading() -> None:
+    words = NamingWords(identifiers={'password': ['kennwort']})
+    stage = KeyValues(naming_words=words)
+    for password in passwords(5):
+        assert stage.detect(f'PGPASSWORD={password}') == []
+        assert [span.kind for span in stage.detect(f'DB_KENNWORT={password}')] == [Kind.PASSWORD]
