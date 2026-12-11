@@ -389,7 +389,7 @@ def _holds_any(offsets: list[int], start: int, end: int) -> bool:
 
 
 def _through_stand_in(view: TextView, candidate: Candidate) -> Candidate | None:
-    """Read a candidate against the stand-ins that hold spaces.
+    """Read a candidate against the stand-ins that span tokens.
 
     The candidate's value, or the piece when it has none, opens such a stand-in when
     `TextView.stand_in_end` finds one at its start. The candidate then ends where the stand-in does,
@@ -426,9 +426,9 @@ def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[Toke
     without the `;` that closes the connection string, and a parameter whose value is a URL gives
     nothing. A `password=` or `pwd=` piece, as in the libpq form or alone, leaves out that `;` too,
     so every rule ends its value where `UrlCredentials` does. A candidate that opens with a stand-in
-    that holds spaces, as `<your api key>` does, runs to its closing bracket on the same line
+    that spans tokens, as `<your api key>` does, runs to its closing bracket on the same line
     (`TextView.stand_in_end`), so it is tested whole. The
-    tokens inside any stand-in that holds spaces (`TextView.stand_ins`) give no candidate, and the
+    tokens inside any stand-in that spans tokens (`TextView.stand_ins`) give no candidate, and the
     rest of a token that such a stand-in closes inside is read as a token of its own. A token that
     a placeholder borders gives no candidate (`ClosedTokens`), though a parameter name of several
     words that starts in it still carries the connection string to the token after it, and neither

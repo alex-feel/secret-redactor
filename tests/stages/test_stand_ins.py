@@ -1,7 +1,9 @@
-"""Tests of a stand-in that holds spaces, read whole wherever a value starts with one.
+"""Tests of a stand-in that spans tokens, read whole wherever a value starts with one.
 
-The inert data marks two of its forms as forms that may hold spaces: a name in angle brackets, as in
-`<your api key>`, and a template reference in double braces, as in `{{ secrets.token }}`. A value
+The inert data marks three of its forms as forms that may span tokens: a name in angle brackets, as
+in `<your api key>`, and a template reference in double braces, as in `{{ secrets.token }}`, which
+may hold spaces, and a Python environment lookup, as in `os.environ['DB_PASSWORD']`, whose key may
+hold quotes. A value
 that opens with such a stand-in which closes on the same line runs to its closing bracket, in the
 shared value end, in every credential position and in the candidate scan, so every rule tests the
 stand-in whole and finds it inert. Where a token ends, what `TextView.tokens` and `TextView.urls`
@@ -215,11 +217,11 @@ def test_a_second_pass_changes_nothing_when_a_rule_reports_inside_a_stand_in(see
 # the data and the shared value end
 
 
-def test_the_data_names_the_forms_that_may_hold_spaces() -> None:
+def test_the_data_names_the_forms_that_may_span_tokens() -> None:
     data = tomllib.loads((files('secret_redactor') / 'data' / 'inert_values.toml').read_text(encoding='utf-8'))
 
     assert set(data) == {'words', 'patterns', 'spaced_patterns'}
-    assert len(data['spaced_patterns']) == 2
+    assert len(data['spaced_patterns']) == 3
     assert all(isinstance(pattern, str) for pattern in data['spaced_patterns'])
     assert all(re.compile(pattern).groups == 1 for pattern in data['spaced_patterns'])
 
