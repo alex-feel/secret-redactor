@@ -433,6 +433,25 @@ class TestConfiguration:
         with pytest.raises(ConfigurationError, match='at least one step'):
             Pipeline([], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
 
+    @pytest.mark.parametrize(
+        'build',
+        [lambda: (step for step in [FakeStage('s')] if False), lambda: iter([])],
+        ids=['generator', 'iterator'],
+    )
+    def test_an_empty_iterable_of_steps_is_rejected(self, build: Callable[[], Iterator[Step]]) -> None:
+        with pytest.raises(ConfigurationError, match='at least one step'):
+            Pipeline(cast(Any, build()), placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    def test_a_non_empty_generator_of_steps_keeps_every_step(self) -> None:
+        first, second = FakeStage('a'), FakeStage('b')
+
+        steps = cast(Any, (step for step in [first, second]))
+
+        pipeline = Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+        assert pipeline.steps == (first, second)
+        assert pipeline.stages == (first, second)
+
     @pytest.mark.parametrize('value', [0, -3])
     def test_min_repeat_length_below_one_is_rejected(self, value: int) -> None:
         with pytest.raises(ConfigurationError, match='min_repeat_length'):
