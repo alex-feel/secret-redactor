@@ -5,7 +5,9 @@ from importlib.resources import files
 
 import pytest
 
+from secret_redactor import Redactor
 from secret_redactor._types import Kind
+from secret_redactor.stages import default_rules
 from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._connection import parameter_boundaries
 from secret_redactor.stages._connection import starts_documented_parameter
@@ -147,6 +149,15 @@ def test_a_url_that_opens_its_piece_or_holds_its_semicolon_in_the_query_keeps_it
 )
 def test_a_semicolon_that_ends_the_token_closes_the_last_parameter(text: str, end: int, kept: str) -> None:
     assert text[: closing_semicolon_end(text, 0, end)] == kept
+
+
+@pytest.mark.parametrize('value', ['p@ss;', 'p@ss;w0rd;', 'p@ss;;'])
+@pytest.mark.parametrize('quote', ['"', "'"])
+def test_a_quoted_password_runs_to_its_closing_quote_with_its_last_semicolon(value: str, quote: str) -> None:
+    text = f'Server=db;Password={quote}{value}{quote};Database=x'
+
+    assert positions(text) == [(value, Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
+    assert Redactor(default_rules()).redact(text) == f'Server=db;Password={quote}[redacted password 1]{quote};Database=x'
 
 
 # assignments and positions in connection strings

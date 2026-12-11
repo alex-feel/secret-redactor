@@ -175,7 +175,8 @@ def connection_value(view: TextView, start: int) -> Interval:
     `name=value` parameter starts, a name that may hold spaces after a `;`, and a `,` ends it where
     the next parameter of the Redis client form starts (`parameter_boundaries`). A `;` that ends the
     token, before whitespace, a quote, a backtick or the end of the text, closes the last parameter
-    and is no part of the value (`closing_semicolon_end`).
+    and is no part of the value (`closing_semicolon_end`). A quoted value runs to its closing quote,
+    so a `;` before that quote stays in it.
 
     Args:
         view: The scanned text.
@@ -184,8 +185,11 @@ def connection_value(view: TextView, start: int) -> Interval:
     Returns:
         The value's interval, empty when no value starts at `start`.
     """
-    start, end = view.value_at(start, parameters=True)
-    return start, closing_semicolon_end(view.text, start, end)
+    text = view.text
+    value_start, end = view.value_at(start, parameters=True)
+    if value_start > start and text.startswith(text[start], end):
+        return value_start, end
+    return value_start, closing_semicolon_end(text, value_start, end)
 
 
 def _url_positions(view: TextView, url: Url) -> Iterator[CredentialPosition]:
