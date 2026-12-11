@@ -39,7 +39,7 @@ Runs the built-in rule stages of `default_rules()` alone.
 | private-key | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
 | long-message | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.01 | 0 | 0 |
 | chat | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
-| identifier | 70 | 0 | 0 | 0 | 0 | 2 | 0.00 | 0.92 | 0 | 0 |
+| identifier | 70 | 0 | 0 | 0 | 0 | 2 | 0.00 | 0.91 | 0 | 0 |
 | naming-word | 105 | 0 | 0 | 0 | 0 | 10 | 0.00 | 1.63 | 0 | 0 |
 | documentation | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
 | must-stay | 105 | 0 | 0 | 0 | 0 | 3 | 0.00 | 0.27 | 0 | 0 |
@@ -87,7 +87,7 @@ Runs the default model stage alone.
 | private-key | 105 | 105 | 92 | 0 | 0 | 0 | 0.06 | 0.99 | 0 | 0 |
 | long-message | 105 | 85 | 70 | 15 | 5 | 0 | 9.85 | 0.02 | 0 | 0 |
 | chat | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
-| identifier | 70 | 0 | 0 | 0 | 0 | 11 | 0.00 | 6.52 | 0 | 0 |
+| identifier | 70 | 0 | 0 | 0 | 0 | 11 | 0.00 | 6.39 | 0 | 0 |
 | naming-word | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
 | documentation | 105 | 0 | 0 | 0 | 0 | 1 | 0.00 | 0.07 | 0 | 0 |
 | must-stay | 105 | 0 | 0 | 0 | 0 | 24 | 0.00 | 29.27 | 0 | 0 |
@@ -135,7 +135,7 @@ Runs the default pipeline: `default_steps` around the default model.
 | private-key | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.08 | 1 | 0 |
 | long-message | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.03 | 0 | 0 |
 | chat | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
-| identifier | 70 | 0 | 0 | 0 | 0 | 8 | 0.00 | 3.85 | 0 | 0 |
+| identifier | 70 | 0 | 0 | 0 | 0 | 8 | 0.00 | 3.77 | 0 | 0 |
 | naming-word | 105 | 0 | 0 | 0 | 0 | 10 | 0.00 | 1.63 | 0 | 0 |
 | documentation | 105 | 0 | 0 | 0 | 0 | 1 | 0.00 | 0.07 | 0 | 0 |
 | must-stay | 105 | 0 | 0 | 0 | 0 | 3 | 0.00 | 0.27 | 0 | 0 |
@@ -183,7 +183,7 @@ Runs the default steps around the ONNX route of the default model.
 | private-key | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.08 | 1 | 0 |
 | long-message | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.03 | 0 | 0 |
 | chat | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
-| identifier | 70 | 0 | 0 | 0 | 0 | 8 | 0.00 | 3.85 | 0 | 0 |
+| identifier | 70 | 0 | 0 | 0 | 0 | 8 | 0.00 | 3.77 | 0 | 0 |
 | naming-word | 105 | 0 | 0 | 0 | 0 | 10 | 0.00 | 1.63 | 0 | 0 |
 | documentation | 105 | 0 | 0 | 0 | 0 | 1 | 0.00 | 0.07 | 0 | 0 |
 | must-stay | 105 | 0 | 0 | 0 | 0 | 3 | 0.00 | 0.27 | 0 | 0 |
@@ -231,7 +231,7 @@ Runs the default steps followed by the opt-in `PasswordShapes` stage.
 | private-key | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.08 | 1 | 0 |
 | long-message | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.03 | 0 | 0 |
 | chat | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
-| identifier | 70 | 0 | 0 | 0 | 0 | 8 | 0.00 | 3.85 | 0 | 0 |
+| identifier | 70 | 0 | 0 | 0 | 0 | 8 | 0.00 | 3.77 | 0 | 0 |
 | naming-word | 105 | 0 | 0 | 0 | 0 | 10 | 0.00 | 1.63 | 0 | 0 |
 | documentation | 105 | 0 | 0 | 0 | 0 | 1 | 0.00 | 0.07 | 0 | 0 |
 | must-stay | 105 | 0 | 0 | 0 | 0 | 3 | 0.00 | 0.27 | 0 | 0 |
