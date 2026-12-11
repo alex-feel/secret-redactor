@@ -8,7 +8,9 @@ temporary directory with the label names the example maps, so whatever it tags r
 from __future__ import annotations
 
 import importlib.util
+import os
 import random
+import re
 import shutil
 import string
 import subprocess
@@ -19,7 +21,9 @@ from types import ModuleType
 
 import pytest
 
+from benchmark import synth
 from secret_redactor import Stage
+from tests.stages import russian
 from tests.transformers_model import write_random_model
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -125,6 +129,29 @@ def test_example_script_redacts_every_line_of_standard_input(model_dir: Path, tm
 
     assert run.returncode == 0, run.stderr
     assert run.stdout == 'the deploy notes from yesterday\n[redacted api key 1] was pasted into them\n'
+
+
+@pytest.mark.model
+@pytest.mark.transformers
+def test_example_script_reads_and_writes_utf_8_whatever_the_locale(model_dir: Path, tmp_path: Path) -> None:
+    models = tmp_path / 'models'
+    shutil.copytree(model_dir, models / 'pii-large')
+    write_random_model(models / 'second-model', WORDS, seed=SEED, tags=TAGS)
+    password = synth.random_string(random.Random(SEED), synth.ALNUM, 10) + 'Q7'
+    lead = f'{russian.PASSWORD} {russian.FOR} {russian.SERVER}:'
+    text = f'{russian.USERS}\n{lead} {password}\n'
+    # A stream encoding other than UTF-8, as a Windows code page gives, decodes these bytes into
+    # other letters or fails on them.
+    environment = {**os.environ, 'PYTHONIOENCODING': 'cp1252', 'PYTHONUTF8': '0'}
+
+    run = subprocess.run(
+        [sys.executable, str(EXAMPLE)], input=text.encode(), capture_output=True, cwd=tmp_path, env=environment, check=False
+    )
+
+    assert run.returncode == 0, run.stderr.decode(errors='replace')
+    redacted = run.stdout.decode()
+    # The second model has random weights, so which kind wins the region is not fixed here.
+    assert re.fullmatch(rf'{russian.USERS}\n{lead} \[redacted [a-z ]+ 1\]\n', redacted), redacted
 
 
 def test_pipeline_doc_quotes_the_example_file() -> None:
