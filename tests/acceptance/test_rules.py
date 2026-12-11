@@ -697,3 +697,22 @@ async def test_a_callers_timeout_cancels_aredact() -> None:
         assert blocking.started.is_set()
     finally:
         blocking.release.set()
+
+
+async def test_a_task_cancelled_from_outside_a_callers_timeout_raises_cancelled_error() -> None:
+    blocking = _Blocking()
+    redactor = Redactor([*default_rules(), blocking])
+
+    async def bounded() -> str:
+        async with asyncio.timeout(30):
+            return await redactor.aredact('export DB_PASSWORD=Xy7-pw-1234')
+
+    task = asyncio.create_task(bounded())
+    try:
+        assert await asyncio.to_thread(blocking.started.wait, 10)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert task.cancelled()
+    finally:
+        blocking.release.set()
