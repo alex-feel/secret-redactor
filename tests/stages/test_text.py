@@ -575,6 +575,17 @@ def test_the_sentence_tail_start_reads_the_tail_whatever_follows_it(after: str, 
     assert strip_trailing_marks(text, 0, 7 + len(tail)) == (kept if after in {' ', ''} else 7 + len(tail))
 
 
+@pytest.mark.parametrize('quote', ['"', "'", '`'])
+@pytest.mark.parametrize('tail', ['.', ')', ').', '.)'])
+def test_a_tail_before_a_closing_quote_or_backtick_is_part_of_the_value(quote: str, tail: str) -> None:
+    text = f'see {quote}Xy7#mQ2{tail}{quote} next'
+    start = len('see ') + 1
+    end = start + 7 + len(tail)
+
+    assert strip_trailing_mark(text, start, end) == end
+    assert strip_trailing_marks(text, start, end) == end
+
+
 def test_an_empty_candidate_and_one_made_only_of_the_tail() -> None:
     assert strip_trailing_marks('a', 1, 1) == 1
     assert strip_trailing_marks('see ). next', 4, 6) == 4

@@ -93,8 +93,9 @@ class Candidate:
             before it and that part is not empty, otherwise `None`.
         name_end: Where the name ends, the offset of its separator, when the piece is such a name and
             its separator with nothing after them but `=` signs and the punctuation a sentence puts
-            after a value, one unbalanced closer and one sentence mark in either order, as `NAME=`,
-            `Pwd=;`, `QUJD==` and `QUJD==).` are; otherwise `None`. A parameter value of a connection
+            after a value, one unbalanced closer and one sentence mark in either order before
+            whitespace or the end of the text, as `NAME=`, `Pwd=;`, `QUJD==` and `QUJD==).` are;
+            otherwise `None`. A parameter value of a connection
             string is a value already, so it never has one.
     """
 
@@ -240,9 +241,11 @@ def _candidate(text: str, start: int, end: int) -> Candidate:
     value or of the piece. A `pwd=` or `password=` whose value is a path, as the working directory of
     an `env` dump is, is no such parameter (`password_name_before_path`). A value that holds nothing
     but `=` signs, not counting the punctuation a sentence puts after it (one unbalanced closer and
-    one sentence mark, in either order, `strip_trailing_marks`), is empty, as the value of `NAME=`,
-    `Pwd=;`, the padded encoding `QUJD==` and `QUJD==).` is: the piece is a name and its separator,
-    or an encoded body and its padding.
+    one sentence mark, in either order, before whitespace or the end of the text,
+    `strip_trailing_marks`), is empty, as the value of `NAME=`, `Pwd=;`, the padded encoding
+    `QUJD==` and `QUJD==).` is: the piece is a name and its separator, or an encoded body and its
+    padding. A piece that a closing quote or backtick ends keeps that punctuation, so `QUJD==.` in
+    quotes is no padded encoding.
 
     Returns:
         The candidate.
@@ -472,8 +475,9 @@ def _opener_is_punctuation(text: str, start: int, end: int) -> bool:
     """Tell whether the `[` or `(` a token starts with is punctuation rather than part of a value.
 
     It is punctuation when the token holds link syntax `](`, or when the closer that matches it ends
-    the token, not counting one trailing sentence mark or unbalanced closer, as in `(value)` or
-    `[value],`. Otherwise, as in a generated password that starts with `(`, it belongs to the value.
+    the token, not counting one trailing sentence mark or unbalanced closer before whitespace or the
+    end of the text (`strip_trailing_mark`), as in `(value)` or `[value],`. Otherwise, as in a
+    generated password that starts with `(`, it belongs to the value.
 
     Returns:
         Whether the opener is punctuation.

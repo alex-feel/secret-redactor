@@ -57,30 +57,32 @@ class Entropy:
     masked with a long value; otherwise the whole piece, which is the finding when it passes. When
     the name names a secret for `KeyValues` with the stage's naming words, as `DB_PASSWORD` does,
     the finding of a passing whole piece is its value alone, so the setting name stays visible. The
-    whole piece is not scored when the value, without the punctuation a sentence puts after it, is
-    excluded by its shape (listed below), so `COMMIT=<commit id>` stays as it is, nor when that value stays below
-    `min_bits_per_char`, which makes the piece read as an ordinary assignment such as
-    `LONG_SETTING_NAME=10`. A piece whose value is empty or made only of `=` signs, as `NAME=` or
-    a padded encoding is, not counting one closer and one sentence mark after it in either order,
-    is scored without its separator and those signs, and reported whole when that passes. A
-    connection string is scored one parameter value at a time, never across a parameter boundary
-    (`token_candidates`).
+    whole piece is not scored when the value, without the punctuation a sentence puts after it (see
+    below), is excluded by its shape (listed below), so `COMMIT=<commit id>` stays as it is, nor
+    when that value stays below `min_bits_per_char`, which makes the piece read as an ordinary
+    assignment such as `LONG_SETTING_NAME=10`. A piece whose value is empty or made only of `=`
+    signs, as `NAME=` or a padded encoding is, not counting that punctuation, is scored without its
+    separator and those signs, and reported whole when that passes. A connection string is scored
+    one parameter value at a time, never across a parameter boundary (`token_candidates`).
 
-    A form is scored without one trailing sentence mark or unbalanced closer, unless that leaves it
-    shorter than `min_length`, and with the token's leading `[` or `(` when that bracket is part of
-    the value or leaving it out would make the form shorter than `min_length` (`scored_form`). A
-    form passes when it has at least `min_length` characters, holds both a letter and a digit, and
-    its Shannon entropy is at least `min_bits_per_char` bits per character, unless its shape
-    excludes it: made only of hexadecimal digits, a digest, uuid or package file name,
-    identifier-like (at least three parts joined by one or more of `_`, `-`, `.`, `/`, `\\`, `:` and
-    `@`, each made of letters, digits, or letters followed by digits, as a POSIX or Windows path of
-    plain parts is), or an inert value. The shape is judged on the candidate as given, which leaves
-    out the token's leading bracket, without the punctuation a sentence puts after a value: one
-    unbalanced closer and one sentence mark, in either order (`strip_trailing_marks`). So neither a
-    mark or bracket that the scored form keeps, as the closer of `(VALUE).` is kept, nor a leading
-    bracket whose closer comes later in the text makes a harmless shape a finding. A token
-    that a placeholder borders gives no candidate at all, and neither does a token that would hold
-    the `=` of a parameter name that runs through a placeholder (`token_candidates`).
+    A form is scored without one trailing sentence mark or unbalanced closer before whitespace or
+    the end of the text, unless that leaves it shorter than `min_length`, and with the token's
+    leading `[` or `(` when that bracket is part of the value or leaving it out would make the form
+    shorter than `min_length` (`scored_form`). A form passes when it has at least `min_length`
+    characters, holds both a letter and a digit, and its Shannon entropy is at least
+    `min_bits_per_char` bits per character, unless its shape excludes it: made only of hexadecimal
+    digits, a digest, uuid or package file name, identifier-like (at least three parts joined by
+    one or more of `_`, `-`, `.`, `/`, `\\`, `:` and `@`, each made of letters, digits, or letters
+    followed by digits, as a POSIX or Windows path of plain parts is), or an inert value. The shape
+    is judged on the candidate as given, which leaves out the token's leading bracket, without the
+    punctuation a sentence puts after a value: one unbalanced closer and one sentence mark, in
+    either order, at the end of a token that whitespace or the end of the text follows
+    (`strip_trailing_marks`); a token that a closing quote or backtick ends is judged with that
+    punctuation, because a quoted value is the quoted text whole. So neither a mark or bracket that
+    the scored form keeps, as the closer of `(VALUE).` is kept, nor a leading bracket whose closer
+    comes later in the text makes a harmless shape a finding. A token that a placeholder borders
+    gives no candidate at all, and neither does a token that would hold the `=` of a parameter name
+    that runs through a placeholder (`token_candidates`).
 
     Attributes:
         name: The stage name, `entropy`.
@@ -184,8 +186,9 @@ class Entropy:
         """Return the form of a candidate that the score is taken on, when it passes.
 
         The shape exclusions read the candidate as given, which leaves out the token's leading
-        bracket, without one unbalanced closer and one sentence mark after it: a mark or a bracket
-        that the scored form keeps never turns an excluded value into a scored one.
+        bracket, without one unbalanced closer and one sentence mark after it before whitespace or
+        the end of the text (`strip_trailing_marks`): a mark or a bracket that the scored form keeps
+        never turns an excluded value into a scored one.
         """
         text = view.text
         shape_end = strip_trailing_marks(text, start, end)

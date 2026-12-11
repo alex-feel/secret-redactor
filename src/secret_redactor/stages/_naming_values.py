@@ -114,8 +114,10 @@ def _is_path_value(view: TextView, start: int) -> bool:
     """Tell whether the value from an offset is a path as a whole (`is_path`), read without its sentence tail.
 
     The value runs to the shared value end and is read without the punctuation a sentence puts
-    after it, one unbalanced closer and one sentence mark in either order (`strip_trailing_marks`),
-    as in `C:\\Users\\me\\db.txt,` and `(C:\\secrets\\db.txt).`.
+    after it, one unbalanced closer and one sentence mark in either order, before whitespace or the
+    end of the text (`strip_trailing_marks`), as in `C:\\Users\\me\\db.txt,` and
+    `(C:\\secrets\\db.txt).` before a space. A value that a closing quote or backtick ends keeps
+    that punctuation and is judged with it.
 
     Returns:
         Whether the value without that tail is a path.
@@ -177,7 +179,7 @@ class NamingValues:
     same line and before the next placeholder, the search looks for a value in three forms: a quoted
     or backticked value; a value after `:`, `=`, `—` or ` - `, optionally quoted; and the unquoted
     token right after the naming word, or right after a connector word that follows it, with one
-    trailing sentence mark stripped.
+    trailing sentence mark or unbalanced closer stripped before whitespace or the end of the text.
     Words may stand between the naming word and a value of the first two forms, and such a value
     shorter than `min_length` is no candidate. A token of the third form is a candidate only when it
     has the shape of a secret (`TextView.has_value_shape`), because the word after a naming word is
@@ -189,7 +191,8 @@ class NamingValues:
     `USER:PASSWORD` or `USER / PASSWORD` is read when it has the shape of a secret; a value that is
     a path as a whole (`is_path`), such as `C:\\Users\\me\\.aws\\credentials`, is no such pair, so
     its drive colon never splits it into a user and a password. A path keeps this reading inside
-    brackets and before the punctuation a sentence puts after it, as in `(C:\\secrets\\db.txt).`.
+    brackets and before the punctuation a sentence puts after it at the end of a token that
+    whitespace or the end of the text follows (`_is_path_value`), as in `(C:\\secrets\\db.txt).`.
 
     Attributes:
         naming_words: The naming words, pair words and connector words.

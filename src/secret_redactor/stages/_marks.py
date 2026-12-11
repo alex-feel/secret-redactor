@@ -3,12 +3,19 @@
 A value typed in a sentence is often followed by a period, a comma or the closer of a bracket that
 opened before it, as in `see VALUE.` or `(see VALUE)`. The readings that take a value from running
 text, `Entropy`, `PasswordShapes` and the unquoted token or pair value after a naming word in
-`Keywords`, report it without one such character (`strip_trailing_mark`), so that punctuation
+`Keywords`, report it without one such character before whitespace or the end of the text
+(`strip_trailing_mark`), so that punctuation
 neither hides the value nor goes into its placeholder. A sentence may also put two characters after
 a value, a closer and a mark, as in `(see VALUE).`: these readings still leave out one character, so
 the mark stays out and the closer goes into the placeholder, as in `(see [redacted secret 1].`. A
 value after a separator or under a setting name keeps every mark and closer glued to it, and a
 quoted value ends at its quote.
+
+Both helpers read the punctuation only at the end of a token that whitespace or the end of the text
+follows. A token that a closing quote or backtick ends keeps it, because a value in quotes or
+backticks is the quoted text whole: a mark typed inside the closing quote, as in `"VALUE."`, is
+part of the value, so a harmless shape is judged with it and a padded encoding with a mark inside
+its quotes is not read as one.
 
 `strip_trailing_marks` recognizes the two-character tail where no reported span is decided: when
 `Entropy` judges the shape of a candidate, or the shape and the score of the value of an assignment,
@@ -51,7 +58,9 @@ def strip_trailing_marks(text: str, start: int, end: int) -> int:
     the other kind: an unbalanced closer before a stripped sentence mark, as in `VALUE).`, or a
     sentence mark before a stripped closer, as in `VALUE.)`. Two marks, as in `VALUE.,`, and two
     closers, as in `VALUE))`, lose one character only, and a balanced closer stays, as in `f(x).`.
-    The end it returns recognizes the tail and decides no reported span.
+    Like `strip_trailing_mark`, it strips nothing unless the candidate stands before whitespace or
+    the end of the text, so `VALUE).` before a closing quote or backtick keeps its tail. The end it
+    returns recognizes the tail and decides no reported span.
 
     Args:
         text: The text holding the candidate.
