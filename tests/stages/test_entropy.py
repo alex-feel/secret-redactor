@@ -181,6 +181,14 @@ def test_an_identifier_like_value_is_left_after_a_bracket_whose_closer_comes_lat
     assert found(f'the file {opener}{value} is the new one{closer} moved') == []
 
 
+@pytest.mark.parametrize(
+    'value', [str(uuid.UUID(int=0x1234567890ABCDEF1234567890ABCDEF)), 'secret_redactor-0.1.0-py3-none-any.whl']
+)
+@pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
+def test_a_harmless_shape_is_left_after_a_bracket_whose_closer_comes_later(value: str, opener: str, closer: str) -> None:
+    assert found(f'the file {opener}{value} is the new one{closer} moved') == []
+
+
 def test_a_value_of_plain_runs_joined_by_hyphens_is_left_with_a_mark_as_it_is_without_one() -> None:
     for value in ('rjtw91-smB3-fpa98-wD375-oCYC038', 'rjtw91-smB3-fpa98-wD375-oCYCq038'):
         assert found(f'use {value} now') == [], value
