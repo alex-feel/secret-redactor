@@ -458,6 +458,35 @@ def test_an_encoded_value_that_ends_in_padding_is_found_with_its_padding(padding
 
 
 @pytest.mark.parametrize(
+    ('frame', 'reported'),
+    [
+        ('see ({}). next', '{})'),
+        ('see ({}), next', '{})'),
+        ('see [{}]. next', '{}]'),
+        ('see [{}], next', '{}]'),
+        ('(see {}). Next', '{})'),
+        ('it is here {}). Next', '{})'),
+        ('(It is in {}.) Next', '{}.'),
+        ('see ({})! Next', '{})'),
+    ],
+)
+@pytest.mark.parametrize('padding', ['=', '=='])
+def test_an_encoded_value_that_ends_in_padding_is_found_with_its_padding_before_a_closer_and_a_mark(
+    padding: str, frame: str, reported: str
+) -> None:
+    assert frame in CLOSER_AND_MARK_FRAMES
+    value = 'Q' + synth.random_string(random.Random(len(padding)), synth.ALNUM, 41) + padding
+
+    assert found(frame.format(value)) == [reported.format(value)]
+
+
+@pytest.mark.parametrize('frame', CLOSER_AND_MARK_FRAMES)
+def test_a_template_name_with_an_empty_value_before_a_closer_and_a_mark_is_left(frame: str) -> None:
+    assert found(frame.format('DATABASE_URL=')) == []
+    assert found(frame.format('SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE_V2==')) == []
+
+
+@pytest.mark.parametrize(
     'identifier',
     [
         'this_is_a_very_long_snake_case_identifier_name',
