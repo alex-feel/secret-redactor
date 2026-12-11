@@ -15,8 +15,8 @@ the stage returned them.
 import re
 from abc import ABC
 from abc import abstractmethod
-from bisect import bisect_left
 from bisect import bisect_right
+from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Mapping
 from collections.abc import Sequence
@@ -329,23 +329,24 @@ class Combination:
 
 
 class _Occupied:
-    """A growing set of disjoint intervals that answers whether an interval overlaps any of them."""
+    """A growing set of the characters of a text that regions hold.
 
-    __slots__ = ('_ends', '_starts')
+    Each answer and each addition reads or writes only the characters of the interval it is given,
+    so the cost of a call grows with the interval and never with how many intervals were added.
+    """
 
-    def __init__(self, intervals: list[Interval]) -> None:
-        ordered = sorted(intervals)
-        self._starts = [start for start, _ in ordered]
-        self._ends = [end for _, end in ordered]
+    __slots__ = ('_taken',)
+
+    def __init__(self, length: int, intervals: list[Interval]) -> None:
+        self._taken = bytearray(length)
+        for start, end in intervals:
+            self.add(start, end)
 
     def overlaps(self, start: int, end: int) -> bool:
-        index = bisect_left(self._starts, end) - 1
-        return index >= 0 and self._ends[index] > start
+        return self._taken.find(1, start, end) >= 0
 
     def add(self, start: int, end: int) -> None:
-        index = bisect_left(self._starts, start)
-        self._starts.insert(index, start)
-        self._ends.insert(index, end)
+        self._taken[start:end] = b'\x01' * (end - start)
 
 
 def _glued(text: str, start: int, end: int) -> bool:
@@ -355,6 +356,42 @@ def _glued(text: str, start: int, end: int) -> bool:
         Whether the character before `start` or the character at `end` is a letter or a digit.
     """
     return (start > 0 and text[start - 1].isalnum()) or (end < len(text) and text[end].isalnum())
+
+
+def _free_occurrences(text: str, values: Iterable[str]) -> dict[str, list[int]]:
+    """Find where each value occurs in a text with no letter or digit touching it.
+
+    One pass reads the positions that no letter or digit precedes (`[^\\W_]` is exactly what
+    `str.isalnum` accepts) and that start with the first character of some value. At each such
+    position the characters of the shortest value length select the lengths of the values that
+    begin with them, and one lookup per such length decides which value occurs there. The work
+    therefore grows with the text and with the occurrences, never with the number of values.
+
+    Args:
+        text: The text to search.
+        values: Distinct non-empty values.
+
+    Returns:
+        For each value, the starts of its occurrences that no letter or digit touches, in ascending
+        order; occurrences may overlap.
+    """
+    found: dict[str, list[int]] = {value: [] for value in values}
+    if not found:
+        return found
+    width = min(map(len, found))
+    sizes: dict[str, set[int]] = {}
+    for value in found:
+        sizes.setdefault(value[:width], set()).add(len(value))
+    lengths = {head: sorted(each) for head, each in sizes.items()}
+    firsts = ''.join(sorted({value[0] for value in found}))
+    for match in re.finditer(f'(?<![^\\W_])(?=[{re.escape(firsts)}])', text):
+        at = match.start()
+        for size in lengths.get(text[at : at + width], ()):
+            end = at + size
+            starts = found.get(text[at:end])
+            if starts is not None and not _glued(text, at, end):
+                starts.append(at)
+    return found
 
 
 def _precedence(found: _Found) -> tuple[bool, int, int, int, int, str]:
@@ -493,21 +530,20 @@ class Pipeline:
         return regions
 
     def _copies(self, text: str, protected: list[Interval], regions: list[Region]) -> list[Region]:
-        occupied = _Occupied([*protected, *((region.start, region.end) for region in regions)])
         values: dict[str, Region] = {}
         for region in sorted(regions, key=lambda region: region.start):
-            values.setdefault(text[region.start : region.end], region)
+            value = text[region.start : region.end]
+            if len(value) >= self._min_repeat_length:
+                values.setdefault(value, region)
+        if not values:
+            return []
+        occupied = _Occupied(len(text), [*protected, *((region.start, region.end) for region in regions)])
+        occurrences = _free_occurrences(text, values)
         copies: list[Region] = []
         for value, first in sorted(values.items(), key=lambda item: (-len(item[0]), item[1].start)):
-            if len(value) < self._min_repeat_length:
-                continue
-            at = text.find(value)
-            while at >= 0:
+            for at in occurrences[value]:
                 end = at + len(value)
-                if occupied.overlaps(at, end) or _glued(text, at, end):
-                    at = text.find(value, at + 1)
-                    continue
-                occupied.add(at, end)
-                copies.append(Region(at, end, first.kind, ()))
-                at = text.find(value, end)
+                if not occupied.overlaps(at, end):
+                    occupied.add(at, end)
+                    copies.append(Region(at, end, first.kind, ()))
         return copies
