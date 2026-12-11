@@ -12,13 +12,14 @@ quoted value ends at its quote.
 
 `strip_trailing_marks` recognizes the two-character tail where no reported span is decided: when
 `Entropy` judges the shape of a candidate, or the shape and the score of the value of an assignment,
-when the candidate scan tests whether the value of an assignment holds nothing but `=` signs, when
-the URL reading tests whether a host ends a raw password, and when the allowlist tests whether a
-token piece is a hex id, a digest, a uuid or a package file name as a whole, or whether an assigned
-value is a prefixed digest.
+when the candidate scan tests whether the value of an assignment holds nothing but `=` signs, and
+when the allowlist tests whether a token piece is a hex id, a digest, a uuid or a package file name
+as a whole, or whether an assigned value is a prefixed digest. The URL reading tests whether a host
+ends a raw password with `sentence_tail_start`, which reads the same tail also before a closing
+quote or backtick.
 """
 
-__all__ = ['SENTENCE_MARKS', 'strip_trailing_mark', 'strip_trailing_marks']
+__all__ = ['SENTENCE_MARKS', 'sentence_tail_start', 'strip_trailing_mark', 'strip_trailing_marks']
 
 SENTENCE_MARKS = frozenset('.,;:!?')
 """The marks that may end a sentence or a clause right after a value."""
@@ -40,14 +41,7 @@ def strip_trailing_mark(text: str, start: int, end: int) -> int:
     Returns:
         `end - 1` when the last character is stripped, otherwise `end`.
     """
-    if end <= start or (end < len(text) and not text[end].isspace()):
-        return end
-    last = text[end - 1]
-    if last in SENTENCE_MARKS:
-        return end - 1
-    if _unbalanced_closer(text, start, end - 1):
-        return end - 1
-    return end
+    return _without_mark(text, start, end) if _ends_before_space(text, end) else end
 
 
 def strip_trailing_marks(text: str, start: int, end: int) -> int:
@@ -67,12 +61,45 @@ def strip_trailing_marks(text: str, start: int, end: int) -> int:
     Returns:
         The end without that tail: `end`, `end - 1` or `end - 2`.
     """
-    stripped = strip_trailing_mark(text, start, end)
+    return sentence_tail_start(text, start, end) if _ends_before_space(text, end) else end
+
+
+def sentence_tail_start(text: str, start: int, end: int) -> int:
+    """Return where the tail that `strip_trailing_marks` strips starts, whatever follows the stretch.
+
+    The tail is one unbalanced closer and one sentence mark, in either order, or one of the two
+    alone. Unlike `strip_trailing_marks`, this reads the tail also where a quote or a backtick, and
+    not whitespace or the end of the text, follows the stretch, as after `db.example.com:5432.` in
+    `"postgres://app:...@db.example.com:5432."`, where American punctuation puts the period inside
+    the quotes.
+
+    Args:
+        text: The text holding the stretch.
+        start: The offset of the stretch's first character.
+        end: The offset just past the stretch.
+
+    Returns:
+        The end without that tail: `end`, `end - 1` or `end - 2`.
+    """
+    stripped = _without_mark(text, start, end)
     if stripped in {end, start}:
         return stripped
     if text[stripped] in SENTENCE_MARKS:
         return stripped - 1 if _unbalanced_closer(text, start, stripped - 1) else stripped
     return stripped - 1 if text[stripped - 1] in SENTENCE_MARKS else stripped
+
+
+def _ends_before_space(text: str, end: int) -> bool:
+    return end >= len(text) or text[end].isspace()
+
+
+def _without_mark(text: str, start: int, end: int) -> int:
+    """Return `end - 1` when the last character of a stretch is a sentence mark or an unbalanced closer, else `end`."""
+    if end <= start:
+        return end
+    if text[end - 1] in SENTENCE_MARKS or _unbalanced_closer(text, start, end - 1):
+        return end - 1
+    return end
 
 
 def _unbalanced_closer(text: str, start: int, at: int) -> bool:

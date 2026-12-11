@@ -18,7 +18,7 @@ import tomllib
 from collections.abc import Mapping
 from importlib.resources import files
 
-from secret_redactor.stages._marks import strip_trailing_marks
+from secret_redactor.stages._marks import sentence_tail_start
 
 __all__ = [
     'PARAMETER_BOUNDARY',
@@ -465,12 +465,13 @@ def last_host_at(text: str, start: int, end: int) -> int:
 def _host_follows(text: str, start: int, end: int) -> bool:
     """Tell whether a host with an optional numeric port starts a stretch.
 
-    The host ends the stretch, or a `/`, `?`, `#` or `;` follows it, or nothing follows it but the
-    punctuation a sentence puts after a value before whitespace or the end of the text: one sentence
-    mark, one unbalanced closer, or both in either order (`strip_trailing_marks`), as the `)` after
-    the host in `(redis://:...@cache.example.com:6379)` and the `).` in `(redis://...:6379).` are.
-    The host pattern takes a final dot itself, so the `.)` after `db.example.com` leaves it one
-    closer.
+    The host ends the stretch, or a `/`, `?`, `#` or `;` follows it, or nothing follows it up to the
+    end of the stretch but the punctuation a sentence puts after a value: one sentence mark, one
+    unbalanced closer, or both in either order (`sentence_tail_start`), as the `)` after the host in
+    `(redis://:...@cache.example.com:6379)` and the `).` in `(redis://...:6379).` are. The tail
+    counts whatever ends the stretch after it: whitespace, the end of the text, a closing quote or a
+    backtick, as in `"postgres://app:...@db.example.com:5432."`. The host pattern takes a final
+    dot itself, so the `.)` after `db.example.com` leaves it one closer.
 
     Returns:
         Whether a host follows.
@@ -479,7 +480,7 @@ def _host_follows(text: str, start: int, end: int) -> bool:
     if host is None:
         return False
     after = host.end()
-    return after == end or text[after] in '/?#;' or strip_trailing_marks(text, start, end) <= after
+    return after == end or text[after] in '/?#;' or sentence_tail_start(text, start, end) <= after
 
 
 def _can_be_host(text: str, start: int, end: int) -> bool:

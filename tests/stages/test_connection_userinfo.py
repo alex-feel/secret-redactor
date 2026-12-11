@@ -113,6 +113,24 @@ def test_a_host_followed_by_a_closer_and_a_sentence_mark_is_a_host(host: str, ta
     assert last_host_at(f'{text} next', 0, len(text)) == text.index('@')
 
 
+@pytest.mark.parametrize('quote', ['"', "'", '`'])
+@pytest.mark.parametrize(
+    ('url', 'password'),
+    [
+        ('postgres://app:p#ss9Kx2@db.example.com:5432.', 'p#ss9Kx2'),
+        ('redis://:p#ss9Kx2Lm@cache.example.com:6379).', 'p#ss9Kx2Lm'),
+        ('redis://:p/ss9Kx2Lm@cache.example.com:6379.)', 'p/ss9Kx2Lm'),
+        ('mysql://app:p?ss9Kx2@db.example.com,', 'p?ss9Kx2'),
+        ('mysql://app:p?ss9Kx2@db.example.com)', 'p?ss9Kx2'),
+    ],
+)
+def test_a_host_and_its_sentence_tail_before_a_closing_quote_end_a_raw_password(quote: str, url: str, password: str) -> None:
+    text = f'see {quote}{url}{quote} ok'
+
+    assert positions(text) == [(password, Kind.PASSWORD, CredentialSource.USERINFO)]
+    assert Redactor(default_rules()).redact(text) == text.replace(password, '[redacted password 1]')
+
+
 @pytest.mark.parametrize('tail', ['=)', ')=', '))', '*.'])
 def test_a_host_followed_by_two_characters_that_are_not_a_closer_and_a_mark_is_no_host(tail: str) -> None:
     text = f'p#ss@cache.example.com:6379{tail}'
