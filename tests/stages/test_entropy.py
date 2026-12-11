@@ -17,6 +17,7 @@ from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages._harmless import is_harmless
+from secret_redactor.stages._text import shannon_entropy
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 
@@ -255,6 +256,27 @@ def test_a_value_of_plain_runs_joined_by_hyphens_is_left_before_a_closer_and_a_m
 @pytest.mark.parametrize('prefix', ['', '(set '])
 def test_an_assignment_whose_value_is_identifier_like_before_a_closer_and_a_mark_is_left(prefix: str) -> None:
     assert found(f'{prefix}CONFIG_PATH=services/billing/app/warmup/timeouts_cache_v2.go). next') == []
+
+
+UNDER_THE_THRESHOLD = 'aB3dE5gH7jK9mN1pa'
+"""Seventeen letters and digits, one of them twice: under the default score alone, above it with a closer added."""
+
+
+@pytest.mark.parametrize('frame', ['set {} now', *CLOSER_AND_MARK_FRAMES])
+def test_an_assignment_whose_value_scores_under_the_threshold_is_left_before_a_closer_and_a_mark(frame: str) -> None:
+    assert shannon_entropy(UNDER_THE_THRESHOLD) < Entropy().min_bits_per_char < shannon_entropy(UNDER_THE_THRESHOLD + ')')
+
+    assert found(frame.format(f'SERVICE_BUILD_LABEL={UNDER_THE_THRESHOLD}')) == []
+
+
+@pytest.mark.parametrize(
+    ('frame', 'reported'),
+    [('set {} now', '{}'), ('see ({}). next', '{})'), ('see [{}], next', '{}]'), ('(It is in {}.) Next', '{}.')],
+)
+def test_an_assignment_whose_value_passes_the_threshold_is_found_before_a_closer_and_a_mark(frame: str, reported: str) -> None:
+    assignment = 'SERVICE_BUILD_LABEL=aB3dE5gH7jK9mN1pQ'
+
+    assert found(frame.format(assignment)) == [reported.format(assignment)]
 
 
 @pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
