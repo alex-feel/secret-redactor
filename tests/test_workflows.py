@@ -284,17 +284,18 @@ def bash() -> str:
     Returns:
         The path of the bash executable.
     """
-    if sys.platform != 'win32':
+    if sys.platform == 'win32':
+        git = shutil.which('git')
+        assert git is not None, 'running the workflow scripts needs Git for Windows, whose git.exe is on PATH'
+        for directory in Path(git).resolve().parents:
+            candidate = directory / 'bin' / 'bash.exe'
+            if candidate.is_file():
+                return str(candidate)
+        pytest.fail(f'running the workflow scripts needs the bash of Git for Windows, which is not found above {git}')
+    else:
         path = shutil.which('bash')
         assert path is not None, 'running the workflow scripts needs bash on PATH'
         return path
-    git = shutil.which('git')
-    assert git is not None, 'running the workflow scripts needs Git for Windows, whose git.exe is on PATH'
-    for directory in Path(git).resolve().parents:
-        candidate = directory / 'bin' / 'bash.exe'
-        if candidate.is_file():
-            return str(candidate)
-    pytest.fail(f'running the workflow scripts needs the bash of Git for Windows, which is not found above {git}')
 
 
 def on_windows_with(monkeypatch: pytest.MonkeyPatch, found: dict[str, Path]) -> None:
