@@ -106,15 +106,12 @@ def test_a_letter_or_digit_is_exactly_what_the_copy_search_skips_a_start_after()
     assert skipped == {index for index, character in enumerate(every) if character.isalnum()}
 
 
-def seconds_to_combine_a_log(lines: int) -> float:
-    """Combine a log whose every line holds a found value of its own and one free copy of it.
+def seconds_to_combine_a_log(values: list[str]) -> float:
+    """Combine a log that holds, on a line for each value, the value as a finding and one free copy of it.
 
     Returns:
         The seconds the combination took.
     """
-    rng = random.Random(11)
-    alphabet = string.ascii_letters + string.digits
-    values = [''.join(rng.choice(alphabet) for _ in range(40)) for _ in range(lines)]
     text = ''.join(f'api_key={value} seen {value}\n' for value in values)
     stage = FakeStage('s', find=lambda text: (Span(m.start(), m.end(), Kind.TOKEN) for m in re.finditer(r'(?<==)\w+', text)))
     pipeline = Pipeline([stage], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
@@ -123,16 +120,24 @@ def seconds_to_combine_a_log(lines: int) -> float:
     regions = pipeline.combine(text).regions
     elapsed = time.perf_counter() - started
 
-    assert len(regions) == 2 * lines
+    assert len(regions) == 2 * len(values)
     assert all(text[region.start : region.end] == values[index // 2] for index, region in enumerate(regions))
     return elapsed
 
 
-def test_a_long_log_with_a_distinct_value_on_every_line_is_combined_in_time_that_grows_with_its_length() -> None:
-    shorter = seconds_to_combine_a_log(5_000)
-    longer = min(seconds_to_combine_a_log(20_000) for _ in range(3))
+def test_a_log_with_a_distinct_value_on_every_line_is_combined_about_as_fast_as_one_that_repeats_one_value() -> None:
+    rng = random.Random(11)
+    alphabet = string.ascii_letters + string.digits
+    distinct = [''.join(rng.choice(alphabet) for _ in range(40)) for _ in range(20_000)]
+    repeated = [distinct[0]] * len(distinct)
 
-    # Four times the lines take about four times as long when the time grows with the length, and
-    # about sixteen times as long when every value costs a search of the whole text. The comparison
-    # of two runs on one machine holds on a slow machine too, where a bound in seconds would not.
-    assert longer < 8 * shorter
+    one_value: list[float] = []
+    own_values: list[float] = []
+    for _ in range(3):
+        one_value.append(seconds_to_combine_a_log(repeated))
+        own_values.append(seconds_to_combine_a_log(distinct))
+
+    # The two logs have one length and one number of regions, so the machine, its load and the
+    # tracing of a coverage run slow both alike. A search of the whole text for every distinct value
+    # makes the log of distinct values many times slower than the log of one value.
+    assert min(own_values) < 3 * min(one_value)
