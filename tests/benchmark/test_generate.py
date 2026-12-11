@@ -296,12 +296,15 @@ CONNECTION_FORMS = {
     'odbc': re.compile(
         r'Driver=\{ODBC Driver 18 for SQL Server\};Server=tcp:[a-z.]+,1433;Database=[a-z]+;Uid=[a-z-]+;Pwd=\{?$'
     ),
+    'user-password': re.compile(r'Data Source=[a-z.]+;User ID=[a-z-]+;User Password="?$'),
+    'jdbc-parameters': re.compile(r'jdbc:sqlserver://[a-z.]+:1433;databaseName=[a-z]+;user=[a-z-]+;password=$'),
+    'jdbc-query': re.compile(r'jdbc:(?:postgresql://[a-z.]+:5432|mysql://[a-z.]+:3306)/[a-z]+\?user=[a-z-]+&password=$'),
     'redis': re.compile(r'[a-z.]+:6380,password=$'),
     'libpq': re.compile(r'host=[a-z.]+ port=5432 dbname=[a-z]+ user=[a-z-]+ password=$'),
     'storage': re.compile(r'DefaultEndpointsProtocol=https;AccountName=[a-z]+;AccountKey=$'),
     'service-bus': re.compile(r'Endpoint=sb://[a-z]+\.servicebus\.example\.net/;SharedAccessKeyName=\w+;SharedAccessKey=$'),
 }
-SEMICOLON_FORMS = ('ado', 'npgsql', 'mysql', 'spaced', 'odbc')
+SEMICOLON_FORMS = ('ado', 'npgsql', 'mysql', 'spaced', 'odbc', 'user-password')
 
 
 def connection_form(case: Case) -> str:
@@ -335,6 +338,14 @@ def test_connection_strings_take_every_vendor_form_and_label_the_value_alone(con
             assert ',' not in value and after.startswith(',ssl=True'), case.id
         elif form == 'libpq':
             assert re.match(r'(?: sslmode=require| connect_timeout=10)?(?:\W|$)', after), case.id
+        elif form == 'jdbc-parameters':
+            assert not set(value) & set(';{}'), case.id
+            assert re.match(r'(?:;|;encrypt=true)?(?:[^\w;=]|$)', after), case.id
+        elif form == 'jdbc-query':
+            assert not set(value) & set('&#%+;'), case.id
+            assert re.match(r'(?:&ssl=true|&useSSL=true)?(?:[^\w&=]|$)', after), case.id
+        elif form == 'user-password':
+            assert re.match(r'"?;Pooling=true', after), case.id
 
 
 def test_semicolon_forms_quote_a_password_holding_a_semicolon_and_vary_the_final_semicolon(

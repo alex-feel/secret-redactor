@@ -31,7 +31,7 @@ Every secret comes from the seeded makers in `benchmark/synth.py`, the same make
 | `provider-token` | a token of a built-in provider shape, often directly before a comma, a period, a closing bracket or a colon |
 | `query-token` | a token as a URL query value, followed by `&` and another parameter |
 | `url-userinfo` | a password in the userinfo of a URL: about half percent-encoded as URLs require, the rest pasted as typed with at least one `/`, `?`, `#` or `@` in it |
-| `connection-string` | a password or account key in a connection string of a documented vendor form: parameters separated by `;` (`Server=...;Password=...`, `Host=...;Username=...`, `Uid=...;Pwd=...`, the spaced names `Data Source` and `User ID`, and the ODBC form with a `Driver={...}` parameter), with or without a final `;` except in the ODBC form, which always ends with one; parameters separated by `,` after a `host:port`; parameters separated by spaces (`host=... password=...`); a storage account form with `AccountKey=`; and a form whose first value is a URL, with `SharedAccessKey=` |
+| `connection-string` | a password or account key in a connection string of a documented vendor form: parameters separated by `;` (`Server=...;Password=...`, `Host=...;Username=...`, `Uid=...;Pwd=...`, the spaced names `Data Source` and `User ID`, `User Password=...;Pooling=true`, and the ODBC form with a `Driver={...}` parameter), with or without a final `;` except in the ODBC form, which always ends with one; parameters separated by `,` after a `host:port`; parameters separated by spaces (`host=... password=...`); a storage account form with `AccountKey=`; a form whose first value is a URL, with `SharedAccessKey=`; and JDBC URLs with the parameters after the host (`jdbc:sqlserver://...:1433;databaseName=...;user=...;password=...`) or in the query (`jdbc:postgresql://.../orders?user=...&password=...`), alone or before a later parameter |
 | `env-block` | a `.env` block with a quoted password and a token |
 | `authorization-header` | the value of an `Authorization` or API key header |
 | `curl-user` | the password in `curl -u 'user:password'` |
@@ -39,7 +39,7 @@ Every secret comes from the seeded makers in `benchmark/synth.py`, the same make
 | `private-key` | a private key block |
 | `long-message` | about 4,000 characters of ordinary chat with a password in the last sentence |
 
-The label covers the secret value only: never the naming word, the header name, the parameter name, the quotes or braces around the value or the rest of the URL. A connection-string password that holds a `;` is quoted the way its form documents, in double quotes or, in the ODBC form, in braces; a form that has no quoting never gets a password holding its separator. Where a URL percent-encodes a password, the label covers the encoded form, because that form is what the text holds.
+The label covers the secret value only: never the naming word, the header name, the parameter name, the quotes or braces around the value or the rest of the URL. A connection-string password that holds a `;` is quoted the way its form documents, in double quotes or, in the ODBC form, in braces; a form that has no quoting never gets a password holding its separator. A JDBC password holds no character its URL could not carry unescaped: no `;` or braces after the host, and no `&`, `#`, `%`, `+` or `;` in the query. Where a URL percent-encodes a password, the label covers the encoded form, because that form is what the text holds.
 
 ### Negative categories
 

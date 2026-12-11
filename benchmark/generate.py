@@ -116,17 +116,36 @@ _SEMICOLON_FORMS = (
     'Server={host};Port=3306;Database={db};Uid={user};Pwd={secret}',
     'Data Source={host};Initial Catalog={db};User ID={user};Password={secret}',
     'Driver={ODBC Driver 18 for SQL Server};Server=tcp:{host},1433;Database={db};Uid={user};Pwd={secret}',
+    'Data Source={host};User ID={user};User Password={secret};Pooling=true',
 )
 """The connection-string forms whose parameters a `;` separates; a final `;` is optional except in ODBC."""
 
+_JDBC_PARAMETERS = 'jdbc:sqlserver://{host}:1433;databaseName={db};user={user};password={secret}{tail}'
+_JDBC_QUERIES = (
+    'jdbc:postgresql://{host}:5432/{db}?user={user}&password={secret}{tail}',
+    'jdbc:mysql://{host}:3306/{db}?user={user}&password={secret}{tail}',
+)
 _OTHER_FORMS = (
     '{host}:6380,password={secret},ssl=True,abortConnect=False',
     'host={host} port=5432 dbname={db} user={user} password={secret}{tail}',
     'DefaultEndpointsProtocol=https;AccountName={account};AccountKey={secret};EndpointSuffix=core.example.net',
     'Endpoint=sb://{account}.servicebus.example.net/;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey={secret}',
+    _JDBC_PARAMETERS,
+    *_JDBC_QUERIES,
 )
 """The other vendor forms: comma-separated after a host and port, space-separated, a storage account
-key, and a key after a first parameter whose value is a URL."""
+key, a key after a first parameter whose value is a URL, and JDBC URLs with the parameters after the
+host or in the query."""
+
+_TAILS = {
+    _JDBC_PARAMETERS: ('', ';', ';encrypt=true'),
+    _JDBC_QUERIES[0]: ('', '&ssl=true'),
+    _JDBC_QUERIES[1]: ('', '&useSSL=true'),
+}
+"""What may follow the password of a JDBC form: nothing, a final `;` or a later parameter."""
+
+_FORBIDDEN = {_JDBC_PARAMETERS: ';{}', **dict.fromkeys(_JDBC_QUERIES, '&#%+;')}
+"""The characters a password of a JDBC form never holds, because the form cannot hold them unescaped."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -310,14 +329,14 @@ def _other_form(rng: random.Random, form: str) -> Piece:
         'db': rng.choice(_DATABASES),
         'user': rng.choice(_USERS),
         'account': rng.choice(_ACCOUNTS),
-        'tail': rng.choice(('', ' sslmode=require', ' connect_timeout=10')),
+        'tail': rng.choice(_TAILS.get(form, ('', ' sslmode=require', ' connect_timeout=10'))),
     }
     if 'AccountKey=' in form:
         values['secret'] = _base64_key(rng, 64)
     elif 'SharedAccessKey=' in form:
         values['secret'] = _base64_key(rng, 32)
     else:
-        values['secret'] = _form_password(rng, ',' if form.startswith('{host}:') else '')
+        values['secret'] = _form_password(rng, _FORBIDDEN.get(form, ',' if form.startswith('{host}:') else ''))
     return fill(form, values)
 
 
