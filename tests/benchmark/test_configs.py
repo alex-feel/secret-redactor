@@ -92,6 +92,73 @@ def test_each_model_configuration_composes_its_steps(log: list[str], tmp_path: P
     assert log == [f'{event} {name}' for name in order for event in ('open', 'close')]
 
 
+PARTIAL_WORD = 'bluefinch42'
+HOST = 'git.example.net'
+COMPOSED = f'see {PARTIAL_WORD} and https://{HOST}/team/repo now'
+
+
+class PartialModel:
+    """A model stage that reports the start of `PARTIAL_WORD` and the host of the URL in `COMPOSED`."""
+
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def detect(self, text: str) -> list[Span]:
+        spans: list[Span] = []
+        for part in (PARTIAL_WORD[:4], HOST):
+            at = text.find(part)
+            if at >= 0:
+                spans.append(Span(at, at + len(part), Kind.SECRET))
+        return spans
+
+    def close(self) -> None:
+        pass
+
+
+@pytest.fixture
+def partial(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    def newmean(model_dir: Path) -> PartialModel:
+        assert model_dir == tmp_path
+        return PartialModel('newmean')
+
+    def onnx(model_dir: Path) -> PartialModel:
+        assert model_dir == tmp_path
+        return PartialModel('newmean-onnx')
+
+    def transformers(model_dir: Path, labels: Mapping[str, str]) -> PartialModel:
+        assert (model_dir, labels) == (tmp_path, {'PASSWORD': 'password'})
+        return PartialModel('transformers')
+
+    monkeypatch.setattr(configs, 'newmean_model', newmean)
+    monkeypatch.setattr(configs, 'onnx_model', onnx)
+    monkeypatch.setattr(configs, 'transformers_model', transformers)
+
+
+def spans_of(name: str, model_dir: Path, text: str) -> list[tuple[str, tuple[str, ...]]]:
+    with configs.open_redactor(name, model_dir, {'PASSWORD': 'password'}) as redactor:
+        return [(text[f.start : f.end], f.stages) for f in redactor.find(text)]
+
+
+@pytest.mark.usefixtures('partial')
+@pytest.mark.parametrize(
+    ('name', 'model'),
+    [
+        ('default', 'newmean'),
+        ('default-onnx', 'newmean-onnx'),
+        ('default-password-shapes', 'newmean'),
+        ('transformers', 'transformers'),
+    ],
+)
+def test_each_default_steps_configuration_widens_its_model_and_vetoes_harmless_shapes(
+    name: str, model: str, tmp_path: Path
+) -> None:
+    with configs.open_redactor('rules') as rules:
+        assert rules.find(COMPOSED) == ()
+    assert spans_of('model', tmp_path, COMPOSED) == [(PARTIAL_WORD[:4], ('newmean',)), (HOST, ('newmean',))]
+
+    assert spans_of(name, tmp_path, COMPOSED) == [(PARTIAL_WORD, (model,))]
+
+
 def test_a_model_stage_is_closed_when_the_body_fails(log: list[str], tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match='boom'), configs.open_redactor('default', tmp_path):
         raise RuntimeError('boom')
