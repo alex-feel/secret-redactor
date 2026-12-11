@@ -392,7 +392,8 @@ def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None
     host with an optional numeric port (a bracketed IPv6 host counts as a host, and so does a host
     and port followed by parameters; an authority with no `@` also counts as one when it is empty),
     the userinfo runs to the last `@` that a host with an optional numeric port follows, the host
-    running up to a `/`, `?`, `#`, `;` or `end`. The search for that `@` reaches from the end of the
+    running up to a `/`, `?`, `#`, `;` or `end`, or up to the sentence tail that ends the stretch
+    (`last_host_at`). The search for that `@` reaches from the end of the
     standard authority to `end` and no further: `urls_in_piece` passes the end of the URL's item in a list
     of URLs, the next `;` or `,` that a URL start follows, or else the end of the token piece, so the
     search passes a `;` that starts a parameter and stops at the next URL of a list. A separator in
@@ -443,9 +444,10 @@ def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None
 def last_host_at(text: str, start: int, end: int) -> int:
     """Return the offset of the last `@` of a stretch that a host with an optional numeric port follows.
 
-    The host runs up to a `/`, `?`, `#`, `;` or the end of the stretch, or up to the sentence mark,
-    the unbalanced closer, or the closer and mark in either order that end the stretch before
-    whitespace or the end of the text. Reading this once for a piece that holds several URLs keeps
+    The host runs up to a `/`, `?`, `#`, `;` or the end of the stretch, or up to the sentence tail
+    that ends the stretch: one sentence mark, one unbalanced closer, or both in either order, read by
+    `sentence_tail_start` whatever follows the stretch, a closing quote or backtick included, as in
+    `"postgres://app:...@db.example.com:5432."`. Reading this once for a piece that holds several URLs keeps
     the scan of the piece linear in its length.
 
     Args:
