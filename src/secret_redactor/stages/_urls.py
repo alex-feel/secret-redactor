@@ -172,7 +172,6 @@ class Url:
         parameters: The `;`-separated `name=value` parameters that follow the authority or the path
             in connection URLs such as `jdbc:sqlserver://host:1433;user=app`.
         query: The parameters of the query.
-        fragment: The whole fragment, after `#`.
         fragment_parameters: The fragment read as parameters, for fragments that carry them.
     """
 
@@ -186,7 +185,6 @@ class Url:
     path: tuple[Interval, ...]
     parameters: tuple[Parameter, ...]
     query: tuple[Parameter, ...]
-    fragment: Interval | None
     fragment_parameters: tuple[Parameter, ...]
 
 
@@ -274,10 +272,8 @@ def parse_url(text: str, start: int, end: int) -> Url:
     query_end = end if fragment_start < 0 else fragment_start
     if query_start < end and text[query_start] == '?':
         query = _parameters(text, query_start + 1, query_end)
-    fragment: Interval | None = None
     fragment_parameters: tuple[Parameter, ...] = ()
     if fragment_start >= 0:
-        fragment = _optional(fragment_start + 1, end)
         fragment_parameters = _parameters(text, fragment_start + 1, end)
     return Url(
         start=start,
@@ -290,7 +286,6 @@ def parse_url(text: str, start: int, end: int) -> Url:
         path=tuple(path),
         parameters=parameters,
         query=query,
-        fragment=fragment,
         fragment_parameters=fragment_parameters,
     )
 
