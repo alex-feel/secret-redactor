@@ -290,6 +290,29 @@ def test_a_name_with_a_regular_value_reads_as_an_assignment() -> None:
 
 
 @pytest.mark.parametrize(
+    'name',
+    [
+        'NEXT_PUBLIC_GOOGLE_ANALYTICS_GA4_MEASUREMENT_ID',
+        'AWS_S3_BUCKET_NAME_FOR_USER_UPLOADS',
+        'SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE_V2',
+    ],
+)
+@pytest.mark.parametrize('separator', ['=', ':', ':=', '=='])
+def test_a_setting_name_with_an_empty_value_is_judged_without_its_separator(name: str, separator: str) -> None:
+    assert found(f'{name}{separator}') == []
+    assert found(f'{name}{separator}\nNEXT=1') == []
+
+
+@pytest.mark.parametrize('padding', ['=', '=='])
+def test_an_encoded_value_that_ends_in_padding_is_found_with_its_padding(padding: str) -> None:
+    body = 'Q' + synth.random_string(random.Random(len(padding)), synth.ALNUM, 41)
+    value = f'{body}{padding}'
+
+    assert found(f'the key is {value} now') == [value]
+    assert found(f'the key is {value}.') == [value]
+
+
+@pytest.mark.parametrize(
     'identifier',
     [
         'this_is_a_very_long_snake_case_identifier_name',

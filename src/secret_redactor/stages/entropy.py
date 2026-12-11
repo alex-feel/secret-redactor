@@ -18,6 +18,7 @@ from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import shannon_entropy
 from secret_redactor.stages._text import split_assignment
+from secret_redactor.stages._text import strip_trailing_mark
 from secret_redactor.stages._text import trailing_mark_end
 
 __all__ = ['Entropy']
@@ -58,7 +59,9 @@ class Entropy:
     whole piece is not scored when the value, without one trailing mark, is excluded by its shape
     (listed below), so `COMMIT=<commit id>` stays as it is, nor when that value stays below
     `min_bits_per_char`, which makes the piece read as an ordinary assignment such as
-    `LONG_SETTING_NAME=10`. A connection string is scored one parameter value at a time, never
+    `LONG_SETTING_NAME=10`. A piece whose value is empty or made only of `=` signs, as `NAME=` or
+    a padded encoding is, is scored without its separator and those signs, and reported whole when
+    that passes. A connection string is scored one parameter value at a time, never
     across a parameter boundary (`token_candidates`).
 
     A form is scored without one trailing sentence mark or unbalanced closer, unless that leaves it
@@ -137,9 +140,17 @@ class Entropy:
     def _scored(self, view: TextView, token: Interval, candidate: Candidate) -> Interval | None:
         """Return the finding a candidate gives: its value when that passes, else the whole piece when it passes.
 
-        When the whole piece passes and its name names a secret, the finding is the value alone.
+        When the whole piece passes and its name names a secret, the finding is the value alone. A
+        piece whose value is empty is scored without its separator and the `=` signs after it, and
+        when that passes, the finding is the whole piece without one trailing sentence mark or
+        unbalanced closer.
         """
         text = view.text
+        if candidate.empty_value:
+            split = split_assignment(text, *candidate.piece)
+            name_end = candidate.piece[1] if split is None else split[0][1]
+            body = self._passing(view, token, candidate.piece[0], name_end)
+            return None if body is None else (body[0], strip_trailing_mark(text, *candidate.piece))
         if candidate.value is None:
             return self._passing(view, token, *candidate.piece)
         value = self._passing(view, token, *candidate.value)
