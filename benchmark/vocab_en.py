@@ -156,6 +156,8 @@ TEMPLATES: dict[str, tuple[str, ...]] = {
         'Set `{spaced_setting}` in settings.toml and restart {service}.',
         'The build info file says {spaced_hex}.',
         'The deploy script starts with `{spaced_value}`.',
+        'The job printed its environment:\nHOME=/home/{user}\nOLDPWD=/tmp\nPWD={work_dir}\nSHELL=/bin/bash',
+        'env shows PWD={work_dir} for the {service} worker.',
     ),
     'naming-word': (
         'password: see the vault entry for {service}',

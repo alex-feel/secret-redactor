@@ -197,6 +197,39 @@ def test_connection_string_names_are_ascii_only() -> None:
     assert found('Server=db;pa\u017f\u017fword=x') == []
 
 
+@pytest.mark.parametrize(
+    'text',
+    [
+        'PWD=/home/runner/work/app',
+        'OLDPWD=/tmp\nPWD=/var/lib/app',
+        'PWD=~/projects/site',
+        'PWD=./build',
+        'PWD=../shared',
+        'export PWD=/opt/tool',
+        'pwd=/etc/app/conf.d',
+        'password=/srv/app/releases/current',
+        'declare -x PWD="/srv/app"',
+        'PWD=/srv/app;',
+    ],
+)
+def test_a_path_after_a_password_name_at_the_start_of_a_token_is_no_position(text: str) -> None:
+    assert found(text) == []
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('Server=db.example.com;Pwd=/x1/y2', '/x1/y2'),
+        ('Server=db.example.com;Pwd=/x1/y2;', '/x1/y2'),
+        ('cache.example.net:6380,password=/x1/y2,ssl=True', '/x1/y2'),
+        ('PWD=/x1!y2#z3', '/x1!y2#z3'),
+        ('pwd=~x1/y2', '~x1/y2'),
+    ],
+)
+def test_a_password_parameter_keeps_a_value_that_is_no_path_or_follows_a_separator(text: str, value: str) -> None:
+    assert found(text) == [(value, Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
+
+
 def test_connection_string_with_spaces_around_the_equals_sign_is_no_position() -> None:
     assert found('Password = Xy7!pw') == []
 

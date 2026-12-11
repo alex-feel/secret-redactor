@@ -235,6 +235,20 @@ def test_a_password_parameter_of_its_own_token_leaves_the_closing_semicolon_out_
     assert pieces(text) == expected
 
 
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('PWD=/srv/app;', [('PWD=/srv/app;', '/srv/app;')]),
+        ('password=~/projects/site;', [('password=~/projects/site;', '~/projects/site;')]),
+        ('PWD=/x1!y2;', [('PWD=/x1!y2', '/x1!y2')]),
+    ],
+)
+def test_a_password_name_before_a_path_is_read_as_an_ordinary_assignment(
+    text: str, expected: list[tuple[str, str | None]]
+) -> None:
+    assert pieces(text) == expected
+
+
 def test_any_other_assignment_keeps_the_closing_semicolon_in_its_piece_and_its_value() -> None:
     assert pieces('NOTE=Xy7#mQ2;') == [('NOTE=Xy7#mQ2;', 'Xy7#mQ2;')]
 

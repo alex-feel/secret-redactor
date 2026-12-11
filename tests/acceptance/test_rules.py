@@ -146,6 +146,63 @@ def test_an_ordinary_setting_with_blanks_around_the_equals_sign_stays(text: str)
     assert Redactor(default_rules()).redact(text) == text
 
 
+ENV_DUMP = (
+    'HOME=/home/runner\nOLDPWD=/tmp\nPWD=/srv/app/releases/current\nSHELL=/bin/bash\nUSER=runner\n'
+    'the deploy ran in /srv/app/releases/current'
+)
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        ENV_DUMP,
+        'PWD=/home/runner/work/app',
+        'PWD=~/projects/site',
+        'PWD=./build',
+        'export PWD=/opt/tool',
+        'pwd=/etc/app/conf.d',
+        'declare -x PWD="/var/lib/app"',
+    ],
+)
+def test_the_working_directory_of_an_environment_dump_stays_as_written(text: str) -> None:
+    assert Redactor(default_rules()).redact(text) == text
+
+
+def test_a_password_parameter_that_is_no_path_or_follows_a_separator_is_still_replaced() -> None:
+    rng = random.Random(SEED)
+    redactor = Redactor(default_rules())
+    for _ in range(20):
+        password = synth.make_password(rng, rng.randint(10, 20), alphabet=synth.ALNUM + '!#$%*+^~')
+        while set(password) & set(';&,='):
+            password = synth.make_password(rng, rng.randint(10, 20), alphabet=synth.ALNUM + '!#$%*+^~')
+        forms = [
+            f'password={password}',
+            f'pwd={password}',
+            f'PWD={password}',
+            f'host=db.example.com user=app password={password}',
+            f'Server=db.example.com;Uid=app;Pwd={password};',
+            'Server=db.example.com;Pwd=/x1/y2',
+        ]
+        for text in forms:
+            value = '/x1/y2' if text.endswith('/x1/y2') else password
+            redaction = redactor.redact_with_findings(text)
+
+            assert [(text[f.start : f.end], f.kind) for f in redaction.findings] == [(value, Kind.PASSWORD)], text
+
+
+def test_a_long_random_password_that_starts_with_a_slash_is_still_found() -> None:
+    rng = random.Random(SEED)
+    for _ in range(20):
+        value = '/' + synth.random_string(rng, synth.ALNUM, 36)
+        text = f'PWD={value}'
+
+        redaction = Redactor(default_rules()).redact_with_findings(text)
+
+        assert [(text[f.start : f.end], f.kind, f.stages) for f in redaction.findings] == [
+            (value, Kind.SECRET, ('entropy',))
+        ], text
+
+
 def generated_texts(rng: random.Random, count: int) -> list[str]:
     shapes = builtin_token_shapes()
     pieces: list[Callable[[], str]] = [
