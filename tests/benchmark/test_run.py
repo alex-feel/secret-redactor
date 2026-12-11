@@ -232,6 +232,36 @@ def test_a_missing_model_directory_fails_before_any_configuration_runs(tmp_path:
     assert 'the default configuration runs a model: pass --model-dir' in err
 
 
+def test_a_model_directory_without_the_model_files_exits_with_a_usage_error(tmp_path: Path) -> None:
+    missing = tmp_path / 'missing'
+    code, out, err = call(['run', '--config', 'model', '--model-dir', str(missing), '--size', '5'], tmp_path)
+    assert code == 2
+    assert out == ''
+    assert err.startswith('error: ')
+    assert 'fetch-model' in err
+    assert 'Traceback' not in err
+
+
+@pytest.mark.parametrize(
+    ('name', 'module', 'extra'),
+    [
+        ('default-onnx', 'onnxruntime', 'onnx'),
+        ('transformers', 'transformers', 'transformers'),
+    ],
+)
+def test_a_configuration_whose_extra_is_missing_exits_with_a_usage_error(
+    name: str, module: str, extra: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delitem(sys.modules, f'secret_redactor.stages.{extra}', raising=False)
+    monkeypatch.setitem(sys.modules, module, None)
+    argv = ['run', '--config', name, '--model-dir', str(tmp_path), '--label', 'PASSWORD=password', '--size', '5']
+    code, out, err = call(argv, tmp_path)
+    assert code == 2
+    assert out == ''
+    assert f'secret-redactor[{extra}]' in err
+    assert err.startswith('error: ')
+
+
 def test_a_results_document_is_stored_as_indented_json_ending_in_one_line_break() -> None:
     text = run.dump({'seed': 1, 'configurations': {}})
     assert text == '{\n  "seed": 1,\n  "configurations": {}\n}\n'

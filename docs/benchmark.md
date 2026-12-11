@@ -83,7 +83,7 @@ The example passes no second-pass result, so its second-pass column reads 0. To 
 
 [`benchmark/results.md`](../benchmark/results.md) holds the counts of the five shipped configurations on the default generated set: the totals, then each configuration by category, by language and by the stages that flagged negative cases. It is rendered from `benchmark/results.json`, which holds the same counts per category and language. Only counts are stored; the time a run takes is printed and never stored.
 
-The canonical platform of the table is Linux on x86-64 with CPython 3.14, and the table header names it. The model stages run numeric kernels whose results can differ between processors and operating systems, so a model configuration can count differently elsewhere, and the generator's cases are fixed only for one Python version, as the first section explains. To reproduce the table on that platform, run every configuration with `--check`; the command exits with status 0 when every count matches:
+The canonical platform of the table is Linux on x86-64 with CPython 3.14, and the table header names it. The model stages run numeric kernels whose results can differ between processors and operating systems, so a model configuration can count differently elsewhere, and the generator's cases are fixed only for one Python version, as the first section explains. To reproduce the table on that platform, fetch the model files as [Running the benchmark](#running-the-benchmark) shows, then run every configuration with `--check`; the command exits with status 0 when every count matches:
 
 ```shell
 uv run --python 3.14 --extra onnx python -m benchmark run --config rules --config model --config default --config default-onnx --config default-password-shapes --model-dir models/pii-large --check
@@ -93,9 +93,10 @@ Keep `--python 3.14`: `.python-version` names the lowest supported version, and 
 
 ## Running the benchmark
 
-`python -m benchmark run` runs configurations over the generated cases, scores them and prints the tables. Run it from the repository root:
+`python -m benchmark run` runs configurations over the generated cases, scores them and prints the tables. Run it from the repository root. A model configuration reads the model files from `--model-dir`, so fetch them there first; the examples on this page use `models/pii-large`:
 
 ```shell
+uv run python -m secret_redactor fetch-model models/pii-large
 uv run python -m benchmark run --config default --model-dir models/pii-large
 ```
 
@@ -111,7 +112,7 @@ For each case the runner calls `redact_with_findings` once, takes the findings a
 | `--write` | store the counts in `benchmark/results.json`, keeping the configurations stored there, and render `benchmark/results.md` from it |
 | `--check` | compare the counts with `benchmark/results.json` and exit with status 1, listing every differing count, when any differs |
 
-A usage error, such as a model configuration without `--model-dir`, exits with status 2. `--write` refuses to add counts measured with another seed, size, platform or Python version to the stored ones, and `--check` refuses to compare counts of another seed or size.
+A usage error, such as a model configuration without `--model-dir`, exits with status 2. So does a configuration that cannot be built: its extra is not installed, or its model directory does not hold the model files, as before `python -m secret_redactor fetch-model` has filled it. `--write` refuses to add counts measured with another seed, size, platform or Python version to the stored ones, and `--check` refuses to compare counts of another seed or size.
 
 The configurations live in `benchmark/configs.py`:
 

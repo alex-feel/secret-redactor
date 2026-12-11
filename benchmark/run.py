@@ -9,7 +9,9 @@ the metrics of `benchmark.score` it counts, for the negative cases, how many eac
 `--write` stores the counts of the configurations run in `results.json` next to this module, keeping
 the other configurations stored there, and renders `results.md` from that file. `--check` compares
 the counts with `results.json` and exits with status 1 when any differs, listing every difference.
-Usage errors exit with status 2. The time taken is printed, never stored.
+Usage errors exit with status 2, and so does a configuration that cannot be built: an extra it needs
+is not installed, or its model directory does not hold the model's files. The time taken is printed,
+never stored.
 """
 
 import argparse
@@ -40,6 +42,8 @@ from benchmark.score import Counts
 from benchmark.score import Prediction
 from benchmark.score import Score
 from benchmark.score import score
+from secret_redactor import ConfigurationError
+from secret_redactor import ModelFilesError
 from secret_redactor import Redactor
 
 RESULTS_DIR = Path(__file__).resolve().parent
@@ -502,11 +506,12 @@ def main(
         err: Where usage errors go; standard error when omitted.
 
     Returns:
-        0 on success, 1 when `--check` found a difference, 2 on a usage error.
+        0 on success, 1 when `--check` found a difference, 2 on a usage error, a missing extra, or a
+        model directory or configuration a model stage cannot be built from.
     """
     arguments = _parser().parse_args(argv)
     try:
         return _run(arguments, results_dir, out or sys.stdout)
-    except (UsageError, CasesError) as error:
+    except (UsageError, CasesError, ModelFilesError, ConfigurationError) as error:
         print(f'error: {error}', file=err or sys.stderr)
         return 2
