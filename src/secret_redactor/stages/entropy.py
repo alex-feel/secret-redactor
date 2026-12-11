@@ -24,18 +24,19 @@ from secret_redactor.stages._text import trailing_mark_end
 __all__ = ['Entropy']
 
 _HEX_DIGITS = frozenset('0123456789abcdefABCDEF')
-_PART_SEPARATORS = re.compile(r'[-_./:@]+')
+_PART_SEPARATORS = re.compile(r'[-_./\\:@]+')
 _IDENTIFIER_PART = re.compile(r'[^\W\d_]+\d*|\d+')
 """A part of an identifier-like value: letters, letters followed by digits, or digits."""
 
 
 def _identifier_like(value: str) -> bool:
-    """Tell whether a value is made of at least three parts joined by `_`, `-`, `.`, `/`, `:` or `@`.
+    """Tell whether a value is made of at least three parts joined by `_`, `-`, `.`, `/`, `\\`, `:` or `@`.
 
     Every part must be letters, digits, or letters followed by digits, as in a file name with a
-    version, a branch name, a source path, an image reference or a constant name with a digit. One
-    join may hold several separators, as in `a/-/b`, `a::b` or `a__b`, and separators at either end
-    of the value, as in an absolute path, start or end no part.
+    version, a branch name, a POSIX or Windows path, an image reference or a constant name with a
+    digit. One join may hold several separators, as in `a/-/b`, `a::b`, `a__b` or the `\\\\` that
+    opens a network share, and separators at either end of the value, as in an absolute path,
+    start or end no part.
 
     Returns:
         Whether the value reads as an identifier.
@@ -69,7 +70,8 @@ class Entropy:
     value (`scored_form`). A form passes when it has at least `min_length` characters, holds both a
     letter and a digit, is not made only of hexadecimal digits, is no digest, uuid or package file
     name, is not identifier-like (at least three parts joined by one or more of `_`, `-`, `.`, `/`,
-    `:` and `@`, each made of letters, digits, or letters followed by digits), is no inert value, and
+    `\\`, `:` and `@`, each made of letters, digits, or letters followed by digits, as a POSIX or
+    Windows path of plain parts is), is no inert value, and
     its Shannon entropy is at least `min_bits_per_char` bits per character. A token that a placeholder
     borders gives no candidate at all, and neither does a token that would hold the `=` of a
     parameter name that runs through a placeholder (`token_candidates`).

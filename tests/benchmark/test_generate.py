@@ -42,6 +42,8 @@ DRIVE_PATH_SETTING = r'(?:_CREDENTIALS=|PASSWORD_FILE=|credentials: )[C-E]:[\\/]
 """A Windows drive path under a secret-naming name, which the rules leave as written."""
 GLUED_PASSWORD_LINE = r'(?:\bPGPASSWORD=\S+ psql |\n(?:DBPASSWORD|MYSQLPASSWORD|REDISPASSWORD|SMTPPASSWORD|rootpassword)=)'
 """A password under a setting name glued from words that ends in `password`."""
+WINDOWS_LOG_PATH = r'\b[C-E]:(?:\\[a-z]+){4,7}\\[a-z]+-\d+\.log\b'
+"""A long Windows path made of plain lowercase parts, whose file name holds a number."""
 
 
 @pytest.fixture(scope='module')
@@ -431,6 +433,17 @@ def test_the_rules_leave_a_drive_path_under_a_secret_naming_name_and_find_a_pass
     for case in glued:
         found = {(finding.start, finding.end) for finding in redactor.find(case.text)}
         assert {(start, end) for start, end, _ in case.secrets} <= found, case.id
+
+
+def test_long_windows_paths_appear_in_every_language_and_neither_the_rules_nor_password_shapes_report_one(
+    larger_cases: list[Case],
+) -> None:
+    paths = [case for case in of(larger_cases, 'identifier') if re.search(WINDOWS_LOG_PATH, case.text)]
+    assert len(paths) >= 5
+    assert {case.language for case in paths} == set(gen.LANGUAGES)
+    redactor = Redactor(default_rules())
+    stage = PasswordShapes()
+    assert [case.id for case in paths if redactor.find(case.text) or stage.detect(case.text)] == []
 
 
 def splits_at_a_documented_parameter(text: str) -> bool:
