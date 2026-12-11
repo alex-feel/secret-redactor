@@ -242,8 +242,23 @@ def test_write_stores_only_the_configurations_of_the_results_table(tmp_path: Pat
     assert code == 2
     assert out == ''
     assert 'the transformers configuration' in err
+    assert '--write stores only' in err
     assert {name: (tmp_path / name).read_bytes() for name in stored} == stored
     assert call([*argv, '--size', '20'], tmp_path)[0] == 0
+
+
+def test_check_compares_only_the_configurations_of_the_results_table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(configs, 'transformers_model', secret_model)
+    assert call(['run', '--config', 'rules', '--size', '20', '--write'], tmp_path)[0] == 0
+
+    argv = ['run', '--config', 'transformers', '--model-dir', str(tmp_path), '--label', 'PASSWORD=password']
+    code, out, err = call([*argv, '--size', '20', '--check'], tmp_path)
+
+    assert code == 2
+    assert out == ''
+    assert 'the transformers configuration' in err
+    assert '--check compares only' in err
+    assert call(['run', '--config', 'rules', '--size', '20', '--check'], tmp_path)[0] == 0
 
 
 def test_check_with_another_seed_or_size_is_refused(tmp_path: Path) -> None:
