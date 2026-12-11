@@ -9,6 +9,9 @@ from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._text import TextView
 from tests.stages import russian
 
+NGUYEN = 'nguy\u1ec5n'
+"""A Vietnamese family name whose letter U+1EC5 decomposes into a base letter and two combining marks, written with escapes."""
+
 
 @pytest.mark.parametrize(
     'path',
@@ -29,9 +32,10 @@ def test_a_path_with_letters_and_digits_of_another_alphabet_fails(path: str) -> 
     assert not view.is_value_shaped(0, len(path), min_length=1)
 
 
+@pytest.mark.parametrize('name', [russian.ANDREY, NGUYEN])
 @pytest.mark.parametrize('form', ['NFD', 'NFC'])
-def test_a_path_whose_letters_are_written_as_a_base_letter_and_a_combining_mark_fails(form: Literal['NFD', 'NFC']) -> None:
-    path = unicodedata.normalize(form, f'/Users/{russian.ANDREY}/keys/sa.json')
+def test_a_path_whose_letters_are_a_base_letter_and_combining_marks_fails(form: Literal['NFD', 'NFC'], name: str) -> None:
+    path = unicodedata.normalize(form, f'/Users/{name}/keys/sa.json')
 
     assert is_path(path, 0, len(path))
 
