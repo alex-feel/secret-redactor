@@ -496,6 +496,16 @@ def test_credential_positions_name_the_offsets_they_anchor_at(text: str, anchor_
             ['jdbc', 'jtds:', 'sqlserver', 'db', 'main', 'password', 'Xy7;w&x'],
         ),
         ('https://example.com/page#section-2', ['https', 'example.com', 'page', 'section-2']),
+        (
+            '127.0.0.1:6379,password=Xy7!pw,ssl=True,abortConnect=False',
+            ['127.0.0.1:6379', 'password', 'Xy7!pw', 'ssl', 'True', 'abortConnect', 'False'],
+        ),
+        ('192.168.1.20:6380,password=Xy7!pw', ['192.168.1.20:6380', 'password', 'Xy7!pw']),
+        (
+            'DRIVER={ODBC Driver 18 for SQL Server};SERVER=db;UID=app;PWD=Xy7!pw',
+            ['DRIVER', '{ODBC', 'Driver', '18', 'for', 'SQL', 'Server}', 'SERVER', 'db', 'UID', 'app', 'PWD', 'Xy7!pw'],
+        ),
+        ('Server};Uid=app;Pwd=Xy7!pw;Encrypt=yes;', ['Server}', 'Uid', 'app', 'Pwd', 'Xy7!pw', 'Encrypt', 'yes;']),
     ],
 )
 def test_token_components(text: str, expected: list[str]) -> None:

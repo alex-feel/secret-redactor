@@ -61,7 +61,7 @@ Each finding of `step` grows to the token components it touches. A token is a ma
 
 - a URL splits into scheme, user, password, host, port, each path segment, each query or fragment name and value;
 - Markdown link syntax `[label](target)` splits into label and target;
-- an assignment such as `NAME=VALUE`, `NAME: VALUE`, `NAME := VALUE` or `export NAME=VALUE` splits into name and value, and a `;` or `&` that starts the next `name=value` parameter ends the value;
+- an assignment such as `NAME=VALUE`, `NAME: VALUE`, `NAME := VALUE` or `export NAME=VALUE` splits into name and value, and a `;` or `&` that starts the next `name=value` parameter ends the value; text that opens with no such name ends there too, as `Server}` does in `DRIVER={ODBC Driver 18 for SQL Server};SERVER=...`;
 - in the Redis client form, a `host:port` list at the start of a token or after `=` followed by `,`-separated parameters, as in `cache.example.net:6380,password=...,ssl=True`, each `,` before the next `name=` ends the value before it, while a `,` before a `name=` anywhere else, as in `tags=a,ssl=True`, ends nothing;
 - the `user:PASS` argument of `curl -u` splits into user and password.
 

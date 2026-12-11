@@ -159,6 +159,8 @@ class TestWiden:
             ('TOKEN=abc&next=x', 'abc'),
             ('cache.example.net:6380,password=abc,ssl=True,abortConnect=False', 'abc'),
             ('REDIS=cache.example.net:6380,password=abc,ssl=True', 'abc'),
+            ('127.0.0.1:6379,password=abc,ssl=False,abortConnect=False', 'abc'),
+            ('DRIVER={ODBC Driver 18 for SQL Server};SERVER=db.example.com;UID=app;PWD=abc;Encrypt=yes;', 'abc'),
             ('tags=abc,ssl=True', 'abc,ssl=True'),
         ],
     )
