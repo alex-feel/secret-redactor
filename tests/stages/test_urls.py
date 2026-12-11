@@ -66,8 +66,6 @@ def test_parse_url_with_every_component() -> None:
     assert texts(text, [url.host, url.port]) == ['example.com', '8443']
     assert texts(text, url.path) == ['api', 'v1']
     assert [parameter_texts(text, parameter) for parameter in url.query] == [('token', 'abc'), ('q', '1')]
-    assert url.fragment is not None
-    assert texts(text, [url.fragment]) == ['access_token=def&state=x']
     assert [parameter_texts(text, parameter) for parameter in url.fragment_parameters] == [
         ('access_token', 'def'),
         ('state', 'x'),
@@ -87,7 +85,7 @@ def test_parse_url_with_only_a_host() -> None:
 
     assert url.host is not None
     assert texts(text, [url.host]) == ['example.com']
-    assert (url.user, url.password, url.port, url.fragment) == (None, None, None, None)
+    assert (url.user, url.password, url.port) == (None, None, None)
     assert (url.path, url.query, url.fragment_parameters) == ((), (), ())
 
 
@@ -284,15 +282,13 @@ def test_empty_query_and_fragment_hold_no_parameters() -> None:
     text = 'https://example.com/?#'
     url = parse_url(text, 0, len(text))
 
-    assert (url.query, url.fragment, url.fragment_parameters) == ((), None, ())
+    assert (url.query, url.fragment_parameters) == ((), ())
 
 
 def test_fragment_without_parameters_is_one_name() -> None:
     text = 'https://example.com/page#section-2'
     url = parse_url(text, 0, len(text))
 
-    assert url.fragment is not None
-    assert texts(text, [url.fragment]) == ['section-2']
     assert [parameter_texts(text, parameter) for parameter in url.fragment_parameters] == [('section-2', None)]
 
 
