@@ -52,6 +52,26 @@ def test_harmless_values_under_plain_names_are_vetoed_and_secret_names_keep_thei
     assert [text[finding.start : finding.end] for finding in redaction.findings] == [commit, reset]
 
 
+@pytest.mark.parametrize(
+    'template',
+    [
+        'the build used (see {}). Today it runs',
+        'the build used (fixed in {}). Today it runs',
+        'сборка взята из (см. {}). Сегодня работает',
+        'the build used (It is in {}.) Today it runs',
+    ],
+)
+def test_a_commit_id_before_a_closer_and_a_mark_stays_when_the_model_flags_it(template: str) -> None:
+    commit = synth.make_hex(random.Random(12), 40)
+    text = template.format(commit)
+    model = FakeStage('model', values={commit: Kind.SECRET})
+
+    redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
+
+    assert redaction.text == text
+    assert redaction.findings == ()
+
+
 @pytest.mark.parametrize('separator', ['=', ' = '])
 def test_a_hex_id_assigned_to_a_name_is_left_to_the_model_with_either_equals_form(separator: str) -> None:
     rng = random.Random(11)
