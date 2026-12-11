@@ -28,3 +28,11 @@ CHANGED = 'сменили'
 """'(they) changed', a seven-letter word that often follows 'password' in a sentence."""
 SERVER = 'сервера'
 DATABASE = 'базы'
+DATA = 'данные'
+"""'data', a directory name."""
+USERS = 'Пользователи'
+"""'Users', the name a Russian Windows shows for the folder of user profiles."""
+IVAN = 'Иван'
+"""A first name, as the name of a home directory."""
+ANDREY = 'андрей'
+"""A first name that holds 'й', a letter macOS writes in file names as 'и' and a combining breve."""
