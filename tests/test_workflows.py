@@ -241,6 +241,18 @@ def test_release_please_bumps_the_project_version_inside_the_lock_file() -> None
     assert project_entries[0]['version'] == PYPROJECT['project']['version']
 
 
+def test_a_breaking_change_before_1_0_0_releases_the_next_minor_version() -> None:
+    """Release Please gives a breaking change a major bump unless `bump-minor-pre-major` is set.
+
+    With it set, a breaking change after 0.1.0 releases 0.2.0, and 1.0.0 comes only from a commit whose
+    message carries a `Release-As: 1.0.0` footer.
+    """
+    package = json.loads((ROOT / 'release-please-config.json').read_text(encoding='utf-8'))['packages']['.']
+
+    assert package['bump-minor-pre-major'] is True
+    assert package['bump-patch-for-minor-pre-major'] is False
+
+
 def test_release_workflow_reads_the_release_configuration_files() -> None:
     workflow = load_workflow('release-please.yml')
     release_step = next(
