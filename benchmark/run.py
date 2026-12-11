@@ -7,7 +7,8 @@ predicted spans, and redacts the redacted text again to see whether a second pas
 the metrics of `benchmark.score` it counts, for the negative cases, how many each stage flagged.
 
 `--write` stores the counts of the configurations run in `results.json` next to this module, keeping
-the other configurations stored there, and renders `results.md` from that file. `--check` compares
+the other configurations stored there, and renders `results.md` from that file; it takes only the
+configurations of the results table, `configs.CHECKED`. `--check` compares
 the counts with `results.json` and exits with status 1 when any differs, listing every difference.
 Usage errors exit with status 2, and so does a configuration that cannot be built: an extra it needs
 is not installed, or its model directory does not hold the model's files. The time taken is printed,
@@ -178,7 +179,7 @@ def merge(existing: Document | None, new: Document) -> Document:
         new: The document of the configurations just measured.
 
     Returns:
-        A document with every configuration of both, the checked ones first in their table order.
+        A document with every configuration of both, in the order of the results table.
 
     Raises:
         UsageError: When the two documents differ in a setting, so their counts cannot share a table.
@@ -192,7 +193,7 @@ def merge(existing: Document | None, new: Document) -> Document:
                 'run every configuration with the same settings'
             )
     merged = {**existing['configurations'], **new['configurations']}
-    order = sorted(merged, key=lambda name: configs.CHECKED.index(name) if name in configs.CHECKED else len(configs.CHECKED))
+    order = sorted(merged, key=configs.CHECKED.index)
     return {**new, 'configurations': {name: merged[name] for name in order}}
 
 
@@ -455,6 +456,10 @@ def _run(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
     for name in arguments.config:
         if name not in configs.CONFIGURATIONS:
             raise UsageError(f'unknown configuration {name!r}; known: {", ".join(configs.CONFIGURATIONS)}')
+        if arguments.write and name not in configs.CHECKED:
+            raise UsageError(
+                f'the {name} configuration is not part of the results table; --write stores only {", ".join(configs.CHECKED)}'
+            )
         if configs.CONFIGURATIONS[name].needs_model and arguments.model_dir is None:
             raise UsageError(f'the {name} configuration runs a model: pass --model-dir')
     labels = configs.parse_labels(arguments.label)

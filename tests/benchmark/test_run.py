@@ -5,6 +5,7 @@ import json
 import random
 import subprocess
 import sys
+from collections.abc import Mapping
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -209,6 +210,40 @@ def test_write_then_check_reproduces_and_a_changed_count_fails(tmp_path: Path) -
     assert code == 1
     assert 'The counts differ from results.json:' in out
     assert ' caught: results.json ' in out
+
+
+class SecretModel:
+    """A transformers model stage that reports every occurrence of the test secret."""
+
+    name = 'transformers'
+
+    def detect(self, text: str) -> list[Span]:
+        at = text.find(SECRET)
+        return [] if at < 0 else [Span(at, at + len(SECRET), Kind.PASSWORD)]
+
+    def close(self) -> None:
+        pass
+
+
+def secret_model(model_dir: Path, labels: Mapping[str, str]) -> SecretModel:
+    assert model_dir.is_dir()
+    assert labels == {'PASSWORD': 'password'}
+    return SecretModel()
+
+
+def test_write_stores_only_the_configurations_of_the_results_table(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(configs, 'transformers_model', secret_model)
+    assert call(['run', '--config', 'rules', '--size', '20', '--write'], tmp_path)[0] == 0
+    stored = {name: (tmp_path / name).read_bytes() for name in ('results.json', 'results.md')}
+
+    argv = ['run', '--config', 'transformers', '--model-dir', str(tmp_path), '--label', 'PASSWORD=password']
+    code, out, err = call([*argv, '--size', '20', '--write'], tmp_path)
+
+    assert code == 2
+    assert out == ''
+    assert 'the transformers configuration' in err
+    assert {name: (tmp_path / name).read_bytes() for name in stored} == stored
+    assert call([*argv, '--size', '20'], tmp_path)[0] == 0
 
 
 def test_check_with_another_seed_or_size_is_refused(tmp_path: Path) -> None:

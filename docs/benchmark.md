@@ -109,7 +109,7 @@ For each case the runner calls `redact_with_findings` once, takes the findings a
 | `--seed N`, `--size N` | the seed and the number of generated cases; the defaults of `generate` when omitted |
 | `--cases PATH` | score a labeled file instead of the generated cases |
 | `--label LABEL=KIND` | map a model label to a kind, for the `transformers` configuration; repeat it for each label |
-| `--write` | store the counts in `benchmark/results.json`, keeping the configurations stored there, and render `benchmark/results.md` from it |
+| `--write` | store the counts in `benchmark/results.json`, keeping the configurations stored there, and render `benchmark/results.md` from it; it takes the configurations of the results table only |
 | `--check` | compare the counts with `benchmark/results.json` and exit with status 1, listing every differing count, when any differs |
 
 A usage error, such as a model configuration without `--model-dir`, exits with status 2. So does a configuration that cannot be built: its extra is not installed, or its model directory does not hold the model files, as before `python -m secret_redactor fetch-model` has filled it. `--write` refuses to add counts measured with another seed, size, platform or Python version to the stored ones, and `--check` refuses to compare counts of another seed or size.
