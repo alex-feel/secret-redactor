@@ -1,15 +1,21 @@
-"""The punctuation a sentence puts after a value, which the rules leave out of what they read.
+"""The punctuation a sentence puts after a value, which some readings leave out of what they read.
 
 A value typed in a sentence is often followed by a period, a comma or the closer of a bracket that
-opened before it, as in `see VALUE.` or `(see VALUE)`. A stage that reports a value leaves out one
-such character (`strip_trailing_mark`), so that punctuation neither hides the value nor goes into
-its placeholder. A sentence may also put two characters after a value, a closer and a mark, as in
-`(see VALUE).`: a stage that reports the value still leaves out one character, so the mark stays out
-and the closer goes into the placeholder, as in `(see [redacted secret 1].`. Where no reported span
-is decided, as when a rule judges the shape of a value, tests whether a host ends a URL, or tests
-whether the value of an assignment holds nothing but `=` signs, and when the allowlist tests whether
-a token piece is a hex id, a digest, a uuid or a package file name as a whole, or whether an
-assigned value is a prefixed digest, `strip_trailing_marks` recognizes that two-character tail.
+opened before it, as in `see VALUE.` or `(see VALUE)`. The readings that take a value from running
+text, `Entropy`, `PasswordShapes` and the unquoted token or pair value after a naming word in
+`Keywords`, report it without one such character (`strip_trailing_mark`), so that punctuation
+neither hides the value nor goes into its placeholder. A sentence may also put two characters after
+a value, a closer and a mark, as in `(see VALUE).`: these readings still leave out one character, so
+the mark stays out and the closer goes into the placeholder, as in `(see [redacted secret 1].`. A
+value after a separator or under a setting name keeps every mark and closer glued to it, and a
+quoted value ends at its quote.
+
+`strip_trailing_marks` recognizes the two-character tail where no reported span is decided: when
+`Entropy` judges the shape of a candidate, or the shape and the score of the value of an assignment,
+when the candidate scan tests whether the value of an assignment holds nothing but `=` signs, when
+the URL reading tests whether a host ends a raw password, and when the allowlist tests whether a
+token piece is a hex id, a digest, a uuid or a package file name as a whole, or whether an assigned
+value is a prefixed digest.
 """
 
 __all__ = ['SENTENCE_MARKS', 'strip_trailing_mark', 'strip_trailing_marks']
