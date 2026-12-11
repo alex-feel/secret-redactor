@@ -871,16 +871,14 @@
         "partial": 0,
         "missed": 0,
         "negatives": 23,
-        "flagged": 1,
+        "flagged": 0,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 1681,
-        "over_masked_characters": 22,
+        "other_characters": 1612,
+        "over_masked_characters": 0,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
-        "flagged_by_stage": {
-          "key-values": 1
-        }
+        "flagged_by_stage": {}
       },
       {
         "category": "identifier",
@@ -895,7 +893,7 @@
         "flagged": 0,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 1560,
+        "other_characters": 1570,
         "over_masked_characters": 0,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
@@ -911,14 +909,16 @@
         "partial": 0,
         "missed": 0,
         "negatives": 24,
-        "flagged": 0,
+        "flagged": 1,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 2826,
-        "over_masked_characters": 0,
+        "other_characters": 3000,
+        "over_masked_characters": 32,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
-        "flagged_by_stage": {}
+        "flagged_by_stage": {
+          "entropy": 1
+        }
       },
       {
         "category": "naming-word",
@@ -1115,16 +1115,14 @@
         "partial": 0,
         "missed": 0,
         "negatives": 12,
-        "flagged": 1,
+        "flagged": 0,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 883,
-        "over_masked_characters": 33,
+        "over_masked_characters": 0,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
-        "flagged_by_stage": {
-          "entropy": 1
-        }
+        "flagged_by_stage": {}
       },
       {
         "category": "password-look-alike",
@@ -1155,16 +1153,14 @@
         "partial": 0,
         "missed": 0,
         "negatives": 11,
-        "flagged": 1,
+        "flagged": 0,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 1530,
-        "over_masked_characters": 45,
+        "over_masked_characters": 0,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
-        "flagged_by_stage": {
-          "entropy": 1
-        }
+        "flagged_by_stage": {}
       }
     ],
     "model": [
@@ -2033,15 +2029,15 @@
         "partial": 0,
         "missed": 0,
         "negatives": 23,
-        "flagged": 5,
+        "flagged": 6,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 1681,
-        "over_masked_characters": 198,
+        "other_characters": 1612,
+        "over_masked_characters": 233,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean": 5
+          "newmean": 6
         }
       },
       {
@@ -2054,15 +2050,15 @@
         "partial": 0,
         "missed": 0,
         "negatives": 23,
-        "flagged": 2,
+        "flagged": 5,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 1560,
-        "over_masked_characters": 37,
+        "other_characters": 1570,
+        "over_masked_characters": 84,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean": 2
+          "newmean": 5
         }
       },
       {
@@ -2075,15 +2071,15 @@
         "partial": 0,
         "missed": 0,
         "negatives": 24,
-        "flagged": 1,
+        "flagged": 3,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 2826,
-        "over_masked_characters": 14,
+        "other_characters": 3000,
+        "over_masked_characters": 83,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean": 1
+          "newmean": 3
         }
       },
       {
@@ -3202,13 +3198,12 @@
         "flagged": 3,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 1681,
-        "over_masked_characters": 71,
+        "other_characters": 1612,
+        "over_masked_characters": 85,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "key-values": 1,
-          "newmean": 2
+          "newmean": 3
         }
       },
       {
@@ -3221,15 +3216,15 @@
         "partial": 0,
         "missed": 0,
         "negatives": 23,
-        "flagged": 2,
+        "flagged": 5,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 1560,
-        "over_masked_characters": 51,
+        "other_characters": 1570,
+        "over_masked_characters": 148,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean": 2
+          "newmean": 5
         }
       },
       {
@@ -3242,15 +3237,16 @@
         "partial": 0,
         "missed": 0,
         "negatives": 24,
-        "flagged": 1,
+        "flagged": 4,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 2826,
-        "over_masked_characters": 37,
+        "other_characters": 3000,
+        "over_masked_characters": 135,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean": 1
+          "entropy": 1,
+          "newmean": 3
         }
       },
       {
@@ -3452,15 +3448,14 @@
         "partial": 0,
         "missed": 0,
         "negatives": 12,
-        "flagged": 4,
+        "flagged": 3,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 883,
-        "over_masked_characters": 109,
+        "over_masked_characters": 76,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "entropy": 1,
           "newmean": 3
         }
       },
@@ -3495,15 +3490,14 @@
         "partial": 0,
         "missed": 0,
         "negatives": 11,
-        "flagged": 2,
+        "flagged": 1,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 1530,
-        "over_masked_characters": 65,
+        "over_masked_characters": 20,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "entropy": 1,
           "newmean": 1
         }
       }
@@ -4377,13 +4371,12 @@
         "flagged": 3,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 1681,
-        "over_masked_characters": 71,
+        "other_characters": 1612,
+        "over_masked_characters": 85,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "key-values": 1,
-          "newmean-onnx": 2
+          "newmean-onnx": 3
         }
       },
       {
@@ -4396,15 +4389,15 @@
         "partial": 0,
         "missed": 0,
         "negatives": 23,
-        "flagged": 2,
+        "flagged": 5,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 1560,
-        "over_masked_characters": 51,
+        "other_characters": 1570,
+        "over_masked_characters": 148,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean-onnx": 2
+          "newmean-onnx": 5
         }
       },
       {
@@ -4417,15 +4410,16 @@
         "partial": 0,
         "missed": 0,
         "negatives": 24,
-        "flagged": 1,
+        "flagged": 4,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 2826,
-        "over_masked_characters": 37,
+        "other_characters": 3000,
+        "over_masked_characters": 135,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean-onnx": 1
+          "entropy": 1,
+          "newmean-onnx": 3
         }
       },
       {
@@ -4627,15 +4621,14 @@
         "partial": 0,
         "missed": 0,
         "negatives": 12,
-        "flagged": 4,
+        "flagged": 3,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 883,
-        "over_masked_characters": 109,
+        "over_masked_characters": 76,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "entropy": 1,
           "newmean-onnx": 3
         }
       },
@@ -4670,15 +4663,14 @@
         "partial": 0,
         "missed": 0,
         "negatives": 11,
-        "flagged": 2,
+        "flagged": 1,
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 1530,
-        "over_masked_characters": 65,
+        "over_masked_characters": 20,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "entropy": 1,
           "newmean-onnx": 1
         }
       }
@@ -5552,13 +5544,12 @@
         "flagged": 3,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 1681,
-        "over_masked_characters": 71,
+        "other_characters": 1612,
+        "over_masked_characters": 85,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "key-values": 1,
-          "newmean": 2
+          "newmean": 3
         }
       },
       {
@@ -5571,15 +5562,15 @@
         "partial": 0,
         "missed": 0,
         "negatives": 23,
-        "flagged": 2,
+        "flagged": 5,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 1560,
-        "over_masked_characters": 51,
+        "other_characters": 1570,
+        "over_masked_characters": 148,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean": 2
+          "newmean": 5
         }
       },
       {
@@ -5592,15 +5583,16 @@
         "partial": 0,
         "missed": 0,
         "negatives": 24,
-        "flagged": 1,
+        "flagged": 4,
         "secret_characters": 0,
         "leaked_characters": 0,
-        "other_characters": 2826,
-        "over_masked_characters": 37,
+        "other_characters": 3000,
+        "over_masked_characters": 135,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "newmean": 1
+          "entropy": 1,
+          "newmean": 3
         }
       },
       {
@@ -5806,11 +5798,10 @@
         "secret_characters": 0,
         "leaked_characters": 0,
         "other_characters": 883,
-        "over_masked_characters": 285,
+        "over_masked_characters": 283,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "entropy": 1,
           "newmean": 3,
           "password-shapes": 12
         }
@@ -5855,7 +5846,6 @@
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {
-          "entropy": 1,
           "newmean": 1,
           "password-shapes": 10
         }
