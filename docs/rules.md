@@ -246,7 +246,7 @@ The earliest candidate is the value slot. The stage reports it when it passes th
 
 ### Naming-word data
 
-The naming words are data, not code. Each language is one TOML file with up to four tables:
+The naming words are data, not code. Each language is one TOML file with up to four tables, as in the built-in English file, `src/secret_redactor/data/naming_words/en.toml`:
 
 ```toml
 [kinds]
@@ -262,7 +262,7 @@ words = ['creds', 'credentials', 'login']
 words = ['is', 'to', 'was', 'now', 'set to', 'equals']
 
 [identifiers]
-password = ['password', 'passwd', 'pwd', 'pass']
+password = ['password', 'passwd', 'pwd', 'pass', 'sshpass']
 token = ['token']
 'api key' = ['apikey']
 secret = ['secret', 'auth', 'credential', 'credentials']
