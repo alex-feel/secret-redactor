@@ -30,6 +30,8 @@ from secret_redactor.stages._harmless import HEADER_NAME
 from secret_redactor.stages._harmless import HEX_ID
 from secret_redactor.stages._harmless import PACKAGE_FILE
 from secret_redactor.stages._harmless import UUID
+from secret_redactor.stages._marks import SENTENCE_MARKS
+from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
@@ -41,7 +43,6 @@ from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import is_word
 from secret_redactor.stages._text import split_markdown
-from secret_redactor.stages._text import strip_trailing_mark
 from secret_redactor.stages._text import urls_behind_password_placeholders
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import starts_url
@@ -70,8 +71,6 @@ _OPENERS = '<{'
 """The brackets a piece may open with besides `[` and `(`, which the Markdown split already sets aside."""
 _CLOSER_OF = {'(': ')', '[': ']', '<': '>', '{': '}'}
 """The closer of each bracket a piece may open with."""
-_SENTENCE_MARKS = frozenset('.,;:!?')
-"""The marks that may follow the closer of a bracketed whole value."""
 
 _REFERENCE_DEFINITION = re.compile(
     r'^[ \t]{0,3}\[[^\]\n]+\]:[ \t]+(?P<target>[^\s`"\']+)'
@@ -377,7 +376,7 @@ def _closed_end(text: str, start: int, end: int) -> int:
         The end before the closer, or `end` when the piece does not end that way.
     """
     closer = _CLOSER_OF.get(text[start - 1]) if start > 0 else None
-    if closer is None or end - start < 3 or text[end - 1] not in _SENTENCE_MARKS or text[end - 2] != closer:
+    if closer is None or end - start < 3 or text[end - 1] not in SENTENCE_MARKS or text[end - 2] != closer:
         return end
     return end - 2 if strip_trailing_mark(text, start, end) == end - 1 else end
 
