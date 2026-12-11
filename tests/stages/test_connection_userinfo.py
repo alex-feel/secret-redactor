@@ -104,6 +104,22 @@ def test_every_raw_password_of_a_flow_list_is_found() -> None:
     )
 
 
+@pytest.mark.parametrize('host', ['cache.example.com:6379', 'cache.example.com'])
+@pytest.mark.parametrize('tail', [').', '),', '].', ')!', '.)'])
+def test_a_host_followed_by_a_closer_and_a_sentence_mark_is_a_host(host: str, tail: str) -> None:
+    text = f'p#ss@{host}{tail}'
+
+    assert last_host_at(text, 0, len(text)) == text.index('@')
+    assert last_host_at(f'{text} next', 0, len(text)) == text.index('@')
+
+
+@pytest.mark.parametrize('tail', ['=)', ')=', '))', '*.'])
+def test_a_host_followed_by_two_characters_that_are_not_a_closer_and_a_mark_is_no_host(tail: str) -> None:
+    text = f'p#ss@cache.example.com:6379{tail}'
+
+    assert last_host_at(text, 0, len(text)) == -1
+
+
 @pytest.mark.parametrize('text', ['a@h.example.com:5432).x', 'a@h.example.com:5432)) ', 'a@h.example.com:5432..'])
 def test_a_host_followed_by_more_than_one_trailing_mark_or_by_text_is_no_host(text: str) -> None:
     assert last_host_at(text.rstrip(), 0, len(text.rstrip())) == -1
