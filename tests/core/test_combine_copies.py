@@ -85,6 +85,20 @@ def test_values_of_one_length_take_their_copies_in_the_order_of_their_first_regi
     ]
 
 
+def test_values_that_start_alike_and_differ_in_length_each_take_their_copies() -> None:
+    text = 'k ab-1 t ab-1-b x ab-1-b y ab-1'
+    stage = FakeStage('s', spans=[Span(2, 6, Kind.PASSWORD), Span(9, 15, Kind.TOKEN)])
+
+    regions = Pipeline([stage], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4).combine(text).regions
+
+    assert [(text[region.start : region.end], region.kind, region.stages) for region in regions] == [
+        ('ab-1', 'password', ('s',)),
+        ('ab-1-b', 'token', ('s',)),
+        ('ab-1-b', 'token', ()),
+        ('ab-1', 'password', ()),
+    ]
+
+
 def test_a_letter_or_digit_is_exactly_what_the_copy_search_skips_a_start_after() -> None:
     every = ''.join(chr(point) for point in range(sys.maxunicode + 1))
     skipped = {match.start() for match in re.finditer(r'[^\W_]', every)}
