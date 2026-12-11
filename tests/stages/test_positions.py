@@ -224,6 +224,7 @@ def test_a_path_after_a_password_name_at_the_start_of_a_token_is_no_position(tex
         ('cache.example.net:6380,password=/x1/y2,ssl=True', '/x1/y2'),
         ('PWD=/x1!y2#z3', '/x1!y2#z3'),
         ('pwd=~x1/y2', '~x1/y2'),
+        ('User Password=/x1/y2', '/x1/y2'),
     ],
 )
 def test_a_password_parameter_keeps_a_value_that_is_no_path_or_follows_a_separator(text: str, value: str) -> None:
