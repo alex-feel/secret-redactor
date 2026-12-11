@@ -89,10 +89,14 @@ _CURL = re.compile(r'(?<![A-Za-z0-9_-])curl(?![A-Za-z0-9_-])', re.ASCII)
 _CURL_USER_FLAG = re.compile(r'(?<![A-Za-z0-9_-])(?:--user[ \t]+|-u[ \t]*)(?=[^\s-])', re.ASCII)
 _BOT_SEGMENT = re.compile(r'bot[0-9]+:', re.ASCII)
 _ASSIGNMENT = re.compile(
-    r'(?<![A-Za-z0-9_.-])(?P<name>[A-Za-z_][A-Za-z0-9_.-]*)(?:=|[ \t]*:=[ \t]*|:[ \t]+)',
+    r'(?<![A-Za-z0-9_.-])(?P<name>[A-Za-z_][A-Za-z0-9_.-]*)(?:=|[ \t]+=[ \t]+|[ \t]*:=[ \t]*|:[ \t]+)',
     re.ASCII,
 )
-"""`NAME=VALUE`, `NAME := VALUE` and `NAME: VALUE`; `export NAME=VALUE` and `.env` lines are the first form."""
+"""`NAME=VALUE`, `NAME = VALUE`, `NAME := VALUE` and `NAME: VALUE`; `export NAME=VALUE` and `.env` lines are the first form.
+
+`NAME = VALUE` has blanks on both sides of the `=`, as TOML, INI and Python settings write it; a
+blank on one side only, as in `NAME =VALUE` or `NAME= VALUE`, makes no assignment.
+"""
 
 _NAME_CHARACTER = re.compile(r'[\w.-]')
 """A character of the word glued to a separator: a letter or digit of any alphabet, `_`, `.` or `-`."""
@@ -319,10 +323,11 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
 def assignments(view: TextView) -> list[Assignment]:
     """Find every assignment of a text, whatever its name.
 
-    The forms are `NAME=VALUE` (which covers `export NAME=VALUE` and `.env` lines), `NAME: VALUE`
-    with a space or tab after the colon, `NAME := VALUE` with or without spaces, and JSON-like
-    `"name": value` or `'name': value`. The name matches `[A-Za-z_][A-Za-z0-9_.-]*` and is not
-    glued to a preceding name character. The value follows the shared value end and may itself be
+    The forms are `NAME=VALUE` (which covers `export NAME=VALUE` and `.env` lines), `NAME = VALUE`
+    with spaces or tabs on both sides of the `=`, `NAME: VALUE` with a space or tab after the colon,
+    `NAME := VALUE` with or without spaces, and JSON-like `"name": value` or `'name': value`. The
+    name matches `[A-Za-z_][A-Za-z0-9_.-]*` and is not glued to a preceding name character; in
+    `NAME = VALUE` it is the word the blanks and the `=` follow. The value follows the shared value end and may itself be
     a URL; a parameter of a connection string takes the connection-string value end
     (`connection_value`), so `;Password=...;` gives the password without the final `;`. An
     assignment whose name lies inside a URL, as a query parameter does, is left to the URL; a URL

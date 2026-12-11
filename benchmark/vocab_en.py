@@ -153,6 +153,9 @@ TEMPLATES: dict[str, tuple[str, ...]] = {
         'Please rebase {branch} before the review.',
         'See {source_path} for the parser.',
         'The limit lives in {constant} now.',
+        'Set `{spaced_setting}` in settings.toml and restart {service}.',
+        'The build info file says {spaced_hex}.',
+        'The deploy script starts with `{spaced_value}`.',
     ),
     'naming-word': (
         'password: see the vault entry for {service}',

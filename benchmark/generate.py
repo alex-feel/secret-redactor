@@ -100,6 +100,16 @@ _HEADER_NAMES = ('X-Request-Id', 'X-Correlation-Id', 'Content-Type', 'X-Api-Vers
 _FLAGS = ('--dry-run', '--verbose', '--output-dir', '--max-retries', '--no-cache')
 _IDENTIFIERS = ('parse_config', 'tokenize_input', 'buildWheel', 'load-settings', 'retry_policy', 'renderTemplate')
 _SETTINGS = ('LONG_SETTING_NAME', 'MAX_UPLOAD_SIZE_MB', 'WORKER_POOL_SIZE', 'REQUEST_TIMEOUT_SECONDS')
+_SPACED_SETTINGS = ('timeout', 'retries', 'workers', 'max_connections', 'cache_ttl')
+_SPACED_HEX_NAMES = (('commit', 40), ('sha', 40), ('build_id', 32))
+_SPACED_VALUES = (
+    'auth_token = get_token()',
+    'password = input("Password: ")',
+    'api_key = load_api_key()',
+    'secret_name = "prod/db/main"',
+    'secret_name = "staging/billing/reader"',
+)
+"""Harmless settings and code lines under a secret-naming name that the rules read as assignments and replace."""
 _PATH_PARTS = ('srv', 'app', 'releases', 'config', 'shared', 'logs', 'current', 'workers', 'archive')
 _EMAIL_NAMES = ('alerts', 'oncall', 'build-team', 'ops', 'release')
 _DOC_PAGES = ('install', 'configuration', 'reference/cli', 'guides/deploy')
@@ -359,7 +369,11 @@ def _env_block(rng: random.Random) -> Piece:
         'variable': rng.choice(_TOKEN_VARIABLES),
         'token': _token(rng),
     }
-    lines = ('DB_HOST={host}', 'DB_USER={user}', "DB_PASSWORD='{secret}'", '{variable}={token}', 'LOG_LEVEL=info')
+    if rng.random() < 0.5:
+        lines = ('DB_HOST={host}', 'DB_USER={user}', "DB_PASSWORD='{secret}'", '{variable}={token}', 'LOG_LEVEL=info')
+    else:
+        values['variable'] = str(values['variable']).lower()
+        lines = ('[database]', 'host = {host}', 'user = {user}', 'db_password = "{secret}"', '{variable} = {token}')
     return fill('\n'.join(lines), values)
 
 
@@ -419,6 +433,11 @@ def _path(rng: random.Random) -> str:
     return '/' + '/'.join(parts) + f'/{rng.choice(_PACKAGES)}-{rng.randint(1, 30)}.log'
 
 
+def _spaced_hex(rng: random.Random) -> str:
+    name, length = rng.choice(_SPACED_HEX_NAMES)
+    return f'{name} = {synth.make_hex(rng, length)}'
+
+
 def _uuid(rng: random.Random) -> str:
     return str(uuid.UUID(bytes=rng.randbytes(16), version=4))
 
@@ -448,6 +467,9 @@ _IDENTIFIER_VALUES: dict[str, Maker] = {
     'path': _path,
     'image': lambda rng: f'registry.example.com/{rng.choice(_TEAMS)}/{rng.choice(_PACKAGES)}:{_version(rng)}',
     'setting': lambda rng: f'{rng.choice(_SETTINGS)}={rng.randint(2, 500)}',
+    'spaced_setting': lambda rng: f'{rng.choice(_SPACED_SETTINGS)} = {rng.randint(2, 500)}',
+    'spaced_hex': _spaced_hex,
+    'spaced_value': lambda rng: rng.choice(_SPACED_VALUES),
     'flag': lambda rng: rng.choice(_FLAGS),
     'identifier': lambda rng: rng.choice(_IDENTIFIERS),
     'doc_target': synth.make_document_target,
