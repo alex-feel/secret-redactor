@@ -123,12 +123,14 @@ class Allowlist:
       never marked; a URL whose userinfo password is a placeholder, as a first pass leaves it, is
       read as the raw URL is, so its host, port, path and parameters behind the placeholder are
       marked the same way;
-    - `hex id`: a token of 32, 40 or 64 hexadecimal digits, set apart only by brackets around it and
-      one trailing sentence mark, such as a commit id;
+    - `hex id`: a token of 32, 40 or 64 hexadecimal digits, such as a commit id, set apart only by
+      brackets around it, a closer whose opener stands earlier in the sentence and one sentence
+      mark, in either order, as in `(see id).`;
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
-      the option and `=`, before it;
-    - `uuid`: a uuid as a token of its own;
-    - `package file`: a wheel or source archive file name as a token of its own;
+      the option and `=`, before it, set apart as a hex id is;
+    - `uuid`: a uuid as a token of its own, set apart as a hex id is;
+    - `package file`: a wheel or source archive file name as a token of its own, set apart as a hex
+      id is;
     - `header name`: an HTTP header name in backticks, or the name of a header passed to `-H`;
     - `provider prefix`: a prefix a token shape declares, standing alone at the start of a token and
       followed by `...`, whitespace, a backtick, a quote or the end of the text, as in `ghp_...`;
