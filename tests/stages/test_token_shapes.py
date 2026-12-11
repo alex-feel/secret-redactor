@@ -201,6 +201,15 @@ def test_inside_a_longer_run_only_shapes_without_a_source_boundary_match(shape: 
         assert found == [(token, shape.kind)]
 
 
+@pytest.mark.parametrize(
+    'shape_id', ['github-pat', 'github-oauth', 'twilio-api-key', 'shopify-access-token', 'age-secret-key']
+)
+def test_a_shape_without_a_source_boundary_masks_its_prefix_and_body_inside_a_longer_run(shape_id: str) -> None:
+    shape = shape_named(shape_id)
+    token = token_for(shape, 'glued')
+    assert spans_of(TokenShapes([shape]), f'value xq{token}Ab3d here') == [(token, shape.kind)]
+
+
 def test_two_tokens_give_two_spans() -> None:
     first = token_for(shape_named('github-pat'), 'one')
     second = token_for(shape_named('github-pat'), 'two')

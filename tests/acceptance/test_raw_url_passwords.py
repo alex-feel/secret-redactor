@@ -319,6 +319,19 @@ def test_a_later_parameter_whose_value_holds_an_at_sign_a_host_follows_joins_a_p
     assert Redactor(default_rules()).redact(text) == expected
 
 
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('https://example.com:/a@b.example.org', 'https://example.com:[redacted password 1]@b.example.org'),
+        ('mongodb://h1:27017,h2:27017/db?appName=x@y.example', 'mongodb://h1:[redacted password 1]@y.example'),
+    ],
+)
+def test_the_cost_of_an_authority_that_cannot_be_a_host_before_a_later_at_sign_keeps_its_first_host(
+    text: str, expected: str
+) -> None:
+    assert Redactor(default_rules()).redact(text) == expected
+
+
 QUERY_LISTS = [
     (
         'https://example.com/cb?scope=a,https://x.example/y&token={T}',
