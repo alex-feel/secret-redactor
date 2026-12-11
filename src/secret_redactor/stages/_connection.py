@@ -18,7 +18,7 @@ import tomllib
 from collections.abc import Mapping
 from importlib.resources import files
 
-from secret_redactor.stages._marks import strip_trailing_mark
+from secret_redactor.stages._marks import strip_trailing_marks
 
 __all__ = [
     'PARAMETER_BOUNDARY',
@@ -443,9 +443,10 @@ def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None
 def last_host_at(text: str, start: int, end: int) -> int:
     """Return the offset of the last `@` of a stretch that a host with an optional numeric port follows.
 
-    The host runs up to a `/`, `?`, `#`, `;` or the end of the stretch, or up to one sentence mark
-    or unbalanced closer that ends the stretch before whitespace or the end of the text. Reading this once for a piece
-    that holds several URLs keeps the scan of the piece linear in its length.
+    The host runs up to a `/`, `?`, `#`, `;` or the end of the stretch, or up to the sentence mark,
+    the unbalanced closer, or the closer and mark in either order that end the stretch before
+    whitespace or the end of the text. Reading this once for a piece that holds several URLs keeps
+    the scan of the piece linear in its length.
 
     Args:
         text: The text.
@@ -464,9 +465,12 @@ def last_host_at(text: str, start: int, end: int) -> int:
 def _host_follows(text: str, start: int, end: int) -> bool:
     """Tell whether a host with an optional numeric port starts a stretch.
 
-    The host ends the stretch, or a `/`, `?`, `#` or `;` follows it, or the one character after it
-    is a sentence mark or unbalanced closer that ends the stretch before whitespace or the end of
-    the text, as the `)` after the host in `(redis://:...@cache.example.com:6379)` is.
+    The host ends the stretch, or a `/`, `?`, `#` or `;` follows it, or nothing follows it but the
+    punctuation a sentence puts after a value before whitespace or the end of the text: one sentence
+    mark, one unbalanced closer, or both in either order (`strip_trailing_marks`), as the `)` after
+    the host in `(redis://:...@cache.example.com:6379)` and the `).` in `(redis://...:6379).` are.
+    The host pattern takes a final dot itself, so the `.)` after `db.example.com` leaves it one
+    closer.
 
     Returns:
         Whether a host follows.
@@ -475,7 +479,7 @@ def _host_follows(text: str, start: int, end: int) -> bool:
     if host is None:
         return False
     after = host.end()
-    return after == end or text[after] in '/?#;' or (after == end - 1 and strip_trailing_mark(text, start, end) == after)
+    return after == end or text[after] in '/?#;' or strip_trailing_marks(text, start, end) <= after
 
 
 def _can_be_host(text: str, start: int, end: int) -> bool:

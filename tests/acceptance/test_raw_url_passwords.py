@@ -460,3 +460,51 @@ def test_the_cost_of_a_semicolon_and_a_name_after_a_list_in_a_query_is_that_its_
         check_redaction(text, redaction)
         assert redaction.text == expected.format(**secrets, **QUERY_LIST_FINDINGS), text
         assert redactor.redact(redaction.text) == redaction.text
+
+
+CLOSER_AND_MARK_FRAMES = (
+    'see ({url}). next',
+    'see ({url}), next',
+    'see [{url}]. next',
+    '(see {url}). Next',
+    '(It is in {url}.) Next',
+    'see ({url})! Next',
+    'смотри ({url}). дальше',
+)
+"""Sentences that put a closer and a sentence mark, in either order, after a URL."""
+URLS_WITHOUT_A_PATH = (
+    'redis://:{0}@cache.example.com:6379',
+    'amqp://app:{0}@mq.example.com:5672',
+    'mongodb://app:{0}@db.example.com',
+)
+"""URLs that end at their host, the form in which the host meets the punctuation after the URL."""
+
+
+@pytest.mark.parametrize('frame', CLOSER_AND_MARK_FRAMES)
+@pytest.mark.parametrize('url', URLS_WITHOUT_A_PATH)
+@pytest.mark.parametrize('mark', '#/?')
+def test_a_password_pasted_as_typed_is_masked_whole_when_a_closer_and_a_mark_follow_the_host(
+    frame: str, url: str, mark: str
+) -> None:
+    rng = random.Random(SEED + 12)
+    redactor = Redactor(default_rules())
+    for _ in range(10):
+        password = plain_password(rng)
+        password = password[:5] + mark + password[5:]
+        text = frame.format(url=url.format(password))
+
+        redaction = redactor.redact_with_findings(text)
+
+        check_redaction(text, redaction)
+        assert redaction.text == frame.format(url=url.format('[redacted password 1]')), text
+        assert redactor.redact(redaction.text) == redaction.text
+
+
+def test_every_password_of_a_list_of_urls_in_brackets_before_a_mark_is_masked() -> None:
+    rng = random.Random(SEED + 13)
+    redactor = Redactor(default_rules())
+    template = 'hosts: [https://u:{0}@h1:9200,https://u:{1}@h2:9200].'
+    for _ in range(20):
+        text = template.format(plain_password(rng), plain_password(rng)[:6] + '#' + plain_password(rng)[:6])
+
+        assert redactor.redact(text) == redacted_list(template), text
