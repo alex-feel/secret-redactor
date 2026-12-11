@@ -22,6 +22,9 @@ from tests.stages.allowlist_marks import marked_characters
 from tests.stages.allowlist_marks import token
 from tests.stages.allowlist_marks import unmarked_runs
 
+ASSIGNMENT_FRAMES = ('(set {}). next', 'set {}). next', '(in {}.) next')
+"""Sentences that put a closer and a sentence mark, in either order, after an assignment."""
+
 
 class TestExclusions:
     @pytest.mark.parametrize(
@@ -69,7 +72,14 @@ class TestExclusions:
 
     @pytest.mark.parametrize(
         'template',
-        ['NAME={value}', 'NAME = {value}', 'build_ref: {value}', '"commit": "{value}"', 'export T={value}'],
+        [
+            'NAME={value}',
+            'NAME = {value}',
+            'build_ref: {value}',
+            '"commit": "{value}"',
+            'export T={value}',
+            *(frame.format('COMMIT={value}') for frame in ASSIGNMENT_FRAMES),
+        ],
     )
     def test_a_bare_hex_id_or_uuid_assigned_to_a_plain_name_is_never_marked(self, template: str) -> None:
         rng = random.Random(32)
@@ -86,7 +96,16 @@ class TestExclusions:
             'sha512:{hex64}{hex64}',
         ],
     )
-    @pytest.mark.parametrize('template', ['image: {value}', 'IMAGE={value}', 'image = {value}', '"digest": "{value}"'])
+    @pytest.mark.parametrize(
+        'template',
+        [
+            'image: {value}',
+            'IMAGE={value}',
+            'image = {value}',
+            '"digest": "{value}"',
+            *(frame.format('IMAGE_DIGEST={value}') for frame in ASSIGNMENT_FRAMES),
+        ],
+    )
     def test_a_prefixed_digest_assigned_to_a_plain_name_is_marked(self, template: str, value: str) -> None:
         rng = random.Random(33)
         digest = value.format(hex64=synth.make_hex(rng, 64), hex40=synth.make_hex(rng, 40))
@@ -102,7 +121,9 @@ class TestExclusions:
         digest = f'sha256:{synth.make_hex(rng, 64)}'
         url = f'https://example.com/files/{synth.random_string(rng, synth.ALNUM, 64)}'
 
-        for text in (f'{name}={digest}', f'{name}: {digest}', f'{name} = {digest}', f'{name}={url}', f'{name}: {url}'):
+        framed = tuple(frame.format(f'{name}={digest}') for frame in ASSIGNMENT_FRAMES)
+        plain = (f'{name}={digest}', f'{name}: {digest}', f'{name} = {digest}', f'{name}={url}', f'{name}: {url}')
+        for text in (*plain, *framed):
             value = digest if digest in text else url
             start = text.index(value)
 

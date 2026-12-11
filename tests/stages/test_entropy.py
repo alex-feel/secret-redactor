@@ -482,6 +482,7 @@ def test_an_encoded_value_that_ends_in_padding_is_found_with_its_padding_before_
 
 @pytest.mark.parametrize('frame', CLOSER_AND_MARK_FRAMES)
 def test_a_template_name_with_an_empty_value_before_a_closer_and_a_mark_is_left(frame: str) -> None:
+    assert found('(set DATABASE_URL=). next') == []
     assert found(frame.format('DATABASE_URL=')) == []
     assert found(frame.format('SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE_V2==')) == []
 

@@ -176,7 +176,8 @@ def harmless_segment(seed: int) -> Segment:
     choice = rng.randrange(4)
     if choice == 0:
         value = synth.make_hex(rng, rng.choice([32, 40, 64]))
-        return Segment(f'landed in {value}.', harmless=((10, 10 + len(value)),))
+        line = rng.choice(['landed in {}.', '(see {}). next', 'landed in {}). next', '(It is in {}.) next']).format(value)
+        return Segment(line, harmless=((line.index(value), line.index(value) + len(value)),))
     if choice == 1:
         value = synth.make_hex(rng, 64)
         return Segment(f'pull app@sha256:{value}', harmless=((5, 16 + len(value)),))

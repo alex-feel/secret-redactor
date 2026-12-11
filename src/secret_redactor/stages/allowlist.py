@@ -30,8 +30,7 @@ from secret_redactor.stages._harmless import HEADER_NAME
 from secret_redactor.stages._harmless import HEX_ID
 from secret_redactor.stages._harmless import PACKAGE_FILE
 from secret_redactor.stages._harmless import UUID
-from secret_redactor.stages._marks import SENTENCE_MARKS
-from secret_redactor.stages._marks import strip_trailing_mark
+from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
@@ -69,8 +68,6 @@ _WHOLE_VALUES = ((HEX_ID, HEX), (DIGEST, DIGEST_KIND), (UUID, UUID_KIND), (PACKA
 
 _OPENERS = '<{'
 """The brackets a piece may open with besides `[` and `(`, which the Markdown split already sets aside."""
-_CLOSER_OF = {'(': ')', '[': ']', '<': '>', '{': '}'}
-"""The closer of each bracket a piece may open with."""
 
 _REFERENCE_DEFINITION = re.compile(
     r'^[ \t]{0,3}\[[^\]\n]+\]:[ \t]+(?P<target>[^\s`"\']+)'
@@ -125,12 +122,14 @@ class Allowlist:
       never marked; a URL whose userinfo password is a placeholder, as a first pass leaves it, is
       read as the raw URL is, so its host, port, path and parameters behind the placeholder are
       marked the same way;
-    - `hex id`: a token of 32, 40 or 64 hexadecimal digits, set apart only by brackets around it and
-      one trailing sentence mark, such as a commit id;
+    - `hex id`: a token of 32, 40 or 64 hexadecimal digits, such as a commit id, set apart only by
+      brackets around it, a closer whose opener stands earlier in the sentence and one sentence
+      mark, in either order, as in `(see id).`;
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
-      the option and `=`, before it;
-    - `uuid`: a uuid as a token of its own;
-    - `package file`: a wheel or source archive file name as a token of its own;
+      the option and `=`, before it, set apart as a hex id is;
+    - `uuid`: a uuid as a token of its own, set apart as a hex id is;
+    - `package file`: a wheel or source archive file name as a token of its own, set apart as a hex
+      id is;
     - `header name`: an HTTP header name in backticks, or the name of a header passed to `-H`;
     - `provider prefix`: a prefix a token shape declares, standing alone at the start of a token and
       followed by `...`, whitespace, a backtick, a quote or the end of the text, as in `ghp_...`;
@@ -262,7 +261,9 @@ class Allowlist:
         name, a value that is a URL, or a list of URLs, is left to the URL reading, which marks its
         harmless parts and never its credential positions, and a value that is a prefixed digest,
         such as `sha256:...` or `app@sha256:...`, is no secret; any other value, a bare hex id or
-        uuid included, is never marked, because a secret has that shape too.
+        uuid included, is never marked, because a secret has that shape too. The digest is tested
+        without the punctuation a sentence puts after a value, one unbalanced closer and one
+        sentence mark in either order (`strip_trailing_marks`), as in `(set NAME=digest).`.
         """
         text = view.text
         start, end = assignment.value
@@ -270,9 +271,9 @@ class Allowlist:
             return [(start, end)]
         if starts_url(text, start, end):
             return subtract((start, end), urls)
-        for form_end in dict.fromkeys((strip_trailing_mark(text, start, end), end)):
-            if DIGEST.fullmatch(text, start, form_end) is not None:
-                return subtract((start, end), [(start, form_end)])
+        form_end = strip_trailing_marks(text, start, end)
+        if DIGEST.fullmatch(text, start, form_end) is not None:
+            return subtract((start, end), [(start, form_end)])
         return [(start, end)]
 
     def _regions(self, view: TextView, separators: list[Interval]) -> Iterator[tuple[Interval, str]]:
@@ -353,32 +354,20 @@ def _whole_values(view: TextView) -> Iterator[tuple[Interval, str]]:
     """Yield the token pieces that are a hex id, a digest, a uuid or a package file name as a whole.
 
     A piece is a token split at Markdown link syntax, without the `[` or `(` it opens with; one
-    more opening `<` or `{` is set aside, and the piece is tested without one trailing sentence mark
-    or unbalanced closer first, then whole. When an opener was set aside and the piece ends in its
-    closer and one sentence mark, as `(id).` does, the piece is also tested without both.
+    more opening `<` or `{` is set aside. The piece is tested without the punctuation a sentence
+    puts after a value, one unbalanced closer and one sentence mark in either order
+    (`strip_trailing_marks`), as in `id.`, `(id)`, `(id).`, `(see id).` and `(It is in id.)`. None
+    of these values ends in such a character itself, so that one end decides.
     """
     text = view.text
     for token_start, token_end in view.tokens:
         for start, end in split_markdown(text, token_start, token_end):
             if text[start] in _OPENERS:
                 start += 1
-            for form_end in dict.fromkeys((strip_trailing_mark(text, start, end), _closed_end(text, start, end), end)):
-                kind = _whole_value_kind(text, start, form_end)
-                if kind is not None:
-                    yield (start, form_end), kind
-                    break
-
-
-def _closed_end(text: str, start: int, end: int) -> int:
-    """Return where a piece ends without the closer of the opener before it and one sentence mark after that closer.
-
-    Returns:
-        The end before the closer, or `end` when the piece does not end that way.
-    """
-    closer = _CLOSER_OF.get(text[start - 1]) if start > 0 else None
-    if closer is None or end - start < 3 or text[end - 1] not in SENTENCE_MARKS or text[end - 2] != closer:
-        return end
-    return end - 2 if strip_trailing_mark(text, start, end) == end - 1 else end
+            form_end = strip_trailing_marks(text, start, end)
+            kind = _whole_value_kind(text, start, form_end)
+            if kind is not None:
+                yield (start, form_end), kind
 
 
 def _whole_value_kind(text: str, start: int, end: int) -> str | None:

@@ -7,8 +7,9 @@ its placeholder. A sentence may also put two characters after a value, a closer 
 `(see VALUE).`: a stage that reports the value still leaves out one character, so the mark stays out
 and the closer goes into the placeholder, as in `(see [redacted secret 1].`. Where no reported span
 is decided, as when a rule judges the shape of a value, tests whether a host ends a URL, or tests
-whether the value of an assignment holds nothing but `=` signs, `strip_trailing_marks` recognizes
-that two-character tail.
+whether the value of an assignment holds nothing but `=` signs, and when the allowlist tests whether
+a token piece is a hex id, a digest, a uuid or a package file name as a whole, or whether an
+assigned value is a prefixed digest, `strip_trailing_marks` recognizes that two-character tail.
 """
 
 __all__ = ['SENTENCE_MARKS', 'strip_trailing_mark', 'strip_trailing_marks']

@@ -18,6 +18,18 @@ from tests.stages.allowlist_marks import token
 from tests.stages.allowlist_marks import unmarked_runs
 from tests.stages.pattern_lint import lint_violations
 
+CLOSER_AND_MARK_FRAMES = (
+    'fixed in ({}). done',
+    'see ({}). done',
+    '(see {}). done',
+    'it is here {}). done',
+    '(It is in {}.) done',
+    'see {}], done',
+    'see ({}).',
+    'it is here {}).',
+)
+"""Sentences that set a value apart with a closer whose opener stands earlier and a sentence mark, in either order."""
+
 
 def test_every_allowlist_pattern_passes_the_shape_lint() -> None:
     patterns = [value for value in vars(allowlist).values() if isinstance(value, re.Pattern)]
@@ -186,11 +198,44 @@ class TestWholeValues:
         for text in (f'fixed in {opener}{value}{closer}{mark} done', f'fixed in {opener}{value}{closer}{mark}'):
             assert marked(text) == [(value, 'hex id')], text
 
-    def test_a_hex_id_followed_by_a_closer_it_has_no_opener_for_and_a_mark_is_not_marked(self) -> None:
+    @pytest.mark.parametrize('length', [32, 40, 64])
+    @pytest.mark.parametrize('frame', CLOSER_AND_MARK_FRAMES)
+    def test_a_hex_id_before_a_closer_and_a_mark_is_marked_alone(self, frame: str, length: int) -> None:
+        value = hex_value(length, length)
+
+        assert marked(frame.format(value)) == [(value, 'hex id')]
+
+    @pytest.mark.parametrize('frame', CLOSER_AND_MARK_FRAMES)
+    def test_a_digest_uuid_or_package_file_before_a_closer_and_a_mark_is_marked_alone(self, frame: str) -> None:
+        hex64 = hex_value(10, 64)
+        for value, kind in (
+            (f'sha256:{hex64}', 'digest'),
+            (f'app@sha256:{hex64}', 'digest'),
+            ('123e4567-e89b-42d3-a456-426614174000', 'uuid'),
+            ('fastgrid-1.2.0-py3-none-any.whl', 'package file'),
+        ):
+            assert marked(frame.format(value)) == [(value, kind)], value
+
+    def test_a_hex_id_followed_by_a_closer_it_has_no_opener_for_and_a_mark_is_marked(self) -> None:
         value = hex_value(40, 40)
 
-        for text in (f'fixed in {value}). done', f'fixed in ({value})). done', f'fixed in ({value}]. done'):
-            assert marked(text) == [], text
+        for text in (f'fixed in {value}). done', f'fixed in ({value}]. done'):
+            assert marked(text) == [(value, 'hex id')], text
+
+    def test_a_hex_id_followed_by_two_closers_is_not_marked(self) -> None:
+        value = hex_value(40, 40)
+
+        assert marked(f'fixed in ({value})). done') == []
+
+    def test_a_hex_id_followed_by_two_marks_is_not_marked(self) -> None:
+        value = hex_value(40, 40)
+
+        assert marked(f'fixed in {value}., done') == []
+
+    def test_a_hex_id_followed_by_a_closer_and_a_mark_glued_to_more_text_is_not_marked(self) -> None:
+        value = hex_value(40, 40)
+
+        assert marked(f'fixed in {value}).x done') == []
 
     @pytest.mark.parametrize('length', [31, 33, 39, 41, 63, 65])
     def test_hex_of_another_length_is_not_marked(self, length: int) -> None:
