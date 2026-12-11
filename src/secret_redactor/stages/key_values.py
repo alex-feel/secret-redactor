@@ -16,7 +16,8 @@ __all__ = ['KeyValues']
 class KeyValues:
     """Finds values assigned to names that name a secret.
 
-    The forms are `NAME=VALUE` (which covers `export NAME=VALUE` and `.env` lines), `NAME: VALUE`,
+    The forms are `NAME=VALUE` (which covers `export NAME=VALUE` and `.env` lines), `NAME = VALUE`
+    with blanks on both sides of the `=` (a blank on one side only makes no assignment), `NAME: VALUE`,
     `NAME := VALUE` and JSON-like `"name": "value"`. A name names a secret when one of its components
     is an identifier word of the naming words (`password`, `pass`, `token`, `secret`, ...), when two
     adjacent components form a naming-word form (`API_KEY`, `SECRET_ACCESS_KEY`) or join into an

@@ -68,10 +68,33 @@ def test_other_names_name_no_secret(name: str) -> None:
         f"'db_password': '{VALUE}'",
         f'DB_PASSWORD="{VALUE}"',
         f'# .env\nDB_HOST=db.example.com\nDB_PASSWORD={VALUE}\n',
+        f'DB_PASSWORD = "{VALUE}"',
+        f'db_password = {VALUE}',
+        f'db_password\t=\t{VALUE}',
+        f'[database]\nhost = db.example.com\ndb_password = {VALUE}\n',
+        f'set db_password = {VALUE} in the config',
+        f'в конфиге db_password = {VALUE} и не потеряй',
     ],
 )
 def test_each_assignment_form_gives_its_value(text: str) -> None:
     assert found(text) == [(VALUE, Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize('text', [f'db_password ={VALUE}', f'db_password= {VALUE}'])
+def test_a_blank_on_one_side_of_the_equals_sign_makes_no_assignment(text: str) -> None:
+    assert found(text) == []
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('auth_token = get_token()', 'get_token()'),
+        ('password = input("Password: ")', 'input('),
+        ('secret_name = "prod/db/main"', 'prod/db/main'),
+    ],
+)
+def test_a_call_or_a_plain_value_under_a_secret_name_is_reported(text: str, value: str) -> None:
+    assert [found_value for found_value, _ in found(text)] == [value]
 
 
 @pytest.mark.parametrize(

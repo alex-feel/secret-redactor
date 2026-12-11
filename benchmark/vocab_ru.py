@@ -153,6 +153,9 @@ TEMPLATES: dict[str, tuple[str, ...]] = {
         'Перед ревью ребейзни {branch}, пожалуйста.',
         'Парсер лежит в {source_path}.',
         'Лимит теперь задаётся в {constant}.',
+        'Поставь `{spaced_setting}` в settings.toml и перезапусти {service}.',
+        'Файл сборки содержит {spaced_hex}.',
+        'Первая строка скрипта деплоя: `{spaced_value}`.',
     ),
     'naming-word': (
         'пароль: смотри запись в хранилище для {service}',

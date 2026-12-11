@@ -52,6 +52,18 @@ def test_harmless_values_under_plain_names_are_vetoed_and_secret_names_keep_thei
     assert [text[finding.start : finding.end] for finding in redaction.findings] == [commit, reset]
 
 
+@pytest.mark.parametrize('separator', ['=', ' = '])
+def test_a_hex_id_assigned_to_a_name_is_left_to_the_model_with_either_equals_form(separator: str) -> None:
+    rng = random.Random(11)
+    commit = synth.make_hex(rng, 40)
+    text = f'[build]\ncommit{separator}{commit}\nsee {commit[::-1]}'
+    model = FakeStage('model', values={commit: Kind.SECRET, commit[::-1]: Kind.SECRET})
+
+    redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
+
+    assert [text[finding.start : finding.end] for finding in redaction.findings] == [commit]
+
+
 def test_a_whole_url_model_finding_is_cut_down_to_the_credential_value_a_rule_reports() -> None:
     rng = random.Random(8)
     value = synth.make_hex(rng, 32)

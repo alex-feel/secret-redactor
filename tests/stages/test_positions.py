@@ -411,6 +411,12 @@ def test_nothing_anchors_on_a_placeholder_that_ends_like_a_name(tail: str) -> No
         ('db.password:\tXy7!pw', [('db.password', 'Xy7!pw')]),
         ('NAME := value', [('NAME', 'value')]),
         ('NAME:=value', [('NAME', 'value')]),
+        ('NAME = value', [('NAME', 'value')]),
+        ('NAME\t=\tvalue', [('NAME', 'value')]),
+        ('db_password = "Xy 7!pw"', [('db_password', 'Xy 7!pw')]),
+        ("client_secret = 'Xy7!pw'", [('client_secret', 'Xy7!pw')]),
+        ('[default]\naws_secret_access_key = Xy7!pw', [('aws_secret_access_key', 'Xy7!pw')]),
+        ('a = b = c', [('a', 'b'), ('b', 'c')]),
         ('Token: `Xy7!pw`', [('Token', 'Xy7!pw')]),
         (
             '{"password": "Xy 7!pw", \'token\':\'t9\', "port": 5432}',
@@ -429,7 +435,9 @@ def test_assignment_forms(text: str, expected: list[tuple[str, str]]) -> None:
     'text',
     [
         f'{TOKEN_RU}: `Xy7!pw`',
-        'NAME = value',
+        'NAME =value',
+        'NAME == value',
+        'NAME = ',
         'password:Xy7!pw',
         '--password=Xy7!pw',
         '9name=value',

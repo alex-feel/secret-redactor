@@ -98,8 +98,9 @@ WORDS = (
     russian.ADMINISTRATOR,
 )
 
-SEPARATORS = (' ', ' ', ' ', '\n', ', ', ': ', '=', ' - ', ' — ', '`', '"', "'", '. ', ':', ' / ', '', '', '')
-"""What stands between two fragments; the empty separator glues them, as pasted text sometimes has it."""
+SEPARATORS = (' ', ' ', ' ', '\n', ', ', ': ', '=', ' = ', '\t=\t', ' - ', ' — ', '`', '"', "'", '. ', ':', ' / ', '', '', '')
+"""What stands between two fragments; the empty separator glues them, as pasted text sometimes has it, and an `=`
+between blanks makes the spaced assignment of settings files."""
 
 GLUED_ANCHORS = (
     'Authorization: Bearer ',
@@ -288,9 +289,11 @@ LOWERCASE_SHAPES = tuple(shape for shape in SHAPES if shape.prefixes and all(p[0
 NAMED_VALUE_NAMES = ('Pass', 'Password', 'pwd', 'DB_PASSWORD', 'api_key', 'token', 'secret', 'Server')
 NAME_WORDS = ('h', 'x', 'user', 'my', 'initial', 'persist', 'security', 'App', 'Initial', 'Data', 'Source', 'Security', 'ID')
 """Words of a parameter name of several words: lowercase, capitalized, and the words of documented names."""
-NAME_LEADS = ('', 'see ', 'Server=db.example.com;', 'config: ')
+NAME_LEADS = ('', 'see ', 'Server=db.example.com;', 'Server=db.example.com; ', 'config: ')
 NAME_TAILS = ('=', '=x', '=1;', '', ' =', '= value', ' and more')
 NAME_WRAPS = ('{}', '{}', '"{}"', '`{}`')
+NAME_SEPARATORS = ('=', '=', ' = ')
+"""The separators between a named value's name and its value: glued, and between blanks as settings files write it."""
 
 
 def make_name_secret(rng: random.Random) -> str:
@@ -328,7 +331,8 @@ def make_value_before_a_spaced_name(seed: int) -> str:
     value = synth.random_string(rng, synth.ALNUM, rng.randint(3, 14))
     words = [rng.choice(NAME_WORDS) for _ in range(rng.randint(1, 3))]
     words.insert(rng.randint(0, len(words)), make_name_secret(rng))
-    text = f'{rng.choice(NAME_LEADS)}{rng.choice(NAMED_VALUE_NAMES)}={value};{" ".join(words)}{rng.choice(NAME_TAILS)}'
+    named = f'{rng.choice(NAME_LEADS)}{rng.choice(NAMED_VALUE_NAMES)}{rng.choice(NAME_SEPARATORS)}{value}'
+    text = f'{named};{" ".join(words)}{rng.choice(NAME_TAILS)}'
     return rng.choice(NAME_WRAPS).format(text)
 
 
@@ -412,7 +416,8 @@ def make_value_after_a_name_through_a_secret(
     words += [rng.choice(LATER_NAME_WORDS) for _ in range(rng.randint(0, 1))]
     last = f'{rng.choice(LAST_NAME_WORDS)}={make_value(rng, 8, 40)}'
     text = (
-        f'{rng.choice(NAME_LEADS)}{rng.choice(NAMED_VALUE_NAMES)}={value};{" ".join([*words, last])}'
+        f'{rng.choice(NAME_LEADS)}{rng.choice(NAMED_VALUE_NAMES)}{rng.choice(NAME_SEPARATORS)}{value};'
+        f'{" ".join([*words, last])}'
         f'{rng.choice(CONTINUED_TAILS)}'
     )
     return rng.choice(NAME_WRAPS).format(text)

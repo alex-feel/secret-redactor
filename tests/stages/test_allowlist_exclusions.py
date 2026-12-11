@@ -53,6 +53,8 @@ class TestExclusions:
             'build := {value}',
             'Commit: {value}',
             'a=b={value}',
+            'build = {value}',
+            'build\t=\t{value}',
         ],
     )
     def test_the_value_of_any_assignment_is_never_marked(self, template: str) -> None:
@@ -60,7 +62,15 @@ class TestExclusions:
 
         assert marked(template.format(value=value)) == []
 
-    @pytest.mark.parametrize('template', ['NAME={value}', 'build_ref: {value}', '"commit": "{value}"', 'export T={value}'])
+    def test_a_hex_id_after_a_blank_on_one_side_of_the_equals_sign_is_marked(self) -> None:
+        value = hex_value(15)
+
+        assert marked(f'build= {value}') == [(value, 'hex id')]
+
+    @pytest.mark.parametrize(
+        'template',
+        ['NAME={value}', 'NAME = {value}', 'build_ref: {value}', '"commit": "{value}"', 'export T={value}'],
+    )
     def test_a_bare_hex_id_or_uuid_assigned_to_a_plain_name_is_never_marked(self, template: str) -> None:
         rng = random.Random(32)
         for value in (synth.make_hex(rng, 32), '-'.join(synth.make_hex(rng, length) for length in (8, 4, 4, 4, 12))):
@@ -76,7 +86,7 @@ class TestExclusions:
             'sha512:{hex64}{hex64}',
         ],
     )
-    @pytest.mark.parametrize('template', ['image: {value}', 'IMAGE={value}', '"digest": "{value}"'])
+    @pytest.mark.parametrize('template', ['image: {value}', 'IMAGE={value}', 'image = {value}', '"digest": "{value}"'])
     def test_a_prefixed_digest_assigned_to_a_plain_name_is_marked(self, template: str, value: str) -> None:
         rng = random.Random(33)
         digest = value.format(hex64=synth.make_hex(rng, 64), hex40=synth.make_hex(rng, 40))
@@ -92,7 +102,7 @@ class TestExclusions:
         digest = f'sha256:{synth.make_hex(rng, 64)}'
         url = f'https://example.com/files/{synth.random_string(rng, synth.ALNUM, 64)}'
 
-        for text in (f'{name}={digest}', f'{name}: {digest}', f'{name}={url}', f'{name}: {url}'):
+        for text in (f'{name}={digest}', f'{name}: {digest}', f'{name} = {digest}', f'{name}={url}', f'{name}: {url}'):
             value = digest if digest in text else url
             start = text.index(value)
 

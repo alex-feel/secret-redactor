@@ -119,12 +119,41 @@ def test_named_password_caught_in_russian_and_english() -> None:
             assert value not in redaction.text, text
 
 
+def test_a_secret_assigned_with_blanks_around_the_equals_sign_is_replaced_in_russian_and_english() -> None:
+    rng = random.Random(SEED)
+    redactor = Redactor(default_rules())
+    for _ in range(20):
+        password = synth.make_password(rng, rng.randint(8, 24))
+        access_key = rng.choice(synth.LETTERS) + synth.random_string(rng, synth.ALNUM + '/+', 39)
+        forms = [
+            (f'DB_PASSWORD = "{password}"', password, Kind.PASSWORD),
+            (f'[database]\nhost = db.example.com\ndb_password = {password}\n', password, Kind.PASSWORD),
+            (f"client_secret = '{password}'", password, Kind.SECRET),
+            (f'[default]\naws_secret_access_key = {access_key}', access_key, Kind.API_KEY),
+            (f'I put db_password = {password} into settings.toml, see the ticket', password, Kind.PASSWORD),
+            (f'{russian.SET} в settings.toml db_password = {password} и перезапусти', password, Kind.PASSWORD),
+        ]
+        for text, value, kind in forms:
+            redaction = redactor.redact_with_findings(text)
+
+            assert [(text[f.start : f.end], f.kind) for f in redaction.findings] == [(value, kind)], text
+            assert value not in redaction.text, text
+            assert redactor.redact(redaction.text) == redaction.text, text
+
+
+@pytest.mark.parametrize('text', ['timeout = 30', 'retries = 5\nlog_level = info', 'auth_backend = ldap'])
+def test_an_ordinary_setting_with_blanks_around_the_equals_sign_stays(text: str) -> None:
+    assert Redactor(default_rules()).redact(text) == text
+
+
 def generated_texts(rng: random.Random, count: int) -> list[str]:
     shapes = builtin_token_shapes()
     pieces: list[Callable[[], str]] = [
         lambda: f'the password is {synth.make_password(rng, 14)}',
         lambda: f'password: `{synth.make_human_password(rng)}`',
         lambda: f'export DB_PASSWORD={synth.make_password(rng, 12)}',
+        lambda: f'db_password = {synth.make_password(rng, 12)}',
+        lambda: f'client_secret = "{synth.make_password(rng, 16)}"',
         lambda: f'curl -u admin:{synth.make_password(rng, 10)} https://api.example.com/v1/items',
         lambda: synth.make_credential_url(rng, synth.make_password(rng, 12)).text,
         lambda: f'token {synth.make_token(rng.choice(shapes), rng)} works',
