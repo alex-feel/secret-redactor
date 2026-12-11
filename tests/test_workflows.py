@@ -275,9 +275,61 @@ def test_publish_build_checks_the_tag_against_the_project_version() -> None:
 
 
 def bash() -> str:
-    path = shutil.which('bash')
-    assert path is not None, 'running the workflow scripts needs bash on PATH'
-    return path
+    """Find the bash that runs the workflow scripts.
+
+    On Windows a `bash` found on PATH can be the WSL launcher in the system directory, which runs the
+    script inside a Linux distribution that has neither uv nor the variables the test passes. The bash
+    there is the one Git for Windows installs beside `git`, found from the directory that holds `git`.
+
+    Returns:
+        The path of the bash executable.
+    """
+    if sys.platform == 'win32':
+        git = shutil.which('git')
+        assert git is not None, 'running the workflow scripts needs Git for Windows, whose git.exe is on PATH'
+        for directory in Path(git).resolve().parents:
+            candidate = directory / 'bin' / 'bash.exe'
+            if candidate.is_file():
+                return str(candidate)
+        pytest.fail(f'running the workflow scripts needs the bash of Git for Windows, which is not found above {git}')
+    else:
+        path = shutil.which('bash')
+        assert path is not None, 'running the workflow scripts needs bash on PATH'
+        return path
+
+
+def on_windows_with(monkeypatch: pytest.MonkeyPatch, found: dict[str, Path]) -> None:
+    """Make `bash()` look up programs as on Windows, where PATH finds the given files.
+
+    Args:
+        monkeypatch: The test's monkeypatch fixture.
+        found: The file PATH finds for each program name.
+    """
+    for path in found.values():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    monkeypatch.setattr(sys, 'platform', 'win32')
+    monkeypatch.setattr(shutil, 'which', lambda name: str(found[name]) if name in found else None)
+
+
+@pytest.mark.parametrize('git', ['cmd/git.exe', 'bin/git.exe', 'mingw64/bin/git.exe'])
+def test_bash_on_windows_is_the_git_bash_and_never_the_wsl_launcher(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, git: str
+) -> None:
+    install = tmp_path / 'Git'
+    git_bash = install / 'bin' / 'bash.exe'
+    git_bash.parent.mkdir(parents=True)
+    git_bash.touch()
+    on_windows_with(monkeypatch, {'bash': tmp_path / 'System32' / 'bash.exe', 'git': install / git})
+
+    assert bash() == str(git_bash.resolve())
+
+
+def test_bash_on_windows_fails_with_the_reason_when_git_has_no_bash(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    on_windows_with(monkeypatch, {'bash': tmp_path / 'System32' / 'bash.exe', 'git': tmp_path / 'git' / 'git.exe'})
+
+    with pytest.raises(pytest.fail.Exception, match='bash of Git for Windows'):
+        bash()
 
 
 def run_script(script: str, cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:

@@ -175,6 +175,15 @@ def test_wheel_carries_mit_license_and_notices(wheel: zipfile.ZipFile) -> None:
     assert wheel.read(licenses['LICENSE']) == (ROOT / 'LICENSE').read_bytes()
     assert wheel.read(licenses['THIRD_PARTY_NOTICES.md']) == (ROOT / 'THIRD_PARTY_NOTICES.md').read_bytes()
     assert b'MIT License' in wheel.read(licenses['LICENSE'])
+    notice = wheel.read(licenses['THIRD_PARTY_NOTICES.md']).decode('utf-8')
+    adapted = (ROOT / 'src' / 'secret_redactor' / 'stages' / '_token_shapes_data.py').read_text(encoding='utf-8')
+    for credit in ('https://github.com/gitleaks/gitleaks', 'MIT License', 'Copyright (c) 2019 Zachary Rice'):
+        assert credit in notice
+    assert 'Permission is hereby granted, free of charge,' in notice
+    assert 'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND' in notice
+    [notice_tag] = re.findall(r'gitleaks\]\(https://github\.com/gitleaks/gitleaks\) at tag (v\d+\.\d+\.\d+)', notice)
+    [adapted_tag] = re.findall(r'gitleaks/gitleaks\)\s+at tag (v\d+\.\d+\.\d+)', adapted)
+    assert notice_tag == adapted_tag
 
 
 def test_core_install_pulls_no_torch(wheel: zipfile.ZipFile) -> None:
