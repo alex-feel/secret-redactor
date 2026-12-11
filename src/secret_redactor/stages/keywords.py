@@ -22,9 +22,10 @@ class Keywords:
     it, on the same line and before the next placeholder, the stage looks for a value in three forms:
     a quoted or backticked value; a value after `:`, `=`, `—` or ` - `, optionally quoted; and the
     unquoted token right after the naming word, or right after a connector word that follows it, with
-    one trailing sentence mark stripped. Words may stand between the naming word and a value of the
-    first two forms, and such a value shorter than `min_length` is no candidate. A token of the third
-    form is a candidate only when it passes the shared value-shape test, because the word after a
+    one trailing sentence mark or unbalanced closer stripped before whitespace or the end of the
+    text. Words may stand between the naming word and a value of the first two forms, and such a
+    value shorter than `min_length` is no candidate. A token of the third form is a candidate
+    only when it passes the shared value-shape test, because the word after a
     naming word is usually the next word of the sentence; it is judged by its core, without the
     punctuation around it, only its part before `](` is judged, and a word or a tracker key such as
     `OPS-1234` is no candidate. A token of the third form that is no candidate does not end the search.

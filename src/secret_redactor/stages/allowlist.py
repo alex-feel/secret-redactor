@@ -125,7 +125,9 @@ class Allowlist:
     - `hex id`: a token of 32, 40 or 64 hexadecimal digits, such as a commit id, set apart only by
       an opening bracket before it and by one closer and one sentence mark after it, in either
       order, whether or not the closer has its opener in the token, as in `(id).`, `(see id).` and
-      `id).`; two closers after it make it no hex id;
+      `id).`, at the end of a token that whitespace or the end of the text follows; two closers
+      after it make it no hex id, and a token that a closing quote or backtick ends, as in
+      `"(id)."`, keeps that punctuation and holds no hex id;
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
       the option and `=`, before it, set apart as a hex id is;
     - `uuid`: a uuid as a token of its own, set apart as a hex id is;
@@ -264,7 +266,8 @@ class Allowlist:
         such as `sha256:...` or `app@sha256:...`, is no secret; any other value, a bare hex id or
         uuid included, is never marked, because a secret has that shape too. The digest is tested
         without the punctuation a sentence puts after a value, one unbalanced closer and one
-        sentence mark in either order (`strip_trailing_marks`), as in `(set NAME=digest).`.
+        sentence mark in either order before whitespace or the end of the text
+        (`strip_trailing_marks`), as in `(set NAME=digest).`.
         """
         text = view.text
         start, end = assignment.value
@@ -356,8 +359,10 @@ def _whole_values(view: TextView) -> Iterator[tuple[Interval, str]]:
 
     A piece is a token split at Markdown link syntax, without the `[` or `(` it opens with; one
     more opening `<` or `{` is set aside. The piece is tested without the punctuation a sentence
-    puts after a value, one unbalanced closer and one sentence mark in either order
-    (`strip_trailing_marks`), as in `id.`, `(id)`, `(id).`, `(see id).` and `(It is in id.)`. None
+    puts after a value, one unbalanced closer and one sentence mark in either order, before
+    whitespace or the end of the text (`strip_trailing_marks`), as in `id.`, `(id)`, `(id).`,
+    `(see id).` and `(It is in id.)`; a piece that a closing quote or backtick ends is tested with
+    that punctuation. None
     of these values ends in such a character itself, so that one end decides.
     """
     text = view.text
