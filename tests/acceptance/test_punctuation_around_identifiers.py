@@ -55,6 +55,31 @@ def test_a_random_secret_of_40_characters_in_brackets_before_a_mark_is_still_rep
         assert redactor.redact(redacted) == redacted, secret
 
 
+@pytest.mark.parametrize(
+    ('template', 'expected'),
+    [
+        ('use ({}). next', 'use ([redacted secret 1]. next'),
+        ('use [{}], next', 'use [[redacted secret 1], next'),
+        ('(see {}). Next', '(see [redacted secret 1]. Next'),
+        ('ключ лежит в ({}). Дальше', 'ключ лежит в ([redacted secret 1]. Дальше'),
+    ],
+)
+@pytest.mark.parametrize('padding', ['=', '=='])
+def test_an_encoded_secret_that_ends_in_padding_is_replaced_before_a_closer_and_a_mark(
+    template: str, expected: str, padding: str
+) -> None:
+    rng = random.Random(f'{SEED}-{padding}')
+    redactor = Redactor(default_rules())
+    for _ in range(10):
+        body = rng.choice(synth.LETTERS) + synth.random_string(rng, synth.ALNUM, rng.choice([33, 37, 41]))
+        text = template.format(f'{body}{padding}')
+
+        redacted = redactor.redact(text)
+
+        assert redacted == expected, body
+        assert redactor.redact(redacted) == redacted, body
+
+
 @pytest.mark.parametrize('text', TEXTS)
 def test_a_second_pass_changes_nothing(text: str) -> None:
     redactor = Redactor(default_rules())

@@ -6,8 +6,9 @@ such character (`strip_trailing_mark`), so that punctuation neither hides the va
 its placeholder. A sentence may also put two characters after a value, a closer and a mark, as in
 `(see VALUE).`: a stage that reports the value still leaves out one character, so the mark stays out
 and the closer goes into the placeholder, as in `(see [redacted secret 1].`. Where no reported span
-is decided, as when a rule judges the shape of a value or tests whether a host ends a URL,
-`strip_trailing_marks` recognizes that two-character tail.
+is decided, as when a rule judges the shape of a value, tests whether a host ends a URL, or tests
+whether the value of an assignment holds nothing but `=` signs, `strip_trailing_marks` recognizes
+that two-character tail.
 """
 
 __all__ = ['SENTENCE_MARKS', 'strip_trailing_mark', 'strip_trailing_marks']

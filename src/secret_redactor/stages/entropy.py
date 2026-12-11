@@ -61,9 +61,10 @@ class Entropy:
     excluded by its shape (listed below), so `COMMIT=<commit id>` stays as it is, nor when that value stays below
     `min_bits_per_char`, which makes the piece read as an ordinary assignment such as
     `LONG_SETTING_NAME=10`. A piece whose value is empty or made only of `=` signs, as `NAME=` or
-    a padded encoding is, is scored without its separator and those signs, and reported whole when
-    that passes. A connection string is scored one parameter value at a time, never
-    across a parameter boundary (`token_candidates`).
+    a padded encoding is, not counting one closer and one sentence mark after it in either order,
+    is scored without its separator and those signs, and reported whole when that passes. A
+    connection string is scored one parameter value at a time, never across a parameter boundary
+    (`token_candidates`).
 
     A form is scored without one trailing sentence mark or unbalanced closer, unless that leaves it
     shorter than `min_length`, and with the token's leading `[` or `(` when that bracket is part of

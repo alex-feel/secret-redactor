@@ -363,6 +363,22 @@ def test_a_value_made_only_of_equals_signs_is_an_empty_value() -> None:
     assert pieces('Body1==') == [('Body1==', None)]
 
 
+@pytest.mark.parametrize('piece', ['Body1==).', 'Body1=).', 'Body1==),', 'Body1==].', 'Body1==.)', 'NAME=).'])
+def test_a_value_of_equals_signs_before_a_closer_and_a_mark_is_an_empty_value(piece: str) -> None:
+    assert empty_values(f'use {piece} next') == [('use', False), (piece, True), ('next', False)]
+    assert (piece, None) in pieces(f'use {piece} next')
+
+
+def test_a_value_before_a_closer_and_a_mark_keeps_its_value() -> None:
+    assert empty_values('use NAME=x). next') == [('use', False), ('NAME=x).', False), ('next', False)]
+    assert ('NAME=x).', 'x).') in pieces('use NAME=x). next')
+
+
+@pytest.mark.parametrize('piece', ['Body1===.,', 'Body1===))'])
+def test_a_value_of_equals_signs_before_two_marks_or_two_closers_is_not_empty(piece: str) -> None:
+    assert empty_values(f'use {piece} next') == [('use', False), (piece, False), ('next', False)]
+
+
 @pytest.mark.parametrize(
     ('text', 'piece'),
     [('Pwd=;', 'Pwd='), ('Uid=sa; Pwd=;', 'Pwd='), ('set Pwd=; then', 'Pwd='), ('password=; x', 'password=')],
