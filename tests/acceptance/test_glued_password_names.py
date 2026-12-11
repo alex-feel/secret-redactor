@@ -117,9 +117,12 @@ def test_a_separated_name_gives_the_same_sentence_final_outcome_as_the_glued_one
         ('autopassword=disabled-2024', 'disabled-2024'),
         ('forgotpassword: sent-on-2024-05-01', 'sent-on-2024-05-01'),
         ('lastpassword=changed_2024_05', 'changed_2024_05'),
+        ('lastpassword=20240501', '20240501'),
+        ('forgotpassword: 1700000000', '1700000000'),
+        ('rootpassword=123456', '123456'),
     ],
 )
-def test_a_value_under_a_glued_name_that_is_no_plain_word_number_or_path_is_replaced(text: str, value: str) -> None:
+def test_a_value_under_a_glued_name_that_passes_the_value_shape_test_is_replaced(text: str, value: str) -> None:
     redaction = Redactor(default_rules()).redact_with_findings(text)
 
     assert [(text[f.start : f.end], f.kind) for f in redaction.findings] == [(value, Kind.PASSWORD)]
