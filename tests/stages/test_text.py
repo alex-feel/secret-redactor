@@ -353,6 +353,7 @@ def test_a_path_whose_letters_are_written_as_a_base_letter_and_a_combining_mark_
         f'/home/{russian.IVAN}/my keys/sa.json',
         f'/home/{russian.IVAN}/#keys',
         f'/srv/{russian.DATA}%20app',
+        f'/srv/{russian.DATA}\\app',
         f'C:\\{russian.IVAN}:x',
         f'\u0414:\\{russian.IVAN}\\sa.json',
         '/\u0306x',
