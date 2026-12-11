@@ -152,6 +152,21 @@ class TestWiden:
 
         assert regions([widen(model)], text) == [('ab=cd/ef', 'secret', ('model',))]
 
+    @pytest.mark.parametrize(
+        ('text', 'grown'),
+        [
+            ('Server=db.example.com;Password=abc;Database=orders', 'abc'),
+            ('TOKEN=abc&next=x', 'abc'),
+            ('cache.example.net:6380,password=abc,ssl=True,abortConnect=False', 'abc'),
+            ('REDIS=cache.example.net:6380,password=abc,ssl=True', 'abc'),
+            ('tags=abc,ssl=True', 'abc,ssl=True'),
+        ],
+    )
+    def test_a_value_ends_only_where_the_next_parameter_starts(self, text: str, grown: str) -> None:
+        model = FakeStage('model', spans=[at(text, 'ab')])
+
+        assert regions([widen(model)], text) == [(grown, 'secret', ('model',))]
+
     def test_a_finding_over_a_whole_url_comes_back_unchanged(self) -> None:
         text = 'see https://user:pw-12@db.example.com/app?x=1 now'
         url = 'https://user:pw-12@db.example.com/app?x=1'
