@@ -111,6 +111,8 @@ _SPACED_VALUES = (
 )
 """Harmless settings and code lines under a secret-naming name that the rules read as assignments and replace."""
 _PATH_PARTS = ('srv', 'app', 'releases', 'config', 'shared', 'logs', 'current', 'workers', 'archive')
+_DRIVE_FOLDERS = ('keys', '.ssh', '.aws', 'AppData', 'Downloads', 'secrets')
+_DRIVE_FILES = ('sa.json', 'service-account.json', 'credentials', 'id_rsa', 'db_password.txt', 'client.key')
 _EMAIL_NAMES = ('alerts', 'oncall', 'build-team', 'ops', 'release')
 _DOC_PAGES = ('install', 'configuration', 'reference/cli', 'guides/deploy')
 _DOC_ANCHORS = ('options', 'environment-variables', 'troubleshooting', 'limits')
@@ -447,6 +449,19 @@ def _work_dir(rng: random.Random) -> str:
     return '/' + '/'.join(rng.sample(_PATH_PARTS, rng.randint(2, 5)))
 
 
+def _drive_path(rng: random.Random) -> str:
+    """Make a Windows drive path to a key or credentials file, such as `C:\\Users\\deploy\\keys\\sa.json`.
+
+    The path holds no digit, so it does not mix the four character classes of a password.
+
+    Returns:
+        A path on drive `C:`, `D:` or `E:`, its parts joined by `\\` or by `/`.
+    """
+    separator = rng.choice('\\/')
+    parts = (f'Users{separator}{rng.choice(_USERS)}', rng.choice(_DRIVE_FOLDERS), rng.choice(_DRIVE_FILES))
+    return f'{rng.choice("CDE")}:{separator}{separator.join(parts)}'
+
+
 def _uuid(rng: random.Random) -> str:
     return str(uuid.UUID(bytes=rng.randbytes(16), version=4))
 
@@ -480,6 +495,7 @@ _IDENTIFIER_VALUES: dict[str, Maker] = {
     'spaced_hex': _spaced_hex,
     'spaced_value': lambda rng: rng.choice(_SPACED_VALUES),
     'work_dir': _work_dir,
+    'drive_path': _drive_path,
     'flag': lambda rng: rng.choice(_FLAGS),
     'identifier': lambda rng: rng.choice(_IDENTIFIERS),
     'doc_target': synth.make_document_target,

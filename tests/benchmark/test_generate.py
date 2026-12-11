@@ -23,10 +23,12 @@ from benchmark.generate import Case
 from benchmark.generate import Piece
 from secret_redactor import DEFAULT_PLACEHOLDER
 from secret_redactor import Kind
+from secret_redactor import Redactor
 from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import PrivateKeys
 from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import builtin_token_shapes
+from secret_redactor.stages import default_rules
 from secret_redactor.stages._connection import starts_documented_parameter
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -36,6 +38,8 @@ SHAPE_PATTERNS = [(re.compile(shape.pattern, re.ASCII), shape.group, shape.kind)
 LOOK_ALIKE = 'password-look-alike'
 SHARED_TURN = ('identifier', LOOK_ALIKE)
 TURNS = tuple(category for category in gen.CATEGORIES if category != LOOK_ALIKE)
+DRIVE_PATH_SETTING = r'(?:_CREDENTIALS=|PASSWORD_FILE=|credentials: )[C-E]:[\\/]Users[\\/]'
+"""A Windows drive path under a secret-naming name, which the rules leave as written."""
 
 
 @pytest.fixture(scope='module')
@@ -396,6 +400,7 @@ def test_template_connection_strings_end_their_template_password_with_a_semicolo
         ('env-block', r'\ndb_password = "[^"]+"\n[a-z_]+ = \S'),
         ('identifier', r'\bPWD=(?:/|\./|~/)[a-z/._-]+'),
         ('env-block', r'\nDB_PASSWORD=\'[^\']+\'\n'),
+        ('identifier', DRIVE_PATH_SETTING),
         (LOOK_ALIKE, r'(?:\b[C-G]:|\\\\[A-Za-z]+)\\[A-Za-z]+\d*\\'),
         (LOOK_ALIKE, r'\b[a-z]+=\d+[;,&+][A-Z][A-Za-z]+=\d+\b'),
         (LOOK_ALIKE, r'\b[A-Za-z]+=\d+\.\d+\.\d+\+[A-Z][a-z]+\d+\b'),
@@ -408,6 +413,13 @@ def test_the_look_alike_classes_appear_in_their_categories(larger_cases: list[Ca
     hits = [case for case in of(larger_cases, category) if re.search(pattern, case.text)]
     assert len(hits) >= 5
     assert {case.language for case in hits} == set(gen.LANGUAGES)
+
+
+def test_the_rules_leave_a_drive_path_under_a_secret_naming_name(larger_cases: list[Case]) -> None:
+    redactor = Redactor(default_rules())
+    drive_paths = [case for case in of(larger_cases, 'identifier') if re.search(DRIVE_PATH_SETTING, case.text)]
+    assert drive_paths
+    assert [case.id for case in drive_paths if redactor.find(case.text)] == []
 
 
 def splits_at_a_documented_parameter(text: str) -> bool:

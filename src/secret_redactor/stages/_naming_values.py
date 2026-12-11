@@ -20,6 +20,7 @@ from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._positions import assigned_value
 from secret_redactor.stages._positions import glued_name
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._text import is_path
 from secret_redactor.stages._text import trailing_mark_end
 
 __all__ = ['DEFAULT_MAX_GAP', 'DEFAULT_MIN_LENGTH', 'NamingValue', 'NamingValues']
@@ -108,6 +109,21 @@ def _is_no_value(text: str, start: int, end: int) -> bool:
     return start == end or any(pattern.fullmatch(text, start, end) is not None for pattern in (_WORD, _TRACKER_KEY))
 
 
+def _is_drive_colon(view: TextView, at: int) -> bool:
+    """Tell whether the `:` at an offset is the drive colon of a Windows path that starts a value, as in `C:\\Users\\me`.
+
+    Returns:
+        Whether one letter that starts its token, at the start of the text or after whitespace, a
+        quote or a backtick, stands before the `:`, and the value from that letter is a path as a
+        whole (`is_path`).
+    """
+    text = view.text
+    start = at - 1
+    if start < 0 or text[at] != ':' or (start > 0 and not (text[start - 1].isspace() or text[start - 1] in _QUOTES)):
+        return False
+    return is_path(text, start, view.value_end(start))
+
+
 def _skip_blanks(text: str, position: int) -> int:
     while position < len(text) and text[position] in _BLANKS:
         position += 1
@@ -149,7 +165,9 @@ class NamingValues:
     candidate. A token of the third form that is no candidate does not end the search. The earliest
     candidate is the value slot: it is read when it has the shape of a secret, and otherwise the
     occurrence gives nothing. After a pair word, such as `creds` or `login`, the password of
-    `USER:PASSWORD` or `USER / PASSWORD` is read when it has the shape of a secret.
+    `USER:PASSWORD` or `USER / PASSWORD` is read when it has the shape of a secret; a value that is
+    a path as a whole (`is_path`), such as `C:\\Users\\me\\.aws\\credentials`, is no such pair, so
+    its drive colon never splits it into a user and a password.
 
     Attributes:
         naming_words: The naming words, pair words and connector words.
@@ -244,7 +262,8 @@ class NamingValues:
         """Return the earliest quoted value or value after a separator, when it has the shape of a secret.
 
         A separator or quote inside a URL, a Markdown link target or a stand-in that holds spaces
-        (`TextView.stand_in_end`) counts for nothing, and a value after a
+        (`TextView.stand_in_end`) counts for nothing, nor does the drive colon of a Windows path
+        that is a value as a whole (`_is_drive_colon`), and a value after a
         separator takes the connection-string value end when the name of the assignment, the word
         glued to the separator (`glued_name`), is a connection-string parameter (`assigned_value`):
         after `access token`, that word is `token`, never the naming phrase as a whole.
@@ -275,6 +294,9 @@ class NamingValues:
                 at += 1
                 continue
             length = _separator_length(text, at)
+            if length and _is_drive_colon(view, at):
+                at = view.value_end(at)
+                continue
             if length:
                 name = glued_name(view, at)
                 start, end = assigned_value(view, name, _skip_blanks(text, at + length))
@@ -294,6 +316,8 @@ class NamingValues:
         start = _skip_blanks(text, position)
         if start < limit and (text[start] in ':=-' or text[start] == '—'):
             start = _skip_blanks(text, start + 1)
+        if is_path(text, start, view.value_end(start)):
+            return None
         user = _PAIR_USER.match(text, start, limit)
         if user is None:
             return None

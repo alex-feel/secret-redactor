@@ -43,7 +43,8 @@ _QUOTES = '`"\''
 _IDENTIFIER = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*', re.ASCII)
 _FLAG = re.compile(r'--?[A-Za-z](?:[A-Za-z]|-(?=[A-Za-z]))*(?:=|\Z)', re.ASCII)
 """A command-line flag: `-` or `--`, then letters joined by single `-`, then `=` or the end of the value."""
-_PATH = re.compile(r'(?:/|\./|\.\./|~/)[A-Za-z0-9._/-]*', re.ASCII)
+_PATH = re.compile(r'(?:/|\./|\.\./|~/)[A-Za-z0-9._/-]*|[A-Za-z]:[\\/][A-Za-z0-9._\\/-]*', re.ASCII)
+"""A POSIX path that starts with `/`, `./`, `../` or `~/`, or a Windows drive path such as `C:\\Users\\me`."""
 _PATH_PASSWORD_NAME = re.compile(r'(?:password|pwd)=', re.ASCII | re.IGNORECASE)
 """The password parameter names that a path after them turns into no password parameter (`password_name_before_path`)."""
 _LETTER_WORDS = re.compile(r'[^\W\d_](?:[^\W\d_]|[-_.](?=[^\W\d_]))*')
@@ -74,8 +75,11 @@ def is_path(text: str, start: int, end: int) -> bool:
     """Tell whether a value is a path, by the path clause of the value-shape test.
 
     A path starts with `/`, `./`, `../` or `~/` and holds only letters, digits, `.`, `_`, `-` and
-    `/`. The clause tests the whole value, never its first character alone, because a generated
-    password may start with `/`.
+    `/`, or it is a Windows drive path: a letter, `:`, then `\\` or `/`, then only letters, digits,
+    `.`, `_`, `-`, `\\` and `/`, as in `C:\\Users\\me\\keys\\sa.json`. A network share
+    (`\\\\server\\share`) and a relative path (`keys/sa.json`) are no paths, because a random secret
+    can have their shape. The clause tests the whole value, never its first character alone, because
+    a generated password may start with `/`.
 
     Args:
         text: The text holding the value.
@@ -582,8 +586,8 @@ class TextView:
 
         A value is rejected when it is shorter than `min_length`, is inert (`is_inert`), touches a
         placeholder, is a CLI flag (`-` or `--`, then letters joined by `-`, with an optional
-        `=value`), is a path (it starts with `/`, `./`, `../` or `~/` and holds only letters, digits,
-        `.`, `_`, `-` and `/`), is a URL, or is made only of letters joined by `-`, `_` or `.`. The
+        `=value`), is a path (`is_path`: a POSIX path that starts with `/`, `./`, `../` or `~/`, or a
+        Windows drive path), is a URL, or is made only of letters joined by `-`, `_` or `.`. The
         flag and path clauses test the whole value, never its first character alone, because a
         generated password may start with `-` or `/`. Every clause reads only the given range and
         stops at the first character that settles it.

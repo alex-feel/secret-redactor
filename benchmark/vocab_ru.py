@@ -158,6 +158,9 @@ TEMPLATES: dict[str, tuple[str, ...]] = {
         'Первая строка скрипта деплоя: `{spaced_value}`.',
         'Джоба напечатала окружение:\nHOME=/home/{user}\nOLDPWD=/tmp\nPWD={work_dir}\nSHELL=/bin/bash',
         'env показывает PWD={work_dir} для воркера {service}.',
+        'Задай GOOGLE_APPLICATION_CREDENTIALS={drive_path} для сборочного агента {env}.',
+        'Windows-раннер при старте читает PASSWORD_FILE={drive_path}.',
+        'credentials: {drive_path} — там CLI ищет файл на Windows.',
     ),
     'naming-word': (
         'пароль: смотри запись в хранилище для {service}',
