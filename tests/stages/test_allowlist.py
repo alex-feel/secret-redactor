@@ -21,6 +21,7 @@ from tests.stages.pattern_lint import lint_violations
 CLOSER_AND_MARK_FRAMES = (
     'fixed in ({}). done',
     'see ({}). done',
+    '(see {}). done',
     'it is here {}). done',
     '(It is in {}.) done',
     'see {}], done',
@@ -215,7 +216,7 @@ class TestWholeValues:
         ):
             assert marked(frame.format(value)) == [(value, kind)], value
 
-    def test_a_hex_id_after_a_closer_it_has_no_opener_for_and_a_mark_is_marked(self) -> None:
+    def test_a_hex_id_followed_by_a_closer_it_has_no_opener_for_and_a_mark_is_marked(self) -> None:
         value = hex_value(40, 40)
 
         for text in (f'fixed in {value}). done', f'fixed in ({value}]. done'):
