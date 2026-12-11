@@ -434,9 +434,11 @@ def token_components(view: TextView) -> list[Interval]:
     client string or the end of a braced ODBC value does, splits there too, and the argument of
     `curl -u` splits into user and password. The separators between components belong to none, so
     growing a finding to the components it touches never swallows the name of the assignment or
-    parameter it belongs to. A value is split at no further `=`:
-    a password may hold one, and a finding on part of such a value has to grow to all of it, so in
-    `a=b=c` the components are `a` and `b=c`.
+    parameter it belongs to. Inside one token, the value of an assignment is split at no further
+    `=`: a password may hold one, and a finding on part of such a value has to grow to all of it, so
+    in `a=b=c` the components are `a` and `b=c`. A value that is a token of its own, as in `NAME = VALUE`
+    and `NAME: VALUE`, is split as every token is, so in `conf: a=b` the components are `conf`, `a` and
+    `b`, and in `Cookie: session=v` the cookie name stays a component of its own.
 
     Args:
         view: The scanned text.
