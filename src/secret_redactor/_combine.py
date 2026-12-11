@@ -365,9 +365,12 @@ def _free_occurrences(text: str, values: Iterable[str]) -> dict[str, list[int]]:
 
     One pass reads the positions that no letter or digit precedes (`[^\\W_]` is exactly what
     `str.isalnum` accepts) and that start with the first character of some value. At each such
-    position the characters of the shortest value length select the lengths of the values that
-    begin with them, and one lookup per such length decides which value occurs there. The work
-    therefore grows with the text and with the occurrences, never with the number of values.
+    position the `width` characters it starts, `width` being the length of the shortest value, select
+    the lengths of the values that begin with them, and one lookup per such length decides which
+    value occurs there. The work therefore grows with the text, with the occurrences and with the
+    number of different lengths among the values that share their first `width` characters, not
+    with the number of values. Tokens of one issuer that vary in length, such as JSON Web Tokens,
+    share a long head, so they make this search a few times slower than values of one length.
 
     Args:
         text: The text to search.
