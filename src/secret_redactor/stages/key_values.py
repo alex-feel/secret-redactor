@@ -22,13 +22,17 @@ class KeyValues:
     is an identifier word of the naming words (`password`, `pass`, `token`, `secret`, ...), when two
     adjacent components form a naming-word form (`API_KEY`, `SECRET_ACCESS_KEY`) or join into an
     identifier word (`api_key` as `apikey`), and `key` counts only as the last component after another
-    one, as in `API_KEY` or `SECRET_KEY`. The value follows the shared value end, or the
-    connection-string one for a connection-string parameter, and must pass the shared value-shape
-    test. The kind is the kind of the last naming word in the name, the longer match first: an
-    identifier word names the kind it is listed under, a two-component form the kind of the form, and
-    `key` on its own the kind `secret`. So `SECRET_ACCESS_KEY` is an API key, `DB_PASS` a password and
-    `SECRET_KEY` a secret. Nothing is reported in a token that a placeholder borders, and a name in
-    such a token anchors nothing.
+    one, as in `API_KEY` or `SECRET_KEY`. A component that ends in `password` after at least one
+    other letter names a password too when the naming words list `password` as an identifier word, as
+    in `PGPASSWORD` and `dbpassword`; no other naming word is matched at the end of a component,
+    because `pass`, `key` and `auth` end ordinary words such as `bypass`, `monkey` and `oauth`. The
+    value follows the shared value end, or the connection-string one for a connection-string
+    parameter, and must pass the shared value-shape test. The kind is the kind of the last naming
+    word in the name, the longer match first: an identifier word names the kind it is listed under, a
+    two-component form the kind of the form, a component ending in `password` the kind of the
+    identifier word `password`, and `key` on its own the kind `secret`. So `SECRET_ACCESS_KEY` is an
+    API key, `DB_PASS` and `PGPASSWORD` passwords and `SECRET_KEY` a secret. Nothing is reported in
+    a token that a placeholder borders, and a name in such a token anchors nothing.
 
     Attributes:
         name: The stage name, `key-values`.
