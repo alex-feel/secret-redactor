@@ -28,7 +28,7 @@ CLOSER_AND_MARK_FRAMES = (
     'see ({}).',
     'it is here {}).',
 )
-"""Sentences that set a value apart with a closer whose opener stands earlier and a sentence mark, in either order."""
+"""Sentences that put one closer and one sentence mark after a value, in either order, with or without its opener."""
 
 
 def test_every_allowlist_pattern_passes_the_shape_lint() -> None:

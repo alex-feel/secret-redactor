@@ -123,8 +123,9 @@ class Allowlist:
       read as the raw URL is, so its host, port, path and parameters behind the placeholder are
       marked the same way;
     - `hex id`: a token of 32, 40 or 64 hexadecimal digits, such as a commit id, set apart only by
-      brackets around it, a closer whose opener stands earlier in the sentence and one sentence
-      mark, in either order, as in `(see id).`;
+      an opening bracket before it and by one closer and one sentence mark after it, in either
+      order, whether or not the closer has its opener in the token, as in `(id).`, `(see id).` and
+      `id).`; two closers after it make it no hex id;
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
       the option and `=`, before it, set apart as a hex id is;
     - `uuid`: a uuid as a token of its own, set apart as a hex id is;
