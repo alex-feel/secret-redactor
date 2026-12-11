@@ -60,9 +60,14 @@ def onnx_model(model_dir: Path) -> ModelStage:
 
     Returns:
         The model stage.
-    """
-    from secret_redactor.stages.onnx import OnnxTokenClassifier
 
+    Raises:
+        UsageError: When the `onnx` extra is not installed.
+    """
+    try:
+        from secret_redactor.stages.onnx import OnnxTokenClassifier
+    except ImportError as error:
+        raise UsageError(str(error)) from error
     return OnnxTokenClassifier.newmean(model_dir)
 
 
@@ -75,9 +80,14 @@ def transformers_model(model_dir: Path, labels: Mapping[str, str]) -> ModelStage
 
     Returns:
         The model stage.
-    """
-    from secret_redactor.stages.transformers import TransformersTokenClassifier
 
+    Raises:
+        UsageError: When the `transformers` extra is not installed.
+    """
+    try:
+        from secret_redactor.stages.transformers import TransformersTokenClassifier
+    except ImportError as error:
+        raise UsageError(str(error)) from error
     return TransformersTokenClassifier(model_dir, labels)
 
 
@@ -200,8 +210,9 @@ def open_redactor(name: str, model_dir: Path | None = None, labels: Mapping[str,
         The redactor.
 
     Raises:
-        UsageError: When the name is unknown, or the configuration needs a model directory or labels
-            that were not given.
+        UsageError: When the name is unknown, the configuration needs a model directory or labels
+            that were not given, or it needs an extra that is not installed. A model stage that
+            cannot load raises the library's `ModelFilesError` or `ConfigurationError` through it.
     """
     if name not in CONFIGURATIONS:
         raise UsageError(f'unknown configuration {name!r}; known: {", ".join(CONFIGURATIONS)}')
