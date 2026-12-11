@@ -4,7 +4,7 @@ Each position a rule reads a value from holds such a stand-in, in the angle-brac
 double-brace form, and the default rules report no character of it. The same position with a
 generated value still reports the value whole, so reading the stand-in whole costs no secret. The
 forms the change leaves alone keep their findings: a bracket that does not close on the line, a
-value whose angle brackets hold other punctuation, a stand-in without spaces, the other inert
+value whose angle brackets hold other punctuation, a bracket form without spaces, the other inert
 forms with spaces in them, and the forms that are no inert value in a credential position. A
 Python environment lookup with a quoted key, as in `os.environ['DB_PASSWORD']`, spans tokens the
 same way and is never reported either.
