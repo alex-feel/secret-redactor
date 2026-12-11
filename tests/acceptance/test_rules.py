@@ -488,13 +488,19 @@ def test_no_built_in_time_bound() -> None:
     text = '\n'.join(paragraphs)
     while len(text) < 1_000_000:
         text = f'{text}\n{text}'
+    password = synth.make_password(rng, 14)
+    assert password not in text
+    text = f'{text}\nthe password is {password}\n{paragraphs[0]}'
     redactor = Redactor(default_rules())
 
     redaction = redactor.redact_with_findings(text)
 
     assert len(text) >= 1_000_000
     check_redaction(text, redaction)
-    assert redaction.findings[-1].end > len(text) - 10_000
+    [last] = [finding for finding in redaction.findings if text[finding.start : finding.end] == password]
+    assert last.start > len(text) - 10_000
+    assert last.kind == Kind.PASSWORD
+    assert last.stages
     callables = public_callables(secret_redactor, stages)
     reached = {'Redactor.default', 'Redactor.redact_with_findings', 'Redactor.aredact', 'default_rules', 'Entropy.__init__'}
     assert reached <= set(callables)
