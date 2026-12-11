@@ -36,6 +36,10 @@ class Keywords:
     After a pair word, such as `creds` or `login`, the password of `USER:PASSWORD` or
     `USER / PASSWORD` is reported when it passes the value-shape test.
 
+    The drive colon of a Windows drive path that is a value as a whole, or that one line reference
+    ends as in the stack frame `C:\\src\\App\\Auth.cs:line 57`, is neither a separator nor the
+    colon of such a pair, so the path stays as written.
+
     Attributes:
         name: The stage name, `keywords`.
         placeholder: The placeholder form whose placeholders are hard delimiters.

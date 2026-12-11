@@ -3,7 +3,9 @@
 `is_path` is the path clause of the value-shape test: it tells a whole value that is a POSIX path
 or a Windows drive path from a value that only starts like one. `password_name_before_path` uses it
 to read a token such as `PWD=/home/runner/work/app` as the shell's working directory rather than as
-a connection-string password.
+a connection-string password. `is_drive_path_before_line_reference` tells a drive path that a line
+reference ends, as in `C:\\src\\App\\Auth.cs:line 57`, which the reading after a naming word keeps
+whole while `is_path` rejects it for its second `:`.
 """
 
 import re
@@ -17,6 +19,10 @@ _OUTSIDE_POSIX_PATH = re.compile(r'[^\w./-]')
 """A character outside a POSIX path's rest, which holds letters and digits of any alphabet, `_`, `.`, `-` and `/`."""
 _OUTSIDE_DRIVE_PATH = re.compile(r'[^\w.\\/-]')
 """A character outside a drive path's rest, which holds letters and digits of any alphabet, `_`, `.`, `-`, `\\` and `/`."""
+_DRIVE_START = re.compile(r'[A-Za-z]:[\\/]', re.ASCII)
+"""The start of a Windows drive path: an ASCII drive letter, `:` and `\\` or `/`."""
+_LINE_REFERENCE = re.compile(r':(?:[0-9]+(?::[0-9]+)?|[^\W\d_]+)')
+"""A line reference: `:` and a line number, `:` and a line and a column, or `:` and one word of letters in any alphabet."""
 _PATH_PASSWORD_NAME = re.compile(r'(?:password|pwd)=', re.ASCII | re.IGNORECASE)
 """The password parameter names that a path after them turns into no password parameter (`password_name_before_path`)."""
 
@@ -52,6 +58,32 @@ def is_path(text: str, start: int, end: int) -> bool:
             return False
         position += 1
     return True
+
+
+def is_drive_path_before_line_reference(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is a Windows drive path that one line reference ends, as a stack frame prints it.
+
+    Compilers and runtimes print the place of an error as a path and a line reference glued to it:
+    `C:\\src\\app\\auth.js:57`, `C:\\src\\app\\auth.js:57:12` with a column, or, in a .NET stack
+    frame, `C:\\src\\App\\Auth.cs:line 57`, with the word for `line` in the language of the runtime,
+    as in `C:\\src\\App\\Auth.cs:строка 57`. The reference is one of three forms, and it ends the
+    value: `:` and digits, `:` and digits, `:` and digits again, or `:` and one word of letters in
+    any alphabet, whose number is then the next token. The part before it is a Windows drive path by
+    `is_path`. A value that is a path as a whole is no such value, and neither is a POSIX path with a
+    line reference, which `is_path` already rejects for its `:`.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        Whether the value is a drive path followed by one line reference that ends it.
+    """
+    if _DRIVE_START.match(text, start, end) is None:
+        return False
+    reference = text.find(':', start + 2, end)
+    return reference >= 0 and _LINE_REFERENCE.fullmatch(text, reference, end) is not None and is_path(text, start, reference)
 
 
 def _is_combining_mark(character: str) -> bool:

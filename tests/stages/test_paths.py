@@ -5,6 +5,7 @@ from typing import Literal
 
 import pytest
 
+from secret_redactor.stages._paths import is_drive_path_before_line_reference
 from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._text import TextView
 from tests.stages import russian
@@ -57,3 +58,51 @@ def test_a_path_whose_letters_are_a_base_letter_and_combining_marks_fails(form: 
 )
 def test_a_value_with_another_mark_or_a_drive_letter_of_another_alphabet_is_no_path(value: str) -> None:
     assert not is_path(value, 0, len(value))
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        'C:\\src\\App\\Auth.cs:line',
+        f'C:\\src\\App\\Auth.cs:{russian.LINE}',
+        'C:\\src\\app\\auth.js:57',
+        'C:\\src\\app\\auth.js:57:12',
+        'D:/proj/cache.py:88:5',
+        f'C:\\{russian.USERS}\\{russian.IVAN}\\app.py:9',
+    ],
+)
+def test_a_drive_path_that_a_line_reference_ends_is_one(value: str) -> None:
+    assert not is_path(value, 0, len(value))
+    assert is_drive_path_before_line_reference(value, 0, len(value))
+
+
+def test_the_test_reads_only_the_value_between_its_offsets() -> None:
+    text = 'at C:\\src\\app\\auth.js:57 then'
+    end = text.index(' then')
+
+    assert is_drive_path_before_line_reference(text, 3, end)
+    assert not is_drive_path_before_line_reference(text, 3, end + 1)
+    assert not is_drive_path_before_line_reference(text, 2, end)
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        'C:\\src\\app\\auth.js',
+        'C:\\app\\app.conf:12:password=abc',
+        'C:\\x:y9Z:k2Q',
+        'C:\\x\\y.cs:57:12:3',
+        'C:\\x\\y.cs:57:',
+        'C:\\x\\y.cs:',
+        'C:\\x\\y.cs:line57',
+        'C:\\x\\y.cs:57a',
+        'C:\\x y\\z.cs:57',
+        '/srv/app/auth.js:57',
+        '\\\\server\\share\\a.cs:57',
+        'keys\\a.cs:57',
+        f'\u0414:\\{russian.IVAN}\\a.cs:57',
+        'C:57',
+    ],
+)
+def test_a_value_that_is_no_drive_path_before_one_line_reference_is_none(value: str) -> None:
+    assert not is_drive_path_before_line_reference(value, 0, len(value))

@@ -36,3 +36,7 @@ IVAN = 'Иван'
 """A first name, as the name of a home directory."""
 ANDREY = 'андрей'
 """A first name that holds 'й', a letter macOS writes in file names as 'и' and a combining breve."""
+IN = 'в'
+"""'in', the word before the file of a stack frame the .NET runtime prints in Russian."""
+LINE = 'строка'
+"""'line', the word for 'line' in a stack frame the .NET runtime prints in Russian, as in 'C:\\src\\App.cs:строка 57'."""
