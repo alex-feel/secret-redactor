@@ -66,6 +66,7 @@ from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._text import password_name_before_path
 from secret_redactor.stages._text import split_assignment
 from secret_redactor.stages._text import trailing_mark_end
 from secret_redactor.stages._urls import find_url
@@ -228,9 +229,11 @@ def _candidate(text: str, start: int, end: int) -> Candidate:
 
     A connection-string password parameter, as `password=` is in the libpq form or alone, ends its
     value where a connection-string value ends: the `;` that closes the string is no part of the
-    value or of the piece. A value that holds nothing but `=` signs, not counting one trailing
-    sentence mark or unbalanced closer, is empty, as the value of `NAME=`, `Pwd=;` and the padded
-    encoding `QUJD==` is: the piece is a name and its separator, or an encoded body and its padding.
+    value or of the piece. A `pwd=` or `password=` whose value is a path, as the working directory of
+    an `env` dump is, is no such parameter (`password_name_before_path`). A value that holds nothing
+    but `=` signs, not counting one trailing sentence mark or unbalanced closer, is empty, as the
+    value of `NAME=`, `Pwd=;` and the padded encoding `QUJD==` is: the piece is a name and its
+    separator, or an encoded body and its padding.
 
     Returns:
         The candidate.
@@ -239,9 +242,12 @@ def _candidate(text: str, start: int, end: int) -> Candidate:
     if split is None:
         return Candidate((start, end), None, empty_value=False)
     value_start, value_end = split[1]
-    if PASSWORD_PARAMETER.match(text, split[0][0], value_start) is not None:
-        value_end = closing_semicolon_end(text, value_start, value_end)
-        end = min(end, value_end)
+    parameter = PASSWORD_PARAMETER.match(text, split[0][0], value_start)
+    if parameter is not None:
+        closed_end = closing_semicolon_end(text, value_start, value_end)
+        if not password_name_before_path(text, parameter.span(), (value_start, closed_end)):
+            value_end = closed_end
+            end = min(end, value_end)
     if not text[value_start : strip_trailing_mark(text, value_start, value_end)].strip('='):
         return Candidate((start, end), None, empty_value=True)
     return Candidate((start, end), (value_start, value_end), empty_value=False)

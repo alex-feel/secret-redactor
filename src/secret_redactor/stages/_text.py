@@ -44,6 +44,8 @@ _IDENTIFIER = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*', re.ASCII)
 _FLAG = re.compile(r'--?[A-Za-z](?:[A-Za-z]|-(?=[A-Za-z]))*(?:=|\Z)', re.ASCII)
 """A command-line flag: `-` or `--`, then letters joined by single `-`, then `=` or the end of the value."""
 _PATH = re.compile(r'(?:/|\./|\.\./|~/)[A-Za-z0-9._/-]*', re.ASCII)
+_PATH_PASSWORD_NAME = re.compile(r'(?:password|pwd)=', re.ASCII | re.IGNORECASE)
+"""The password parameter names that a path after them turns into no password parameter (`password_name_before_path`)."""
 _LETTER_WORDS = re.compile(r'[^\W\d_](?:[^\W\d_]|[-_.](?=[^\W\d_]))*')
 """Letters joined by single `-`, `_` or `.`; Unicode letters, so a word in any alphabet is a word."""
 
@@ -66,6 +68,44 @@ def is_word(text: str, start: int, end: int) -> bool:
         Whether the whole value is such a word.
     """
     return _LETTER_WORDS.fullmatch(text, start, end) is not None
+
+
+def is_path(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is a path, by the path clause of the value-shape test.
+
+    A path starts with `/`, `./`, `../` or `~/` and holds only letters, digits, `.`, `_`, `-` and
+    `/`. The clause tests the whole value, never its first character alone, because a generated
+    password may start with `/`.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        Whether the whole value is such a path.
+    """
+    return _PATH.fullmatch(text, start, end) is not None
+
+
+def password_name_before_path(text: str, name: Interval, value: Interval) -> bool:
+    """Tell whether a `pwd=` or `password=` name stands before a value that is a path, which makes it no password parameter.
+
+    A pasted `env` or `printenv` dump holds the shell's working directory as `PWD=/home/runner/work/app`,
+    so a token that starts with such a name, in any letter case, and whose whole value is a path
+    (`is_path`) is read as that setting and not as a connection-string password. A caller asks only
+    at the start of a token: a `pwd=` or `password=` parameter after a `;` keeps its reading whatever
+    its value.
+
+    Args:
+        text: The text holding the name and the value.
+        name: The name and its `=`, as `PWD=`.
+        value: The value, without the quotes around it.
+
+    Returns:
+        Whether the name is `pwd=` or `password=` and the whole value is a path.
+    """
+    return _PATH_PASSWORD_NAME.fullmatch(text, *name) is not None and is_path(text, *value)
 
 
 def shannon_entropy(value: str) -> float:
@@ -577,7 +617,7 @@ class TextView:
             end - start < min_length
             or is_inert(text, start, end)
             or _FLAG.match(text, start, end) is not None
-            or _PATH.fullmatch(text, start, end) is not None
+            or is_path(text, start, end)
             or starts_url(text, start, end)
             or is_word(text, start, end)
         )

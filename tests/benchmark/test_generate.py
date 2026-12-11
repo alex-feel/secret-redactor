@@ -394,6 +394,7 @@ def test_template_connection_strings_end_their_template_password_with_a_semicolo
         ('identifier', r'\b(?:commit|sha|build_id) = [0-9a-f]{32,40}\b'),
         ('identifier', r'\b(?:auth_token|password|api_key|secret_name) = \S'),
         ('env-block', r'\ndb_password = "[^"]+"\n[a-z_]+ = \S'),
+        ('identifier', r'\bPWD=(?:/|\./|~/)[a-z/._-]+'),
         ('env-block', r'\nDB_PASSWORD=\'[^\']+\'\n'),
         (LOOK_ALIKE, r'(?:\b[C-G]:|\\\\[A-Za-z]+)\\[A-Za-z]+\d*\\'),
         (LOOK_ALIKE, r'\b[a-z]+=\d+[;,&+][A-Z][A-Za-z]+=\d+\b'),

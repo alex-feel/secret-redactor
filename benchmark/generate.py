@@ -438,6 +438,15 @@ def _spaced_hex(rng: random.Random) -> str:
     return f'{name} = {synth.make_hex(rng, length)}'
 
 
+def _work_dir(rng: random.Random) -> str:
+    form = rng.randrange(4)
+    if form == 0:
+        return f'~/projects/{rng.choice(_PACKAGES)}'
+    if form == 1:
+        return f'./{rng.choice(("build", "dist", "out"))}'
+    return '/' + '/'.join(rng.sample(_PATH_PARTS, rng.randint(2, 5)))
+
+
 def _uuid(rng: random.Random) -> str:
     return str(uuid.UUID(bytes=rng.randbytes(16), version=4))
 
@@ -470,6 +479,7 @@ _IDENTIFIER_VALUES: dict[str, Maker] = {
     'spaced_setting': lambda rng: f'{rng.choice(_SPACED_SETTINGS)} = {rng.randint(2, 500)}',
     'spaced_hex': _spaced_hex,
     'spaced_value': lambda rng: rng.choice(_SPACED_VALUES),
+    'work_dir': _work_dir,
     'flag': lambda rng: rng.choice(_FLAGS),
     'identifier': lambda rng: rng.choice(_IDENTIFIERS),
     'doc_target': synth.make_document_target,

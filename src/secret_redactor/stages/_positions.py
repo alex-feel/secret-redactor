@@ -30,6 +30,7 @@ from secret_redactor._types import Kind
 from secret_redactor.stages._connection import PASSWORD_PARAMETER
 from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._text import password_name_before_path
 from secret_redactor.stages._text import split_assignment
 from secret_redactor.stages._text import split_markdown
 from secret_redactor.stages._urls import Url
@@ -242,14 +243,14 @@ def _header_value(view: TextView, match: re.Match[str], kind: Kind) -> Iterator[
 
 def _connection_positions(view: TextView) -> Iterator[CredentialPosition]:
     text = view.text
-    anchors = [start for start, _ in view.tokens]
-    anchors += [match.end() for match in _SEPARATOR.finditer(text) if _separates_parameters(view, match.start())]
-    for anchor in anchors:
+    token_starts = [start for start, _ in view.tokens]
+    separator_ends = [match.end() for match in _SEPARATOR.finditer(text) if _separates_parameters(view, match.start())]
+    for anchor, at_token_start in (*((start, True) for start in token_starts), *((end, False) for end in separator_ends)):
         match = PASSWORD_PARAMETER.match(text, anchor)
         if match is None or view.overlaps_placeholder(*match.span()):
             continue
         start, end = connection_value(view, match.end())
-        if start < end:
+        if start < end and not (at_token_start and password_name_before_path(text, match.span(), (start, end))):
             yield CredentialPosition(start, end, Kind.PASSWORD, CredentialSource.CONNECTION_STRING, (anchor,))
 
 

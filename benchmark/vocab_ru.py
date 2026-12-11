@@ -156,6 +156,8 @@ TEMPLATES: dict[str, tuple[str, ...]] = {
         'Поставь `{spaced_setting}` в settings.toml и перезапусти {service}.',
         'Файл сборки содержит {spaced_hex}.',
         'Первая строка скрипта деплоя: `{spaced_value}`.',
+        'Джоба напечатала окружение:\nHOME=/home/{user}\nOLDPWD=/tmp\nPWD={work_dir}\nSHELL=/bin/bash',
+        'env показывает PWD={work_dir} для воркера {service}.',
     ),
     'naming-word': (
         'пароль: смотри запись в хранилище для {service}',
