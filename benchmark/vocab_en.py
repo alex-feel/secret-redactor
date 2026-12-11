@@ -158,6 +158,9 @@ TEMPLATES: dict[str, tuple[str, ...]] = {
         'The deploy script starts with `{spaced_value}`.',
         'The job printed its environment:\nHOME=/home/{user}\nOLDPWD=/tmp\nPWD={work_dir}\nSHELL=/bin/bash',
         'env shows PWD={work_dir} for the {service} worker.',
+        'Set GOOGLE_APPLICATION_CREDENTIALS={drive_path} on the {env} build agent.',
+        'The Windows runner reads PASSWORD_FILE={drive_path} at startup.',
+        'credentials: {drive_path} is where the CLI looks on Windows.',
     ),
     'naming-word': (
         'password: see the vault entry for {service}',

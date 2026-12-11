@@ -329,6 +329,23 @@ def test_separators_inside_a_url_are_skipped() -> None:
     assert found(f'token for https://example.com:8443/x: `{VALUE}`') == [(VALUE, Kind.TOKEN)]
 
 
+@pytest.mark.parametrize(
+    'text',
+    [
+        'the password file is C:\\Users\\me\\secrets\\db_password.txt',
+        'token stored in C:\\Users\\me\\AppData\\tool\\token.json',
+        f'{russian.PASSWORD} {russian.ON} C:\\srv\\app\\secrets\\db.txt',
+        'the api key sits in "D:/keys/service_key.json"',
+    ],
+)
+def test_the_drive_colon_of_a_windows_path_is_no_separator(text: str) -> None:
+    assert found(text) == []
+
+
+def test_a_colon_glued_to_a_longer_name_is_still_a_separator() -> None:
+    assert found('password for xC:\\keys\\db.txt') == [('\\keys\\db.txt', Kind.PASSWORD)]
+
+
 def test_the_value_must_start_within_max_gap_on_the_same_line() -> None:
     near = f'password {"x" * 20}: `{VALUE}`'
     far = f'password {"x" * 40}: `{VALUE}`'
@@ -393,6 +410,9 @@ def test_pair_words_give_the_password_after_the_user(text: str) -> None:
         'login admin then logout',
         'login: admin',
         'creds admin:short',
+        'credentials: C:\\Users\\me\\.aws\\credentials',
+        'creds D:/keys/service-account.json',
+        'login c:\\users\\deploy\\profile',
     ],
 )
 def test_pair_words_without_a_password_give_nothing(text: str) -> None:

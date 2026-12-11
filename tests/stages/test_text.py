@@ -296,15 +296,38 @@ def test_dashes_that_join_no_two_letters_make_no_flag(value: str) -> None:
     assert view.is_value_shaped(0, len(value), min_length=1)
 
 
-@pytest.mark.parametrize('path', ['/etc/ssl/certs', './build/out.txt', '../shared/lib-1.2', '~/.config/tool_rc'])
+@pytest.mark.parametrize(
+    'path',
+    [
+        '/etc/ssl/certs',
+        './build/out.txt',
+        '../shared/lib-1.2',
+        '~/.config/tool_rc',
+        'C:\\Users\\me\\keys\\sa.json',
+        'C:/ProgramData/app/db_password.txt',
+        'd:\\tools\\cli\\token',
+        'E:\\',
+    ],
+)
 def test_path_fails(path: str) -> None:
     view = TextView(path)
 
     assert not view.is_value_shaped(0, len(path), min_length=1)
 
 
-def test_value_starting_like_a_path_with_other_characters_passes() -> None:
-    value = '/etc/ssl?Xy7'
+@pytest.mark.parametrize(
+    'value',
+    [
+        '/etc/ssl?Xy7',
+        'C:\\Keys\\sa!x7',
+        '\\\\fileserver\\keys\\sa.json',
+        'keys/sa.json',
+        'config\\token.txt',
+        'CD:\\x',
+        'C:x7',
+    ],
+)
+def test_value_starting_like_a_path_with_other_characters_passes(value: str) -> None:
     view = TextView(value)
 
     assert view.is_value_shaped(0, len(value), min_length=1)
