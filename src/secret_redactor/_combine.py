@@ -263,7 +263,9 @@ def widen(step: Step) -> Combined:
     A token is a run of characters other than whitespace, backticks and quotes. A URL splits into its
     parts, Markdown link syntax into label and target, and an assignment into name and value, so a
     finding grows to the whole value it covers part of and never swallows the name the value belongs
-    to. A placeholder ends every token, so a finding never grows into one.
+    to. A value that is a token of its own, as in `NAME: VALUE`, splits again when it opens with a
+    name and `=`, so a finding after that inner `=` grows to the part after it only. A placeholder
+    ends every token, so a finding never grows into one.
 
     Args:
         step: The step whose findings grow.

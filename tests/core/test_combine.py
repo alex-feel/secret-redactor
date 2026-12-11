@@ -152,6 +152,12 @@ class TestWiden:
 
         assert regions([widen(model)], text) == [('ab=cd/ef', 'secret', ('model',))]
 
+    @pytest.mark.parametrize('text', ['conf = Xy7=kP9q', 'conf: Xy7=kP9q'])
+    def test_a_value_that_is_a_token_of_its_own_splits_as_an_assignment(self, text: str) -> None:
+        model = FakeStage('model', spans=[at(text, 'P9')])
+
+        assert regions([widen(model)], text) == [('kP9q', 'secret', ('model',))]
+
     @pytest.mark.parametrize(
         ('text', 'grown'),
         [

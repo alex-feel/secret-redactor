@@ -65,7 +65,7 @@ Each finding of `step` grows to the token components it touches. A token is a ma
 - in the Redis client form, a `host:port` list at the start of a token or after `=` followed by `,`-separated parameters, as in `cache.example.net:6380,password=...,ssl=True`, each `,` before the next `name=` ends the value before it, while a `,` before a `name=` anywhere else, as in `tags=a,ssl=True`, ends nothing;
 - the `user:PASS` argument of `curl -u` splits into user and password.
 
-A value is split at no further `=`, so a finding on part of a value that holds one grows to all of it. A finding that covers a whole URL comes back unchanged, so `widen` never trims a finding. A placeholder ends every token, so growth never reaches into one.
+Inside one token, the value of an assignment is split at no further `=`: in `NAME=a=b` the value is `a=b`, so a finding on part of it grows to all of it. A value that stands as a token of its own, as in `NAME = VALUE` and `NAME: VALUE`, is read as any token is: when it opens with an identifier-like name and `=`, it splits into that name and its value, so `Cookie: session=...` keeps `session` as a name of its own, and a finding on the part after the inner `=` grows to that part only. The cost: when a step reports only the part after the inner `=` of such a value, the part before it stays as written. A finding that covers a whole URL comes back unchanged, so `widen` never trims a finding. A placeholder ends every token, so growth never reaches into one.
 
 `widen` closes the one-to-four-character gaps a model tends to leave at punctuation inside or at the edge of a password.
 
