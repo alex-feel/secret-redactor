@@ -1,0 +1,89 @@
+"""Tests of the inert-value test that the built-in deterministic stages share."""
+
+import tomllib
+from importlib.resources import files
+
+import pytest
+
+from secret_redactor.stages._inert import is_inert
+
+
+def test_inert_values_ship_as_package_data() -> None:
+    data = tomllib.loads((files('secret_redactor') / 'data' / 'inert_values.toml').read_text(encoding='utf-8'))
+
+    assert set(data) == {'words', 'patterns', 'spaced_patterns'}
+    assert all(isinstance(word, str) for word in data['words'])
+    assert all(isinstance(pattern, str) for pattern in [*data['patterns'], *data['spaced_patterns']])
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        '',
+        '***',
+        '*',
+        'x',
+        'xxxx',
+        'XXXX',
+        '...',
+        '<password>',
+        '<your api key>',
+        '<db-pass.1>',
+        '${DB_PASSWORD}',
+        '${DB_PASSWORD:-default}',
+        '$VAR',
+        '$db_password_2',
+        '{{password}}',
+        '{{ secrets.DB_PASSWORD }}',
+        '%s',
+        '%(password)s',
+        "os.environ['DB_PASSWORD']",
+        'os.environ[KEY]',
+        'changeme',
+        'ChangeMe',
+        'example',
+        'null',
+        'NULL',
+        'none',
+        'None',
+        'true',
+        'True',
+        'false',
+        'FALSE',
+    ],
+)
+def test_inert_values_are_recognized(value: str) -> None:
+    assert is_inert(value)
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        'xx1',
+        '**a',
+        '....',
+        '<Xy7#mQ2!>',
+        '<a<b>',
+        '${a}b',
+        '$1abc',
+        '{{a}}b',
+        '%d',
+        '%(a)d',
+        'os.environ',
+        'changeme1',
+        'examples',
+        'nullable',
+        'truest',
+        'Xy7#mQ2!vL9p',
+    ],
+)
+def test_other_values_are_not_inert(value: str) -> None:
+    assert not is_inert(value)
+
+
+def test_inert_test_reads_only_the_given_range() -> None:
+    text = 'k=changeme;more'
+
+    assert is_inert(text, 2, 10)
+    assert not is_inert(text, 2, 11)
+    assert not is_inert(text)
