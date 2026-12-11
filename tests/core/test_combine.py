@@ -245,11 +245,16 @@ class TestKinds:
 
         assert regions([first, second], text)[0][1] == 'token'
 
-    def test_within_one_step_the_longest_finding_wins(self) -> None:
+    @pytest.mark.parametrize(('shorter', 'longer'), [(Kind.API_KEY, Kind.PASSWORD), (Kind.PASSWORD, Kind.API_KEY)])
+    @pytest.mark.parametrize('longer_first', [True, False])
+    def test_within_one_step_the_longest_finding_wins_over_a_leftmost_one(
+        self, shorter: Kind, longer: Kind, *, longer_first: bool
+    ) -> None:
         text = 'value hunter-two-9'
-        longest = FakeStage('s', spans=[at(text, 'two-9', Kind.TOKEN), at(text, 'hunter-two', Kind.PASSWORD)])
+        spans = [at(text, 'hunt', shorter), at(text, 'nter-two-9', longer)]
+        stage = FakeStage('s', spans=spans[::-1] if longer_first else spans)
 
-        assert regions([longest], text)[0][1] == 'password'
+        assert regions([stage], text) == [('hunter-two-9', str(longer), ('s',))]
 
     @pytest.mark.parametrize(('left', 'right'), [(Kind.TOKEN, Kind.API_KEY), (Kind.API_KEY, Kind.TOKEN)])
     def test_within_one_step_the_leftmost_of_equally_long_findings_wins(self, left: Kind, right: Kind) -> None:
