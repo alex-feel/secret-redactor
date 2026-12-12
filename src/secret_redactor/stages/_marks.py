@@ -19,9 +19,11 @@ its quotes is not read as one.
 
 `strip_trailing_marks` recognizes the two-character tail where no reported span is decided: when
 `Entropy` judges the shape of a candidate, or the shape and the score of the value of an assignment,
-when the candidate scan tests whether the value of an assignment holds nothing but `=` signs, and
-when the allowlist tests whether a token piece is a hex id, a digest, a uuid or a package file name
-as a whole, or whether an assigned value is a prefixed digest. The URL reading tests whether a host
+when the candidate scan tests whether the value of an assignment holds nothing but `=` signs, when
+the allowlist tests whether a token piece is a hex id, a digest, a uuid or a package file name as a
+whole, or whether an assigned value is a prefixed digest, and when `Keywords` tests whether the
+value after a naming word or a pair word is a path as a whole, which also decides whether a drive
+colon splits that value. The URL reading tests whether a host
 ends a raw password with `sentence_tail_start`, which reads the same tail also before a closing
 quote or backtick.
 """
