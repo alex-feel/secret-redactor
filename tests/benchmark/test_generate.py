@@ -42,6 +42,10 @@ DRIVE_PATH_SETTING = r'(?:_CREDENTIALS=|PASSWORD_FILE=|credentials: )[C-E]:[\\/]
 """A Windows drive path under a secret-naming name, which the rules leave as written."""
 GLUED_PASSWORD_LINE = r'(?:\bPGPASSWORD=\S+ psql |\n(?:DBPASSWORD|MYSQLPASSWORD|REDISPASSWORD|SMTPPASSWORD|rootpassword)=)'
 """A password under a setting name glued from words that ends in `password`."""
+VERSIONED_FILE_NAME = (
+    r'\b(?:[a-z]+-\d+\.\d+\.\d+-linux-x86_64\.tar\.gz|[a-z]+_\d+\.\d+\.\d+_amd64\.deb|release-notes-\d+\.\d+\.\d+-rc\d\.md)'
+)
+"""A file name with a version, in the release archive forms; a wheel file name is a class of its own."""
 WINDOWS_LOG_PATH = r'\b[C-E]:(?:\\[a-z]+){4,7}\\[a-z]+-\d+\.log\b'
 """A long Windows path made of plain lowercase parts, whose file name holds a number."""
 
@@ -394,7 +398,7 @@ def test_template_connection_strings_end_their_template_password_with_a_semicolo
         ('documentation', r'!\[[^\]]+ [^\]]+\]\([\w/.-]+#[a-z]+(?:-[a-z]+){3,}\)'),
         ('documentation', r'\]\([\w/.-]+\.md#[a-z-]+ "[^"]+"\)'),
         ('documentation', r'\(\S+ \[[^\]]+\]\([\w/.-]+\.md#[a-z-]+\)\)'),
-        ('identifier', r'\b[a-z_]+[-_]\d+\.\d+\.\d+[-_.][\w.-]+'),
+        ('identifier', VERSIONED_FILE_NAME),
         ('identifier', r'\b(?:feature|fix|bugfix|chore|release)/[\w.-]+'),
         ('identifier', r'\b(?:src|services|internal|lib|app)/[a-z/]+_[a-z_0-9]+\.'),
         ('identifier', r'\b[A-Z][A-Z0-9_]*\d[A-Z0-9_]*\b'),
