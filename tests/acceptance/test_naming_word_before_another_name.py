@@ -32,7 +32,7 @@ def mixed(rng: random.Random, length: int) -> str:
 
 def values() -> dict[str, str]:
     rng = random.Random(SEED)
-    return {'token': mixed(rng, 20), 'password': mixed(rng, 12), 'literal': mixed(rng, 6)}
+    return {'token': mixed(rng, 20), 'password': mixed(rng, 12), 'literal': mixed(rng, 6), 'long': mixed(rng, 20)}
 
 
 @pytest.mark.parametrize(
@@ -76,3 +76,10 @@ def test_a_value_that_opens_with_a_name_and_an_equals_sign_is_reported_with_that
 
     assert redaction.text == 'kubectl create secret generic db --from-literal=[redacted password 1]'
     assert [text[f.start : f.end] for f in redaction.findings] == [f'password={literal}']
+
+
+def test_a_longer_random_password_in_such_a_value_takes_the_option_with_it() -> None:
+    long = values()['long']
+    text = f'kubectl create secret generic db --from-literal=password={long}'
+
+    assert Redactor(default_rules()).redact(text) == 'kubectl create secret generic db [redacted password 1]'
