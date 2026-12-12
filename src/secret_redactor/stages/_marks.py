@@ -4,8 +4,10 @@ A value typed in a sentence is often followed by a period, a comma or the closer
 opened before it, as in `see VALUE.` or `(see VALUE)`. The readings that take a value from running
 text, `Entropy`, `PasswordShapes` and the unquoted token or pair value after a naming word in
 `Keywords`, report it without one such character before whitespace or the end of the text
-(`strip_trailing_mark`), so that punctuation
-neither hides the value nor goes into its placeholder. A sentence may also put two characters after
+(`strip_trailing_mark`), so that punctuation neither hides the value nor goes into its
+placeholder, unless the value without it is shorter than `min_length` (`trailing_mark_end`): then
+the character stays and goes into the placeholder, so a value one character short of `min_length`
+is still found, with the mark after it. A sentence may also put two characters after
 a value, a closer and a mark, as in `(see VALUE).`: these readings still leave out one character, so
 the mark stays out and the closer goes into the placeholder, as in `(see [redacted secret 1].`. A
 value after a separator or under a setting name keeps every mark and closer glued to it, and a

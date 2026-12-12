@@ -187,9 +187,11 @@ class NamingValues:
     same line and before the next placeholder, the search looks for a value in three forms: a quoted
     or backticked value; a value after `:`, `=`, `—` or ` - `, optionally quoted; and the unquoted
     token right after the naming word, or right after a connector word that follows it, with one
-    trailing sentence mark or unbalanced closer stripped before whitespace or the end of the text.
-    Words may stand between the naming word and a value of the first two forms, and such a value
-    shorter than `min_length` is no candidate. A token of the third form is a candidate only when it
+    trailing sentence mark or unbalanced closer stripped before whitespace or the end of the text,
+    unless the token without it is shorter than `min_length`: then the character stays, so a value
+    one character short of `min_length` is read with the mark after it. Words may stand between the
+    naming word and a value of the first two forms, and such a value shorter than `min_length` is no
+    candidate. A token of the third form is a candidate only when it
     has the shape of a secret (`TextView.has_value_shape`), because the word after a naming word is
     usually the next word of the sentence; only its part before `](` is judged, and a word or a
     tracker key such as `OPS-1234` is no candidate, judged by its core without the punctuation

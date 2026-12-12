@@ -146,6 +146,16 @@ def test_a_trailing_mark_stays_when_the_token_without_it_is_shorter_than_min_len
     assert found('the password ${NAMES}, is unset') == []
 
 
+@pytest.mark.parametrize('pair', ['creds admin:{}', 'login admin / {}'])
+def test_a_trailing_mark_stays_after_a_pair_password_that_is_shorter_than_min_length_without_it(pair: str) -> None:
+    rng = random.Random(41)
+    alphabet = synth.ALNUM + '!#&*+^~'
+    short = synth.make_password(rng, 7, alphabet=alphabet)
+    exact = synth.make_password(rng, 8, alphabet=alphabet)
+    assert found(f'{pair.format(short)}, next') == [(f'{short},', Kind.PASSWORD)]
+    assert found(f'{pair.format(exact)}, next') == [(exact, Kind.PASSWORD)]
+
+
 @pytest.mark.parametrize('text', ['(the password is {}). next', '(creds admin:{}). next', '(login admin / {}). next'])
 def test_a_closer_before_a_sentence_mark_goes_into_the_finding(text: str) -> None:
     assert found(text.format(VALUE)) == [(f'{VALUE})', Kind.PASSWORD)]
