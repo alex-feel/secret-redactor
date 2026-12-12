@@ -19,8 +19,6 @@ from secret_redactor import PlaceholderFormat
 from secret_redactor import Redactor
 from secret_redactor.stages import Entropy
 from secret_redactor.stages import default_rules
-from secret_redactor.stages._positions import assignments
-from secret_redactor.stages._text import TextView
 
 SEED = 20261212
 """The fixed seed of every generated value in these tests."""
@@ -260,6 +258,9 @@ UNCHANGED_OPTION_LINES = [
     'tool ---password=root run',
     'tool (--password=root) run',
     'tool --password: root run',
+    'tool --password := root run',
+    'tool --password = root run',
+    'tool foo--password=root run',
 ]
 """Command lines whose option named `password` or `pwd` holds no password, and options of other names with a short value.
 
@@ -283,26 +284,6 @@ def test_a_second_pass_over_a_password_option_changes_nothing(form: PlaceholderF
     once = redactor.redact(template.format(**short_values()))
 
     assert redactor.redact(once) == once
-
-
-@pytest.mark.parametrize(
-    'template',
-    [
-        '--password: {six}',
-        '--password := {six}',
-        '--password = {six}',
-        '---password={six}',
-        '(--password={six})',
-        'foo--password={six}',
-    ],
-)
-def test_a_dashed_name_in_any_other_form_or_place_is_no_option(template: str) -> None:
-    filled = values()
-    text = template.format(**filled)
-
-    read = [(text[slice(*item.name)], text[slice(*item.value)]) for item in assignments(TextView(text))]
-
-    assert ('password', filled['six']) not in read
 
 
 def test_a_value_that_opens_with_a_name_and_an_equals_sign_is_read_as_an_assignment_of_its_own() -> None:
