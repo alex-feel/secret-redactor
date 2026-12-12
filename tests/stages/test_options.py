@@ -245,6 +245,16 @@ def test_password_shapes_tests_the_value_of_an_option_alone() -> None:
     assert [text[s.start : s.end] for s in PasswordShapes().detect(text)] == ['Xy7!pw12']
 
 
+def test_the_candidate_value_of_an_option_keeps_the_semicolon_that_ends_its_token() -> None:
+    short = value(6) + '!'
+    long = value(31)
+    shapes_text = f'mysql --password={short}; echo done'
+    entropy_text = f'mysql --password={long}; echo done'
+
+    assert [shapes_text[s.start : s.end] for s in PasswordShapes().detect(shapes_text)] == [f'{short};']
+    assert [entropy_text[s.start : s.end] for s in Entropy().detect(entropy_text)] == [f'{long};']
+
+
 def test_password_shapes_no_longer_counts_the_equals_sign_of_an_option() -> None:
     assert PasswordShapes().detect('tool --level=Abcdefg1 run') == []
 
