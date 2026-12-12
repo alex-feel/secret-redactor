@@ -20,6 +20,7 @@ from benchmark.generate import Case
 from benchmark.generate import generate
 from benchmark.score import Counts
 from benchmark.score import Prediction
+from secret_redactor import ConfigurationError
 from secret_redactor import Kind
 from secret_redactor import Redactor
 from secret_redactor import Span
@@ -410,6 +411,22 @@ def test_a_configuration_whose_extra_is_missing_exits_with_a_usage_error(
     assert out == ''
     assert f'secret-redactor[{extra}]' in err
     assert err.startswith('error: ')
+
+
+def test_a_model_no_stage_can_be_built_from_exits_with_a_usage_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    message = f'the tokenizer in {tmp_path} is not a fast tokenizer'
+
+    def slow_tokenizer_model(model_dir: Path, labels: Mapping[str, str]) -> SecretModel:
+        assert model_dir == tmp_path
+        assert labels == {'PASSWORD': 'password'}
+        raise ConfigurationError(message)
+
+    monkeypatch.setattr(configs, 'transformers_model', slow_tokenizer_model)
+    argv = ['run', '--config', 'transformers', '--model-dir', str(tmp_path), '--label', 'PASSWORD=password', '--size', '5']
+    code, out, err = call(argv, tmp_path)
+    assert code == 2
+    assert out == ''
+    assert err == f'error: {message}\n'
 
 
 def test_a_results_document_is_stored_as_indented_json_ending_in_one_line_break() -> None:
