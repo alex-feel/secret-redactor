@@ -92,7 +92,7 @@ def fetch_model_files(directory: str | os.PathLike[str], report: FileReport | No
             downloaded = not _keep_verified(target, file)
             verified = _download(url, target, file, wait) if downloaded else True
         except (OSError, http.client.HTTPException) as error:
-            if wait is not None and _is_timeout(error):
+            if wait is not None and _waited_out(error):
                 raise FetchError(f'{file.path}: {url} sent no data for {wait} seconds') from error
             raise FetchError(f'{file.path}: cannot download {url} into {target}: {error}') from error
         if not verified:
@@ -121,17 +121,21 @@ def _connection_wait(timeout: float | None) -> float | None:
     return timeout
 
 
-def _is_timeout(error: BaseException) -> bool:
-    """Tell whether error reports a connection that went too long without data.
+def _waited_out(error: BaseException) -> bool:
+    """Tell whether error reports that the connection's own wait ran out.
 
     A timeout while connecting reaches the caller wrapped in a `URLError`; one while reading arrives as is.
+    Python raises the wait of a socket running out, while connecting, reading or in a TLS handshake, as
+    a `TimeoutError` without an error number, on Windows, Linux and macOS alike. A `TimeoutError` that
+    carries an error number (`ETIMEDOUT`, `WSAETIMEDOUT` on Windows) is the operating system giving up
+    on the connection, which can happen well before the wait runs out, so it is no such timeout.
 
     Returns:
-        Whether error is, or wraps, a `TimeoutError`.
+        Whether error is, or wraps, a `TimeoutError` without an error number.
     """
     if isinstance(error, urllib.error.URLError) and isinstance(error.reason, BaseException):
-        return isinstance(error.reason, TimeoutError)
-    return isinstance(error, TimeoutError)
+        error = error.reason
+    return isinstance(error, TimeoutError) and error.errno is None
 
 
 def _keep_verified(target: Path, file: ModelFile) -> bool:

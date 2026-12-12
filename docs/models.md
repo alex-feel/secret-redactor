@@ -59,7 +59,7 @@ python -m secret_redactor fetch-model models/pii-large --timeout 60
 model_dir = fetch_model('models/pii-large', timeout=None)
 ```
 
-A connection that goes longer than the timeout without data fails with `FetchError` naming the file. Like any other failed download, it leaves no `.part` file and no unverified file behind. A negative or non-finite timeout raises `ConfigurationError` in Python, and the command rejects it with status 2, before anything is downloaded.
+A connection that goes longer than the timeout without data fails with `FetchError` naming the file and the seconds it waited. When the operating system gives up on a connection first, which it can do well before the timeout runs out, the error carries the operating system's own message and claims no wait. Like any other failed download, it leaves no `.part` file and no unverified file behind. A negative or non-finite timeout raises `ConfigurationError` in Python, and the command rejects it with status 2, before anything is downloaded.
 
 ## The manifest
 

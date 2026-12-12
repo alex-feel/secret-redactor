@@ -1,5 +1,6 @@
 """Tests of downloading and verifying the pinned model files, against a local server."""
 
+import errno
 import hashlib
 import http.client
 import inspect
@@ -339,6 +340,30 @@ def test_a_connection_that_cannot_connect_within_the_timeout_raises(tmp_path: Pa
     assert waits == [SHORT_TIMEOUT]
     assert is_timeout(raised.value.__cause__)
     assert isinstance(raised.value.__cause__, urllib.error.URLError)
+    assert leftovers(tmp_path) == []
+
+
+def test_a_connect_the_system_gives_up_on_before_the_timeout_claims_no_wait(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = make_files(23, PATHS)
+
+    def connect_refused_by_the_system(address: tuple[str, int], timeout: float | None, *args: object) -> socket.socket:
+        del address, timeout, args
+        raise OSError(errno.ETIMEDOUT, 'the system gave up on the connection')
+
+    with serve(files) as server:
+        use_server(monkeypatch, server, files)
+        monkeypatch.setattr(socket, 'create_connection', connect_refused_by_the_system)
+
+        with pytest.raises(FetchError) as raised:
+            fetch_model(tmp_path, timeout=60)
+
+    message = str(raised.value)
+    assert message.startswith(f'onnx/weights.onnx: cannot download {server.url}onnx/weights.onnx into ')
+    assert 'the system gave up on the connection' in message
+    assert 'seconds' not in message
+    assert is_timeout(raised.value.__cause__)
     assert leftovers(tmp_path) == []
 
 
