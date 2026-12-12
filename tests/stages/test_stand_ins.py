@@ -1,13 +1,12 @@
 """Tests of a stand-in that spans tokens, read whole wherever a value starts with one.
 
 The inert data marks three of its forms as forms that may span tokens: a name in angle brackets, as
-in `<your api key>`, and a template reference in double braces, as in `{{ secrets.token }}`, which
-may hold spaces, and a Python environment lookup, as in `os.environ['DB_PASSWORD']`, whose key may
-hold quotes. A value
+in `<your api key>`, and a template reference in double braces, as in `{{ secrets.token }}` or, with
+a `$` in front, the GitHub Actions expression `${{ secrets.token }}`, which may hold spaces, and a
+Python environment lookup, as in `os.environ['DB_PASSWORD']`, whose key may hold quotes. A value
 that opens with such a stand-in which closes on the same line past the end of its token runs to
-its closing bracket, in the
-shared value end, in every credential position and in the candidate scan, so every rule tests the
-stand-in whole and finds it inert. Where a token ends, what `TextView.tokens` and `TextView.urls`
+its closing bracket, in the shared value end, in every credential position and in the candidate
+scan, so every rule tests the stand-in whole and finds it inert. Where a token ends, what `TextView.tokens` and `TextView.urls`
 hold and the components a finding widens to stay as they are.
 """
 
@@ -93,13 +92,16 @@ judges any URL."""
 def make_stand_in(rng: random.Random) -> str:
     """Make a stand-in of one to five words in one of the two forms that may hold spaces.
 
+    The double-brace form opens with a `$` in some draws, as a GitHub Actions expression does.
+
     Returns:
         The stand-in.
     """
     words = ' '.join(rng.choice(WORDS) for _ in range(rng.randint(1, 5)))
     if rng.random() < 0.5:
         return f'<{words}>'
-    return f'{{{{ {words} }}}}' if rng.random() < 0.8 else f'{{{{{words}}}}}'
+    dollar = '$' if rng.random() < 0.3 else ''
+    return dollar + (f'{{{{ {words} }}}}' if rng.random() < 0.8 else f'{{{{{words}}}}}')
 
 
 def make_secret(rng: random.Random) -> str:
@@ -233,13 +235,17 @@ def test_the_data_names_the_forms_that_may_span_tokens() -> None:
         ('<a b> {{ c }}', [(0, 5, 4), (6, 13, 11)]),
         ('{{a b}}x <your api key>', [(0, 7, 5), (9, 23, 22)]),
         ('<a\nb> {{}}', [(6, 10, 8)]),
+        ('x ${{ a b }}', [(2, 12, 10)]),
+        ('a${{ b c }}', [(1, 11, 9)]),
     ],
 )
 def test_each_stand_in_carries_where_its_closing_bracket_starts(text: str, expected: list[tuple[int, int, int]]) -> None:
     assert list(find_stand_ins(text)) == expected
 
 
-@pytest.mark.parametrize('value', ['<your api key>', '<db-pass.1 here>', '{{ secrets.token }}', '{{a b}}'])
+@pytest.mark.parametrize(
+    'value', ['<your api key>', '<db-pass.1 here>', '{{ secrets.token }}', '{{a b}}', '${{ secrets.token }}']
+)
 def test_the_spaced_forms_are_inert(value: str) -> None:
     assert is_inert(value)
 
@@ -250,6 +256,9 @@ def test_the_spaced_forms_are_inert(value: str) -> None:
         ('<your api key> more', 0, 14),
         ('{{ secrets.token }} more', 0, 19),
         ('{{a b}}', 0, 7),
+        ('${{ secrets.token }} more', 0, 20),
+        ('API_KEY=${{ a b }}', 8, 18),
+        ('a${{ b c }}', 0, 4),
         ('<a b>xyz', 0, 5),
         ('API_KEY=<a b>', 8, 13),
         ('user:<a b>', 5, 10),

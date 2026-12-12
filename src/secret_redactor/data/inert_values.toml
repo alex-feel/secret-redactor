@@ -33,8 +33,9 @@ spaced_patterns = [
   # a name in angle brackets, such as <password> or <your api key>; punctuation other than the
   # name separators inside the brackets makes it a value, because generated passwords contain < and >
   '<([\w .-]*)>',
-  # a template reference in double braces, such as {{ secrets.token }}
-  '\{\{([^{}]*)\}\}',
+  # a template reference in double braces, such as {{ secrets.token }}, or the same with a $ in
+  # front, the expression syntax of GitHub Actions, such as ${{ secrets.GITHUB_TOKEN }}
+  '\$?\{\{([^{}]*)\}\}',
   # a Python environment lookup, such as os.environ['DB_PASSWORD'] or os.environ[DB_PASSWORD]; its
   # key holds no whitespace, so a value that runs into a space inside the brackets stays a value,
   # and only a quoted key makes the lookup span tokens
