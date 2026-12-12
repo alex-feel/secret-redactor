@@ -37,7 +37,9 @@ class PasswordShapes:
     target, a token that a placeholder borders and a token that would hold the `=` of a parameter
     name running through a placeholder give no candidate. A parameter of a connection string gives
     its value, tested whole. Any other piece that opens with an identifier-like name and `=`, `:` or
-    `:=` gives its value alone, and nothing when the value is empty. A token
+    `:=` gives its value alone, and nothing when the value is empty, and so does a piece that opens a
+    token with the dashes of a command-line option before such a name and `=`, as `--password=`
+    does; dashes after a leading bracket open no option, so `(--opt=VALUE)` is tested whole. A token
     that holds `](` with no link around it and no URL is tested whole when none of its pieces is a
     finding.
     The tested form leaves out a leading `[` or `(` that is punctuation and one trailing sentence

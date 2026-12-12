@@ -27,7 +27,10 @@ class Keywords:
     password one character short of `min_length` is found with the mark after it, and an inert
     value of that length, as `${NAME},`, is a value with its mark. Words may stand between the
     naming word and a value of the first two forms, and such a
-    value shorter than `min_length` is no candidate. A token of the third form is a candidate
+    value shorter than `min_length` is no candidate. A value after a separator takes the
+    connection-string value end when the word glued to the separator, the assignment name, is a
+    connection-string parameter; that word leaves out the dashes of a command-line option, so in
+    `--password=` it is `password`, and an option is no connection-string parameter. A token of the third form is a candidate
     only when it passes the shared value-shape test, because the word after a
     naming word is usually the next word of the sentence; only its part before `](` is judged, and
     a word or a tracker key such as `OPS-1234` is no candidate, judged by its core without the

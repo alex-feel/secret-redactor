@@ -30,7 +30,10 @@ from secret_redactor._types import Kind
 from secret_redactor.stages._connection import PASSWORD_PARAMETER
 from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._paths import password_name_before_path
+from secret_redactor.stages._text import OPTION_DASHES
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._text import follows_option_dashes
+from secret_redactor.stages._text import option_name_start
 from secret_redactor.stages._text import split_assignment
 from secret_redactor.stages._text import split_markdown
 from secret_redactor.stages._urls import Url
@@ -90,13 +93,19 @@ _CURL = re.compile(r'(?<![A-Za-z0-9_-])curl(?![A-Za-z0-9_-])', re.ASCII)
 _CURL_USER_FLAG = re.compile(r'(?<![A-Za-z0-9_-])(?:--user[ \t]+|-u[ \t]*)(?=[^\s-])', re.ASCII)
 _BOT_SEGMENT = re.compile(r'bot[0-9]+:', re.ASCII)
 _ASSIGNMENT = re.compile(
-    r'(?<![A-Za-z0-9_.-])(?P<name>[A-Za-z_][A-Za-z0-9_.-]*)(?:=|[ \t]+=[ \t]+|[ \t]*:=[ \t]*|:[ \t]+)',
-    re.ASCII,
+    f'(?:{OPTION_DASHES}|(?<![A-Za-z0-9_.-]))'
+    r'(?P<name>[A-Za-z_][A-Za-z0-9_.-]*)(?:=|[ \t]+=[ \t]+|[ \t]*:=[ \t]*|:[ \t]+)'
 )
 """`NAME=VALUE`, `NAME = VALUE`, `NAME := VALUE` and `NAME: VALUE`; `export NAME=VALUE` and `.env` lines are the first form.
 
 `NAME = VALUE` has blanks on both sides of the `=`, as TOML, INI and Python settings write it; a
-blank on one side only, as in `NAME =VALUE` or `NAME= VALUE`, makes no assignment.
+blank on one side only, as in `NAME =VALUE` or `NAME= VALUE`, makes no assignment. A name that a
+letter, digit, `_`, `.` or `-` precedes is no name, with one exception: a command-line option,
+one or two dashes at the start of a token before a name and a glued `=` (`OPTION_DASHES`), is the
+assignment of the name after its dashes, so `--password=VALUE` and `-Dpassword=VALUE` are the
+assignments `password` and `Dpassword`. Every class is spelled out in ASCII; the pattern is
+compiled without `re.ASCII` only so that the whitespace before an option is read as the token
+scan reads it.
 """
 
 _NAME_CHARACTER = re.compile(r'[\w.-]')
@@ -328,7 +337,11 @@ def assignments(view: TextView) -> list[Assignment]:
     with spaces or tabs on both sides of the `=`, `NAME: VALUE` with a space or tab after the colon,
     `NAME := VALUE` with or without spaces, and JSON-like `"name": value` or `'name': value`. The
     name matches `[A-Za-z_][A-Za-z0-9_.-]*` and is not glued to a preceding name character; in
-    `NAME = VALUE` it is the word the blanks and the `=` follow. The value follows the shared value end and may itself be
+    `NAME = VALUE` it is the word the blanks and the `=` follow. A command-line option written
+    `--NAME=VALUE`, `-NAME=VALUE` or `-DNAME=VALUE` at the start of a token is the assignment of the
+    name after its dashes (`OPTION_DASHES`), so `--password=VALUE` reads as `password=VALUE` and
+    `-Dpassword=VALUE` as `Dpassword=VALUE`; a dashed name with any other separator, three dashes,
+    and dashes after `=` or an opening bracket make no assignment. The value follows the shared value end and may itself be
     a URL; a parameter of a connection string takes the connection-string value end
     (`connection_value`), so `;Password=...;` gives the password without the final `;`. An
     assignment whose name lies inside a URL, as a query parameter does, is left to the URL; a URL
@@ -360,8 +373,9 @@ def glued_name(view: TextView, separator: int) -> Interval:
     The word is the run of letters, digits, `_`, `.` and `-`, in any alphabet, that ends at the
     separator or at the blanks right before it, as `token` does in `access token=` and in
     `access token := `, and `db-token` in `db-token=`. The characters of an assignment name
-    (`assignments`) are such characters, so a naming word and an assignment read one name. A
-    placeholder ends the word.
+    (`assignments`) are such characters, so a naming word and an assignment read one name, and the
+    word leaves out the dashes of a command-line option as an assignment name does
+    (`option_name_start`): in `--password=` the name is `password`. A placeholder ends the word.
 
     Args:
         view: The scanned text.
@@ -377,7 +391,7 @@ def glued_name(view: TextView, separator: int) -> Interval:
     start = end
     while start > 0 and _NAME_CHARACTER.match(text, start - 1) and not view.overlaps_placeholder(start - 1, start):
         start -= 1
-    return start, end
+    return option_name_start(text, start, separator + 1), end
 
 
 def assigned_value(view: TextView, name: Interval, start: int) -> Interval:
@@ -390,7 +404,9 @@ def assigned_value(view: TextView, name: Interval, start: int) -> Interval:
     first does, when such a separator that starts the next parameter lies in the value the shared
     value end gives, as after the first parameter, or when it is a connection-string password
     parameter (`password=`, `pwd=`), which the connection-string recognizer reads as one wherever it
-    stands, alone or in the space-separated libpq form. Its value then takes the connection-string
+    stands, alone or in the space-separated libpq form, though not after the dashes of a
+    command-line option: `--password=` names an option, whose value no `&` or `;` of a password
+    ends (`follows_option_dashes`). Its value then takes the connection-string
     value end (`connection_value`), so every rule ends the value where that recognizer does. Only
     the character right before that word decides, never one before an earlier word of the phrase, so
     a finding that replaces the first words of a naming phrase leaves the reading as it was.
@@ -414,7 +430,7 @@ def assigned_value(view: TextView, name: Interval, start: int) -> Interval:
             and _separates_parameters(view, name_start - 1)
         )
         or (boundary is not None and text[boundary] in _CONNECTION_SEPARATORS)
-        or PASSWORD_PARAMETER.match(text, name_start, start) is not None
+        or (PASSWORD_PARAMETER.match(text, name_start, start) is not None and not follows_option_dashes(text, name_start))
     ):
         return connection_value(view, start)
     return value
@@ -429,6 +445,8 @@ def token_components(view: TextView) -> list[Interval]:
     next URL of a list or where the next parameter starts after a URL that is a connection-string
     parameter value (`url_value_end`), and the text after it splits as other text does. Other text
     splits at an assignment with an identifier-like name (`split_assignment`) into name and value, a
+    command-line option such as `--password=VALUE` at the start of a token into the name after its
+    dashes and the value, the dashes in neither, a
     value splits further where a `;`, `&` or `,` starts the next parameter
     (`parameter_boundaries`), text that opens with no such name, as the host and port of a Redis
     client string or the end of a braced ODBC value does, splits there too, and the argument of

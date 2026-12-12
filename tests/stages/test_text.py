@@ -449,6 +449,8 @@ def test_split_markdown(token: str, expected: list[str]) -> None:
         ('NAME:=value', 'NAME', 'value'),
         ('NAME=', 'NAME', ''),
         ('user:Xy7#mQ2', 'user', 'Xy7#mQ2'),
+        ('-flag=x', 'flag', 'x'),
+        ('--flag=x', 'flag', 'x'),
     ],
 )
 def test_split_assignment(token: str, name: str, value: str) -> None:
@@ -459,7 +461,7 @@ def test_split_assignment(token: str, name: str, value: str) -> None:
     assert texts(text, list(result)) == [name, value]
 
 
-@pytest.mark.parametrize('token', ['1abc=x', 'a+b=x', '=x', ':x', 'plain', 'a b', '-flag=x'])
+@pytest.mark.parametrize('token', ['1abc=x', 'a+b=x', '=x', ':x', 'plain', 'a b', '---flag=x', '-flag:x'])
 def test_no_assignment_split_without_an_identifier_like_name(token: str) -> None:
     assert split_assignment(token, 0, len(token)) is None
 
