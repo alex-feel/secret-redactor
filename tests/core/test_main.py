@@ -135,17 +135,20 @@ def test_fetch_model_with_a_zero_timeout_waits_through_a_stall(tmp_path: Path, m
     assert {path: (tmp_path / path).read_bytes() for path in PATHS} == files
 
 
-@pytest.mark.parametrize(('value', 'shown'), [('-1', '-1.0'), ('nan', 'nan'), ('inf', 'inf'), ('soon', "'soon'")])
+@pytest.mark.parametrize('value', ['-1', '-0.5', 'nan', 'inf', 'soon'])
 def test_fetch_model_rejects_a_timeout_that_is_not_a_finite_number_of_seconds(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], value: str, shown: str
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], value: str
 ) -> None:
     with pytest.raises(SystemExit) as raised:
         main(['fetch-model', str(tmp_path / 'model'), '--timeout', value])
 
     error = error_line(capsys.readouterr().err)
     assert raised.value.code == 2
-    assert 'timeout' in error
-    assert shown in error
+    assert error == (
+        'python -m secret_redactor fetch-model: error: argument --timeout: must be a number of seconds '
+        f"that is finite and not negative, or 0 to wait without limit, not '{value}'"
+    )
+    assert 'None' not in error
     assert not (tmp_path / 'model').exists()
 
 

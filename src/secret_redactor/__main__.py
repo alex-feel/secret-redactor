@@ -5,14 +5,35 @@ one line per file to standard error and exits with status 1 when a file cannot b
 """
 
 import argparse
+import math
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 
 from secret_redactor._fetch import DEFAULT_TIMEOUT
 from secret_redactor._fetch import fetch_model_files
-from secret_redactor.errors import ConfigurationError
 from secret_redactor.errors import FetchError
+
+
+def _seconds(text: str) -> float:
+    """Read the value of `--timeout`: a finite number of seconds that is not negative, where 0 waits without limit.
+
+    Returns:
+        The seconds.
+
+    Raises:
+        ArgumentTypeError: text is no number, or a number that is negative or not finite; argparse prints
+            the message after the option's name and exits with status 2.
+    """
+    try:
+        seconds = float(text)
+    except ValueError:
+        seconds = math.nan
+    if not math.isfinite(seconds) or seconds < 0:
+        raise argparse.ArgumentTypeError(
+            f'must be a number of seconds that is finite and not negative, or 0 to wait without limit, not {text!r}'
+        )
+    return seconds
 
 
 def _report(path: str, downloaded: bool) -> None:
@@ -41,7 +62,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     fetch.add_argument(
         '--timeout',
         metavar='SECONDS',
-        type=float,
+        type=_seconds,
         default=DEFAULT_TIMEOUT,
         help=(
             'the seconds a connection may go without data before the fetch fails, applied to connecting and '
@@ -51,8 +72,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
     try:
         fetch_model_files(arguments.directory, _report, arguments.timeout)
-    except ConfigurationError as error:
-        fetch.error(str(error))
     except FetchError as error:
         print(f'error: {error}', file=sys.stderr)
         return 1
