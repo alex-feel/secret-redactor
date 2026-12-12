@@ -1,6 +1,7 @@
 """Tests of the benchmark runner in `benchmark.run` and its command line."""
 
 import io
+import itertools
 import json
 import random
 import subprocess
@@ -14,6 +15,7 @@ import pytest
 from benchmark import configs
 from benchmark import run
 from benchmark import synth
+from benchmark.generate import LANGUAGES
 from benchmark.generate import Case
 from benchmark.generate import generate
 from benchmark.score import Counts
@@ -98,6 +100,9 @@ def test_two_documents_list_every_differing_count() -> None:
     group['caught'] += 1
     group['flagged_by_stage'] = {'entropy': 3}
     actual['configurations']['rules'].pop()
+    stored = {(g['category'], g['language']) for g in expected['configurations']['rules']}
+    extra = next(pair for pair in itertools.product(run.CATEGORY_ORDER, LANGUAGES) if pair not in stored)
+    actual['configurations']['rules'].append({**group, 'category': extra[0], 'language': extra[1]})
     differences = run.differences(expected, actual, ['rules'])
     first = expected['configurations']['rules'][0]
     last = expected['configurations']['rules'][-1]
@@ -105,7 +110,8 @@ def test_two_documents_list_every_differing_count() -> None:
     assert f'{where} caught: results.json {first["caught"]}, measured {first["caught"] + 1}' in differences
     assert any(line.startswith(f'{where} flagged_by_stage:') for line in differences)
     assert f'rules {last["category"]}/{last["language"]}: in results.json, not measured' in differences
-    assert len(differences) == 3
+    assert f'rules {extra[0]}/{extra[1]}: measured, not in results.json' in differences
+    assert len(differences) == 4
     assert run.differences(expected, expected, ['rules']) == []
     assert run.differences(expected, actual, ['model']) == ['model: not in results.json']
 
