@@ -181,7 +181,9 @@ def merge(existing: Document | None, new: Document) -> Document:
         new: The document of the configurations just measured.
 
     Returns:
-        A document with every configuration of both, in the order of the results table.
+        A document with every configuration of both, in the order of the results table; when there
+        is no stored document, the new one as it is, with its configurations in the order they were
+        measured.
 
     Raises:
         UsageError: When the two documents differ in a setting, so their counts cannot share a table.
