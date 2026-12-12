@@ -57,7 +57,9 @@ class Entropy:
     masked with a long value; otherwise the whole piece, which is the finding when it passes. A piece
     that opens a token with the dashes of a command-line option, as `--token=` and `-Dkey=` do, opens
     with the assignment of the name after the dashes, so the value of an option is scored without
-    the option; dashes after a leading bracket open no option, so `(--opt=VALUE)` is read as before. When
+    the option; dashes after a leading bracket open no option, so `(--opt=VALUE)` is scored as
+    `--opt=VALUE`, option included, and the `+` of an added line of a unified diff opens no name, so
+    `+NAME=VALUE` is scored whole. When
     the name names a secret for `KeyValues` with the stage's naming words, as `DB_PASSWORD` does,
     the finding of a passing whole piece is its value alone, so the setting name stays visible. The
     whole piece is not scored when the value, without the punctuation a sentence puts after it (see

@@ -150,6 +150,22 @@ def test_the_value_of_an_option_is_replaced_and_the_option_name_stays(
     ]
 
 
+def test_a_long_random_value_on_an_added_diff_line_takes_the_marker_and_the_name_with_it() -> None:
+    rng = random.Random(SEED + 2)
+    old, new = mixed(rng, 40), mixed(rng, 40)
+    text = f'-API_TOKEN={old}\n+API_TOKEN={new}'
+    redactor = Redactor(default_rules())
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert redaction.text == '-API_TOKEN=[redacted token 1]\n[redacted token 2]'
+    assert [(text[f.start : f.end], f.kind) for f in redaction.findings] == [
+        (old, Kind.TOKEN),
+        (f'+API_TOKEN={new}', Kind.TOKEN),
+    ]
+    assert redactor.redact(redaction.text) == redaction.text
+
+
 HARMLESS_LINES = [
     'mysql -h db.example.com --password orders',
     'mysql --password= orders',
