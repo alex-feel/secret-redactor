@@ -166,9 +166,15 @@ The second model is a `TransformersTokenClassifier`, which needs the `transforme
 
 The `with` statement closes both model stages when the function returns. A redactor leaves open every stage you pass to it, so the stages you build are yours to close. The function loads both models on every call so that it stands on its own; a service builds the stages and the redactor once and shares them across calls.
 
-To run the example as a script, fetch the default model into `models/pii-large`, save the second model into `models/second-model`, and pass a text on standard input. The script reads the whole input, every line of it, as UTF-8 and writes the redacted text to standard output as UTF-8, whatever encoding the locale gives the console, so a Russian text redirected from a file on Windows reads as written:
+To run the example as a script, fetch the default model into `models/pii-large`, save the second model into `models/second-model`, and pass a text on standard input. The script reads the whole input, every line of it, as UTF-8 and writes the redacted text to standard output as UTF-8, whatever encoding the locale gives the console, so a Russian text redirected from a file on Windows reads as written. The commands below run in a POSIX shell and in `cmd.exe`:
 
 ```text
 python -m secret_redactor fetch-model models/pii-large
 python examples/custom_pipeline.py < notes.txt > notes.redacted.txt
+```
+
+PowerShell does not accept the `<` redirection, so in PowerShell hand the second command to `cmd.exe`:
+
+```text
+cmd /c "python examples/custom_pipeline.py < notes.txt > notes.redacted.txt"
 ```
