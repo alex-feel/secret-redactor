@@ -28,6 +28,7 @@ from tests.stages.position_reading import found
         ("mysql --password='a;b' app", 'a;b'),
         ('mysql --password=ab; echo done', 'ab;'),
         ('mysql --password=ab;Name=cd app', 'ab;Name=cd'),
+        ('mysql --password=ab;User ID=cd app', 'ab'),
         ('mysql --password=a&name=b app', 'a&name=b'),
         ('mysql --password=a,ssl=b app', 'a,ssl=b'),
         ('run "--password=abc" now', 'abc'),
