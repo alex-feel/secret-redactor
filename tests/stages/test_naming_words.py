@@ -1,13 +1,19 @@
 """Tests of the naming-word data and its file format."""
 
+import random
 from pathlib import Path
 
 import pytest
 
+from benchmark import synth
 from secret_redactor import ConfigurationError
 from secret_redactor import Kind
+from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from tests.stages import russian
+
+VALUE = synth.make_password(random.Random(47), 14, alphabet=synth.ALNUM + '!#$%&*+-=@^_~')
+"""A generated password with no sentence mark or bracket, so it is found whole after a naming word."""
 
 
 def test_builtin_words_hold_english_and_russian_forms_with_their_kinds() -> None:
@@ -53,6 +59,25 @@ def test_words_are_compared_lowercased_with_single_spaces() -> None:
     assert words.pairs == {'creds'}
     assert words.connectors == {'set to'}
     assert dict(words.identifiers) == {'pwd': 'password'}
+
+
+@pytest.mark.parametrize(
+    ('text', 'reported'),
+    [
+        ('the deploy key set to {value}', True),
+        ('the DEPLOY KEY set to {value}', True),
+        ('the deploy  key set to {value}', False),
+        ('the deploy\tkey set to {value}', False),
+        ('the deploy key set  to {value}', False),
+    ],
+)
+def test_a_form_of_several_words_matches_text_only_where_its_words_stand_one_space_apart(text: str, reported: bool) -> None:
+    words = NamingWords(kinds={'token': ['Deploy   Key']}, connectors=['set\tto'])
+    text = text.format(value=VALUE)
+
+    found = [text[span.start : span.end] for span in Keywords(naming_words=words).detect(text)]
+
+    assert found == ([VALUE] if reported else [])
 
 
 def test_a_toml_file_adds_a_language(tmp_path: Path) -> None:
