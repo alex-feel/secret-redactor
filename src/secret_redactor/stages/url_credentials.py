@@ -28,8 +28,10 @@ class UrlCredentials:
 
     The positions are the password of a URL userinfo (`scheme://user:...@host`), a URL query or
     fragment value whose parameter name names a credential (`?token=...`), the `password=`, `pwd=` or
-    `user password=` value of a connection string, the password of a `curl -u USER:...` argument, and
-    the token of a `/bot<id>:<token>` URL path segment. A value that stands in for a secret, such as
+    `user password=` value of a connection string, the value of a command-line option named
+    `password` or `pwd` (`--password=...`, `-password=...`, `--pwd=...`) unless it is a path as a
+    whole, the password of a `curl -u USER:...` argument, and the token of a `/bot<id>:<token>` URL
+    path segment. A value that stands in for a secret, such as
     `${DB_PASSWORD}` or `***` and a value shorter than `min_length` are not reported, and nothing
     is reported in a token that a placeholder borders, nor anchors there: such a value, URL,
     connection-string parameter, `curl` or flag is the rest of a token whose other part a

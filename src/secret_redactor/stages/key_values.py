@@ -23,7 +23,8 @@ class KeyValues:
     dashes, so `--password=VALUE` reads as `password=VALUE`, `-Dpassword=VALUE` names `Dpassword`
     and the removed diff line `-DB_PASSWORD=VALUE` names `DB_PASSWORD`; a dashed name with another
     separator, three dashes, and dashes after `=`, an opening bracket or a word make no option. The
-    value of an option follows the shared value end, under `password` and `pwd` too. A name names a
+    value of an option follows the shared value end, under `password` and `pwd` too; such an option
+    is also a credential position, which `UrlCredentials` reads at any length. A name names a
     secret when one of its components is an identifier word of the naming words (`password`, `pass`,
     `token`, `secret`, ...), when two adjacent components form a naming-word form (`API_KEY`,
     `SECRET_ACCESS_KEY`) or join into an identifier word (`api_key` as `apikey`), and `key` counts

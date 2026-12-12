@@ -2,7 +2,8 @@
 
 A credential position is a place whose value is a credential by its position alone, whatever the
 value looks like: a URL userinfo password, a credential-named URL query or fragment value, a
-connection-string password, the password of a `curl -u` argument, the token segment of a
+connection-string password, the value of a command-line option named `password` or `pwd`, the
+password of a `curl -u` argument, the token segment of a
 `/bot<id>:<token>` URL path, and an authorization header value. An assignment is a name and its
 value in one of the forms people write configuration in. The rule stages report what these
 recognizers find, and the allowlist never vetoes a character of them, so both sides see the same
@@ -126,7 +127,7 @@ class CredentialSource(StrEnum):
     QUERY = 'query'
     """A URL query or fragment value whose parameter name is in `CREDENTIAL_PARAMETERS`."""
     CONNECTION_STRING = 'connection string'
-    """A `password=`, `pwd=` or `user password=` value of a connection string."""
+    """A `password=`, `pwd=` or `user password=` value of a connection string, or of an option such as `--password=`."""
     CURL_USER = 'curl user'
     """The password of the `USER:PASS` argument of `curl -u` or `curl --user`."""
     BOT_PATH = 'bot path'
@@ -145,7 +146,8 @@ class CredentialPosition:
         kind: The kind the position names.
         source: The recognizer that found it.
         anchors: The offsets the recognizer anchored at: the start of the URL, of the header name and of
-            the quote before it, of the connection-string parameter name, or of `curl` and of its flag.
+            the quote before it, of the connection-string parameter name, of the dashes of an option, or
+            of `curl` and of its flag.
             A rule stage reports no position with an anchor in a token that a placeholder borders.
             Positions are compared without their anchors, so one value two anchors reach is one position.
     """
@@ -261,6 +263,30 @@ def _connection_positions(view: TextView) -> Iterator[CredentialPosition]:
         start, end = connection_value(view, match.end())
         if start < end and not (at_token_start and password_name_before_path(text, match.span(), (start, end))):
             yield CredentialPosition(start, end, Kind.PASSWORD, CredentialSource.CONNECTION_STRING, (anchor,))
+    for token_start in token_starts:
+        yield from _option_position(view, token_start)
+
+
+def _option_position(view: TextView, token_start: int) -> Iterator[CredentialPosition]:
+    """Yield the password of a command-line option named `password` or `pwd` that opens a token.
+
+    The option is one or two dashes, the name `password` or `pwd` in any letter case, and a glued
+    `=` (`option_name_start`), so `--password=`, `-password=` and `--pwd=` are read as the bare
+    `password=` at the start of a token is, while `--pass=`, `--db-password=` and `-Dpassword=` are
+    no such option. Its value follows the shared value end (`TextView.value_at`), never the
+    connection-string one, so no `&` or `;` of a password ends it, and a value that is a path as a
+    whole is no password (`password_name_before_path`). No token starts inside a placeholder, and
+    no value is read from inside one, so an option whose dashes or name a placeholder holds gives
+    nothing.
+    """
+    text = view.text
+    name_start = option_name_start(text, token_start, len(text))
+    match = PASSWORD_PARAMETER.match(text, name_start) if name_start > token_start else None
+    if match is None:
+        return
+    start, end = view.value_at(match.end())
+    if start < end and not password_name_before_path(text, match.span(), (start, end)):
+        yield CredentialPosition(start, end, Kind.PASSWORD, CredentialSource.CONNECTION_STRING, (token_start,))
 
 
 def _separates_parameters(view: TextView, offset: int) -> bool:
@@ -299,7 +325,10 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     in `CREDENTIAL_PARAMETERS` (a value holding `&` or `;` stays whole unless what follows starts
     the next `name=value`); connection-string `password=`, `pwd=` and `user password=` values after
     `;`, after a `,` that starts the next parameter of the Redis client form, or at the start of a
-    token, by the connection-string value end (`connection_value`); the password after the first
+    token, by the connection-string value end (`connection_value`); the value of a command-line
+    option named `password` or `pwd` at the start of a token, as `--password=`, `-password=` or
+    `--pwd=`, by the shared value end, unless that value is a path as a whole (`_option_position`);
+    the password after the first
     `:` of the argument of `curl -u` or `curl --user`, with `curl` earlier in the same command,
     which continues onto the next line after a line ending in `\\`; the `<id>:<token>` part of a
     `/bot<id>:<token>` URL path segment; and the values of `Authorization: Bearer|Token|Basic` and
@@ -405,9 +434,11 @@ def assigned_value(view: TextView, name: Interval, start: int) -> Interval:
     value end gives, as after the first parameter, or when it is a connection-string password
     parameter (`password=`, `pwd=`), which the connection-string recognizer reads as one wherever it
     stands, alone or in the space-separated libpq form, though not after the dashes of a
-    command-line option: `--password=` names an option, whose value no `&` or `;` of a password
-    ends (`follows_option_dashes`). Its value then takes the connection-string
-    value end (`connection_value`), so every rule ends the value where that recognizer does. Only
+    command-line option: for where its value ends, `--password=` is no connection-string
+    parameter, and no `&` or `;` of a password ends its value (`follows_option_dashes`), as the
+    recognizer of an option password reads it too. A parameter's value then takes the
+    connection-string value end (`connection_value`), so every rule ends the value where that
+    recognizer does. Only
     the character right before that word decides, never one before an earlier word of the phrase, so
     a finding that replaces the first words of a naming phrase leaves the reading as it was.
 
