@@ -489,7 +489,7 @@ def token_components(view: TextView) -> list[Interval]:
     command-line option such as `--password=VALUE` at the start of a token into the name after its
     dashes and the value, the dashes in neither, a
     value splits further where a `;`, `&` or `,` starts the next parameter
-    (`parameter_boundaries`), text that opens with no such name, as the host and port of a Redis
+    (`parameter_boundaries`), text that opens with no such name, as the host list of a Redis
     client string or the end of a braced ODBC value does, splits there too, and the argument of
     `curl -u` splits into user and password. The separators between components belong to none, so
     growing a finding to the components it shares a character with never swallows the name of the assignment or

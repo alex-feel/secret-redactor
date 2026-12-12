@@ -58,8 +58,42 @@ def test_a_comma_starts_a_parameter_after_a_host_and_port(text: str, expected: l
 
 
 @pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('contoso5.redis.cache.windows.net,ssl=true,password=x,abortConnect=False', [',ssl=t', ',passw', ',abort']),
+        ('x cache.example.net,password=x', [',passw']),
+        ('Redis=cache.example.net,ssl=true,password=x', [',ssl=t', ',passw']),
+        ('"Redis": "cache.example.net,PASSWORD=x,Ssl=True"', [',PASSW', ',Ssl=T']),
+        ('localhost,password=x,retry=3', [',passw', ',retry']),
+        ('10.0.0.5,allowAdmin=true,password=x', [',allow', ',passw']),
+        ('timeout=1.5,password=x', [',passw']),
+    ],
+)
+def test_a_comma_starts_a_parameter_after_a_dotted_host_or_localhost_before_a_redis_option(
+    text: str, expected: list[str]
+) -> None:
+    assert boundaries(text) == expected
+
+
+@pytest.mark.parametrize(
     'text',
-    ['tags=a,b=c', 'x cache.example.net,password=x', 'xcache:6380 ,password=y', 'a.b:6379x,d=e', 'host:port,password=x'],
+    [
+        'tags=a,b=c',
+        'tags=a,ssl=True',
+        'xcache:6380 ,password=y',
+        'a.b:6379x,d=e',
+        'host:port,password=x',
+        'Redis=redis,password=x',
+        'redis-master,password=x,defaultDatabase=2',
+        'cache_01.example.net,password=x',
+        'x.cache_01.example.net,password=x',
+        'cache.example.net,retry=3,password=x',
+        'cache.example.net.,password=x',
+        'xlocalhost,password=x',
+        '<mycache>.redis.cache.windows.net,abortConnect=false,ssl=true,password=<mypassword>',
+        '{name}.redis.cache.windows.net,abortConnect=false,ssl=true,password={key}',
+        "CacheConnection: '${cacheName}.redis.cache.windows.net,abortConnect=false,ssl=true,password=${key}'",
+    ],
 )
 def test_a_comma_elsewhere_starts_no_parameter(text: str) -> None:
     assert parameter_boundaries(text) == []

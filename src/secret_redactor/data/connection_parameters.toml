@@ -124,7 +124,7 @@ names = [
   'Connect-Timeout', 'ConnectTimeout', 'SslCrl', 'Ssl-Crl',
 ]
 
-# StackExchange.Redis: configuration string options, written after the `host:port` list.
+# StackExchange.Redis: configuration string options, written after the host list, with or without ports.
 [clients.stackexchange-redis]
 names = [
   'abortConnect', 'allowAdmin', 'channelPrefix', 'checkCertificateRevocation', 'connectRetry', 'connectTimeout',
