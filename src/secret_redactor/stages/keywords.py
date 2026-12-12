@@ -26,9 +26,11 @@ class Keywords:
     text. Words may stand between the naming word and a value of the first two forms, and such a
     value shorter than `min_length` is no candidate. A token of the third form is a candidate
     only when it passes the shared value-shape test, because the word after a
-    naming word is usually the next word of the sentence; it is judged by its core, without the
-    punctuation around it, only its part before `](` is judged, and a word or a tracker key such as
-    `OPS-1234` is no candidate. A token of the third form that is no candidate does not end the search.
+    naming word is usually the next word of the sentence; only its part before `](` is judged, and
+    a word or a tracker key such as `OPS-1234` is no candidate, judged by its core without the
+    punctuation around it. The value-shape test reads the token with its leading openers, so a path
+    in brackets there, as in `the token (~/.config/gh/hosts.yml) expired`, is no path and is
+    reported. A token of the third form that is no candidate does not end the search.
     The earliest candidate is the value slot: it is reported when it passes the value-shape test, and
     otherwise the occurrence yields nothing. Nothing is reported in a token that a placeholder
     borders, and a naming word or pair word in such a token anchors nothing.
@@ -38,7 +40,10 @@ class Keywords:
 
     The drive colon of a Windows drive path that is a value as a whole, or that one line reference
     ends as in the stack frame `C:\\src\\App\\Auth.cs:line 57`, is neither a separator nor the
-    colon of such a pair, so the path stays as written.
+    colon of such a pair, so a path that stands later in the text, as in
+    `the password file (C:\\Users\\me\\db.txt), see`, stays as written. A path that is itself the
+    value, the token right after the naming word or its connector or the value after a separator,
+    is judged by the value-shape test as written, opening bracket and line reference included.
 
     Attributes:
         name: The stage name, `keywords`.
