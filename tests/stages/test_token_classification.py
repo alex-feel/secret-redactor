@@ -266,19 +266,26 @@ def test_a_tie_in_edge_distance_goes_to_the_first_window() -> None:
 
 
 def test_logits_are_read_by_argmax_without_averaging() -> None:
-    text = 'aa bb'
-    ids, offsets = words(text)
+    count = 10
+    ids = list(range(count))
+    offsets = [(index * 2, index * 2 + 1) for index in range(count)]
+    near_the_edge = [0.1, 0.0, 0.0, 0.9, 0.0, 0.0, 0.0]
+    farthest_from_the_edge = [0.4, 0.6, 0.0, 0.0, 0.0, 0.0, 0.0]
 
     def run(input_ids: npt.NDArray[np.int64], attention_mask: npt.NDArray[np.int64]) -> npt.NDArray[np.float32]:
         import numpy as np
 
         del attention_mask
         logits = np.zeros((*input_ids.shape, len(TAGS)), dtype=np.float32)
-        logits[0, 1] = [0.3, 0.6, 0.1, 0.0, 0.0, 0.0, 0.0]
-        logits[0, 2] = [0.5, 0.0, 0.4, 0.0, 0.0, 0.0, 0.1]
+        rows: list[list[int]] = input_ids.tolist()
+        for row, window in enumerate(rows):
+            column = window.index(5)
+            logits[row, column] = near_the_edge if window[1] == 0 else farthest_from_the_edge
         return logits
 
-    assert decoder().decode(text, ids, offsets, run) == [Span(0, 2, Kind.SECRET)]
+    spans = decoder(window=8, stride=2).decode('a ' * count, ids, offsets, run)
+
+    assert spans == [Span(10, 11, Kind.SECRET)]
 
 
 @pytest.mark.parametrize(('window', 'stride'), [(4, 2), (5, 3), (2, 0), (8, -1)])
