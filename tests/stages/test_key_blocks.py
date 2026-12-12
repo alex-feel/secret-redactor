@@ -3,6 +3,9 @@
 Armor lines are assembled at run time, so the source holds no private key block.
 """
 
+import functools
+import time
+
 import pytest
 from hypothesis import given
 from hypothesis import settings
@@ -130,6 +133,34 @@ def test_every_span_of_several_lines_lies_inside_one_command_line_of_any_chat_te
 # Linear time on hostile inputs
 
 MEGABYTE = 1 << 20
+SLOWDOWN = 20
+"""How many times longer a megabyte of repeated blocks may take to read than a megabyte of plain lines.
+
+A reading that is linear in the text stays within a small factor of the plain megabyte; one that
+rereads earlier blocks for each new one grows with the square of their number and passes it.
+"""
+
+
+def seconds_to_read(text: str) -> float:
+    """Read a text as the rule stages do: scan it, find where its last command starts and detect its key blocks.
+
+    Returns:
+        The fewest seconds of three readings, so a pause of the machine does not count.
+    """
+    timings = []
+    for _ in range(3):
+        started = time.perf_counter()
+        view = TextView(text)
+        view.command_start(len(text))
+        PrivateKeys().detect(text)
+        timings.append(time.perf_counter() - started)
+    return min(timings)
+
+
+@functools.cache
+def seconds_to_read_plain_lines() -> float:
+    line = 'the build finished on the second try\n'
+    return seconds_to_read(line * (MEGABYTE // len(line)))
 
 
 @pytest.mark.parametrize(
@@ -143,10 +174,11 @@ MEGABYTE = 1 << 20
         f'curl -u a:b {BEGIN}\n',
     ],
 )
-def test_the_command_reading_finishes_on_a_megabyte_of_repeated_blocks(unit: str) -> None:
+def test_a_megabyte_of_repeated_blocks_is_read_about_as_fast_as_plain_lines(unit: str) -> None:
     text = unit * (MEGABYTE // len(unit))
     view = TextView(text)
 
     assert all(start < end for start, end in view.key_blocks)
     assert view.command_start(len(text)) <= len(text)
     assert len(PrivateKeys().detect(text)) <= text.count(BEGIN)
+    assert seconds_to_read(text) < SLOWDOWN * seconds_to_read_plain_lines()
