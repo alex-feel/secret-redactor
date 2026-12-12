@@ -477,9 +477,51 @@ def test_a_value_in_a_token_a_placeholder_borders_is_not_reported(template: str)
         f'credentials - admin:{VALUE}',
         f'{russian.CREDS}: admin / {VALUE}',
         f'{russian.LOGIN} admin:{VALUE}',
+        f'login: admin:{VALUE}',
+        f'login=admin:{VALUE}',
+        f'login = admin:{VALUE}',
+        f'login:=admin:{VALUE}',
+        f'login — admin:{VALUE}',
+        f'login—admin:{VALUE}',
+        f'login - admin / {VALUE}',
+        f'creds- admin:{VALUE}',
+        f'creds -admin:{VALUE}',
+        f'LOGIN: admin:{VALUE}',
     ],
 )
 def test_pair_words_give_the_password_after_the_user(text: str) -> None:
+    assert found(text) == [(VALUE, Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'image: example/login-service:0.0.1-SNAPSHOT',
+        'image: registry.example.com/platform/login-service:1.4.2-alpine',
+        'docker pull registry.example.com/team/creds-broker:3.2.0-rc1',
+        'IMAGE=registry.example.com/team/credentials-api:2024.05.01',
+        'IMAGE_LOGIN_SERVICE=registry.example.com/team/login-service:v0.2.0-rc.3-linux-amd64',
+        'image: registry.example.com/platform/LOGIN-SERVICE:1.4.2-ALPINE',
+        'image: example/Login-Service:2.11.0-alpine',
+        '    image: example/login-service:0.0.1-SNAPSHOT  # pinned for the release, see the changelog',
+        'credentials-api:2024.05.01 restarted',
+    ],
+)
+def test_a_pair_word_glued_by_a_dash_to_the_next_word_is_part_of_a_name_and_reads_no_pair(text: str) -> None:
+    assert found(text) == []
+
+
+@pytest.mark.parametrize(
+    'text',
+    [f'login-admin:{VALUE}', f'LOGIN-ADMIN:{VALUE}', f'creds-deploy / {VALUE}', f'the login-admin:{VALUE} pair'],
+)
+def test_a_pair_written_with_the_dash_glued_to_the_pair_word_is_not_read(text: str) -> None:
+    assert found(text) == []
+
+
+def test_a_pair_after_an_image_reference_on_the_same_line_is_still_read() -> None:
+    text = f'image: example/login-service:0.0.1-SNAPSHOT, then login: admin / {VALUE}'
+
     assert found(text) == [(VALUE, Kind.PASSWORD)]
 
 

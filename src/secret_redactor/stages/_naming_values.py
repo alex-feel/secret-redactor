@@ -200,7 +200,9 @@ class NamingValues:
     candidate does not end the search. The earliest candidate is the value slot: it is read when it
     has the shape of a secret, and otherwise the occurrence gives nothing. After a pair word, such
     as `creds` or `login`, the password of `USER:PASSWORD` or `USER / PASSWORD` is read when it has
-    the shape of a secret; a value that is a path as a whole (`is_path`), such as
+    the shape of a secret; a pair word that a `-` and a character other than a blank follow, as in
+    `login-service:0.0.1-SNAPSHOT`, is part of a hyphenated name and reads no pair, while a `-`
+    between blanks is a separator; a value that is a path as a whole (`is_path`), such as
     `C:\\Users\\me\\.aws\\credentials`, is no such pair, so its drive colon never splits it into a
     user and a password. The drive colon of a path that stands later in the text, after a word that
     is no connector, is no separator either. A path keeps these readings inside brackets and before
@@ -361,6 +363,8 @@ class NamingValues:
     def _pair_value(self, view: TextView, position: int) -> Interval | None:
         text = view.text
         limit = self._window_end(view, position)
+        if text.startswith('-', position) and not text[position + 1 : position + 2].isspace():
+            return None
         start = _skip_blanks(text, position)
         if start < limit and (text[start] in ':=-' or text[start] == '—'):
             start = _skip_blanks(text, start + 1)
