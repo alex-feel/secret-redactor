@@ -224,6 +224,21 @@ class TestWiden:
 
         assert regions([widen(model)], text) == [('=', 'secret', ('model',))]
 
+    @pytest.mark.parametrize(
+        ('text', 'found', 'grown'),
+        [
+            ('curl -u admin:p4ss https://api.example.com/v1', ':p4', ':p4ss'),
+            ('see https://admin:p4ss@db.example.com/x', 's@', 'p4ss@'),
+            ('export DB_PASSWORD=hunter2xyz', '=hunter', '=hunter2xyz'),
+        ],
+    )
+    def test_a_finding_that_starts_or_ends_on_a_separator_takes_no_component_it_only_borders(
+        self, text: str, found: str, grown: str
+    ) -> None:
+        model = FakeStage('model', spans=[at(text, found)])
+
+        assert regions([widen(model)], text) == [(grown, 'secret', ('model',))]
+
     def test_grown_findings_are_clipped_against_placeholders_once_more(self, monkeypatch: pytest.MonkeyPatch) -> None:
         text = 'ab[redacted token 1]cd'
 
