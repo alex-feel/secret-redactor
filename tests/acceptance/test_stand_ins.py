@@ -1,7 +1,8 @@
 """A stand-in that holds spaces, as `<your api key>` and `{{ secrets.token }}` do, is never reported.
 
 Each position a rule reads a value from holds such a stand-in, in the angle-bracket form and in the
-double-brace form, and the default rules report no character of it. The same position with a
+double-brace form, with and without the `$` in front that a GitHub Actions expression such as
+`${{ secrets.GITHUB_TOKEN }}` carries, and the default rules report no character of it. The same position with a
 generated value still reports the value whole, so reading the stand-in whole costs no secret. The
 forms the change leaves alone keep their findings: a bracket that does not close on the line, a
 value whose angle brackets hold other punctuation, a bracket form without spaces, the other inert
@@ -47,12 +48,14 @@ STAND_INS = (
     '<database password here>',
     '<your access token>',
     '<your password>',
-    '<new secret value here please>',
+    '${{ secrets.DEPLOY_TOKEN }}',
     '{{ secrets.deploy_token }}',
     '{{ db_password }}',
     '{{ vault api key }}',
     '{{password}}',
+    '${{secrets.DB_PASSWORD}}',
     '<password>',
+    '<new secret value here please>',
 )
 
 
@@ -78,9 +81,38 @@ def test_a_generated_value_in_the_same_position_is_reported_whole(template: str)
 
 
 @pytest.mark.parametrize(
+    'text',
+    [
+        'curl -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" https://api.example.com',
+        'curl -H "Authorization: Bearer ${{secrets.GITHUB_TOKEN}}" https://api.example.com',
+        'docker login --username app --password=${{ secrets.DOCKER_PASSWORD }} registry.example.com',
+        'Server=db.example.com;Database=app;User Id=app;Password=${{ secrets.DB }};',
+        'password: ${{ secrets.DB_PASSWORD }}',
+        'curl -u admin:${{ secrets.API_PASSWORD }} https://api.example.com/v1',
+    ],
+)
+def test_a_github_actions_expression_is_inert_in_every_position(text: str) -> None:
+    assert reported(text) == []
+    assert Redactor(default_rules()).redact(text) == text
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('Authorization: Bearer a${{ secrets.token }}', ['a${{']),
+        ('Authorization: Bearer $${{ secrets.token }}', ['$${{']),
+        ('Authorization: Bearer ${{ secrets.token', ['${{']),
+    ],
+)
+def test_a_github_actions_expression_glued_to_a_value_or_left_open_is_no_stand_in(text: str, expected: list[str]) -> None:
+    assert reported(text) == expected
+
+
+@pytest.mark.parametrize(
     ('text', 'expected'),
     [
         ('API_KEY=<old key> NEW_KEY={v}', ['{v}']),
+        ('Authorization: Bearer ${{{{ secrets.token }}}} and API_KEY={v}', ['{v}']),
         ('Authorization: Bearer {{{{ secrets.token }}}} and API_KEY={v}', ['{v}']),
         ('password: <your password> token: {v}', ['{v}']),
         ('API_KEY=<your api key>\nDB_PASSWORD={v}', ['{v}']),
