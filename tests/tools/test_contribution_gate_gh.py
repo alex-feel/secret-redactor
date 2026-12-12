@@ -131,6 +131,18 @@ def test_a_failed_call_carries_the_status_and_the_response_github_gave(recorder:
     assert response not in str(raised.value)
 
 
+def test_a_failed_call_without_an_error_line_carries_the_response_in_its_message(recorder: Recorder) -> None:
+    response = json.dumps({'message': 'Server Error'})
+    recorder.returncode, recorder.stderr, recorder.stdout = 1, '', response
+
+    with pytest.raises(GitHubError) as raised:
+        GhCli(REPOSITORY).add_label(20, AUTO_CLOSED)
+
+    assert raised.value.status is None
+    assert raised.value.response == response
+    assert str(raised.value).endswith(f'failed: {response}')
+
+
 @pytest.mark.parametrize(
     ('stderr', 'response'),
     [
