@@ -7,7 +7,10 @@ forms the change leaves alone keep their findings: a bracket that does not close
 value whose angle brackets hold other punctuation, a bracket form without spaces, the other inert
 forms with spaces in them, and the forms that are no inert value in a credential position. A
 Python environment lookup with a quoted key, as in `os.environ['DB_PASSWORD']`, spans tokens the
-same way and is never reported either.
+same way and is never reported either, whatever follows its closing bracket. A lookup with an
+unquoted key is one token and is read as any inert value of one token: alone it stays as written,
+and with punctuation glued after its closing bracket it is a value that keeps that punctuation, so
+a credential position reports it.
 """
 
 import random
@@ -141,6 +144,23 @@ def test_a_python_environment_lookup_with_a_quoted_key_is_inert(text: str) -> No
 
     assert reported(text) == []
     assert redactor.redact(text) == text
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('password = os.environ[DB_PASSWORD_VAR]', []),
+        ('connect(\n    password=os.environ[name]\n)', []),
+        ("    'PASSWORD': os.environ['DB_PASSWORD'],", []),
+        ("connect(password=os.environ['DB_PASSWORD'])", []),
+        ("    'PASSWORD': os.environ[DB_PASSWORD_VAR],", ['os.environ[DB_PASSWORD_VAR],']),
+        ('connect(password=os.environ[name])', ['os.environ[name])']),
+    ],
+)
+def test_a_python_environment_lookup_with_an_unquoted_key_keeps_the_punctuation_glued_after_it(
+    text: str, expected: list[str]
+) -> None:
+    assert reported(text) == expected
 
 
 def test_a_value_after_a_python_environment_lookup_on_the_same_line_is_still_reported() -> None:

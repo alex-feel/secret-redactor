@@ -238,6 +238,9 @@ class TextView:
             whose key may hold quotes) that opens where a value can,
             at the start of the text or after whitespace, a quote, a backtick, `=`, `:` or a
             placeholder, and closes on its line past the run of token characters it opens. A
+            match that closes inside that run, as `os.environ[NAME]` with an unquoted key does, is
+            none, so it is read as any value of one token: alone it is inert, and punctuation glued
+            after its closing bracket, as in `os.environ[NAME],`, stays part of the value. A
             placeholder counts as a word of a stand-in, so a stand-in whose inner word a first pass
             replaced is the same stand-in on a second pass, and a stand-in that a first pass left
             glued to a placeholder still opens there. A bracket glued to other characters, as inside a
