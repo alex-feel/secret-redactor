@@ -296,3 +296,11 @@ def test_a_value_that_opens_with_a_name_and_an_equals_sign_is_read_as_an_assignm
     assert [option[s.start : s.end] for s in Entropy().detect(option)] == [outer]
     assert [plain[s.start : s.end] for s in Entropy().detect(plain)] == [outer]
     assert Redactor(default_rules()).redact(option) == 'tool --from-literal=[redacted password 1] run'
+
+
+def test_a_longer_random_password_in_a_value_that_opens_with_a_name_takes_the_option_with_it() -> None:
+    password = mixed(random.Random(SEED + 2), 20)
+
+    redacted = Redactor(default_rules()).redact(f'tool --from-literal=password={password} run')
+
+    assert redacted == 'tool [redacted password 1] run'
