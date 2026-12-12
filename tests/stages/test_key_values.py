@@ -56,6 +56,20 @@ def test_other_names_name_no_secret(name: str) -> None:
     assert KeyValues().name_kind(name) is None
 
 
+@pytest.mark.parametrize('name', ['MAGIC_WORD', 'magic-word', 'magic.word', 'magicWord', 'MY_MAGIC_WORD'])
+def test_a_form_of_two_words_matches_two_adjacent_name_components(name: str) -> None:
+    stage = KeyValues(naming_words=NamingWords(kinds={'token': ['magic word']}))
+
+    assert stage.name_kind(name) == Kind.TOKEN
+
+
+@pytest.mark.parametrize('name', ['BIG_MAGIC_WORD', 'bigMagicWord', 'MAGIC_WORD'])
+def test_a_form_of_three_words_matches_no_setting_name(name: str) -> None:
+    stage = KeyValues(naming_words=NamingWords(kinds={'token': ['big magic word']}))
+
+    assert stage.name_kind(name) is None
+
+
 @pytest.mark.parametrize(
     'text',
     [

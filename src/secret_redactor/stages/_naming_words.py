@@ -77,11 +77,14 @@ class NamingWords:
     """The words the keyword and key-value rules look for, with the kind each word names.
 
     Every form and word is stored lowercased, with each run of whitespace between its words collapsed
-    to one space, so two sets that list `Access  Token` and `access token` hold the same form. In a
-    text, the rules match a form, a pair word or a connector without regard to case, and one of
-    several words, such as the form `access token` or the connector `set to`, only where its words
-    stand one space apart: `access  token`, with two spaces or a tab, does not match. A form names
-    exactly one kind, and so does an identifier word.
+    to one space, so two sets that list `Access  Token` and `access token` hold the same form. In
+    running text, the rules match a form, a pair word or a connector without regard to case, and one
+    of several words, such as the form `access token` or the connector `set to`, only where its
+    words stand one space apart: `access  token`, with two spaces or a tab, does not match. A setting
+    name is read by its components instead (`secret_name_kind`): a form of two words matches two
+    adjacent components, so the form `api key` makes `API_KEY`, `api-key` and `apiKey` name an API
+    key, while a form of three or more words matches no setting name. A form names exactly one
+    kind, and so does an identifier word.
 
     Attributes:
         kinds: Each naming-word form, lowercased, with the kind it names.
