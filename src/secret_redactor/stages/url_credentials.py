@@ -34,7 +34,7 @@ class UrlCredentials:
     path segment. A value that stands in for a secret, such as
     `${DB_PASSWORD}` or `***` and a value shorter than `min_length` are not reported, and nothing
     is reported in a token that a placeholder borders, nor anchors there: such a value, URL,
-    connection-string parameter, `curl` or flag is the rest of a token whose other part a
+    connection-string parameter, option, `curl` or flag is the rest of a token whose other part a
     placeholder replaced.
 
     Attributes:

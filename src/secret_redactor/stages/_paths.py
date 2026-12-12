@@ -107,8 +107,8 @@ def password_name_before_path(text: str, name: Interval, value: Interval) -> boo
     A pasted `env` or `printenv` dump holds the shell's working directory as `PWD=/home/runner/work/app`,
     so a token that starts with such a name, in any letter case, and whose whole value is a path
     (`is_path`) is read as that setting and not as a connection-string password. A caller asks only
-    at the start of a token: a `pwd=` or `password=` parameter after a `;` keeps its reading whatever
-    its value.
+    at the start of a token, for the bare name or for a command-line option such as `--pwd=`: a
+    `pwd=` or `password=` parameter after a `;` keeps its reading whatever its value.
 
     Args:
         text: The text holding the name and the value.

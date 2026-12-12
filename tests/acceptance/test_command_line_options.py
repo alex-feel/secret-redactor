@@ -204,7 +204,7 @@ PASSWORD_OPTION_LINES = [
     ('tool --PASSWORD=Root1 run', 'tool --PASSWORD=[redacted password 1] run'),
     ('mysql --password="ab cd" app', 'mysql --password="[redacted password 1]" app'),
     ('mysql --password={four}; echo done', 'mysql --password=[redacted password 1] echo done'),
-    ('mysql --password=ab&name=cd app', 'mysql --password=[redacted password 1] app'),
+    ('mysql --password=a&n=b app', 'mysql --password=[redacted password 1] app'),
 ]
 """A command line with an option named `password` or `pwd`, and what the default rules make of it.
 
@@ -258,7 +258,9 @@ def test_an_option_without_a_password_and_an_option_of_another_name_stay_as_writ
 
 
 @pytest.mark.parametrize('form', [DEFAULT_PLACEHOLDER, WORD_LIKE_PLACEHOLDER], ids=['default form', 'word-like form'])
-@pytest.mark.parametrize('template', [line[0] for line in PASSWORD_OPTION_LINES] + UNCHANGED_OPTION_LINES)
+@pytest.mark.parametrize(
+    'template', [line[0] for line in PASSWORD_OPTION_LINES] + UNCHANGED_OPTION_LINES + ['mysql -u root --password=root']
+)
 def test_a_second_pass_over_a_password_option_changes_nothing(form: PlaceholderFormat, template: str) -> None:
     redactor = Redactor(default_rules(placeholder=form), placeholder=form)
 
