@@ -439,9 +439,9 @@ class Pipeline:
         """
         if min_repeat_length < 1:
             raise ConfigurationError('min_repeat_length must be 1 or more')
-        if not steps:
-            raise ConfigurationError('a redactor needs at least one step')
         self.steps: tuple[Step, ...] = tuple(steps)
+        if not self.steps:
+            raise ConfigurationError('a redactor needs at least one step')
         self._placeholder = placeholder
         self._min_repeat_length = min_repeat_length
         roles: dict[int, set[_Role]] = {}

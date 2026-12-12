@@ -11,6 +11,7 @@ from secret_redactor._types import Finding
 from secret_redactor._types import Kind
 from secret_redactor._types import Redaction
 from secret_redactor._types import Span
+from secret_redactor.errors import ConfigurationError
 from secret_redactor.errors import RedactorClosedError
 from tests.helpers import FakeStage
 from tests.helpers import FormattedFakeStage
@@ -56,6 +57,21 @@ def test_a_custom_placeholder_form_is_written_and_protected() -> None:
     stage = FormattedFakeStage('s', form, values={PASSWORD: Kind.PASSWORD})
 
     assert Redactor([stage], placeholder=form).redact(f'<<password #4>> {PASSWORD}') == '<<password #4>> <<password #5>>'
+
+
+def test_building_from_an_empty_generator_of_steps_is_refused() -> None:
+    stage = FakeStage('s', values={PASSWORD: Kind.PASSWORD})
+
+    with pytest.raises(ConfigurationError, match='at least one step'):
+        Redactor(cast(Any, (step for step in [stage] if False)))
+
+
+def test_a_redactor_built_from_a_generator_of_steps_redacts() -> None:
+    stage = FakeStage('s', values={PASSWORD: Kind.PASSWORD})
+
+    assert Redactor(cast(Any, (step for step in [stage]))).redact(f'password is {PASSWORD}') == (
+        'password is [redacted password 1]'
+    )
 
 
 def test_the_empty_text_returns_at_once_without_running_a_stage() -> None:
