@@ -1,9 +1,10 @@
 """Tests of a stand-in that spans tokens, read whole wherever a value starts with one.
 
-The inert data marks three of its forms as forms that may span tokens: a name in angle brackets, as
-in `<your api key>`, and a template reference in double braces, as in `{{ secrets.token }}` or, with
-a `$` in front, the GitHub Actions expression `${{ secrets.token }}`, which may hold spaces, and a
-Python environment lookup, as in `os.environ['DB_PASSWORD']`, whose key may hold quotes. A value
+The inert data marks four of its forms as forms that may span tokens: a name in angle brackets, as
+in `<your api key>`, a template reference in double braces, as in `{{ secrets.token }}` or, with
+a `$` in front, the GitHub Actions expression `${{ secrets.token }}`, and a shell command
+substitution, as in `$(gcloud auth print-access-token)`, which may hold spaces, and a Python
+environment lookup, as in `os.environ['DB_PASSWORD']`, whose key may hold quotes. A value
 that opens with such a stand-in which closes on the same line past the end of its token runs to
 its closing bracket, in the shared value end, in every credential position and in the candidate
 scan, so every rule tests the stand-in whole and finds it inert. Where a token ends, what `TextView.tokens` and `TextView.urls`
@@ -92,7 +93,7 @@ judges any URL."""
 
 
 def make_stand_in(rng: random.Random) -> str:
-    """Make a stand-in of one to five words in one of the two forms that may hold spaces.
+    """Make a stand-in of one to five words in one of the three forms that may hold spaces.
 
     The double-brace form opens with a `$` in some draws, as a GitHub Actions expression does.
 
@@ -100,6 +101,8 @@ def make_stand_in(rng: random.Random) -> str:
         The stand-in.
     """
     words = ' '.join(rng.choice(WORDS) for _ in range(rng.randint(1, 5)))
+    if rng.random() < 0.25:
+        return f'$({words})'
     if rng.random() < 0.5:
         return f'<{words}>'
     dollar = '$' if rng.random() < 0.3 else ''
@@ -200,7 +203,8 @@ def stand_in_holding_a_secret(seed: int) -> str:
     words = [rng.choice(WORDS) for _ in range(rng.randint(1, 4))]
     words.insert(rng.randrange(len(words) + 1), make_inner_secret(rng))
     body = ' '.join(words)
-    stand_in = f'<{body}>' if rng.random() < 0.5 else rng.choice(('{{{{ {} }}}}', '{{{{ {}}}}}', '{{{{{}}}}}')).format(body)
+    forms = ('<{}>', '<{}>', '<{}>', '$({})', '{{{{ {} }}}}', '{{{{ {}}}}}', '{{{{{}}}}}')
+    stand_in = rng.choice(forms).format(body)
     glued = rng.choice(('', '', make_secret(rng) + rng.choice(':=')))
     return rng.choice((*POSITIONS, USERINFO)).replace('{v}', glued + stand_in)
 
@@ -226,7 +230,7 @@ def test_the_data_names_the_forms_that_may_span_tokens() -> None:
     data = tomllib.loads((files('secret_redactor') / 'data' / 'inert_values.toml').read_text(encoding='utf-8'))
 
     assert set(data) == {'words', 'patterns', 'spaced_patterns'}
-    assert len(data['spaced_patterns']) == 3
+    assert len(data['spaced_patterns']) == 4
     assert all(isinstance(pattern, str) for pattern in data['spaced_patterns'])
     assert all(re.compile(pattern).groups == 1 for pattern in data['spaced_patterns'])
 
@@ -239,6 +243,9 @@ def test_the_data_names_the_forms_that_may_span_tokens() -> None:
         ('<a\nb> {{}}', [(6, 10, 8)]),
         ('x ${{ a b }}', [(2, 12, 10)]),
         ('a${{ b c }}', [(1, 11, 9)]),
+        ('x $(cat a b) $(c', [(2, 12, 11)]),
+        ('$(echo $(cat f))', [(7, 15, 14)]),
+        ('$((1+2))', []),
     ],
 )
 def test_each_stand_in_carries_where_its_closing_bracket_starts(text: str, expected: list[tuple[int, int, int]]) -> None:
@@ -246,10 +253,16 @@ def test_each_stand_in_carries_where_its_closing_bracket_starts(text: str, expec
 
 
 @pytest.mark.parametrize(
-    'value', ['<your api key>', '<db-pass.1 here>', '{{ secrets.token }}', '{{a b}}', '${{ secrets.token }}']
+    'value',
+    ['<your api key>', '<db-pass.1 here>', '{{ secrets.token }}', '{{a b}}', '${{ secrets.token }}', '$(gcloud auth token)'],
 )
 def test_the_spaced_forms_are_inert(value: str) -> None:
     assert is_inert(value)
+
+
+@pytest.mark.parametrize('value', ['$(cat a\nb)', '$(echo $(cat f))', '$((1+2))', '$(cat f', '`cat key.txt`'])
+def test_a_command_substitution_that_holds_a_line_break_or_a_parenthesis_is_no_inert_value(value: str) -> None:
+    assert not is_inert(value)
 
 
 @pytest.mark.parametrize(
@@ -450,10 +463,33 @@ def detected(stage: ValueStage, text: str) -> list[str]:
         (PasswordShapes(), 'see <aB3-kL9xQ2 here>'),
         (PasswordShapes(), 'see <Ab1 [redacted token 1] here>'),
         (Entropy(), 'see <Ab1 [redacted token 1] x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5 here>'),
+        (Entropy(), 'API_KEY=${{ x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5 }}'),
+        (PasswordShapes(), 'see ${{ aB3$kL9xQ2 here }}'),
+        (Keywords(), 'X=$(echo the password Xy7pQ2wR9zLm)'),
+        (Entropy(), 'X=$(x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5 arg)'),
+        (PasswordShapes(), 'X=$(aB3$kL9xQ2 arg)'),
+        (Entropy(), 'echo $(cat f)x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5'),
+        (PasswordShapes(), 'see $(cat f)aB3$kL9xQ2'),
     ],
 )
 def test_no_rule_stage_reports_a_stand_in(stage: ValueStage, text: str) -> None:
     assert detected(stage, text) == []
+
+
+@pytest.mark.parametrize(
+    ('stage', 'text', 'expected'),
+    [
+        (Entropy(), 'X=$(echo x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5)', ['x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5']),
+        (Entropy(), 'X=$(echo a x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5 b)', ['x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5']),
+        (PasswordShapes(), 'see $(echo aB3$kL9xQ2 here)', ['aB3$kL9xQ2']),
+        (PasswordShapes(), 'see $(echo aB3$kL9xQ2)', ['aB3$kL9xQ2']),
+        (KeyValues(), 'X=$(echo the password: Xy7pQ2wR9zLm)', ['Xy7pQ2wR9zLm']),
+    ],
+)
+def test_the_tokens_inside_a_command_substitution_after_its_first_are_still_scored(
+    stage: ValueStage, text: str, expected: list[str]
+) -> None:
+    assert detected(stage, text) == expected
 
 
 # the allowlist

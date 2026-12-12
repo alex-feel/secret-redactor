@@ -436,9 +436,11 @@ def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[Toke
     nothing. A `password=` or `pwd=` piece, as in the libpq form or alone, leaves out that `;` too,
     so every rule ends its value where `UrlCredentials` does. A candidate that opens with a stand-in
     that spans tokens, as `<your api key>` does, runs to its closing bracket on the same line
-    (`TextView.stand_in_end`), so it is tested whole. The
-    tokens inside any stand-in that spans tokens (`TextView.stand_ins`) give no candidate, and the
-    rest of a token that such a stand-in closes inside is read as a token of its own. A token that
+    (`TextView.stand_in_end`), so it is tested whole. The other tokens inside a shell command
+    substitution `$(...)` give their candidates up to its closing parenthesis, so a value written in
+    the command is still scored, and the rest of the token that holds that parenthesis gives none.
+    The tokens inside any other stand-in that spans tokens (`TextView.stand_ins`) give no candidate,
+    and the rest of a token that such a stand-in closes inside is read as a token of its own. A token that
     a placeholder borders gives no candidate (`ClosedTokens`), though a parameter name of several
     words that starts in it still carries the connection string to the token after it, and neither
     does a token that would hold the `=` of a parameter name running through a placeholder, whatever
@@ -458,6 +460,8 @@ def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[Toke
     continued = False
     for token_start, end in view.tokens:
         around = view.stand_in_at(token_start)
+        if around is not None and text.startswith('$(', around[0]):
+            around = None
         start = token_start if around is None or around[0] == token_start else max(token_start, around[1])
         if start >= end or not closed.is_open(start, end) or _holds_any(ambiguous, start, end):
             continued = _continues_a_name(view, start, end, continued=continued)

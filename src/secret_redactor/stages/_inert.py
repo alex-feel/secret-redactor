@@ -2,10 +2,11 @@
 
 The inert values ship as `data/inert_values.toml`: whole words, patterns of a whole value, and the
 patterns of the stand-ins that may span tokens because they may hold a character that ends a
-token: a name in angle brackets such as `<your api key>` and a template reference in double braces
-such as `{{ secrets.token }}`, or a GitHub Actions expression such as `${{ secrets.GITHUB_TOKEN }}`,
-which may hold spaces, and a Python environment lookup such as
-`os.environ['DB_PASSWORD']`, whose key may hold quotes. `is_inert` tests a value against all of
+token. Four of them may hold spaces: a name in angle brackets such as `<your api key>`, a template
+reference in double braces such as `{{ secrets.token }}`, a GitHub Actions expression such as
+`${{ secrets.GITHUB_TOKEN }}`, and a shell command substitution that holds no parenthesis, such as
+`$(gcloud auth print-access-token)`, which stands for the command's output. A Python environment
+lookup such as `os.environ['DB_PASSWORD']` may hold quotes in its key. `is_inert` tests a value against all of
 them; `find_stand_ins` finds the stand-ins of the forms that may span tokens, so the readers of a
 value can read such a stand-in whole before they test it. A match that holds no character that
 ends a token, as `os.environ[NAME]` with an unquoted key or `<password>`, is one token, and the
@@ -43,10 +44,11 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
 
     The inert values ship as package data in `data/inert_values.toml`: empty and masked values such
     as `***` and `xxxx`, `...`, a name in angle brackets, shell and template references such as
-    `${...}`, `$VAR`, `{{...}}` and the GitHub Actions expression `${{...}}`, `%s` and `%(...)s`,
+    `${...}`, `$VAR`, `{{...}}` and the GitHub Actions expression `${{...}}`, a shell command
+    substitution `$(...)` that holds no parenthesis and no line break, `%s` and `%(...)s`,
     `os.environ[...]`, and the words `changeme`, `example`, `null`, `none`, `true` and `false`, all
-    without regard to case. A name in angle brackets and a reference in double braces, with or
-    without a `$` in front, may hold spaces, as in `<your api key>`, and the key
+    without regard to case. A name in angle brackets, a reference in double braces, with or
+    without a `$` in front, and a command substitution may hold spaces, as in `<your api key>`, and the key
     of `os.environ[...]` may be quoted, as in `os.environ['DB_PASSWORD']`, but holds no whitespace.
 
     Args:
@@ -67,10 +69,11 @@ def find_stand_ins(text: str) -> Iterator[tuple[int, int, int]]:
     """Find the stand-ins of the forms that may span tokens, each on one line.
 
     The forms are the `spaced_patterns` of the inert data: a name in angle brackets, a reference in
-    double braces, with or without a `$` in front, and a Python environment lookup. Each pattern
-    holds one group, around what stands between the brackets, which tells where the closing bracket
-    starts. Each line is searched by itself, left to right, and each
-    stand-in closes at the first closing bracket its pattern allows, so the stand-ins never overlap.
+    double braces, with or without a `$` in front, a shell command substitution `$(...)` that holds
+    no parenthesis, and a Python environment lookup. Each pattern holds one group, around what
+    stands between the brackets, which tells where the closing bracket starts. Each line is searched
+    by itself, left to right, and each stand-in closes at the first closing bracket its pattern
+    allows, so the stand-ins never overlap.
 
     Args:
         text: The text to search.
