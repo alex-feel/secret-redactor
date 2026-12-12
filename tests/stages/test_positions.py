@@ -472,6 +472,22 @@ def test_an_option_whose_dashes_or_name_a_placeholder_holds_is_no_position(tail:
     assert found(text, form) == []
 
 
+def test_an_option_name_that_runs_into_a_placeholder_is_no_position() -> None:
+    form = PlaceholderFormat('word={kind} {n}>>')
+    text = f'tool --pass{form.render("token", 1)} run'
+
+    assert found(text, form) == []
+
+
+def test_an_option_after_a_placeholder_that_ends_in_a_blank_anchors_in_the_token_it_borders() -> None:
+    form = PlaceholderFormat('<<{kind} {n} ')
+    text = f'{form.render("token", 1)}--password=abc run'
+    [position] = credential_positions(TextView(text, form))
+
+    assert text[position.start : position.end] == 'abc'
+    assert UrlCredentials(placeholder=form).detect(text) == []
+
+
 def test_an_option_password_in_a_token_a_placeholder_borders_is_found_but_not_reported() -> None:
     text = f'tool --password=abc{PLACEHOLDER} run'
     [position] = credential_positions(TextView(text))

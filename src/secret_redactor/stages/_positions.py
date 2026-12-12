@@ -275,12 +275,14 @@ def _option_position(view: TextView, token_start: int) -> Iterator[CredentialPos
     `password=` at the start of a token is, while `--pass=`, `--db-password=` and `-Dpassword=` are
     no such option. Its value follows the shared value end (`TextView.value_at`), never the
     connection-string one, so no `&` or `;` of a password ends it, and a value that is a path as a
-    whole is no password (`password_name_before_path`).
+    whole is no password (`password_name_before_path`). No token starts inside a placeholder, and
+    no value is read from inside one, so an option whose dashes or name a placeholder holds gives
+    nothing.
     """
     text = view.text
     name_start = option_name_start(text, token_start, len(text))
     match = PASSWORD_PARAMETER.match(text, name_start) if name_start > token_start else None
-    if match is None or view.overlaps_placeholder(token_start, match.end()):
+    if match is None:
         return
     start, end = view.value_at(match.end())
     if start < end and not password_name_before_path(text, match.span(), (start, end)):
