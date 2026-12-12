@@ -12,7 +12,7 @@ from secret_redactor import Redactor, confirm, veto, widen
 redactor = Redactor(
     [
         custom_keys,  # a stage of your own
-        veto(widen(model), by=allowlist),  # the model's findings, grown to whole tokens, minus harmless shapes
+        veto(widen(model), by=allowlist),  # the model's findings, grown to the components they overlap, minus harmless shapes
         confirm(second_model, by=model),  # the second model counts only where the first agrees
         *rules,
     ]
