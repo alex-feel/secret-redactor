@@ -155,6 +155,8 @@ def test_a_python_environment_lookup_with_a_quoted_key_is_inert(text: str) -> No
         ("connect(password=os.environ['DB_PASSWORD'])", []),
         ("    'PASSWORD': os.environ[DB_PASSWORD_VAR],", ['os.environ[DB_PASSWORD_VAR],']),
         ('connect(password=os.environ[name])', ['os.environ[name])']),
+        ('the password os.environ[NAME],', []),
+        ('the password os.environ[NAME]).', ['os.environ[NAME])']),
     ],
 )
 def test_a_python_environment_lookup_with_an_unquoted_key_keeps_the_punctuation_glued_after_it(

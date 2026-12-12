@@ -23,8 +23,8 @@ patterns = [
 # stands later on the same line past the end of the token it opens, is read to that closing
 # bracket, across its spaces or quotes, by every rule, and is then inert as a whole. One that holds
 # no such character, as os.environ[NAME] with an unquoted key, is one token and is read like any
-# inert value of one token: punctuation glued after its closing bracket, as in os.environ[NAME],
-# stays part of the value, which is then no inert value. The cost: a real value of several words written inside
+# inert value of one token: punctuation glued after its closing bracket, such as a comma or a
+# closing parenthesis, stays part of the value, which is then no inert value. The cost: a real value of several words written inside
 # angle brackets or double braces is not reported as a value. What such a stand-in holds is still
 # found where it has a shape of its own, such as a provider token. Each pattern holds exactly one
 # group, around what stands between the brackets, so the rules know where the closing bracket

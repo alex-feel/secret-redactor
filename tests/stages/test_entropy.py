@@ -297,15 +297,15 @@ def near_minimum_value(length: int) -> str:
 
 
 @pytest.mark.parametrize(
-    ('length', 'bare', 'closer_and_mark', 'mark'),
+    ('length', 'bare', 'closer_and_mark', 'mark_and_closer', 'mark'),
     [
-        (30, '{name}={value}', '{value}).', '{name}={value}'),
-        (31, '{name}={value}', '{value})', '{value}.'),
-        (32, '{value}', '{value})', '{value}'),
+        (30, '{name}={value}', '{value}).', '{value}.)', '{name}={value}'),
+        (31, '{name}={value}', '{value})', '{value}.', '{value}.'),
+        (32, '{value}', '{value})', '{value}.', '{value}'),
     ],
 )
 def test_a_value_just_short_of_the_minimum_length_is_scored_with_the_punctuation_that_lifts_it_to_the_minimum(
-    length: int, bare: str, closer_and_mark: str, mark: str
+    length: int, bare: str, closer_and_mark: str, mark_and_closer: str, mark: str
 ) -> None:
     value = near_minimum_value(length)
     fields = {'name': NEAR_MINIMUM_NAME, 'value': value}
@@ -313,6 +313,7 @@ def test_a_value_just_short_of_the_minimum_length_is_scored_with_the_punctuation
 
     assert found(f'set {assignment} next') == [bare.format(**fields)]
     assert found(f'set {assignment}). next') == [closer_and_mark.format(**fields)]
+    assert found(f'(set {assignment}.) next') == [mark_and_closer.format(**fields)]
     assert found(f'set {assignment}. next') == [mark.format(**fields)]
 
 
