@@ -158,6 +158,9 @@ def test_the_markdown_table_is_a_function_of_the_document() -> None:
     assert '| rules |' in page
     assert '## rules' in page
     assert 'docs/benchmark.md' in page
+    measured = run.render_measured(document)
+    assert measured.startswith('# Benchmark run\n')
+    assert measured.partition('\n- Platform: ')[2] == page.partition('\n- Platform: ')[2] != ''
 
 
 def test_every_heading_of_the_markdown_table_is_unique() -> None:
@@ -185,6 +188,55 @@ def test_the_command_runs_a_configuration_and_prints_its_scores(tmp_path: Path) 
     assert '## rules' in out
     assert 'ms per case' in out
     assert list(tmp_path.iterdir()) == []
+
+
+STORED_SOURCE = 'This page is rendered from `results.json`'
+MEASURED_SOURCE = 'The counts below were measured by this run'
+
+
+def test_the_printed_tables_name_this_run_as_their_source(tmp_path: Path) -> None:
+    code, out, _ = call(['run', '--config', 'rules', '--size', '20'], tmp_path)
+    assert code == 0
+    assert '## rules' in out
+    assert MEASURED_SOURCE in out
+    assert STORED_SOURCE not in out
+    assert f'- Generated cases: seed {SEED}, 20 cases' in out
+
+
+def test_a_check_that_finds_a_difference_prints_the_measured_tables_as_measured(tmp_path: Path) -> None:
+    assert call(['run', '--config', 'rules', '--size', '20', '--write'], tmp_path)[0] == 0
+    document = json.loads((tmp_path / 'results.json').read_text(encoding='utf-8'))
+    document['configurations']['rules'][0]['caught'] += 1
+    (tmp_path / 'results.json').write_text(run.dump(document), encoding='utf-8')
+
+    code, out, _ = call(['run', '--config', 'rules', '--size', '20', '--check'], tmp_path)
+
+    assert code == 1
+    assert 'The counts differ from results.json:' in out
+    assert MEASURED_SOURCE in out
+    assert STORED_SOURCE not in out
+
+
+def test_write_keeps_the_source_of_the_stored_page_off_the_printed_one(tmp_path: Path) -> None:
+    code, out, _ = call(['run', '--config', 'rules', '--size', '20', '--write'], tmp_path)
+    assert code == 0
+    assert STORED_SOURCE in (tmp_path / 'results.md').read_text(encoding='utf-8')
+    assert MEASURED_SOURCE not in (tmp_path / 'results.md').read_text(encoding='utf-8')
+    assert MEASURED_SOURCE in out
+    assert STORED_SOURCE not in out
+
+
+def test_the_tables_of_a_labeled_file_do_not_call_its_cases_generated(tmp_path: Path) -> None:
+    good = {'id': 'a', 'language': 'en', 'category': 'mine', 'text': 'nothing to see', 'secrets': []}
+    path = write_lines(tmp_path / 'cases.jsonl', [json.dumps(good)])
+
+    code, out, _ = call(['run', '--config', 'rules', '--cases', str(path)], tmp_path)
+
+    assert code == 0
+    assert '| mine |' in out
+    assert '- Cases: 1 case from a labeled file' in out
+    assert 'Generated cases' not in out
+    assert MEASURED_SOURCE in out
 
 
 def test_the_module_runs_from_the_repository_root() -> None:

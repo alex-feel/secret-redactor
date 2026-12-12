@@ -93,7 +93,7 @@ Keep `--python 3.14`: `.python-version` names the lowest supported version, and 
 
 ## Running the benchmark
 
-`python -m benchmark run` runs configurations over the generated cases, scores them and prints the tables. Run it from the repository root. A model configuration reads the model files from `--model-dir`, so fetch them there first; the examples on this page use `models/pii-large`:
+`python -m benchmark run` runs configurations over the generated cases, scores them and prints the tables of the counts it measured, under a heading that names the run as their source; only `--write` stores them. Run it from the repository root. A model configuration reads the model files from `--model-dir`, so fetch them there first; the examples on this page use `models/pii-large`:
 
 ```shell
 uv run python -m secret_redactor fetch-model models/pii-large

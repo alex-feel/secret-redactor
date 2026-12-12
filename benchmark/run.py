@@ -2,9 +2,10 @@
 
 `python -m benchmark run --config NAME` generates the cases from `--seed` and `--size`, or reads a
 labeled JSON Lines file named by `--cases`, runs each named configuration over them and prints the
-scores and the time taken. For each case the runner redacts the text once, takes the findings as the
-predicted spans, and redacts the redacted text again to see whether a second pass changes it. Besides
-the metrics of `benchmark.score` it counts, for the negative cases, how many each stage flagged.
+time taken and the tables of the counts, under a heading that names the run as their source. For
+each case the runner redacts the text once, takes the findings as the predicted spans, and redacts
+the redacted text again to see whether a second pass changes it. Besides the metrics of
+`benchmark.score` it counts, for the negative cases, how many each stage flagged.
 
 `--write` stores the counts of the configurations run in `results.json` next to this module, keeping
 the other configurations stored there, and renders `results.md` from that file. `--check` compares
@@ -300,28 +301,22 @@ def _language(item: tuple[str, object]) -> tuple[int, str]:
     return (LANGUAGES.index(language) if language in LANGUAGES else len(LANGUAGES), language)
 
 
-def render(results: Document) -> str:
-    """Render the results table of a results document as Markdown.
+def _cases(count: int) -> str:
+    return f'{count} case' if count == 1 else f'{count} cases'
 
-    Args:
-        results: The document.
 
-    Returns:
-        The page: the settings, the totals of every configuration, then each configuration by category,
-        by language and by the stages that flagged negative cases.
-    """
+def _page(title: str, source: str, results: Document) -> str:
     if results['seed'] is None:
-        source = f'{results["size"]} cases from a labeled file'
+        cases = f'- Cases: {_cases(results["size"])} from a labeled file'
     else:
-        source = f'seed {results["seed"]}, {results["size"]} cases'
+        cases = f'- Generated cases: seed {results["seed"]}, {_cases(results["size"])}'
     lines = [
-        '# Benchmark results',
+        f'# {title}',
         '',
-        'This page is rendered from `results.json` by `python -m benchmark run --write`. '
-        'The metrics are defined in [the benchmark documentation](../docs/benchmark.md).',
+        source,
         '',
         f'- Platform: {results["platform"]}, {results["python"]}',
-        f'- Generated cases: {source}',
+        cases,
         f'- Caught fraction: {results["caught_fraction"]}',
         '',
         '## Totals',
@@ -333,6 +328,39 @@ def render(results: Document) -> str:
     for name, groups in results['configurations'].items():
         lines.extend(_configuration(name, groups))
     return '\n'.join(lines[:-1]) + '\n'
+
+
+def render(results: Document) -> str:
+    """Render the stored results table, `results.md`, from a results document as Markdown.
+
+    Args:
+        results: The document, as `results.json` holds it.
+
+    Returns:
+        The page: where it comes from, the settings, the totals of every configuration, then each
+        configuration by category, by language and by the stages that flagged negative cases.
+    """
+    source = (
+        'This page is rendered from `results.json` by `python -m benchmark run --write`. '
+        'The metrics are defined in [the benchmark documentation](../docs/benchmark.md).'
+    )
+    return _page('Benchmark results', source, results)
+
+
+def render_measured(results: Document) -> str:
+    """Render the tables of a run's own measurements as Markdown, as the command prints them.
+
+    Args:
+        results: The document of the configurations the run measured.
+
+    Returns:
+        The tables of `render`, under a heading that names the run as the source of the counts.
+    """
+    source = (
+        'The counts below were measured by this run; only `--write` stores them in `results.json`. '
+        'The metrics are defined in `docs/benchmark.md`.'
+    )
+    return _page('Benchmark run', source, results)
 
 
 def _field(record: Mapping[str, object], name: str) -> object:
@@ -476,10 +504,10 @@ def _run(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
         with configs.open_redactor(name, arguments.model_dir, labels) as redactor:
             measurements[name] = measurement = measure(redactor, cases)
         per_case = 1000 * measurement.seconds / max(len(cases), 1)
-        print(f'{name}: {len(cases)} cases in {measurement.seconds:.1f} s, {per_case:.1f} ms per case', file=out)
+        print(f'{name}: {_cases(len(cases))} in {measurement.seconds:.1f} s, {per_case:.1f} ms per case', file=out)
     seed = arguments.seed if arguments.cases is None else None
     measured = document(measurements, seed=seed, size=len(cases))
-    print(render(measured), file=out)
+    print(render_measured(measured), file=out)
     if arguments.write:
         merged = merge(stored, measured)
         _write(results_dir / 'results.json', dump(merged))
