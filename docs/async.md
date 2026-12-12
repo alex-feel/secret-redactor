@@ -29,4 +29,4 @@ async with asyncio.timeout(5):
     clean = await redactor.aredact(text)
 ```
 
-When the timeout expires or the task is cancelled, the awaited call raises `CancelledError`, which `asyncio.timeout` turns into `TimeoutError`. A thread cannot be interrupted, so the worker finishes the computation it is running and its result is thrown away. No partial text is ever returned.
+When the timeout expires, `asyncio.timeout` cancels the awaited call and raises `TimeoutError` as the block exits. When something else cancels your task, the awaited call raises `CancelledError`, which passes through `asyncio.timeout` unchanged, so an `except TimeoutError` does not catch it. In both cases a thread cannot be interrupted, so the worker finishes the computation it is running and its result is thrown away. No partial text is ever returned.
