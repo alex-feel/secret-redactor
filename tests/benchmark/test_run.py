@@ -212,6 +212,48 @@ def test_write_then_check_reproduces_and_a_changed_count_fails(tmp_path: Path) -
     assert ' caught: results.json ' in out
 
 
+def test_write_keeps_the_other_stored_configurations(tmp_path: Path) -> None:
+    argv = ['run', '--config', 'rules', '--size', '20', '--write']
+    assert call(argv, tmp_path)[0] == 0
+    stored = json.loads((tmp_path / 'results.json').read_text(encoding='utf-8'))
+    kept = [{**group, 'caught': group['caught'] + 7} for group in stored['configurations']['rules']]
+    stored['configurations']['model'] = kept
+    (tmp_path / 'results.json').write_text(run.dump(stored), encoding='utf-8')
+
+    code, out, err = call(argv, tmp_path)
+
+    assert (code, err) == (0, '')
+    assert 'wrote results.json and results.md' in out
+    merged = json.loads((tmp_path / 'results.json').read_text(encoding='utf-8'))
+    assert list(merged['configurations']) == ['rules', 'model']
+    assert merged['configurations']['model'] == kept
+    assert merged['configurations']['rules'] == stored['configurations']['rules']
+    page = (tmp_path / 'results.md').read_text(encoding='utf-8')
+    assert page == run.render(merged)
+    assert '## model' in page
+    assert '## rules' in page
+
+
+@pytest.mark.parametrize(
+    ('field', 'value'),
+    [('platform', 'Other machine'), ('python', 'CPython 3.99'), ('seed', 7), ('size', 21)],
+)
+def test_write_refuses_counts_measured_under_another_setting(tmp_path: Path, field: str, value: object) -> None:
+    argv = ['run', '--config', 'rules', '--size', '20', '--write']
+    assert call(argv, tmp_path)[0] == 0
+    stored = json.loads((tmp_path / 'results.json').read_text(encoding='utf-8'))
+    assert stored[field] != value
+    (tmp_path / 'results.json').write_text(run.dump({**stored, field: value}), encoding='utf-8')
+    files = {name: (tmp_path / name).read_bytes() for name in ('results.json', 'results.md')}
+
+    code, out, err = call(argv, tmp_path)
+
+    assert code == 2
+    assert err.startswith(f'error: results.json holds {field} {value!r}')
+    assert 'wrote results.json' not in out
+    assert {name: (tmp_path / name).read_bytes() for name in files} == files
+
+
 class SecretModel:
     """A transformers model stage that reports every occurrence of the test secret."""
 
