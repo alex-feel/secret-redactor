@@ -82,8 +82,9 @@ class NamingWords:
     of several words, such as the form `access token` or the connector `set to`, only where its
     words stand one space apart: `access  token`, with two spaces or a tab, does not match. A setting
     name is read by its components instead (`secret_name_kind`): a form of two words matches two
-    adjacent components, so the form `api key` makes `API_KEY`, `api-key` and `apiKey` name an API
-    key, while a form of three or more words matches no setting name. A form names exactly one
+    adjacent components, and a form whose second word is `key` only at the end of the name, so the
+    form `api key` makes `API_KEY`, `api-key` and `apiKey` name an API key and leaves `API_KEY_ID`,
+    while a form of three or more words matches no setting name. A form names exactly one
     kind, and so does an identifier word.
 
     Attributes:
