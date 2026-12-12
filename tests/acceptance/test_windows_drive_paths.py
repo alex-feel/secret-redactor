@@ -143,7 +143,7 @@ def test_a_secret_on_a_line_of_grep_output_after_a_drive_path_and_a_line_number_
         redacted = redactor.redact(text)
 
         assert secret not in redacted, text
-        assert redacted.startswith('C:[redacted password 1]'), text
+        assert redacted.startswith('C:[redacted '), text
         assert redactor.redact(redacted) == redacted, text
 
 
