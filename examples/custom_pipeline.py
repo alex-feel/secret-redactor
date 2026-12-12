@@ -55,4 +55,6 @@ def redact_with_two_models(text: str, base_dir: str, second_dir: str) -> str:
 
 
 if __name__ == '__main__':
-    sys.stdout.write(redact_with_two_models(sys.stdin.read(), 'models/pii-large', 'models/second-model'))
+    # Read and write UTF-8 bytes, so the stream encoding of the locale never changes the text.
+    text = sys.stdin.buffer.read().decode('utf-8')
+    sys.stdout.buffer.write(redact_with_two_models(text, 'models/pii-large', 'models/second-model').encode('utf-8'))

@@ -149,7 +149,9 @@ def redact_with_two_models(text: str, base_dir: str, second_dir: str) -> str:
 
 
 if __name__ == '__main__':
-    sys.stdout.write(redact_with_two_models(sys.stdin.read(), 'models/pii-large', 'models/second-model'))
+    # Read and write UTF-8 bytes, so the stream encoding of the locale never changes the text.
+    text = sys.stdin.buffer.read().decode('utf-8')
+    sys.stdout.buffer.write(redact_with_two_models(text, 'models/pii-large', 'models/second-model').encode('utf-8'))
 ```
 
 What each step does:
@@ -163,7 +165,7 @@ The second model is a `TransformersTokenClassifier`, which needs the `transforme
 
 The `with` statement closes both model stages when the function returns. A redactor leaves open every stage you pass to it, so the stages you build are yours to close. The function loads both models on every call so that it stands on its own; a service builds the stages and the redactor once and shares them across calls.
 
-To run the example as a script, fetch the default model into `models/pii-large`, save the second model into `models/second-model`, and pass a text on standard input. The script reads the whole input, every line of it, and writes the redacted text to standard output:
+To run the example as a script, fetch the default model into `models/pii-large`, save the second model into `models/second-model`, and pass a text on standard input. The script reads the whole input, every line of it, as UTF-8 and writes the redacted text to standard output as UTF-8, whatever encoding the locale gives the console, so a Russian text redirected from a file on Windows reads as written:
 
 ```text
 python -m secret_redactor fetch-model models/pii-large
