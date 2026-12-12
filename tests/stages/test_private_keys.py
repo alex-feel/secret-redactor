@@ -143,6 +143,20 @@ def test_an_unterminated_block_with_headers_covers_its_headers_and_body(label: s
     assert found(f'{block}\nthat is all') == [block]
 
 
+@pytest.mark.parametrize('label', ['PGP PRIVATE KEY BLOCK', 'RSA PRIVATE KEY'])
+def test_an_unterminated_block_with_a_blank_line_and_no_headers_covers_its_body(label: str) -> None:
+    block = '\n'.join([begin(label), '', *body_lines(18, count=6), '=QUJD'])
+    assert found(f'{block}\nthat is all') == [block]
+
+
+@pytest.mark.parametrize(
+    'tail', ['', '\n', '\nthat is all I have', '\n\nQUJDREVGR0g=', '\n\n\nQUJDREVGR0g=', '\nNote: the rest\nQUJDREVGR0g=']
+)
+def test_an_unterminated_block_skips_one_blank_line_only_before_a_body(tail: str) -> None:
+    marker = begin('PGP PRIVATE KEY BLOCK')
+    assert found(f'{marker}\n{tail}') == [marker]
+
+
 def test_headers_without_a_blank_line_end_the_block_after_the_headers() -> None:
     head = '\n'.join([begin('RSA PRIVATE KEY'), 'Proc-Type: 4,ENCRYPTED'])
     assert found(f'{head}\nQUJDREVGR0g=\nSElKS0xNTk8=') == [head]
