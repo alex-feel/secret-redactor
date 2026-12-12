@@ -135,7 +135,7 @@ def test_merging_keeps_other_configurations_and_refuses_another_setting() -> Non
     assert run.merge(None, new) == new
     earlier = run.merge({**base, 'configurations': {'model': [1]}}, new)
     assert list(earlier['configurations']) == ['rules', 'model']
-    for field in ('seed', 'size', 'platform', 'python'):
+    for field in ('seed', 'size', 'caught_fraction', 'platform', 'python'):
         with pytest.raises(configs.UsageError, match=field):
             run.merge(base, {**new, field: 'other'})
 
@@ -236,7 +236,7 @@ def test_write_keeps_the_other_stored_configurations(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ('field', 'value'),
-    [('platform', 'Other machine'), ('python', 'CPython 3.99'), ('seed', 7), ('size', 21)],
+    [('platform', 'Other machine'), ('python', 'CPython 3.99'), ('seed', 7), ('size', 21), ('caught_fraction', 0.9)],
 )
 def test_write_refuses_counts_measured_under_another_setting(tmp_path: Path, field: str, value: object) -> None:
     argv = ['run', '--config', 'rules', '--size', '20', '--write']

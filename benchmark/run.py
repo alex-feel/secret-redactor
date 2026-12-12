@@ -54,7 +54,7 @@ CATEGORY_ORDER = CATEGORIES
 """The order of the categories in the results; categories of an external file follow, sorted."""
 
 SETTINGS = ('seed', 'size', 'caught_fraction', 'platform', 'python')
-"""The fields of a results document that two documents must share to be merged or compared."""
+"""The fields of a results document that two documents must share to be merged."""
 
 type Document = dict[str, Any]
 """A results document, as `results.json` holds it."""
