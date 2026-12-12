@@ -194,8 +194,9 @@ def split_assignment(text: str, start: int, end: int) -> tuple[Interval, Interva
     separator; `:=` counts as one separator. A piece that opens a token with one or two dashes, a
     name and a glued `=`, a command-line option such as `--password=...` or `-Dpassword=...`
     (`OPTION_DASHES`), is split at that `=`, and its name leaves the dashes out, so the option reads
-    as `password=...`. Dashes after an opening bracket, after a separator or after any other
-    character that ends no token leave the piece unsplit, as before.
+    as `password=...`. A piece whose dashes do not open a token, as the one after the bracket of
+    `(--password=...)` or after the first `=` of `x=--password=...`, opens with no name and is not
+    split.
 
     Args:
         text: The text holding the piece.

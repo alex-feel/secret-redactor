@@ -232,17 +232,34 @@ def test_entropy_reports_the_value_of_an_option_without_the_option(option: str) 
     assert [text[s.start : s.end] for s in Entropy().detect(text)] == [secret]
 
 
-def test_entropy_reports_an_option_value_after_a_bracket_with_the_option_as_before() -> None:
+def test_entropy_reports_an_option_after_a_bracket_whole_without_the_bracket() -> None:
     secret = value(40)
     text = f'tool (--opt={secret}) run'
 
     assert [text[s.start : s.end] for s in Entropy().detect(text)] == [f'--opt={secret}']
 
 
+def test_entropy_scores_an_added_diff_line_whole_and_a_removed_one_as_an_option() -> None:
+    secret = value(40)
+    added = f'+API_TOKEN={secret}'
+    removed = f'-API_TOKEN={secret}'
+
+    assert [added[s.start : s.end] for s in Entropy().detect(added)] == [added]
+    assert [removed[s.start : s.end] for s in Entropy().detect(removed)] == [secret]
+
+
 def test_password_shapes_tests_the_value_of_an_option_alone() -> None:
     text = 'tool --password=Xy7!pw12 run'
 
     assert [text[s.start : s.end] for s in PasswordShapes().detect(text)] == ['Xy7!pw12']
+
+
+def test_password_shapes_tests_an_added_diff_line_whole_and_a_removed_one_as_an_option() -> None:
+    added = '+DB_PASSWORD=Xy7!pw12'
+    removed = '-DB_PASSWORD=Xy7!pw12'
+
+    assert [added[s.start : s.end] for s in PasswordShapes().detect(added)] == [added]
+    assert [removed[s.start : s.end] for s in PasswordShapes().detect(removed)] == ['Xy7!pw12']
 
 
 def test_the_candidate_value_of_an_option_keeps_the_semicolon_that_ends_its_token() -> None:
@@ -255,7 +272,7 @@ def test_the_candidate_value_of_an_option_keeps_the_semicolon_that_ends_its_toke
     assert [entropy_text[s.start : s.end] for s in Entropy().detect(entropy_text)] == [f'{long};']
 
 
-def test_password_shapes_no_longer_counts_the_equals_sign_of_an_option() -> None:
+def test_password_shapes_does_not_count_the_equals_sign_of_an_option() -> None:
     assert PasswordShapes().detect('tool --level=Abcdefg1 run') == []
 
 
@@ -268,6 +285,8 @@ def test_password_shapes_no_longer_counts_the_equals_sign_of_an_option() -> None
         ('(--password=V1xQ9z)', ['--password=V1xQ9z)']),
         ('x=--y=z', ['x', '--y=z']),
         ('---password=V1xQ9z', ['---password=V1xQ9z']),
+        ('-DB_PASSWORD=V1xQ9z', ['DB_PASSWORD', 'V1xQ9z']),
+        ('+DB_PASSWORD=V1xQ9z', ['+DB_PASSWORD=V1xQ9z']),
     ],
 )
 def test_widening_components_split_an_option_at_its_equals_sign(text: str, expected: list[str]) -> None:
@@ -294,3 +313,14 @@ def test_widen_grows_a_finding_to_the_option_value_and_never_takes_the_option_na
     redacted = Redactor([widen(_Part(secret[4:]))]).redact(text)
 
     assert redacted == 'mysqldump --user=app --password=[redacted password 1] orders'
+
+
+def test_widen_grows_a_finding_on_an_added_diff_line_to_the_whole_line_and_keeps_the_name_of_a_removed_one() -> None:
+    old = value(16)
+    new = value(16, SEED + 1)
+
+    removed = Redactor([widen(_Part(old[4:]))]).redact(f'-DB_PASSWORD={old}')
+    added = Redactor([widen(_Part(new[4:]))]).redact(f'+DB_PASSWORD={new}')
+
+    assert removed == '-DB_PASSWORD=[redacted password 1]'
+    assert added == '[redacted password 1]'
