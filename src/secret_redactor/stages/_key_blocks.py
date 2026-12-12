@@ -60,6 +60,8 @@ def _unterminated_end(text: str, marker_end: int) -> int:
     The block runs through the base64 body lines after its BEGIN line. A body glued straight onto the
     BEGIN line counts. Armor header lines followed by one blank line may stand before the body, as in
     OpenPGP armor and encrypted PEM; the block then covers the headers even when no body follows.
+    With no header line, one blank line may stand before the body, as in the OpenPGP armor GnuPG
+    writes; a second blank line, or a line that is no body, ends the block at its BEGIN line.
     """
     rest = _GLUED_BODY.match(text, marker_end)
     if rest is None:
@@ -74,9 +76,9 @@ def _unterminated_end(text: str, marker_end: int) -> int:
         while line is not None and _HEADER_LINE.fullmatch(line[2]):
             stop = line[1]
             line = lines.take()
-        if stop > marker_end:
-            if line is None or line[2]:
-                return stop
+        if stop > marker_end and (line is None or line[2]):
+            return stop
+        if line is not None and not line[2]:
             line = lines.take()
     while line is not None and _BASE64_LINE.fullmatch(line[2]):
         stop = line[1]
@@ -101,8 +103,9 @@ def find_blocks(text: str) -> list[Interval]:
 
     Each BEGIN line whose label ends in `PRIVATE KEY` or `PRIVATE KEY BLOCK` pairs with the next END
     line of the same label, and the block runs from one to the other, armor lines included. A BEGIN
-    line with no such END line covers through the base64 body lines that follow it, so a key pasted
-    without its last line is still a block.
+    line with no such END line covers through the base64 body lines that follow it, past armor header
+    lines or one blank line before them (`_unterminated_end`), so a key pasted without its last line
+    is still a block.
 
     Args:
         text: The text.

@@ -21,7 +21,8 @@ class PrivateKeys:
     Every BEGIN line whose label ends in `PRIVATE KEY` or `PRIVATE KEY BLOCK` pairs with the next END
     line of the same label, and the block from one to the other, armor lines included, is one
     finding. A BEGIN line with no such END line covers through the base64 body lines that follow it,
-    so a key pasted without its last line is still found. Placeholders of the configured form, and
+    past armor header lines or one blank line before them, so a key pasted without its last line is
+    still found. Placeholders of the configured form, and
     the tokens they border, are cut out of a block, each piece without the whitespace, quotes and
     backticks the cut leaves at its edges, and a block whose BEGIN line stands in a token that a
     placeholder borders is not reported. The blocks are the ones the shared text scan reads as one

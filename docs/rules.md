@@ -164,7 +164,7 @@ The table, generated from the data:
 
 ## PrivateKeys
 
-Stage name `private-keys`, kind `private key`. It finds PEM, OpenSSH and OpenPGP key blocks whose label ends in `PRIVATE KEY` or `PRIVATE KEY BLOCK`. A block from its BEGIN line to the next END line of the same label is one finding, armor lines included. A BEGIN line with no matching END line covers the base64 body lines after it, so a key pasted without its last line is still masked; armor header lines such as `Proc-Type:` and the blank line after them belong to the block. A placeholder inside a block is cut out of it. The stage has no settings besides `placeholder`.
+Stage name `private-keys`, kind `private key`. It finds PEM, OpenSSH and OpenPGP key blocks whose label ends in `PRIVATE KEY` or `PRIVATE KEY BLOCK`. A block from its BEGIN line to the next END line of the same label is one finding, armor lines included. A BEGIN line with no matching END line covers the base64 body lines after it, so a key pasted without its last line is still masked; armor header lines such as `Proc-Type:` and the blank line after them belong to the block, and so does one blank line right after the BEGIN line when no header line stands there, as in the OpenPGP armor GnuPG writes. A placeholder inside a block is cut out of it. The stage has no settings besides `placeholder`.
 
 ## UrlCredentials
 
