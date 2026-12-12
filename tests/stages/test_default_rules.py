@@ -1,5 +1,6 @@
 """Tests of the default rule list and of the patterns every rule stage compiles."""
 
+import pkgutil
 import random
 import re
 from types import ModuleType
@@ -9,47 +10,74 @@ import pytest
 from benchmark import synth
 from secret_redactor import PlaceholderFormat
 from secret_redactor import Redactor
+from secret_redactor import stages
+from secret_redactor._types import KIND_GRAMMAR
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import _anchors
 from secret_redactor.stages import _candidates
 from secret_redactor.stages import _closed_tokens
 from secret_redactor.stages import _connection
+from secret_redactor.stages import _default_rules
 from secret_redactor.stages import _harmless
 from secret_redactor.stages import _inert
 from secret_redactor.stages import _key_blocks
+from secret_redactor.stages import _marks
 from secret_redactor.stages import _naming_values
+from secret_redactor.stages import _naming_words
+from secret_redactor.stages import _paths
 from secret_redactor.stages import _positions
 from secret_redactor.stages import _setting_names
 from secret_redactor.stages import _text
+from secret_redactor.stages import _token_shapes_data
 from secret_redactor.stages import _urls
+from secret_redactor.stages import allowlist
 from secret_redactor.stages import auth_headers
 from secret_redactor.stages import default_rules
 from secret_redactor.stages import entropy
 from secret_redactor.stages import key_values
+from secret_redactor.stages import keywords
+from secret_redactor.stages import newmean
+from secret_redactor.stages import password_shapes
+from secret_redactor.stages import private_keys
+from secret_redactor.stages import token_shapes
 from secret_redactor.stages import url_credentials
 from tests.stages.pattern_lint import lint_violations
 
-RULE_MODULES = (
+STAGE_MODULES = (
     _anchors,
     _candidates,
     _closed_tokens,
     _connection,
+    _default_rules,
     _harmless,
     _inert,
     _key_blocks,
+    _marks,
     _naming_values,
+    _naming_words,
+    _paths,
     _positions,
     _setting_names,
     _text,
+    _token_shapes_data,
     _urls,
+    allowlist,
     auth_headers,
     entropy,
     key_values,
+    keywords,
+    newmean,
+    password_shapes,
+    private_keys,
+    token_shapes,
     url_credentials,
 )
-"""The modules of the rule stages and of the readers they share whose patterns run over the text.
+"""Every module of `secret_redactor.stages` that the core install imports, whose patterns the shape lint reads.
 
-The allowlist lints its own patterns, and the token-shape table has a lint of its own."""
+A test walks the package, so a new module fails until it is listed here or in `EXTRA_MODULES`."""
+
+EXTRA_MODULES = ('_token_classification', 'onnx', 'transformers')
+"""The modules that only the `onnx` and `transformers` extras can import; they compile no pattern."""
 
 
 RULE_NAMES = ('private-keys', 'token-shapes', 'url-credentials', 'auth-headers', 'key-values', 'keywords', 'entropy')
@@ -157,16 +185,28 @@ def test_the_semicolon_that_closes_a_connection_string_stays_whatever_the_passwo
     assert redactor.redact(f'{prefix}{value};') == f'{prefix}[redacted password 1];'
 
 
-@pytest.mark.parametrize('module', RULE_MODULES, ids=lambda module: module.__name__)
+@pytest.mark.parametrize('module', STAGE_MODULES, ids=lambda module: module.__name__)
 def test_every_rule_pattern_passes_the_shape_lint(module: ModuleType) -> None:
+    """Every module-level pattern passes, except the kind grammar, which checks a kind word and never reads the text."""
     patterns = [value for value in vars(module).values() if isinstance(value, re.Pattern)]
 
     for pattern in patterns:
-        assert lint_violations(pattern.pattern) == [], pattern.pattern
+        if pattern.pattern != KIND_GRAMMAR:
+            assert lint_violations(pattern.pattern) == [], pattern.pattern
+
+
+def test_every_module_of_the_stages_package_is_linted_or_needs_an_extra() -> None:
+    names = {info.name for info in pkgutil.iter_modules(stages.__path__)}
+    linted = {module.__name__.rpartition('.')[2] for module in STAGE_MODULES}
+
+    assert {'_paths', 'entropy', 'onnx'} <= names
+    assert linted.isdisjoint(EXTRA_MODULES)
+    assert names == linted | set(EXTRA_MODULES)
 
 
 def test_the_rule_module_patterns_are_seen_by_the_lint() -> None:
     assert lint_violations('(?:a+)+') != []
+    assert _paths._OUTSIDE_POSIX_PATH in vars(_paths).values()
     assert _naming_values._PAIR_USER.pattern in {
         value.pattern for value in vars(_naming_values).values() if isinstance(value, re.Pattern)
     }
