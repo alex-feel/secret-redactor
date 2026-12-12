@@ -10,6 +10,7 @@ import secret_redactor
 from secret_redactor import _manifest
 from secret_redactor.__main__ import main
 from secret_redactor.errors import FetchError
+from tests.model_server import STALL_CEILING
 from tests.model_server import make_files
 from tests.model_server import serve
 from tests.model_server import use_server
@@ -56,10 +57,16 @@ def test_download_timeout_bounds_each_wait_not_the_whole_download(
     with serve(files) as server:
         use_server(monkeypatch, server, files)
         server.stalled.add('tokenizer.json')
+        stalled_url = f'{server.url}tokenizer.json'
 
-        with pytest.raises(FetchError, match=r'tokenizer\.json'):
+        started = time.monotonic()
+        with pytest.raises(FetchError, match=r'^tokenizer\.json: .* sent no data for 0\.2 seconds$'):
             secret_redactor.fetch_model(tmp_path / 'stalled-by-function', timeout=0.2)
+        assert time.monotonic() - started < STALL_CEILING
+        started = time.monotonic()
         assert main(['fetch-model', str(tmp_path / 'stalled-by-command'), '--timeout', '0.2']) == 1
+        assert time.monotonic() - started < STALL_CEILING
+        assert f'error: tokenizer.json: {stalled_url} sent no data for 0.2 seconds' in capsys.readouterr().err.splitlines()
         assert sorted(tmp_path.rglob('*.part')) == []
         assert not list(tmp_path.rglob('tokenizer.json'))
 
@@ -74,7 +81,6 @@ def test_download_timeout_bounds_each_wait_not_the_whole_download(
     assert elapsed > 2 * 0.5
     for directory in ('paced-by-function', 'paced-by-command'):
         assert {path: (tmp_path / directory / path).read_bytes() for path in PATHS} == files
-    assert 'error: tokenizer.json: ' in capsys.readouterr().err
 
 
 def test_manifest_matches_package_pins() -> None:
