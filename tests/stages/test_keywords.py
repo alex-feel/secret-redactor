@@ -134,6 +134,18 @@ def test_one_trailing_sentence_mark_of_an_unquoted_token_is_stripped() -> None:
     assert found(f'the password is {VALUE}), see') == [(f'{VALUE})', Kind.PASSWORD)]
 
 
+def test_a_trailing_mark_stays_when_the_token_without_it_is_shorter_than_min_length() -> None:
+    rng = random.Random(37)
+    alphabet = synth.ALNUM + '!#&*+@^~'
+    short = synth.make_password(rng, 7, alphabet=alphabet)
+    exact = synth.make_password(rng, 8, alphabet=alphabet)
+    assert found(f'the password is {short}. next') == [(f'{short}.', Kind.PASSWORD)]
+    assert found(f'the password is {exact}. next') == [(exact, Kind.PASSWORD)]
+    assert found(f'the password is {short[:6]}. next') == []
+    assert found('the password ${NAME}, is unset') == [('${NAME},', Kind.PASSWORD)]
+    assert found('the password ${NAMES}, is unset') == []
+
+
 @pytest.mark.parametrize('text', ['(the password is {}). next', '(creds admin:{}). next', '(login admin / {}). next'])
 def test_a_closer_before_a_sentence_mark_goes_into_the_finding(text: str) -> None:
     assert found(text.format(VALUE)) == [(f'{VALUE})', Kind.PASSWORD)]
