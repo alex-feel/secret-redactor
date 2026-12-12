@@ -41,7 +41,10 @@ class PasswordShapes:
     that holds `](` with no link around it and no URL is tested whole when none of its pieces is a
     finding.
     The tested form leaves out a leading `[` or `(` that is punctuation and one trailing sentence
-    mark or unbalanced closer, each unless that makes it shorter than `min_length` (`scored_form`).
+    mark or unbalanced closer before whitespace or the end of the text, each unless that makes it
+    shorter than `min_length` (`scored_form`). So a password in brackets loses both brackets only
+    when its closer stands before whitespace or the end of the text; before a sentence mark or a
+    closing quote or backtick the closer is reported with it.
 
     A form is a password when it has at least `min_length` characters, all printable ASCII, holds at
     least one lowercase letter, one uppercase letter, one digit and one punctuation mark other than

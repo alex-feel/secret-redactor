@@ -191,6 +191,20 @@ def test_a_leading_bracket_that_is_punctuation_is_left_out() -> None:
     assert found('it is [aD3fg!hij], then') == ['aD3fg!hij]']
 
 
+@pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
+@pytest.mark.parametrize('quote', TOKEN_DELIMITERS)
+def test_a_bracketed_password_keeps_its_closer_where_the_sentence_punctuation_is_not_set_aside(
+    opener: str, closer: str, quote: str
+) -> None:
+    password = passwords(1)[0]
+    bracketed = f'{opener}{password}{closer}'
+    assert found(f'use {bracketed} now') == [password]
+    assert found(f'use {bracketed}') == [password]
+    assert found(f'use {bracketed}. now') == [f'{password}{closer}']
+    assert found(f'use {quote}{bracketed}{quote} now') == [f'{password}{closer}']
+    assert found(f'use {quote}{bracketed}.{quote} now') == [f'{bracketed}.']
+
+
 def test_a_punctuation_bracket_comes_back_when_the_form_would_be_too_short() -> None:
     assert found('it is (aD3fghi) then') == ['(aD3fghi)']
 
