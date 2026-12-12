@@ -40,7 +40,7 @@ MARKS = ('.', ',', ';', '!', '?', ')')
 MIN_BITS_PER_CHAR = 4.0
 """The default entropy threshold of the `Entropy` stage, which the documented definition uses."""
 
-_NAME_LIKE_START = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?::=|[=:])')
+_NAME_LIKE_START = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?::=|[=:])|--?[A-Za-z_][A-Za-z0-9_.-]*=')
 
 
 def bits_per_char(value: str) -> float:
@@ -52,8 +52,9 @@ def reads_as_assignment(secret: str) -> bool:
     """Tell whether a generated secret reads as an assignment by the documented definition.
 
     Returns:
-        Whether it opens with a name-like start and `=`, `:` or `:=`, and its text after them is too
-        short or too regular to be random.
+        Whether it opens with a name-like start and `=`, `:` or `:=`, or with one or two dashes, a
+        name-like start and `=`, as a command-line option does, and its text after them is too short
+        or too regular to be random.
     """
     start = _NAME_LIKE_START.match(secret)
     return start is not None and bits_per_char(secret[start.end() :]) < MIN_BITS_PER_CHAR
@@ -63,23 +64,43 @@ def covered(redactor: Redactor, text: str) -> set[int]:
     return {offset for finding in redactor.find(text) for offset in range(finding.start, finding.end)}
 
 
+def judge_draw(redactor: Redactor, secret: str, mark: str) -> bool:
+    """Assert what the documented definition promises for a secret followed by a punctuation mark.
+
+    A secret that reads as an assignment is left unflagged, and every other secret is covered in full.
+
+    Returns:
+        Whether the secret reads as an assignment.
+    """
+    text = f'the new value is {secret}{mark} keep it safe'
+    start = len('the new value is ')
+    offsets = set(range(start, start + len(secret)))
+    found = covered(redactor, text)
+    if reads_as_assignment(secret):
+        assert not offsets & found, secret
+        return True
+    assert offsets <= found, secret
+    return False
+
+
 def test_32_char_secret_followed_by_punctuation_is_caught() -> None:
     rng = random.Random(SEED)
     redactor = Redactor(default_rules())
-    assignments = 0
-    for index in range(DRAWS):
-        secret = synth.make_password(rng, 32)
-        text = f'the new value is {secret}{MARKS[index % len(MARKS)]} keep it safe'
-        start = len('the new value is ')
-        offsets = set(range(start, start + 32))
-        found = covered(redactor, text)
-        if reads_as_assignment(secret):
-            assignments += 1
-            assert not offsets & found, secret
-        else:
-            assert offsets <= found, secret
+    assignments = sum(judge_draw(redactor, synth.make_password(rng, 32), MARKS[index % len(MARKS)]) for index in range(DRAWS))
 
     assert assignments <= DRAWS // 100, assignments
+
+
+@pytest.mark.parametrize('dashes', ['-', '--'])
+def test_a_32_char_secret_that_opens_like_an_option_is_judged_as_an_assignment(dashes: str) -> None:
+    rng = random.Random(SEED)
+    redactor = Redactor(default_rules())
+    name = f'{dashes}k='
+    regular = name + synth.random_string(rng, 'ab', 32 - len(name))
+    random_tail = name + synth.random_string(rng, synth.ALNUM + '!#%*+^~', 32 - len(name))
+
+    assert judge_draw(redactor, regular, '.')
+    assert not judge_draw(redactor, random_tail, '.')
 
 
 def unquoted_value(password: str) -> str:
