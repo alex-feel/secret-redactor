@@ -89,3 +89,71 @@ def test_a_second_pass_over_texts_with_drive_paths_changes_nothing() -> None:
         once = redactor.redact(text)
 
         assert redactor.redact(once) == once, text
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        '   at App.Auth.Login(String password) in C:\\src\\App\\Auth.cs:line 57',
+        f'   at App.Auth.Login(String password) {russian.IN} C:\\src\\App\\Auth.cs:{russian.LINE} 57',
+        'the token check fails at C:\\src\\app\\auth.js:57',
+        'the token check fails at C:\\src\\app\\auth.js:57:12',
+        'the token check fails at verify (C:\\src\\app\\auth.js:57:12)',
+        'invalid api key in D:\\proj\\config\\loader.py:120, see the log',
+        'the key lookup crashes at D:\\proj\\cache.py:88:5.',
+        'the token check fails at C:\\src\\app\\auth.js:57).',
+    ],
+)
+def test_a_windows_path_that_a_line_reference_follows_after_a_naming_word_stays_as_written(text: str) -> None:
+    redaction = Redactor(default_rules()).redact_with_findings(text)
+
+    assert redaction.findings == ()
+    assert redaction.text == text
+
+
+def test_a_stack_trace_with_windows_frames_after_a_naming_word_stays_as_written() -> None:
+    text = (
+        'System.UnauthorizedAccessException: invalid password\n'
+        '   at App.Auth.Login(String password) in C:\\src\\App\\Auth.cs:line 57\n'
+        '   at App.Program.Main(String[] args) in C:\\src\\App\\Program.cs:line 12'
+    )
+
+    assert Redactor(default_rules()).redact(text) == text
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'the token check fails at C:\\src\\app\\auth.js',
+        'the token check fails at /srv/app/auth.js:57',
+        'the token check fails at /srv/app/auth.js:57:12',
+    ],
+)
+def test_a_path_with_no_line_reference_and_a_posix_path_with_one_keep_their_reading(text: str) -> None:
+    assert Redactor(default_rules()).redact(text) == text
+
+
+def test_a_secret_on_a_line_of_grep_output_after_a_drive_path_and_a_line_number_is_still_replaced() -> None:
+    rng = random.Random(SEED)
+    redactor = Redactor(default_rules())
+    for _ in range(20):
+        secret = synth.make_password(rng, rng.randint(12, 20))
+        text = f'C:\\app\\app.conf:{rng.randint(1, 400)}:password={secret}'
+
+        redacted = redactor.redact(text)
+
+        assert secret not in redacted, text
+        assert redactor.redact(redacted) == redacted, text
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('the token check fails at C:\\x:y9Z:k2Q', '\\x:y9Z:k2Q'),
+        ('DB_PASSWORD=C:\\x\\y.cs:57', 'C:\\x\\y.cs:57'),
+    ],
+)
+def test_a_colon_that_is_no_line_reference_and_an_assigned_path_with_one_keep_their_reading(text: str, value: str) -> None:
+    redaction = Redactor(default_rules()).redact_with_findings(text)
+
+    assert [text[f.start : f.end] for f in redaction.findings] == [value]

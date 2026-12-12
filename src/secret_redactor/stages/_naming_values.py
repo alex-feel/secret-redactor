@@ -18,6 +18,7 @@ from secret_redactor._intervals import Interval
 from secret_redactor._types import Kind
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._paths import is_drive_path_before_line_reference
 from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._positions import assigned_value
 from secret_redactor.stages._positions import glued_name
@@ -111,19 +112,25 @@ def _is_no_value(text: str, start: int, end: int) -> bool:
 
 
 def _is_path_value(view: TextView, start: int) -> bool:
-    """Tell whether the value from an offset is a path as a whole (`is_path`), read without its sentence tail.
+    """Tell whether the value from an offset is a path as a whole, read without its sentence tail.
 
     The value runs to the shared value end and is read without the punctuation a sentence puts
     after it, one unbalanced closer and one sentence mark in either order, before whitespace or the
     end of the text (`strip_trailing_marks`), as in `C:\\Users\\me\\db.txt,` and
     `(C:\\secrets\\db.txt).` before a space. A value that a closing quote or backtick ends keeps
-    that punctuation and is judged with it.
+    that punctuation and is judged with it. A path is a path by `is_path`, or a Windows drive path
+    that one line reference ends (`is_drive_path_before_line_reference`), as a stack frame prints
+    it in `C:\\src\\App\\Auth.cs:line 57`, `C:\\src\\app\\auth.js:57` and
+    `(C:\\src\\app\\auth.js:57:12)`: the drive colon of such a value splits nothing, while a `:`
+    after the drive colon that starts no line reference ending the value, as in
+    `C:\\app\\app.conf:12:password=...`, makes it no path.
 
     Returns:
         Whether the value without that tail is a path.
     """
     text = view.text
-    return is_path(text, start, strip_trailing_marks(text, start, view.value_end(start)))
+    end = strip_trailing_marks(text, start, view.value_end(start))
+    return is_path(text, start, end) or is_drive_path_before_line_reference(text, start, end)
 
 
 def _is_drive_colon(view: TextView, at: int) -> bool:
@@ -133,7 +140,8 @@ def _is_drive_colon(view: TextView, at: int) -> bool:
         Whether one letter that starts its token, at the start of the text or after whitespace, a
         quote or a backtick, with only openers and emphasis marks before it in the token, as in
         `(C:\\secrets\\db.txt)`, stands before the `:`, and the value from that letter is a path as
-        a whole (`_is_path_value`).
+        a whole or a drive path that one line reference ends (`_is_path_value`), as in
+        `C:\\src\\App\\Auth.cs:line 57`.
     """
     text = view.text
     start = at - 1
@@ -193,6 +201,10 @@ class NamingValues:
     its drive colon never splits it into a user and a password. A path keeps this reading inside
     brackets and before the punctuation a sentence puts after it at the end of a token that
     whitespace or the end of the text follows (`_is_path_value`), as in `(C:\\secrets\\db.txt).`.
+    A Windows drive path that one line reference ends, as a stack frame prints it in
+    `C:\\src\\App\\Auth.cs:line 57` or `C:\\src\\app\\auth.js:57:12`, keeps it too
+    (`is_drive_path_before_line_reference`), in both readings of a drive colon: after a separator
+    and after a pair word.
 
     Attributes:
         naming_words: The naming words, pair words and connector words.
@@ -288,7 +300,8 @@ class NamingValues:
 
         A separator or quote inside a URL, a Markdown link target or a stand-in that spans tokens
         (`TextView.stand_in_end`) counts for nothing, nor does the drive colon of a Windows path
-        that is a value as a whole (`_is_drive_colon`), and a value after a
+        that is a value as a whole or that one line reference ends (`_is_drive_colon`), and a
+        value after a
         separator takes the connection-string value end when the name of the assignment, the word
         glued to the separator (`glued_name`), is a connection-string parameter (`assigned_value`):
         after `access token`, that word is `token`, never the naming phrase as a whole.
