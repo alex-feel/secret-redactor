@@ -263,12 +263,15 @@ def widen(step: Step) -> Combined:
 
     A component that only borders a finding, across a separator such as `:`, `=` or `@`, is not
     taken, so `:p4ss` in `admin:p4ss` stays `:p4ss`. A token is a run of characters other than
-    whitespace, backticks and quotes. A URL splits into its
-    parts, Markdown link syntax into label and target, and an assignment into name and value, so a
-    finding grows to the whole value it covers part of and never swallows the name the value belongs
-    to. A value that is a token of its own, as in `NAME: VALUE`, splits again when it opens with a
-    name and `=`, so a finding after that inner `=` grows to the part after it only. A placeholder
-    ends every token, so a finding never grows into one.
+    whitespace, backticks and quotes. A URL splits into its parts, Markdown link syntax into label
+    and target, and an assignment into name and value, so a finding grows to the whole value it
+    covers part of and never swallows the name the value belongs to. A command-line option at the
+    start of a token, as `--password=VALUE` or `-Dpassword=VALUE`, splits into its name and value at
+    the `=`, its dashes in neither, so a finding on the value never grows over the option. A token
+    splits at the first `=` of an assignment only, so in `--from-literal=password=VALUE` the value is
+    `password=VALUE`. A value that is a token of its own, as in `NAME: VALUE`, splits again when it
+    opens with a name and `=`, so a finding after that inner `=` grows to the part after it only. A
+    placeholder ends every token, so a finding never grows into one.
 
     Args:
         step: The step whose findings grow.

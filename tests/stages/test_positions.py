@@ -465,6 +465,7 @@ def test_nothing_anchors_on_a_placeholder_that_ends_like_a_name(tail: str) -> No
         ),
         ('A=1\nB="two words"\nC=', [('A', '1'), ('B', 'two words')]),
         ('a=b=c', [('a', 'b=c'), ('b', 'c')]),
+        ('--password=Xy7!pw', [('password', 'Xy7!pw')]),
         ('DATABASE_URL=postgres://app:pw@example.com/db', [('DATABASE_URL', 'postgres://app:pw@example.com/db')]),
     ],
 )
@@ -480,7 +481,8 @@ def test_assignment_forms(text: str, expected: list[tuple[str, str]]) -> None:
         'NAME == value',
         'NAME = ',
         'password:Xy7!pw',
-        '--password=Xy7!pw',
+        '---password=Xy7!pw',
+        '--password: Xy7!pw',
         '9name=value',
         'https://example.com/?a=b&c=d#e=f',
         'NAME= value',

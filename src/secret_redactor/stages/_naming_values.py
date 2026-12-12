@@ -308,7 +308,8 @@ class NamingValues:
         value after a
         separator takes the connection-string value end when the name of the assignment, the word
         glued to the separator (`glued_name`), is a connection-string parameter (`assigned_value`):
-        after `access token`, that word is `token`, never the naming phrase as a whole. The shape
+        after `access token`, that word is `token`, never the naming phrase as a whole, and after
+        `--password` it is `password`, the name of an option, which no connection string holds. The shape
         test reads a value after a separator as written, an opening bracket included, so the path
         of `token: (/etc/app/token.txt).` is no path and is read.
         """

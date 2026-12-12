@@ -69,6 +69,7 @@ from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._paths import password_name_before_path
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._text import follows_option_dashes
 from secret_redactor.stages._text import split_assignment
 from secret_redactor.stages._text import trailing_mark_end
 from secret_redactor.stages._urls import find_url
@@ -237,10 +238,13 @@ def _pieces(text: str, start: int, end: int, links: dict[int, int]) -> tuple[lis
 def _candidate(text: str, start: int, end: int) -> Candidate:
     """Read a piece as a candidate, with its value when it opens with an assignment.
 
+    A piece that opens a token with the dashes of a command-line option, as `--password=` and
+    `-Dpassword=` do, opens with the assignment of the name after the dashes (`split_assignment`).
     A connection-string password parameter, as `password=` is in the libpq form or alone, ends its
     value where a connection-string value ends: the `;` that closes the string is no part of the
     value or of the piece. A `pwd=` or `password=` whose value is a path, as the working directory of
-    an `env` dump is, is no such parameter (`password_name_before_path`). A value that holds nothing
+    an `env` dump is, is no such parameter (`password_name_before_path`), and neither is the name of
+    an option, `--password=` (`follows_option_dashes`). A value that holds nothing
     but `=` signs, not counting the punctuation a sentence puts after it (one unbalanced closer and
     one sentence mark, in either order, before whitespace or the end of the text,
     `strip_trailing_marks`), is empty, as the value of `NAME=`, `Pwd=;`, the padded encoding
@@ -256,7 +260,7 @@ def _candidate(text: str, start: int, end: int) -> Candidate:
         return Candidate((start, end), None)
     value_start, value_end = split[1]
     parameter = PASSWORD_PARAMETER.match(text, split[0][0], value_start)
-    if parameter is not None:
+    if parameter is not None and not follows_option_dashes(text, split[0][0]):
         closed_end = closing_semicolon_end(text, value_start, value_end)
         if not password_name_before_path(text, parameter.span(), (value_start, closed_end)):
             value_end = closed_end
