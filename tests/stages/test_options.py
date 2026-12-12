@@ -171,7 +171,7 @@ def test_keywords_and_key_values_end_an_option_password_where_any_other_assignme
 
 
 @pytest.mark.parametrize('secret', ['u(P&Z9=g7J', 'F$&znb=LH3P-'])
-def test_an_option_password_is_no_connection_string_parameter(secret: str) -> None:
+def test_an_option_password_takes_the_shared_value_end_and_not_the_connection_string_one(secret: str) -> None:
     text = f'mysql --password={secret} app'
 
     assert [text[s.start : s.end] for s in KeyValues().detect(text)] == [secret]

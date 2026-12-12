@@ -13,6 +13,7 @@ from benchmark import synth
 from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Kind
+from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages._positions import CREDENTIAL_HEADERS
 from secret_redactor.stages._positions import CREDENTIAL_PARAMETERS
 from secret_redactor.stages._positions import Assignment
@@ -242,6 +243,74 @@ def test_connection_string_with_spaces_around_the_equals_sign_is_no_position() -
     assert found('Password = Xy7!pw') == []
 
 
+# Command-line options named password or pwd
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('mysql -u admin --password=root app', 'root'),
+        ('tool -password=abc run', 'abc'),
+        ('tool --pwd=abc run', 'abc'),
+        ('tool -pwd=abc run', 'abc'),
+        ('tool --PASSWORD=Root1 run', 'Root1'),
+        ('tool --Pwd=x run', 'x'),
+        ('mysql --password="a b" app', 'a b'),
+        ("mysql --password='a;b' app", 'a;b'),
+        ('mysql --password=ab; echo done', 'ab;'),
+        ('mysql --password=ab;Name=cd app', 'ab;Name=cd'),
+        ('mysql --password=a&name=b app', 'a&name=b'),
+        ('mysql --password=a,ssl=b app', 'a,ssl=b'),
+        ('run "--password=abc" now', 'abc'),
+        ('run `--password=abc` now', 'abc'),
+        ('mysql --password=/x1!y2 app', '/x1!y2'),
+    ],
+)
+def test_an_option_named_password_or_pwd_is_a_password_position(text: str, value: str) -> None:
+    assert found(text) == [(value, Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
+
+
+def test_an_option_password_anchors_at_its_dashes() -> None:
+    text = 'mysql --password=root app'
+    [position] = credential_positions(TextView(text))
+
+    assert position.anchors == (text.index('--'),)
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'mysql --password= app',
+        'mysql --password=/run/secrets/db app',
+        'tool --pwd=/srv/app run',
+        'tool --pwd=C:\\srv\\app run',
+        f'tool --password=/srv/{russian.DATA}/app run',
+        'tool --password-file=key.txt run',
+        'tool --pass=root run',
+        'tool --passwd=root run',
+        'tool --db-password=root run',
+        'tool --old_pwd=root run',
+        'java -Dpassword=root -jar app.jar',
+        'tool ---password=root run',
+        'tool (--password=root) run',
+        'tool [--password=root] run',
+        'tool foo--password=root run',
+        'tool a;--password=root run',
+        'tool --password: root run',
+        'tool --password = root run',
+        'tool --password := root run',
+        'tool --password root run',
+        'tool --pa\u017f\u017fword=root run',
+    ],
+)
+def test_no_other_option_and_no_path_after_an_option_is_a_password_position(text: str) -> None:
+    assert found(text) == []
+
+
+def test_a_password_parameter_after_an_option_name_with_a_space_keeps_the_connection_string_end() -> None:
+    assert found('tool --user password=ab; run') == [('ab', Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
+
+
 # curl user arguments
 
 
@@ -395,6 +464,22 @@ def test_a_placeholder_where_the_value_was_yields_no_position(text: str) -> None
     assert found(text) == []
 
 
+@pytest.mark.parametrize('tail', [' --password=', ' -pwd=', ' --pass'])
+def test_an_option_whose_dashes_or_name_a_placeholder_holds_is_no_position(tail: str) -> None:
+    form = PlaceholderFormat('<<{kind} {n}' + tail)
+    text = f'{form.render("token", 1)}word=abc run'
+
+    assert found(text, form) == []
+
+
+def test_an_option_password_in_a_token_a_placeholder_borders_is_found_but_not_reported() -> None:
+    text = f'tool --password=abc{PLACEHOLDER} run'
+    [position] = credential_positions(TextView(text))
+
+    assert text[position.start : position.end] == 'abc'
+    assert UrlCredentials().detect(text) == []
+
+
 def test_a_connection_password_name_glued_to_a_placeholder_still_gives_its_position() -> None:
     text = f'{PLACEHOLDER}password=Xy7!pw'
     [position] = credential_positions(TextView(text))
@@ -430,7 +515,16 @@ def test_components_never_enter_a_placeholder_of_a_tricky_form() -> None:
 
 @pytest.mark.parametrize(
     'tail',
-    [' Authorization: Bearer ', ' X-Api-Key: ', ' ;password=', ' NAME=', ' curl -u ', ' curl ', ' curl -u bob:'],
+    [
+        ' Authorization: Bearer ',
+        ' X-Api-Key: ',
+        ' ;password=',
+        ' --password=',
+        ' NAME=',
+        ' curl -u ',
+        ' curl ',
+        ' curl -u bob:',
+    ],
 )
 def test_nothing_anchors_on_a_placeholder_that_ends_like_a_name(tail: str) -> None:
     form = PlaceholderFormat('<<{kind} {n}' + tail)

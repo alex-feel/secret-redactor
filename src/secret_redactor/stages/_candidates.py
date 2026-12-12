@@ -243,8 +243,9 @@ def _candidate(text: str, start: int, end: int) -> Candidate:
     A connection-string password parameter, as `password=` is in the libpq form or alone, ends its
     value where a connection-string value ends: the `;` that closes the string is no part of the
     value or of the piece. A `pwd=` or `password=` whose value is a path, as the working directory of
-    an `env` dump is, is no such parameter (`password_name_before_path`), and neither is the name of
-    an option, `--password=` (`follows_option_dashes`). A value that holds nothing
+    an `env` dump is, is no such parameter (`password_name_before_path`), and for where its value
+    ends neither is the name of an option, `--password=` (`follows_option_dashes`), whose value takes
+    the shared value end. A value that holds nothing
     but `=` signs, not counting the punctuation a sentence puts after it (one unbalanced closer and
     one sentence mark, in either order, before whitespace or the end of the text,
     `strip_trailing_marks`), is empty, as the value of `NAME=`, `Pwd=;`, the padded encoding

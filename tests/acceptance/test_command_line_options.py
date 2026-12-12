@@ -2,7 +2,9 @@
 
 An option at the start of a token is the assignment of the name after its dashes, so the default rules
 read `--password=VALUE` as they read `password=VALUE`: the value is replaced and the option name stays.
-Every value is drawn at run time from a seeded maker.
+An option named `password` or `pwd` is a credential position, as the bare `password=` at the start of a
+token is, so its value is replaced whatever its length. Every value is drawn at run time from a seeded
+maker or is a short made-up string.
 """
 
 import random
@@ -189,6 +191,78 @@ def test_a_second_pass_over_a_command_line_changes_nothing(form: PlaceholderForm
     redactor = Redactor(default_rules(placeholder=form), placeholder=form)
 
     once = redactor.redact(template.format(**values()))
+
+    assert redactor.redact(once) == once
+
+
+PASSWORD_OPTION_LINES = [
+    ('mysql -u admin --password=root app', 'mysql -u admin --password=[redacted password 1] app'),
+    ('mysql --password=secret app', 'mysql --password=[redacted password 1] app'),
+    ('mysql --password={five} app', 'mysql --password=[redacted password 1] app'),
+    ('tool -password=abc run', 'tool -password=[redacted password 1] run'),
+    ('tool --pwd=abc run', 'tool --pwd=[redacted password 1] run'),
+    ('tool --PASSWORD=Root1 run', 'tool --PASSWORD=[redacted password 1] run'),
+    ('mysql --password="ab cd" app', 'mysql --password="[redacted password 1]" app'),
+    ('mysql --password={four}; echo done', 'mysql --password=[redacted password 1] echo done'),
+    ('mysql --password=ab&name=cd app', 'mysql --password=[redacted password 1] app'),
+]
+"""A command line with an option named `password` or `pwd`, and what the default rules make of it.
+
+Each value is shorter than `KeyValues` reads or has no shape of a secret, so only its position finds it.
+"""
+
+
+def short_values() -> dict[str, str]:
+    rng = random.Random(SEED + 1)
+    return {'five': mixed(rng, 5), 'four': mixed(rng, 4)}
+
+
+@pytest.mark.parametrize(('template', 'redacted'), PASSWORD_OPTION_LINES, ids=[line[0] for line in PASSWORD_OPTION_LINES])
+def test_the_value_of_an_option_named_password_or_pwd_is_replaced_whatever_its_length(template: str, redacted: str) -> None:
+    assert Redactor(default_rules()).redact(template.format(**short_values())) == redacted
+
+
+def test_a_password_found_after_an_option_is_replaced_wherever_it_repeats() -> None:
+    text = 'mysql -u root --password=root'
+
+    assert Redactor(default_rules()).redact(text) == 'mysql -u [redacted password 1] --password=[redacted password 1]'
+
+
+UNCHANGED_OPTION_LINES = [
+    'mysql --password= app',
+    'mysql --password=$DB_PASSWORD app',
+    'mysql --password=<password> app',
+    'mysql --password=changeme app',
+    'mysql --password=xxxxxxxx app',
+    'mysql --password=true app',
+    'mysql --password=/run/secrets/db app',
+    'tool --pwd=/srv/app run',
+    'tool --password-file=key.txt run',
+    'tool --pass=root run',
+    'tool --db-password=root run',
+    'java -Dpassword=root -jar app.jar',
+    'tool ---password=root run',
+    'tool (--password=root) run',
+    'tool --password: root run',
+]
+"""Command lines whose option named `password` or `pwd` holds no password, and options of other names with a short value.
+
+The values are empty, inert or paths; the other names stay named settings that `KeyValues` reads with
+its minimum length, and a dashed name in another form or place is no option.
+"""
+
+
+@pytest.mark.parametrize('text', UNCHANGED_OPTION_LINES)
+def test_an_option_without_a_password_and_an_option_of_another_name_stay_as_written(text: str) -> None:
+    assert Redactor(default_rules()).redact(text) == text
+
+
+@pytest.mark.parametrize('form', [DEFAULT_PLACEHOLDER, WORD_LIKE_PLACEHOLDER], ids=['default form', 'word-like form'])
+@pytest.mark.parametrize('template', [line[0] for line in PASSWORD_OPTION_LINES] + UNCHANGED_OPTION_LINES)
+def test_a_second_pass_over_a_password_option_changes_nothing(form: PlaceholderFormat, template: str) -> None:
+    redactor = Redactor(default_rules(placeholder=form), placeholder=form)
+
+    once = redactor.redact(template.format(**short_values()))
 
     assert redactor.redact(once) == once
 
