@@ -4,7 +4,8 @@ The inert data marks three of its forms as forms that may span tokens: a name in
 in `<your api key>`, and a template reference in double braces, as in `{{ secrets.token }}`, which
 may hold spaces, and a Python environment lookup, as in `os.environ['DB_PASSWORD']`, whose key may
 hold quotes. A value
-that opens with such a stand-in which closes on the same line runs to its closing bracket, in the
+that opens with such a stand-in which closes on the same line past the end of its token runs to
+its closing bracket, in the
 shared value end, in every credential position and in the candidate scan, so every rule tests the
 stand-in whole and finds it inert. Where a token ends, what `TextView.tokens` and `TextView.urls`
 hold and the components a finding widens to stay as they are.

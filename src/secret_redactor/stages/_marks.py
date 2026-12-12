@@ -18,8 +18,10 @@ part of the value, so a harmless shape is judged with it and a padded encoding w
 its quotes is not read as one.
 
 `strip_trailing_marks` recognizes the two-character tail where no reported span is decided: when
-`Entropy` judges the shape of a candidate, or the shape and the score of the value of an assignment,
-when the candidate scan tests whether the value of an assignment holds nothing but `=` signs, when
+`Entropy` judges the shape of a candidate, or the shape and the score of the value of an assignment
+when it decides whether to score the assignment whole (the first scoring of that value takes it as
+a scored form, which keeps the tail when leaving it out falls short of `min_length`), when the
+candidate scan tests whether the value of an assignment holds nothing but `=` signs, when
 the allowlist tests whether a token piece is a hex id, a digest, a uuid or a package file name as a
 whole, or whether an assigned value is a prefixed digest, and when `Keywords` tests whether the
 value after a naming word or a pair word is a path as a whole, which also decides whether a drive

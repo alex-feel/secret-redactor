@@ -288,6 +288,35 @@ def test_an_assignment_whose_value_passes_the_threshold_is_found_before_a_closer
     assert found(frame.format(assignment)) == [reported.format(assignment)]
 
 
+NEAR_MINIMUM_NAME = 'BUILD_CACHE_LAYOUT_MODE'
+"""A setting name that names no secret, so a passing whole assignment is reported with its name."""
+
+
+def near_minimum_value(length: int) -> str:
+    return synth.random_string(random.Random(20261212 + length), synth.ALNUM, length)
+
+
+@pytest.mark.parametrize(
+    ('length', 'bare', 'closer_and_mark', 'mark_and_closer', 'mark'),
+    [
+        (30, '{name}={value}', '{value}).', '{value}.)', '{name}={value}'),
+        (31, '{name}={value}', '{value})', '{value}.', '{value}.'),
+        (32, '{value}', '{value})', '{value}.', '{value}'),
+    ],
+)
+def test_a_value_just_short_of_the_minimum_length_is_scored_with_the_punctuation_that_lifts_it_to_the_minimum(
+    length: int, bare: str, closer_and_mark: str, mark_and_closer: str, mark: str
+) -> None:
+    value = near_minimum_value(length)
+    fields = {'name': NEAR_MINIMUM_NAME, 'value': value}
+    assignment = f'{NEAR_MINIMUM_NAME}={value}'
+
+    assert found(f'set {assignment} next') == [bare.format(**fields)]
+    assert found(f'set {assignment}). next') == [closer_and_mark.format(**fields)]
+    assert found(f'(set {assignment}.) next') == [mark_and_closer.format(**fields)]
+    assert found(f'set {assignment}. next') == [mark.format(**fields)]
+
+
 @pytest.mark.parametrize(('opener', 'closer'), [('(', ')'), ('[', ']')])
 def test_a_leading_opener_without_its_closer_belongs_to_the_value(opener: str, closer: str) -> None:
     for value in (opener + SECRET[:31], opener + SECRET, f'{opener}{SECRET[:20]}({SECRET[20:30]}'):

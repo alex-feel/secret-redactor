@@ -20,8 +20,11 @@ patterns = [
 # Regular expressions of the stand-ins that may span tokens, because they may hold a character that
 # ends a token: spaces in the two bracket forms, quotes in a Python environment lookup. They are
 # compared like the patterns above. A value that opens with one of these, whose closing bracket
-# stands later on the same line, is read to that closing bracket, across its spaces or quotes, by
-# every rule, and is then inert as a whole. The cost: a real value of several words written inside
+# stands later on the same line past the end of the token it opens, is read to that closing
+# bracket, across its spaces or quotes, by every rule, and is then inert as a whole. One that holds
+# no such character, as os.environ[NAME] with an unquoted key, is one token and is read like any
+# inert value of one token: punctuation glued after its closing bracket, such as a comma or a
+# closing parenthesis, stays part of the value, which is then no inert value. The cost: a real value of several words written inside
 # angle brackets or double braces is not reported as a value. What such a stand-in holds is still
 # found where it has a shape of its own, such as a provider token. Each pattern holds exactly one
 # group, around what stands between the brackets, so the rules know where the closing bracket
@@ -33,6 +36,7 @@ spaced_patterns = [
   # a template reference in double braces, such as {{ secrets.token }}
   '\{\{([^{}]*)\}\}',
   # a Python environment lookup, such as os.environ['DB_PASSWORD'] or os.environ[DB_PASSWORD]; its
-  # key holds no whitespace, so a value that runs into a space inside the brackets stays a value
+  # key holds no whitespace, so a value that runs into a space inside the brackets stays a value,
+  # and only a quoted key makes the lookup span tokens
   'os\.environ\[([^\[\]\s]*)\]',
 ]

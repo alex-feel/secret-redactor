@@ -23,7 +23,10 @@ class Keywords:
     a quoted or backticked value; a value after `:`, `=`, `—` or ` - `, optionally quoted; and the
     unquoted token right after the naming word, or right after a connector word that follows it, with
     one trailing sentence mark or unbalanced closer stripped before whitespace or the end of the
-    text. Words may stand between the naming word and a value of the first two forms, and such a
+    text, unless the token without it is shorter than `min_length`: then the character stays, so a
+    password one character short of `min_length` is found with the mark after it, and an inert
+    value of that length, as `${NAME},`, is a value with its mark. Words may stand between the
+    naming word and a value of the first two forms, and such a
     value shorter than `min_length` is no candidate. A token of the third form is a candidate
     only when it passes the shared value-shape test, because the word after a
     naming word is usually the next word of the sentence; only its part before `](` is judged, and

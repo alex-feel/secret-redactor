@@ -6,7 +6,9 @@ token: a name in angle brackets such as `<your api key>` and a template referenc
 such as `{{ secrets.token }}`, which may hold spaces, and a Python environment lookup such as
 `os.environ['DB_PASSWORD']`, whose key may hold quotes. `is_inert` tests a value against all of
 them; `find_stand_ins` finds the stand-ins of the forms that may span tokens, so the readers of a
-value can read such a stand-in whole before they test it.
+value can read such a stand-in whole before they test it. A match that holds no character that
+ends a token, as `os.environ[NAME]` with an unquoted key or `<password>`, is one token, and the
+readers take it as they take any value of one token (`TextView.stand_ins`).
 """
 
 import re
