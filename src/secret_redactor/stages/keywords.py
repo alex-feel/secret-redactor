@@ -30,8 +30,8 @@ class Keywords:
     value shorter than `min_length` is no candidate. A value after a separator takes the
     connection-string value end when the word glued to the separator, the assignment name, is a
     connection-string parameter; that word leaves out the dashes of a command-line option, so in
-    `--password=` it is `password`, and for where its value ends an option is no connection-string
-    parameter. A token of the third form is a candidate
+    `--password=` it is `password`, and an option is a connection-string parameter only as any
+    other name is, when a separator that starts the next parameter follows its value. A token of the third form is a candidate
     only when it passes the shared value-shape test, because the word after a
     naming word is usually the next word of the sentence; only its part before `](` is judged, and
     a word or a tracker key such as `OPS-1234` is no candidate, judged by its core without the

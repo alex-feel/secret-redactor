@@ -274,10 +274,10 @@ def _option_position(view: TextView, token_start: int) -> Iterator[CredentialPos
     `=` (`option_name_start`), so `--password=`, `-password=` and `--pwd=` are read as the bare
     `password=` at the start of a token is, while `--pass=`, `--db-password=` and `-Dpassword=` are
     no such option. Its value follows the shared value end (`TextView.value_at`), never the
-    connection-string one, so no `&` or `;` of a password ends it, and a value that is a path as a
-    whole is no password (`password_name_before_path`). No token starts inside a placeholder, and
-    no value is read from inside one, so an option whose dashes or name a placeholder holds gives
-    nothing.
+    connection-string one, so neither an `&` nor a `;` before a parameter name of one word ends a
+    password, and a value that is a path as a whole is no password (`password_name_before_path`).
+    No token starts inside a placeholder, and no value is read from inside one, so an option whose
+    dashes or name a placeholder holds gives nothing.
     """
     text = view.text
     name_start = option_name_start(text, token_start, len(text))
@@ -434,9 +434,10 @@ def assigned_value(view: TextView, name: Interval, start: int) -> Interval:
     value end gives, as after the first parameter, or when it is a connection-string password
     parameter (`password=`, `pwd=`), which the connection-string recognizer reads as one wherever it
     stands, alone or in the space-separated libpq form, though not after the dashes of a
-    command-line option: for where its value ends, `--password=` is no connection-string
-    parameter, and no `&` or `;` of a password ends its value (`follows_option_dashes`), as the
-    recognizer of an option password reads it too. A parameter's value then takes the
+    command-line option (`follows_option_dashes`): `--password=` is a parameter only as any other
+    name is, by a separator before it or one after its value that starts the next parameter, so no
+    `&` ends its value and a `;` that starts the next parameter does, while the recognizer of an
+    option password reads that value on to the shared value end. A parameter's value then takes the
     connection-string value end (`connection_value`), so every rule ends the value where that
     recognizer does. Only
     the character right before that word decides, never one before an earlier word of the phrase, so

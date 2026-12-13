@@ -18,6 +18,7 @@ from secret_redactor.stages import Entropy
 from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import PasswordShapes
+from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import default_rules
 from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._positions import glued_name
@@ -168,6 +169,17 @@ def test_keywords_and_key_values_end_an_option_password_where_any_other_assignme
 
     assert [text[s.start : s.end] for s in KeyValues().detect(text)] == [f'{secret};']
     assert [text[s.start : s.end] for s in Keywords().detect(text)] == [f'{secret};']
+
+
+def test_keywords_and_key_values_end_an_option_password_at_a_semicolon_that_starts_the_next_parameter() -> None:
+    """The name `password` after dashes makes no parameter, but a `;` and a name after the value do, as for any name."""
+    secret = value(12)
+    text = f'mysql --password={secret};cD=ef9 app'
+
+    assert [text[s.start : s.end] for s in KeyValues().detect(text)] == [secret]
+    assert [text[s.start : s.end] for s in Keywords().detect(text)] == [secret]
+    assert [text[s.start : s.end] for s in UrlCredentials().detect(text)] == [f'{secret};cD=ef9']
+    assert Redactor(default_rules()).redact(text) == 'mysql --password=[redacted password 1] app'
 
 
 @pytest.mark.parametrize('secret', ['u(P&Z9=g7J', 'F$&znb=LH3P-'])
