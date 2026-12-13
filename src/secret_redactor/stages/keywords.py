@@ -43,7 +43,9 @@ class Keywords:
     borders, and a naming word or pair word in such a token anchors nothing.
 
     After a pair word, such as `creds` or `login`, the password of `USER:PASSWORD` or
-    `USER / PASSWORD` is reported when it passes the value-shape test.
+    `USER / PASSWORD` is reported when it passes the value-shape test. A pair word that a `-` and
+    a character other than a blank follow, as in `login-service:0.0.1-SNAPSHOT`, is part of a
+    hyphenated name and reads no pair, so `login-admin:...` is not read either.
 
     The drive colon of a Windows drive path that is a value as a whole, or that one line reference
     ends as in the stack frame `C:\\src\\App\\Auth.cs:line 57`, is neither a separator nor the
