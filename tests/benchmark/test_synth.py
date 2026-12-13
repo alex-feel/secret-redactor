@@ -176,7 +176,9 @@ def test_link_targets_are_relative_and_end_in_a_long_anchor() -> None:
             assert re.fullmatch(r'[a-z]+(?:-[a-z]+){3,7}', anchor)
 
 
-FILE_NAME = re.compile(r'[a-z_]+[-_]\d+\.\d+\.\d+[-_.][\w.-]+|release-notes-\d+\.\d+\.\d+-rc\d\.md')
+FILE_NAME = re.compile(
+    r'[a-z]+-\d+\.\d+\.\d+-linux-x86_64\.tar\.gz|[a-z]+_\d+\.\d+\.\d+_amd64\.deb|release-notes-\d+\.\d+\.\d+-rc\d\.md'
+)
 BRANCH = re.compile(r'(?:feature|fix|bugfix|chore)/[a-z]+(?:-[a-z]+)+(?:-v\d)?|release/\d\.\d+')
 SOURCE_PATH = re.compile(r'[a-z]+(?:/[a-z]+){1,3}/[a-z]+_[a-z]+(?:_v\d)?(?:\.py|\.go|\.ts|_test\.go|\.spec\.ts)')
 
