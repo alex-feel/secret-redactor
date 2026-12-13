@@ -3,12 +3,13 @@
 The shell runs the command and puts its output where the value goes, as it puts a variable's content
 there for `${NAME}`, so the default rules read such a substitution to its closing parenthesis and
 find it inert in every credential position. What the command line holds is still read: a password
-of `curl -u`, a header value, a URL password and a named parameter inside the command are found, and
-`Entropy` and `PasswordShapes` still score its tokens. A naming word or a pair word inside the
-command marks nothing. A nested substitution, the arithmetic form `$((...))`, a `$(` that does not
+of `curl -u`, a header value, a URL password and a named parameter inside the command are found, a
+naming word or a pair word inside it marks the value after it, and `Entropy` and `PasswordShapes`
+still score its tokens. A nested substitution, the arithmetic form `$((...))`, a `$(` that does not
 close on its line and the backtick form keep their reading. The costs: a secret written as the whole
-content of a substitution in a credential position is not reported, and neither is a short one
-written after a naming word or a pair word inside the command.
+content of a substitution in a credential position is not reported, and a harmless word with the
+shape of a value after a naming word inside the command is replaced, as it is in the same command
+written without the substitution.
 """
 
 import random
@@ -38,13 +39,11 @@ def redacted(text: str) -> str:
 
 AS_WRITTEN = (
     'curl -X GET -H "Authorization: Bearer $(gcloud auth print-access-token)" https://example.com/v1/projects',
-    "TOKEN=$(kubectl get secret default-token -o jsonpath='{.data.token}' | base64 --decode)",
     'APISERVER=$(kubectl config view -o jsonpath="{.clusters[?(@.name==\\"$CLUSTER_NAME\\")].cluster.server}")',
     'PASSWORD=$(cat ~/.pw)',
     'TOKEN=$(gcloud auth print-access-token)',
     'token = $(gcloud auth print-access-token)',
     'password: $(pass show db/prod)',
-    'curl -H "X-Api-Key: $(vault kv get -field=key secret/app)" https://example.com/v1/x',
     'export DB_PASSWORD=$(cat /run/secrets/db_password)',
     'export GITHUB_TOKEN=$(gh auth token)',
     'curl -u admin:$(cat pass.txt) https://example.com/api',
@@ -167,21 +166,45 @@ def test_a_secret_written_as_the_whole_content_of_a_substitution_is_not_reported
 
 
 @pytest.mark.parametrize(
-    'template',
+    'command',
     [
-        'OUT=$(docker login -u ci --password {v} registry.example.com)',
-        'OUT=$(echo the password {v})',
-        'OUT=$(echo creds ci:{v})',
-        'OUT=$(echo <your user> password {v})',
+        'docker login -u ci --password {v} registry.example.com',
+        'echo the password {v}',
+        'echo creds admin:{v}',
+        'echo <your user> password {v}',
     ],
 )
-def test_a_value_only_a_naming_word_marks_inside_the_command_is_found_only_by_its_score(template: str) -> None:
-    short = generated_value()
-    long = generated_value(34)
+@pytest.mark.parametrize('length', [18, 34])
+def test_a_value_after_a_naming_word_or_a_pair_word_inside_the_command_is_found(command: str, length: int) -> None:
+    value = generated_value(length)
+    text = f'OUT=$({command.format(v=value)})'
+    redactor = Redactor(default_rules())
 
-    assert reported(template.removeprefix('OUT=$(').removesuffix(')').format(v=short)) == [short]
-    assert reported(template.format(v=short)) == []
-    assert reported(template.format(v=long)) == [long]
+    assert reported(command.format(v=value)) == [value]
+    assert reported(text) == [value]
+    assert redactor.redact(redactor.redact(text)) == redactor.redact(text)
+
+
+@pytest.mark.parametrize(
+    'command',
+    [
+        'vault kv get -field=key secret/app',
+        "kubectl get secret default-token -o jsonpath='{.data.token}' | base64 --decode",
+        'docker login -u ci --password {v} registry.example.com',
+        'curl -s -u admin:{v} https://auth.example.com/token',
+    ],
+)
+def test_a_command_inside_a_substitution_is_read_as_the_same_command_alone(command: str) -> None:
+    alone = command.replace('{v}', generated_value())
+
+    assert redacted(f'X=$({alone})') == f'X=$({redacted(alone)})'
+
+
+def test_a_harmless_word_after_a_naming_word_inside_the_command_is_replaced_as_without_the_substitution() -> None:
+    text = 'curl -H "X-Api-Key: $(vault kv get -field=key secret/app)" https://example.com/v1/x'
+
+    assert redacted('vault kv get -field=key secret/app') == 'vault kv get -field=key [redacted secret 1]'
+    assert redacted(text) == 'curl -H "X-Api-Key: $(vault kv get -field=key [redacted secret 1])" https://example.com/v1/x'
 
 
 @pytest.mark.model
@@ -221,6 +244,10 @@ def test_a_second_pass_under_the_rules_changes_nothing() -> None:
         *AS_WRITTEN,
         f'TOKEN=$(curl -s -u admin:{value} https://auth.example.com/token)',
         f'X=$(echo {generated_value(34)})',
+        f'OUT=$(docker login -u ci --password {value} registry.example.com)',
+        f'X=$(echo the password {value})',
+        f'X=$(echo creds admin:{value})',
+        'curl -H "X-Api-Key: $(vault kv get -field=key secret/app)" https://example.com/v1/x',
         'export TOKEN=$(echo $(cat f))',
         'export TOKEN=$((1+2))',
         'export PASSWORD=$(cat /run/secrets/pw',

@@ -522,7 +522,9 @@ def detected(stage: ValueStage, text: str) -> list[str]:
         (Entropy(), 'see <Ab1 [redacted token 1] x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5 here>'),
         (Entropy(), 'API_KEY=${{ x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5 }}'),
         (PasswordShapes(), 'see ${{ aB3$kL9xQ2 here }}'),
-        (Keywords(), 'X=$(echo the password Xy7pQ2wR9zLm)'),
+        (Keywords(), 'X=$(echo the password <your password here>)'),
+        (Keywords(), 'X=$(echo <the password Xy7pQ2wR9zLm here>)'),
+        (Keywords(), 'X=$(echo the password is {{ vault: Xy7pQ2wR9zLm }})'),
         (Entropy(), 'X=$(x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5 arg)'),
         (PasswordShapes(), 'X=$(aB3$kL9xQ2 arg)'),
         (Entropy(), 'echo $(cat f)x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5'),
@@ -547,6 +549,29 @@ def test_the_tokens_inside_a_command_substitution_after_its_first_are_still_scor
     stage: ValueStage, text: str, expected: list[str]
 ) -> None:
     assert detected(stage, text) == expected
+
+
+@pytest.mark.parametrize(
+    'command',
+    [
+        'docker login -u ci --password Xy7pQ2wR9zLm registry.example.com',
+        'echo the password Xy7pQ2wR9zLm',
+        'echo the password is Xy7pQ2wR9zLm',
+        'echo creds admin:Xy7pQ2wR9zLm',
+        'echo login: admin / Xy7pQ2wR9zLm',
+    ],
+)
+def test_keywords_reads_a_naming_word_or_a_pair_word_inside_a_command_substitution_as_in_the_command_alone(
+    command: str,
+) -> None:
+    assert detected(Keywords(), command) == ['Xy7pQ2wR9zLm']
+    assert detected(Keywords(), f'X=$({command})') == ['Xy7pQ2wR9zLm']
+
+
+def test_a_quote_inside_a_later_command_substitution_counts_for_nothing_after_a_naming_word_inside_one() -> None:
+    assert detected(Keywords(), 'X=$(echo the password) $(cat "Xy7pQ2wR9zLm")') == []
+    assert detected(Keywords(), 'X=$(echo the password x) $(cat "Xy7pQ2wR9zLm")') == []
+    assert detected(Keywords(), 'X=$(echo the password "Xy7pQ2wR9zLm")') == ['Xy7pQ2wR9zLm']
 
 
 # the allowlist

@@ -27,17 +27,16 @@ patterns = [
 # bracket, such as a comma or a closing parenthesis, stays part of the value, which is then no
 # inert value. The cost: a real value of several words written inside angle brackets or double
 # braces is not reported as a value, and neither is one written as the whole content of a command
-# substitution, and a short one written after a naming word inside the command, which marks
-# nothing there. What such a stand-in holds is still found where it has a shape of its own, such
-# as a provider token, and the words of a command after its first are still scored as anywhere
-# else.
+# substitution. What such a stand-in holds is still found where it has a shape of its own, such
+# as a provider token.
 # Each pattern holds exactly one group, around what stands between the brackets, so the rules know
 # where the closing bracket starts and keep a value read inside off it. The forms are of two
 # kinds. The tokens inside a form in spaced_patterns give no candidate to Entropy and
-# PasswordShapes, and the allowlist leaves such a form unmarked as one value when it is assigned
-# whole. The tokens of a form in substitution_patterns after its first give candidates up to the
-# closing bracket, the allowlist judges what it holds part by part, and a finding that widen grows
-# inside it stops before the closing bracket. A form of the first kind inside a command substitution
+# PasswordShapes, no word inside it is a naming word or a pair word, and the allowlist leaves such
+# a form unmarked as one value when it is assigned whole. A form in substitution_patterns is read
+# inside as any other text: its tokens after its first give candidates up to the closing bracket,
+# a naming word or a pair word inside it marks the value after it, the allowlist judges what it
+# holds part by part, and a finding that widen grows inside it stops before the closing bracket. A form of the first kind inside a command substitution
 # is a stand-in of its own there, as it is outside one.
 spaced_patterns = [
   # a name in angle brackets, such as <password> or <your api key>; punctuation other than the
