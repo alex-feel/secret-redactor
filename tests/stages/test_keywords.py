@@ -419,8 +419,8 @@ def test_a_colon_after_the_drive_colon_that_is_no_line_reference_keeps_the_drive
     assert [found_value for found_value, _ in found(text)] == [value]
 
 
-def test_a_secret_after_a_drive_path_and_a_line_number_in_grep_output_is_still_found() -> None:
-    assert found(f'C:\\app\\app.conf:12:password={VALUE}') != []
+def test_a_naming_word_after_a_drive_path_and_a_line_number_in_grep_output_reads_its_own_value() -> None:
+    assert found(f'C:\\app\\app.conf:12:password={VALUE}') == [(VALUE, Kind.PASSWORD)]
     assert found(f'C:\\app\\app.conf:12:password: {VALUE}') == [(VALUE, Kind.PASSWORD)]
 
 
