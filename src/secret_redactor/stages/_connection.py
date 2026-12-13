@@ -2,7 +2,7 @@
 
 People paste connection strings in the forms the database and cloud vendors document: parameters
 separated by `;` (ADO, ODBC, Npgsql, MySQL, the storage-account and Service Bus forms), by `,` after
-a `host:port` (the Redis client form) or by spaces (libpq). A parameter name may hold spaces, as in
+a host (the Redis client form) or by spaces (libpq). A parameter name may hold spaces, as in
 `Data Source` or `User ID`, and a parameter value may be a URL. These functions find where one
 parameter ends and the next starts, so every rule reads the same value and never runs across a
 parameter boundary.
@@ -15,6 +15,7 @@ Every function reads plain text and returns offsets into it; none depends on the
 
 import re
 import tomllib
+from collections.abc import Iterable
 from collections.abc import Mapping
 from importlib.resources import files
 
@@ -37,13 +38,21 @@ __all__ = [
 ]
 
 
-def _load_documented_names() -> frozenset[str]:
+def _load_clients() -> dict[str, frozenset[str]]:
     source = (files('secret_redactor') / 'data' / 'connection_parameters.toml').read_text(encoding='utf-8')
     clients = tomllib.loads(source)['clients']
-    return frozenset(str(name).casefold() for client in clients.values() for name in client['names'])
+    return {key: frozenset(str(name).casefold() for name in client['names']) for key, client in clients.items()}
 
 
-_DOCUMENTED = _load_documented_names()
+def _any_of(names: Iterable[str]) -> str:
+    """Return a pattern that matches any of the names, the longest first."""
+    return '|'.join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+
+
+_CLIENTS = _load_clients()
+_DOCUMENTED = frozenset[str]().union(*_CLIENTS.values())
+_REDIS_NAME = f'(?i:{_any_of(_CLIENTS["stackexchange-redis"])})='
+"""A configuration option name that StackExchange.Redis documents, in any case, and its `=`."""
 
 _NAME = r'[A-Za-z_][A-Za-z0-9_.-]*='
 """A parameter name and its `=`."""
@@ -56,12 +65,8 @@ _LATER_WORD = f'[A-Z]{_WORD}'
 _MOST_WORDS = 4
 """The most words a parameter name the data does not list may hold."""
 _DOCUMENTED_WORDS = tuple(tuple(name.split(' ')) for name in sorted(_DOCUMENTED) if ' ' in name)
-_DOCUMENTED_SPACED = '|'.join(
-    re.escape(name) for name in sorted((name for name in _DOCUMENTED if ' ' in name), key=len, reverse=True)
-)
-_DOCUMENTED_NAME = re.compile(
-    '(?i:' + '|'.join(re.escape(name) for name in sorted(_DOCUMENTED, key=len, reverse=True)) + ')=', re.ASCII
-)
+_DOCUMENTED_SPACED = _any_of(name for name in _DOCUMENTED if ' ' in name)
+_DOCUMENTED_NAME = re.compile(f'(?i:{_any_of(_DOCUMENTED)})=', re.ASCII)
 """A documented parameter name, in any case, and its `=`."""
 _SPACED_NAME = f'(?:(?i:{_DOCUMENTED_SPACED})|{_FIRST_WORD}(?: {_LATER_WORD}(?: {_LATER_WORD}(?: {_LATER_WORD})?)?)?)='
 """A parameter name and its `=`: one word, a documented name of several words in any case, or up to four
@@ -99,8 +104,21 @@ _LATER_WORD_PATTERN = re.compile(_LATER_WORD, re.ASCII)
 _MOST_SPACED_WORDS = max(_MOST_WORDS, *(len(words) for words in _DOCUMENTED_WORDS))
 _NAME_STRETCH = re.compile(f'(?:{_WORD_CHARACTER}| )*', re.ASCII)
 """The characters of the words of a parameter name and the spaces between them."""
-_HOST_LIST = re.compile(f'(?<![^\\s`"\'=])[A-Za-z0-9][A-Za-z0-9.:,-]*:[0-9]+(?=,{_NAME})', re.ASCII)
-"""The `host:port` list that opens the Redis client form, at the start of a token or after `=`."""
+_PORTED_HOSTS = f'[A-Za-z0-9][A-Za-z0-9.:,-]*:[0-9]+(?=,{_NAME})'
+"""A `host:port` list before a `,` and any parameter name."""
+_PORTLESS_HOST = f'(?:[A-Za-z0-9][A-Za-z0-9-]*\\.[A-Za-z0-9.-]*[A-Za-z0-9]|localhost)(?=,{_REDIS_NAME})'
+"""A dotted host name or `localhost`, without a port, before a `,` and a StackExchange.Redis option name."""
+_HOST_LIST = re.compile(f'(?<![^\\s`"\'=])(?:{_PORTED_HOSTS}|{_PORTLESS_HOST})', re.ASCII)
+"""The host list that opens the Redis client form, at the start of a token or after `=`.
+
+It is a `host:port` list, or a host without a port, as in the form StackExchange.Redis documents,
+`contoso5.redis.cache.windows.net,ssl=true,password=...`. A host without a port opens the form only
+when it holds a dot or is `localhost` and the name after its `,` is a StackExchange.Redis option, so
+a `,` after a word, as in `tags=a,ssl=True` or `connect(host,ssl=True,...)`, starts no parameter. The
+costs: a host without a port and without a dot, as in `Redis=redis,password=...`, or one holding a
+`_`, opens no form, and a dotted value before such a name in other text, as in
+`timeout=1.5,password=...`, opens one.
+"""
 
 _COMMA_PARAMETER = re.compile(f',(?={_NAME})', re.ASCII)
 _HOST_AND_PORT = re.compile(r'(?:[\w.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?')
@@ -125,9 +143,11 @@ def parameter_boundaries(text: str) -> list[int]:
     """Find every `;`, `&` or `,` of a text that starts the next parameter.
 
     A `;` or `&` is a boundary where `PARAMETER_BOUNDARY` matches. A `,` is one only in the Redis
-    client form: after a `host:port` list that opens a token or follows `=`, as in
-    `cache.example.net:6380,password=...,ssl=True`, each `,` before a `name=` up to the end of the
-    token starts the next parameter. A comma anywhere else, as in `tags=a,b=c`, starts none.
+    client form: after the host list that opens it (`_HOST_LIST`), a `host:port` list as in
+    `cache.example.net:6380,password=...,ssl=True` or a dotted host or `localhost` before an option
+    StackExchange.Redis documents as in `cache.example.net,ssl=true,password=...`, each `,` before a
+    `name=` up to the end of the token starts the next parameter. A comma anywhere else, as in
+    `tags=a,b=c` or `tags=a,ssl=True`, starts none.
 
     Args:
         text: The text.

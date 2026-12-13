@@ -194,7 +194,7 @@ def test_connection_string_passwords_end_where_the_next_parameter_starts(text: s
     assert found(text) == [(value, Kind.PASSWORD)]
 
 
-def test_a_comma_password_outside_a_host_and_port_list_is_no_position() -> None:
+def test_a_comma_password_outside_a_redis_host_list_is_no_position() -> None:
     assert found('tags=a,password=Xy7!pw') == []
 
 
