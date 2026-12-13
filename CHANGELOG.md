@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.1](https://github.com/alex-feel/secret-redactor/compare/v0.1.0...v0.1.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* read a JSONPath field path in braces as an inert value ([#141](https://github.com/alex-feel/secret-redactor/issues/141)) ([933e97a](https://github.com/alex-feel/secret-redactor/commit/933e97aac3c6613ae25f4238f85cbdf2ee18c7c7))
+* read a shell command substitution as a stand-in for its output ([#140](https://github.com/alex-feel/secret-redactor/issues/140)) ([184be8b](https://github.com/alex-feel/secret-redactor/commit/184be8b896fc243b93045b34e060d733a1102c7d))
+
 ## 0.1.0 (2026-12-13)
 
 
