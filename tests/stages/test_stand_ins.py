@@ -80,6 +80,8 @@ POSITIONS = (
     'https://api.example.com/v1?token={v}&page=2',
     'https://app.example.com/callback#access_token={v}&state=xyz',
     'curl -u admin:{v} https://api.example.com/v1',
+    'mysql --password={v} app',
+    'tool --token={v} run',
 )
 """Every position a rule reads a value from, with `{v}` where the value goes."""
 
@@ -373,6 +375,12 @@ def test_assignments_read_the_stand_in_whole() -> None:
     assert [text[slice(*item.value)] for item in assignments(TextView(text))] == ['<insert your api key>', 'Xy7pQ2wR9z']
 
 
+def test_assignments_read_the_stand_in_of_an_option_whole() -> None:
+    text = 'tool --token={{ secrets.deploy_token }} --key=Xy7pQ2wR9z run'
+
+    assert [text[slice(*item.value)] for item in assignments(TextView(text))] == ['{{ secrets.deploy_token }}', 'Xy7pQ2wR9z']
+
+
 @pytest.mark.parametrize(
     'text',
     [
@@ -383,6 +391,7 @@ def test_assignments_read_the_stand_in_whole() -> None:
         'https://api.example.com/v1?token=<your token>&page=2',
         'https://app.example.com/cb#token={{ secrets.token }}',
         'curl -u admin:<your password> https://api.example.com/v1',
+        'mysql --password=<your password> app',
     ],
 )
 def test_credential_positions_read_the_stand_in_whole(text: str) -> None:
