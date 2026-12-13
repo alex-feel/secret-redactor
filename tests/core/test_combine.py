@@ -499,6 +499,23 @@ class TestConfiguration:
         with pytest.raises(ConfigurationError, match=message):
             Pipeline(build(), placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
 
+    @pytest.mark.parametrize('place', ['step', 'by'])
+    def test_a_stage_class_passed_without_parentheses_fails_at_the_first_call(self, place: str) -> None:
+        """A class with a string `name` and a `detect` function passes the `Stage` check the docs name."""
+
+        class Unbuilt:
+            name = 'unbuilt'
+
+            def detect(self, text: str) -> list[Span]:
+                return [Span(0, len(text), Kind.SECRET)]
+
+        stage = cast(Any, Unbuilt)
+        steps: list[Step] = [stage] if place == 'step' else [veto(FakeStage('m'), by=stage)]
+        pipeline = Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+        with pytest.raises(StageError, match="stage 'unbuilt' failed"):
+            pipeline.combine('text')
+
     def test_a_stage_that_finds_cannot_also_veto(self) -> None:
         stage = FakeStage('s')
 

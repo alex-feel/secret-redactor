@@ -26,7 +26,7 @@ Each distinct stage object runs once per call, however many times it appears in 
 Building a redactor raises `ConfigurationError` when:
 
 - the list is empty, because an empty pipeline would hand the input back as if it were redacted;
-- an item is neither a stage nor a combined step, or a `by=` is not a stage;
+- an item is neither a stage nor a combined step, or a `by=` is not a stage, by the run-time check of the `Stage` protocol: an object with a string `name` and a `detect` method (a stage class passed without parentheses has both, so it passes the check, and the first call raises `StageError` naming the stage);
 - two different stage objects share one `name` (the same object in several places is fine);
 - one stage object both finds secrets and serves as the `by=` of a `veto`;
 - a stage that sets `veto_only = True` is used as a finding step;

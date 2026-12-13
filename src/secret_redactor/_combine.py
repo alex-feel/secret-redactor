@@ -441,7 +441,9 @@ class Pipeline:
             ConfigurationError: When the list is empty, a step is neither a stage nor a combined step, a
                 `by=` is not a stage, two different stages share a name, one stage both finds and vetoes,
                 a veto-only stage finds, a stage recognizes another placeholder form, or
-                `min_repeat_length` is below 1.
+                `min_repeat_length` is below 1. A stage is what the run-time check of the `Stage`
+                protocol accepts, so a stage class passed without parentheses is built into the pipeline
+                and its first call raises `StageError`.
         """
         if min_repeat_length < 1:
             raise ConfigurationError('min_repeat_length must be 1 or more')
