@@ -9,8 +9,6 @@ value's Shannon entropy.
 
 Every offset is a code-point offset into the text, and every interval `(start, end)` is half-open.
 Recognized placeholders are hard delimiters throughout: no token, URL or value reaches into one.
-The one exception is `urls_behind_password_placeholders`, a reading for the allowlist alone that
-reads a URL whose userinfo password is a placeholder as the raw URL.
 """
 
 import math
@@ -32,10 +30,8 @@ from secret_redactor.stages._key_blocks import find_blocks
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._urls import Url
-from secret_redactor.stages._urls import placeholders_between_colon_and_at
 from secret_redactor.stages._urls import starts_url
 from secret_redactor.stages._urls import urls_in_piece
-from secret_redactor.stages._urls import write_as_passwords
 
 _TOKEN = re.compile(r'[^\s`"\']+')
 """A token: a maximal run of characters other than whitespace, backticks and quotes."""
@@ -306,6 +302,7 @@ class TextView:
         '_quotes',
         '_spaced_names',
         '_stand_in_closers',
+        '_stand_in_read',
         '_stand_in_starts',
         '_stops',
         '_url_starts',
@@ -336,13 +333,14 @@ class TextView:
         self.tokens: tuple[Interval, ...] = tuple(self._scan_tokens())
         placeholder_ends = frozenset(self._placeholder_ends)
         stand_ins = [
-            (start, end, closer)
-            for start, end, closer in find_stand_ins(_placeholders_as_words(text, self.placeholders))
-            if end > self.token_end(start) and _may_open_value(text, start, placeholder_ends)
+            found
+            for found in find_stand_ins(_placeholders_as_words(text, self.placeholders))
+            if found[1] > self.token_end(found[0]) and _may_open_value(text, found[0], placeholder_ends)
         ]
-        self.stand_ins: tuple[Interval, ...] = tuple((start, end) for start, end, _ in stand_ins)
-        self._stand_in_starts = [start for start, _, _ in stand_ins]
-        self._stand_in_closers = [closer for _, _, closer in stand_ins]
+        self.stand_ins: tuple[Interval, ...] = tuple((start, end) for start, end, _, _ in stand_ins)
+        self._stand_in_starts = [start for start, _, _, _ in stand_ins]
+        self._stand_in_closers = [closer for _, _, closer, _ in stand_ins]
+        self._stand_in_read = [read for _, _, _, read in stand_ins]
         self.key_blocks: tuple[Interval, ...] = tuple(
             union(block for block in find_blocks(text) if not in_cut_token(self, block[0]))
         )
@@ -450,6 +448,40 @@ class TextView:
         index = bisect_right(self._stand_in_starts, offset) - 1
         if index >= 0 and self.stand_ins[index][1] > offset:
             return self.stand_ins[index]
+        return None
+
+    def hiding_stand_in(self, offset: int) -> Interval | None:
+        """Return the stand-in whose inside no rule reads that holds the character at an offset.
+
+        Every stand-in that spans tokens hides what it holds (`stand_in_at`) but a command
+        substitution, whose inside every reader reads as any text (`substitution_closer`).
+
+        Args:
+            offset: An offset into the text.
+
+        Returns:
+            The stand-in's interval, or `None` when no such stand-in holds the character.
+        """
+        index = bisect_right(self._stand_in_starts, offset) - 1
+        if index >= 0 and self.stand_ins[index][1] > offset and not self._stand_in_read[index]:
+            return self.stand_ins[index]
+        return None
+
+    def substitution_closer(self, offset: int) -> int | None:
+        """Return where the closing bracket of the command substitution that holds an offset starts.
+
+        The offset counts as held when it stands after the first character of the substitution and
+        before its closing bracket.
+
+        Args:
+            offset: An offset into the text.
+
+        Returns:
+            The offset of the closing bracket, or `None` when no command substitution holds `offset`.
+        """
+        index = bisect_left(self._stand_in_starts, offset) - 1
+        if index >= 0 and self._stand_in_read[index] and offset < self._stand_in_closers[index]:
+            return self._stand_in_closers[index]
         return None
 
     def stand_in_bound(self, start: int, end: int) -> int:
@@ -664,34 +696,3 @@ class TextView:
         if index < len(self._boundaries) and self._boundaries[index] < end:
             return self._boundaries[index]
         return None
-
-
-def urls_behind_password_placeholders(view: TextView, placeholder: PlaceholderFormat) -> tuple[TextView, tuple[Url, ...]]:
-    """Read the URLs whose userinfo password is a placeholder as their raw form reads.
-
-    A placeholder ends a token, so after a first pass the URL reading sees `scheme://user:` and,
-    behind the placeholder, a token `@host:port/path` that is no URL. This reading writes the
-    placeholders that stand between a `:` and an `@` as passwords of letters (`write_as_passwords`)
-    and reads the text again, so a URL whose password was replaced gets its host, port, path and
-    parameters back, with the same offsets. A written placeholder that the new reading does not
-    read as the whole password of a URL, as one in a path, is a placeholder again, and the text is
-    read once more without it, so every other placeholder still ends a token. The reading is for
-    the allowlist alone: the rule stages keep reading such a token as closed and report nothing in it.
-
-    Args:
-        view: The view of the text.
-        placeholder: The placeholder form of the view.
-
-    Returns:
-        The view of the text with the placeholders that are URL passwords written as letters, and
-        the URLs whose password is one of them; the view itself and no URL when there is none.
-    """
-    written = placeholders_between_colon_and_at(view.text, view.placeholders)
-    while written:
-        raw = TextView(write_as_passwords(view.text, written), placeholder)
-        urls = tuple(url for url in raw.urls if url.password in written)
-        passwords = tuple(sorted({url.password for url in urls if url.password is not None}))
-        if passwords == written:
-            return raw, urls
-        written = passwords
-    return view, ()

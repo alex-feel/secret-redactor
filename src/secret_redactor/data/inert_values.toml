@@ -32,7 +32,10 @@ patterns = [
 # as a provider token, and the words of a command after its first are still scored as anywhere
 # else.
 # Each pattern holds exactly one group, around what stands between the brackets, so the rules know
-# where the closing bracket starts and keep a value read inside off it.
+# where the closing bracket starts and keep a value read inside off it. The forms are of two
+# kinds. No rule reads the inside of the forms in spaced_patterns, so the tokens there give no
+# candidate. Every reader reads the inside of the forms in substitution_patterns as it reads any
+# text, up to the closing bracket, which no finding takes.
 spaced_patterns = [
   # a name in angle brackets, such as <password> or <your api key>; punctuation other than the
   # name separators inside the brackets makes it a value, because generated passwords contain < and >
@@ -44,6 +47,8 @@ spaced_patterns = [
   # key holds no whitespace, so a value that runs into a space inside the brackets stays a value,
   # and only a quoted key makes the lookup span tokens
   'os\.environ\[([^\[\]\s]*)\]',
+]
+substitution_patterns = [
   # a shell command substitution, such as $(gcloud auth print-access-token) or $(cat token.txt),
   # whose output stands where the value goes; it holds no parenthesis, so a nested substitution and
   # the arithmetic form $((...)) are none, and it closes on its line

@@ -12,6 +12,7 @@ written after a naming word or a pair word inside the command.
 """
 
 import random
+from pathlib import Path
 
 import pytest
 
@@ -165,6 +166,37 @@ def test_a_value_only_a_naming_word_marks_inside_the_command_is_found_only_by_it
     assert reported(template.removeprefix('OUT=$(').removesuffix(')').format(v=short)) == [short]
     assert reported(template.format(v=short)) == []
     assert reported(template.format(v=long)) == [long]
+
+
+@pytest.mark.model
+@pytest.mark.parametrize(
+    ('template', 'kept'),
+    [
+        ('export DB_PASSWORD=$(echo {v})', ['export DB_PASSWORD=$(echo ']),
+        (
+            'TOKEN=$(curl -s -u admin:{v} https://auth.example.com/token)',
+            ['TOKEN=$(curl -s -u admin:', ' https://auth.example.com/token'],
+        ),
+        (
+            'TOKEN=$(vault login -method=userpass username=ci password={v})',
+            ['TOKEN=$(vault login -method=userpass username=ci password='],
+        ),
+    ],
+)
+def test_the_default_pipeline_keeps_the_closing_parenthesis_and_the_url_path(
+    template: str, kept: list[str], model_dir: Path
+) -> None:
+    value = synth.make_password(random.Random(SEED), 16, alphabet=synth.ALNUM + '!#%*+^~')
+    text = template.format(v=value)
+    with Redactor.default(model_dir) as redactor:
+        first = redactor.redact(text)
+        second = redactor.redact(first)
+
+    assert value not in first
+    assert first.endswith(')')
+    assert first.count('(') == first.count(')')
+    assert all(part in first for part in kept)
+    assert second == first
 
 
 def test_a_second_pass_under_the_rules_changes_nothing() -> None:

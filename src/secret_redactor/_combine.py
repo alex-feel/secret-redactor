@@ -89,15 +89,15 @@ def _cut(text: str, interval: Interval, removed: Sequence[Interval]) -> list[Int
     return [(start, end) for start, end in pieces if _has_alnum(text, start, end)]
 
 
-def _components(text: str, placeholder: PlaceholderFormat) -> list[Interval]:
+def _components(view: TextView) -> list[Interval]:
     """Return the token components that `widen` grows findings to."""
-    return token_components(TextView(text, placeholder))
+    return token_components(view)
 
 
 class _Call:
     """The state of one call: the text, the protected placeholders and the spans each stage returned."""
 
-    __slots__ = ('_components', '_marked', '_placeholder', '_returned', '_spans', 'protected', 'text')
+    __slots__ = ('_components', '_marked', '_placeholder', '_returned', '_spans', '_view', 'protected', 'text')
 
     def __init__(
         self, text: str, protected: list[Interval], returned: dict[int, list[_Piece]], placeholder: PlaceholderFormat
@@ -109,6 +109,7 @@ class _Call:
         self._spans: dict[int, list[_Piece]] = {}
         self._marked: dict[int, list[Interval]] = {}
         self._components: tuple[list[Interval], list[int]] | None = None
+        self._view: TextView | None = None
 
     def pieces(self, stage: Stage) -> list[_Piece]:
         """Return the spans of a stage as findings, clipped against the placeholders."""
@@ -128,10 +129,16 @@ class _Call:
             self._marked[key] = union((piece.start, piece.end) for piece in self._returned[key])
         return self._marked[key]
 
+    def view(self) -> TextView:
+        """Return the view of the text that `widen` reads, built once per call."""
+        if self._view is None:
+            self._view = TextView(self.text, self._placeholder)
+        return self._view
+
     def components(self) -> tuple[list[Interval], list[int]]:
         """Return the token components of the text and their end offsets, computed once per call."""
         if self._components is None:
-            found = _components(self.text, self._placeholder)
+            found = _components(self.view())
             self._components = (found, [end for _, end in found])
         return self._components
 
@@ -221,7 +228,13 @@ class _Widen(Combined):
                 start = min(start, components[index][0])
                 end = max(end, components[index][1])
                 index += 1
-            grown.append(piece._replace(start=start, end=end))
+            closer = call.view().substitution_closer(piece.start)
+            if closer is None or end <= closer:
+                grown.append(piece._replace(start=start, end=end))
+                continue
+            grown.append(piece._replace(start=start, end=closer))
+            if _has_alnum(call.text, closer + 1, piece.end):
+                grown.append(piece._replace(start=closer + 1))
         return grown
 
 
@@ -271,7 +284,10 @@ def widen(step: Step) -> Combined:
     splits at the first `=` of an assignment only, so in `--from-literal=password=VALUE` the value is
     `password=VALUE`. A value that is a token of its own, as in `NAME: VALUE`, splits again when it
     opens with a name and `=`, so a finding after that inner `=` grows to the part after it only. A
-    placeholder ends every token, so a finding never grows into one.
+    finding that starts inside a shell command substitution never takes its closing parenthesis,
+    also when the step reported it, so a second pass reads the same substitution
+    (`TextView.substitution_closer`); what the step reported past that parenthesis stays a finding
+    of its own. A placeholder ends every token, so a finding never grows into one.
 
     Args:
         step: The step whose findings grow.

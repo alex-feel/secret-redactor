@@ -42,9 +42,10 @@ from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import is_word
 from secret_redactor.stages._text import split_markdown
-from secret_redactor.stages._text import urls_behind_password_placeholders
 from secret_redactor.stages._urls import Url
+from secret_redactor.stages._urls import placeholders_between_colon_and_at
 from secret_redactor.stages._urls import starts_url
+from secret_redactor.stages._urls import write_as_passwords
 from secret_redactor.stages.entropy import Entropy
 from secret_redactor.stages.key_values import KeyValues
 from secret_redactor.stages.token_shapes import TokenShape
@@ -147,7 +148,9 @@ class Allowlist:
     with its default settings and the stage's naming words. Under a name that names no secret for
     `KeyValues`, two values are the exception: a URL value is judged part by part, as a URL
     elsewhere is, and a prefixed digest value is marked; a bare hex id or uuid stays unmarked,
-    because a secret has that shape too. The first four exclusions come from the same recognizers
+    because a secret has that shape too. A command substitution assigned whole, as in
+    `TOKEN=$(curl -s https://auth.example.com/token)`, is no value of its own under any name: what
+    stands inside it is judged as the same text is anywhere else. The first four exclusions come from the same recognizers
     and the same value end the rule stages use, and they hold in a token that a placeholder borders
     too, where the rule stages report nothing; the last is what `Entropy` itself reports. So no
     part of a value the rule stages report with their default settings is ever marked. A `Keywords`
@@ -238,11 +241,11 @@ class Allowlist:
         those of a token that holds no URL: a query parameter there reads as an assignment whose
         value runs on into the next URL of a list. The marks returned are those the stage makes in
         the text with each such placeholder written as a password of letters
-        (`urls_behind_password_placeholders`), cut down by the exclusions of that text, inside each
+        (`_urls_behind_password_placeholders`), cut down by the exclusions of that text, inside each
         such URL and the list separator after it, so those URLs are marked exactly as the raw URLs
         are and no other part of the text is read differently.
         """
-        raw, urls = urls_behind_password_placeholders(view, self.placeholder)
+        raw, urls = _urls_behind_password_placeholders(view, self.placeholder)
         if not urls:
             return []
         separators = _list_separators(raw)
@@ -268,10 +271,15 @@ class Allowlist:
         uuid included, is never marked, because a secret has that shape too. The digest is tested
         without the punctuation a sentence puts after a value, one unbalanced closer and one
         sentence mark in either order before whitespace or the end of the text
-        (`strip_trailing_marks`), as in `(set NAME=digest).`.
+        (`strip_trailing_marks`), as in `(set NAME=digest).`. A value that is, as a whole, a stand-in
+        whose inside every reader reads as any text, a command substitution, hides nothing
+        (`TextView.hiding_stand_in`) and is no value of its own here, under any name: what stands
+        inside it is marked and left unmarked as the same text is anywhere else.
         """
         text = view.text
         start, end = assignment.value
+        if view.stand_in_end(start) is not None and view.hiding_stand_in(start) is None:
+            return []
         if self._key_values.name_kind(text[assignment.name[0] : assignment.name[1]]) is not None:
             return [(start, end)]
         if starts_url(text, start, end):
@@ -316,6 +324,37 @@ class Allowlist:
 
 def _subtract_all(parts: Iterable[Interval], removed: Sequence[Interval]) -> list[Interval]:
     return [piece for part in parts for piece in subtract(part, removed)]
+
+
+def _urls_behind_password_placeholders(view: TextView, placeholder: PlaceholderFormat) -> tuple[TextView, tuple[Url, ...]]:
+    """Read the URLs whose userinfo password is a placeholder as their raw form reads.
+
+    A placeholder ends a token, so after a first pass the URL reading sees `scheme://user:` and,
+    behind the placeholder, a token `@host:port/path` that is no URL. This reading writes the
+    placeholders that stand between a `:` and an `@` as passwords of letters (`write_as_passwords`)
+    and reads the text again, so a URL whose password was replaced gets its host, port, path and
+    parameters back, with the same offsets. A written placeholder that the new reading does not
+    read as the whole password of a URL, as one in a path, is a placeholder again, and the text is
+    read once more without it, so every other placeholder still ends a token. The reading is for
+    the allowlist alone: the rule stages keep reading such a token as closed and report nothing in it.
+
+    Args:
+        view: The view of the text.
+        placeholder: The placeholder form of the view.
+
+    Returns:
+        The view of the text with the placeholders that are URL passwords written as letters, and
+        the URLs whose password is one of them; the view itself and no URL when there is none.
+    """
+    written = placeholders_between_colon_and_at(view.text, view.placeholders)
+    while written:
+        raw = TextView(write_as_passwords(view.text, written), placeholder)
+        urls = tuple(url for url in raw.urls if url.password in written)
+        passwords = tuple(sorted({url.password for url in urls if url.password is not None}))
+        if passwords == written:
+            return raw, urls
+        written = passwords
+    return view, ()
 
 
 def _list_separators(view: TextView) -> list[Interval]:
