@@ -487,8 +487,8 @@ class TextView:
 
         Such a stand-in gives no candidate, holds no naming word or pair word, and is left unmarked
         by the allowlist as one value when it is assigned whole. A command substitution is none:
-        its inside is read as any other text, and no widened finding takes its closing bracket
-        (`substitution_closer`).
+        its inside is read as any other text, except that its first word gives no candidate, and
+        no widened finding takes its closing bracket (`substitution_closer`).
 
         Args:
             offset: An offset into the text.
