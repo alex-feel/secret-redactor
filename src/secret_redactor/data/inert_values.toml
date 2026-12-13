@@ -33,9 +33,11 @@ patterns = [
 # else.
 # Each pattern holds exactly one group, around what stands between the brackets, so the rules know
 # where the closing bracket starts and keep a value read inside off it. The forms are of two
-# kinds. No rule reads the inside of the forms in spaced_patterns, so the tokens there give no
-# candidate. Every reader reads the inside of the forms in substitution_patterns as it reads any
-# text, up to the closing bracket, which no finding takes.
+# kinds. The tokens inside a form in spaced_patterns give no candidate to Entropy and
+# PasswordShapes, and the allowlist leaves such a form unmarked as one value when it is assigned
+# whole. The tokens of a form in substitution_patterns after its first give candidates up to the
+# closing bracket, the allowlist judges what it holds part by part, and a finding that widen grows
+# inside it stops before the closing bracket.
 spaced_patterns = [
   # a name in angle brackets, such as <password> or <your api key>; punctuation other than the
   # name separators inside the brackets makes it a value, because generated passwords contain < and >

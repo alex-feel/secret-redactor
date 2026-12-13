@@ -451,10 +451,12 @@ class TextView:
         return None
 
     def hiding_stand_in(self, offset: int) -> Interval | None:
-        """Return the stand-in whose inside no rule reads that holds the character at an offset.
+        """Return the stand-in that hides its tokens and holds the character at an offset.
 
-        Every stand-in that spans tokens hides what it holds (`stand_in_at`) but a command
-        substitution, whose inside every reader reads as any text (`substitution_closer`).
+        Every stand-in that spans tokens (`stand_in_at`) hides its tokens from the candidate scan,
+        and the allowlist leaves it unmarked as one value when it is assigned whole, but a command
+        substitution, whose tokens after the first are candidates, what it holds is judged part by
+        part, and whose closing bracket no widened finding takes (`substitution_closer`).
 
         Args:
             offset: An offset into the text.

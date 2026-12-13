@@ -145,8 +145,9 @@ def check_stand_in(seed: int) -> None:
     """Assert that no default rule reports a character of the stand-in and that the secret is reported whole.
 
     The allowlist marks no character of the secret, and none of a stand-in that a rule reads as a
-    value, because the allowlist never marks a value the rules read; a stand-in in a URL userinfo is
-    no such value (`USERINFO`).
+    value: a bracket form is one value it never marks, and a command substitution, whose inside it
+    judges part by part, holds only plain words here, which it marks nowhere; a stand-in in a URL
+    userinfo is no such value (`USERINFO`).
     """
     text, stand_in, secret = placed(seed)
     findings = [(finding.start, finding.end) for finding in Redactor(default_rules()).find(text)]
@@ -252,7 +253,7 @@ def test_the_data_names_the_forms_that_may_span_tokens_by_whether_their_inside_i
         ('<a b> $(c d)', [(0, 5, 4, False), (6, 12, 11, True)]),
     ],
 )
-def test_each_stand_in_carries_where_its_closing_bracket_starts_and_whether_its_inside_is_read(
+def test_each_stand_in_carries_where_its_closing_bracket_starts_and_whether_it_is_a_command_substitution(
     text: str, expected: list[tuple[int, int, int, bool]]
 ) -> None:
     assert list(find_stand_ins(text)) == expected
@@ -581,7 +582,7 @@ def test_the_allowlist_marks_a_url_inside_an_assigned_command_substitution_as_it
     'text',
     ['DB_PASSWORD={{ https://vault.example.com/v1/db }}', 'API_URL=${{ https://api.example.com/v1 }}'],
 )
-def test_the_allowlist_marks_nothing_inside_an_assigned_stand_in_that_hides_what_it_holds(text: str) -> None:
+def test_the_allowlist_marks_nothing_inside_an_assigned_stand_in_that_hides_its_tokens(text: str) -> None:
     stand_in = (text.index('=') + 1, len(text))
     marked = {offset for span in Allowlist().detect(text) for offset in range(span.start, span.end)}
 

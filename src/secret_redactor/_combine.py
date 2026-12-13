@@ -287,7 +287,8 @@ def widen(step: Step) -> Combined:
     finding that starts inside a shell command substitution never takes its closing parenthesis,
     also when the step reported it, so a second pass reads the same substitution
     (`TextView.substitution_closer`); what the step reported past that parenthesis stays a finding
-    of its own. A placeholder ends every token, so a finding never grows into one.
+    of its own when it holds a letter or a digit and is dropped otherwise. A placeholder ends every
+    token, so a finding never grows into one.
 
     Args:
         step: The step whose findings grow.

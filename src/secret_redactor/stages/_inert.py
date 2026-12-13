@@ -39,8 +39,8 @@ _WORDS, _LONGEST_WORD, _PATTERN, _SPACED_PATTERN, _HIDDEN_GROUPS = _load()
 _SPACED_GROUPS = range(1, _SPACED_PATTERN.groups + 1)
 """The groups of the spaced patterns, one per pattern; only the one of the pattern that matched takes part.
 
-The first `_HIDDEN_GROUPS` belong to the forms whose inside no rule reads, the rest to the forms
-whose inside is read."""
+The first `_HIDDEN_GROUPS` belong to the forms that hide their tokens from the candidate scan, the
+rest to the command substitution, whose tokens after the first are candidates."""
 
 
 def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
@@ -74,8 +74,9 @@ def find_stand_ins(text: str) -> Iterator[tuple[int, int, int, bool]]:
 
     The forms are those of two kinds in the inert data: the `spaced_patterns`, a name in angle
     brackets, a reference in double braces, with or without a `$` in front, and a Python
-    environment lookup, whose inside no rule reads, and the `substitution_patterns`, a shell
-    command substitution that holds no parenthesis, whose inside is read as any text. Each pattern
+    environment lookup, which hide their tokens from the candidate scan, and the
+    `substitution_patterns`, a shell command substitution that holds no parenthesis, whose tokens
+    after the first are candidates (`TextView.hiding_stand_in`). Each pattern
     holds one group, around what stands between the brackets, which tells where the closing bracket
     starts. Each line is searched by itself, left to right, and each stand-in closes at the first
     closing bracket its pattern allows, so the stand-ins never overlap.
@@ -85,7 +86,7 @@ def find_stand_ins(text: str) -> Iterator[tuple[int, int, int, bool]]:
 
     Yields:
         The start of each stand-in, the offset just past it, the offset where its closing bracket
-        starts and whether its inside is read, left to right.
+        starts and whether it is a command substitution, left to right.
     """
     line_start = 0
     while line_start <= len(text):

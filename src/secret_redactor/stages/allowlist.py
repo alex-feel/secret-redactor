@@ -150,9 +150,10 @@ class Allowlist:
     elsewhere is, and a prefixed digest value is marked; a bare hex id or uuid stays unmarked,
     because a secret has that shape too. A command substitution assigned whole, as in
     `TOKEN=$(curl -s https://auth.example.com/token)`, is no value of its own under any name: what
-    stands inside it is judged as the same text is anywhere else. The first four exclusions come from the same recognizers
-    and the same value end the rule stages use, and they hold in a token that a placeholder borders
-    too, where the rule stages report nothing; the last is what `Entropy` itself reports. So no
+    stands inside it is judged part by part, so the host and path of such a URL are marked. The
+    first four exclusions come from the same recognizers and the same value end the rule stages
+    use, and they hold in a token that a placeholder borders too, where the rule stages report
+    nothing; the last is what `Entropy` itself reports. So no
     part of a value the rule stages report with their default settings is ever marked. A `Keywords`
     or `Entropy` step set to report more than its defaults keeps its own findings, because a veto
     cuts only the step it wraps.
@@ -271,10 +272,10 @@ class Allowlist:
         uuid included, is never marked, because a secret has that shape too. The digest is tested
         without the punctuation a sentence puts after a value, one unbalanced closer and one
         sentence mark in either order before whitespace or the end of the text
-        (`strip_trailing_marks`), as in `(set NAME=digest).`. A value that is, as a whole, a stand-in
-        whose inside every reader reads as any text, a command substitution, hides nothing
-        (`TextView.hiding_stand_in`) and is no value of its own here, under any name: what stands
-        inside it is marked and left unmarked as the same text is anywhere else.
+        (`strip_trailing_marks`), as in `(set NAME=digest).`. A value that opens with a command
+        substitution, the stand-in that spans tokens and hides none of them
+        (`TextView.hiding_stand_in`), is no value of its own here, under any name: what stands
+        inside it is judged part by part, and every exclusion the rules read there still holds.
         """
         text = view.text
         start, end = assignment.value
