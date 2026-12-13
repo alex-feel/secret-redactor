@@ -271,6 +271,7 @@ def test_value_shorter_than_min_length_fails() -> None:
         '${DB_PASSWORD}',
         '{{ secrets.token }}',
         '$PASSWORD',
+        '{.data.password}',
     ],
 )
 def test_inert_value_fails(value: str) -> None:

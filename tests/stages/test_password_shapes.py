@@ -160,6 +160,7 @@ def test_a_candidate_with_a_control_character_is_not_found() -> None:
 def test_an_inert_value_with_every_class_is_not_found() -> None:
     assert found('use ${Db_Secret_2} here') == []
     assert found('use {{Db_Secret_2!}} here') == []
+    assert found('use {.data.Db_Secret_2} here') == []
 
 
 @pytest.mark.parametrize('mark', ['.', ',', ';', ':', '!', '?', ')', ']', '}', '>'])

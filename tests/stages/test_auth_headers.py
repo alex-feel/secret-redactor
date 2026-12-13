@@ -57,6 +57,7 @@ def test_headers_match_bare_in_curl_and_json_like_text(text: str) -> None:
         'Authorization: Bearer $TOKEN',
         'Authorization: Bearer ${API_TOKEN}',
         'Authorization: Bearer <token>',
+        'Authorization: Bearer {.data.token}',
         'Authorization: Bearer ...',
         'X-Api-Key: ***',
     ],

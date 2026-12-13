@@ -15,6 +15,12 @@ patterns = [
   '\$[A-Za-z_][A-Za-z0-9_]*',
   # printf-style named placeholders, such as %(password)s
   '%\([^()]*\)s',
+  # a JSONPath field path in braces, such as {.data.token} or {.items[0].metadata.name}, which names
+  # a field whose value lives elsewhere; it holds only letters, digits, _ . - \ [ ] and *, so a
+  # braced value with any other character stays a value, and so does {password} without the dot.
+  # The cost: a real password in braces that opens with a dot and holds only those characters, as
+  # {.Pa55w0rdx9}, is not reported.
+  '\{\.[a-z0-9_.\\\[\]*-]*\}',
 ]
 
 # Regular expressions of the stand-ins that may span tokens, because they may hold a character that

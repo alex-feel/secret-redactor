@@ -141,6 +141,7 @@ def test_a_bot_token_path_segment_is_a_token() -> None:
         'postgres://app:${DB_PASSWORD}@db.example.com/main',
         'postgres://app:***@db.example.com/main',
         'https://example.com/?token=$TOKEN',
+        'https://example.com/?token={.data.token}',
         'Server=db;Password=changeme;Encrypt=true',
         'curl -u admin:xxxx https://example.com',
     ],

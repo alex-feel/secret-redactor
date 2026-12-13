@@ -154,6 +154,7 @@ def test_what_is_no_stand_in_with_spaces_keeps_its_finding(text: str, expected: 
         'DB_PASSWORD=${DB_PASSWORD}',
         'DB_PASSWORD=$DB_PASSWORD',
         'DB_PASSWORD=%(password)s',
+        'DB_PASSWORD={.data.password}',
         'DB_PASSWORD=os.environ[DB_PASSWORD]',
     ],
 )

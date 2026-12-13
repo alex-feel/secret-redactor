@@ -58,7 +58,9 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
     as `***` and `xxxx`, `...`, a name in angle brackets, shell and template references such as
     `${...}`, `$VAR`, `{{...}}` and the GitHub Actions expression `${{...}}`, a shell command
     substitution `$(...)` that holds no parenthesis and no line break, `%s` and `%(...)s`,
-    `os.environ[...]`, and the words `changeme`, `example`, `null`, `none`, `true` and `false`, all
+    `os.environ[...]`, a JSONPath field path in braces such as `{.data.token}` or
+    `{.items[0].metadata.name}` that holds only letters, digits, `_`, `.`, `-`, `\\`, `[`, `]` and
+    `*` after its `{.`, and the words `changeme`, `example`, `null`, `none`, `true` and `false`, all
     without regard to case. A name in angle brackets, a reference in double braces, with or
     without a `$` in front, and a command substitution may hold spaces, as in `<your api key>`, and the key
     of `os.environ[...]` may be quoted, as in `os.environ['DB_PASSWORD']`, but holds no whitespace.
