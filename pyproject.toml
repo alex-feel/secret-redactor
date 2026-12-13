@@ -4,7 +4,7 @@ build-backend = 'hatchling.build'
 
 [project]
 name = 'secret-redactor'
-version = '0.1.0'
+version = "0.1.0"
 description = 'Removes secrets, and only secrets, from text people wrote, with pluggable model and rule stages.'
 dynamic = ['readme']
 license = 'MIT'
