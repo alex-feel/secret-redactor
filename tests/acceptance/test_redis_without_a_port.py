@@ -79,6 +79,32 @@ def test_a_short_password_is_found(context: str) -> None:
         assert_only_the_key_is_replaced(redactor, context, DOCUMENTED, password)
 
 
+@pytest.mark.parametrize('context', sorted(CONTEXTS))
+@pytest.mark.parametrize(
+    'template', ['redis,password={key},abortConnect=False', 'cache_01.example.net,password={key},ssl=True']
+)
+def test_a_host_that_opens_no_form_goes_into_the_placeholder_with_the_password(context: str, template: str) -> None:
+    redactor = Redactor(default_rules())
+    for key in [generated_key(), *short_passwords()]:
+        text = redacted(context, template, key)
+
+        redaction = redactor.redact_with_findings(text)
+
+        check_redaction(text, redaction)
+        assert redaction.text == CONTEXTS[context].format(form='[redacted password 1]'), text
+
+
+@pytest.mark.parametrize('context', sorted(CONTEXTS))
+def test_a_plain_word_password_that_ends_a_string_whose_host_opens_no_form_stays(context: str) -> None:
+    redactor = Redactor(default_rules())
+    text = redacted(context, 'redis,password={key}', 'foobared')
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert redaction.text == text
+    assert redaction.findings == ()
+
+
 def test_a_password_after_a_dotted_value_is_a_credential_position() -> None:
     redactor = Redactor(default_rules())
 
