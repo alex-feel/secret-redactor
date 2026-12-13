@@ -21,6 +21,7 @@ from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.errors import StageError
+from secret_redactor.stages._text import TextView
 from tests.helpers import FakeStage
 from tests.helpers import FormattedFakeStage
 
@@ -140,6 +141,72 @@ class TestConfirm:
 
 
 class TestWiden:
+    @pytest.mark.parametrize('found', ['Xy7pQ2wR9zLm', 'Xy7pQ2wR9zLm)', 'pQ2w', 'R9zLm)'])
+    @pytest.mark.parametrize(
+        'text',
+        [
+            'export DB_PASSWORD=$(echo Xy7pQ2wR9zLm)',
+            'OUT=$(docker login -u ci --password Xy7pQ2wR9zLm)',
+            'see $(echo Xy7pQ2wR9zLm) and more',
+            'X=$(echo Xy7pQ2wR9zLm)x',
+            'X=$(curl -u admin:<your password> -d Xy7pQ2wR9zLm)',
+        ],
+    )
+    def test_a_finding_inside_a_command_substitution_never_takes_its_closing_parenthesis(self, text: str, found: str) -> None:
+        model = FakeStage('model', spans=[at(text, found)])
+
+        assert regions([widen(model)], text) == [('Xy7pQ2wR9zLm', 'secret', ('model',))]
+
+    def test_a_finding_that_runs_past_the_closing_parenthesis_keeps_the_rest(self) -> None:
+        text = 'X=$(echo Xy7pQ2wR9zLm)Ab3 more'
+        model = FakeStage('model', spans=[at(text, 'R9zLm)Ab3')])
+
+        assert regions([widen(model)], text) == [
+            ('Xy7pQ2wR9zLm', 'secret', ('model',)),
+            ('Ab3', 'secret', ('model',)),
+        ]
+
+    @pytest.mark.parametrize(
+        ('text', 'found'),
+        [('see $(echo Xy7pQ2wR9zLm). Then more', 'R9zLm).'), ('X=$(echo Xy7pQ2wR9zLm)#% more', 'R9zLm)#%')],
+    )
+    def test_symbols_reported_past_the_closing_parenthesis_are_dropped(self, text: str, found: str) -> None:
+        model = FakeStage('model', spans=[at(text, found)])
+
+        assert regions([widen(model)], text) == [('Xy7pQ2wR9zLm', 'secret', ('model',))]
+
+    @pytest.mark.parametrize('found', ['Xy7pQ2wR9zLm', 'Xy7pQ2wR9zLm)', 'pQ2w'])
+    @pytest.mark.parametrize(
+        'text',
+        ['export DB_PASSWORD=(echo Xy7pQ2wR9zLm)', 'see (echo Xy7pQ2wR9zLm) and more', 'X=$(echo\nXy7pQ2wR9zLm)'],
+    )
+    def test_a_finding_inside_plain_parentheses_grows_over_the_closing_one(self, text: str, found: str) -> None:
+        model = FakeStage('model', spans=[at(text, found)])
+
+        assert regions([widen(model)], text) == [('Xy7pQ2wR9zLm)', 'secret', ('model',))]
+
+    @pytest.mark.parametrize('found', ['Xy7pQ2wR9zLm', 'Xy7pQ2wR9zLm)', 'pQ2w'])
+    @pytest.mark.parametrize('text', ['mysql -p$(echo Xy7pQ2wR9zLm) db', 'curl -H X-Key:a$(echo Xy7pQ2wR9zLm) x'])
+    def test_a_finding_inside_a_substitution_glued_to_other_characters_grows_over_the_closing_one(
+        self, text: str, found: str
+    ) -> None:
+        model = FakeStage('model', spans=[at(text, found)])
+
+        assert regions([widen(model)], text) == [('Xy7pQ2wR9zLm)', 'secret', ('model',))]
+
+    @pytest.mark.parametrize('found', ['Xy7pQ2wR9zLm', 'pQ2w', '$(Xy7pQ2wR9zLm)'])
+    @pytest.mark.parametrize('text', ['X=$(Xy7pQ2wR9zLm) more', 'see $(Xy7pQ2wR9zLm) and more'])
+    def test_a_finding_inside_a_substitution_of_one_token_grows_to_the_whole_of_it(self, text: str, found: str) -> None:
+        model = FakeStage('model', spans=[at(text, found)])
+
+        assert regions([widen(model)], text) == [('$(Xy7pQ2wR9zLm)', 'secret', ('model',))]
+
+    def test_a_finding_that_opens_a_command_substitution_keeps_its_closing_parenthesis(self) -> None:
+        text = 'X=$(echo Xy7pQ2wR9zLm) more'
+        model = FakeStage('model', spans=[at(text, '$(echo Xy7pQ2wR9zLm)')])
+
+        assert regions([widen(model)], text) == [('$(echo Xy7pQ2wR9zLm)', 'secret', ('model',))]
+
     def test_a_finding_on_part_of_a_component_grows_to_the_component(self) -> None:
         text = 'the password is p@ss.w0rd! now'
         model = FakeStage('model', spans=[at(text, 'ss.w0r')])
@@ -242,8 +309,8 @@ class TestWiden:
     def test_grown_findings_are_clipped_against_placeholders_once_more(self, monkeypatch: pytest.MonkeyPatch) -> None:
         text = 'ab[redacted token 1]cd'
 
-        def crossing(text: str, _placeholder: PlaceholderFormat) -> list[Interval]:
-            return [(0, len(text))]
+        def crossing(view: TextView) -> list[Interval]:
+            return [(0, len(view.text))]
 
         monkeypatch.setattr(_combine, '_components', crossing)
         model = FakeStage('model', spans=[at(text, 'a')])

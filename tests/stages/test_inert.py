@@ -11,9 +11,11 @@ from secret_redactor.stages._inert import is_inert
 def test_inert_values_ship_as_package_data() -> None:
     data = tomllib.loads((files('secret_redactor') / 'data' / 'inert_values.toml').read_text(encoding='utf-8'))
 
-    assert set(data) == {'words', 'patterns', 'spaced_patterns'}
+    patterns = [*data['patterns'], *data['spaced_patterns'], *data['substitution_patterns']]
+
+    assert set(data) == {'words', 'patterns', 'spaced_patterns', 'substitution_patterns'}
     assert all(isinstance(word, str) for word in data['words'])
-    assert all(isinstance(pattern, str) for pattern in [*data['patterns'], *data['spaced_patterns']])
+    assert all(isinstance(pattern, str) for pattern in patterns)
 
 
 @pytest.mark.parametrize(

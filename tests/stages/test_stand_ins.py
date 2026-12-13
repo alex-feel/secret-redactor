@@ -1,9 +1,10 @@
 """Tests of a stand-in that spans tokens, read whole wherever a value starts with one.
 
-The inert data marks three of its forms as forms that may span tokens: a name in angle brackets, as
-in `<your api key>`, and a template reference in double braces, as in `{{ secrets.token }}` or, with
-a `$` in front, the GitHub Actions expression `${{ secrets.token }}`, which may hold spaces, and a
-Python environment lookup, as in `os.environ['DB_PASSWORD']`, whose key may hold quotes. A value
+The inert data marks four of its forms as forms that may span tokens: a name in angle brackets, as
+in `<your api key>`, a template reference in double braces, as in `{{ secrets.token }}` or, with
+a `$` in front, the GitHub Actions expression `${{ secrets.token }}`, and a shell command
+substitution, as in `$(gcloud auth print-access-token)`, which may hold spaces, and a Python
+environment lookup, as in `os.environ['DB_PASSWORD']`, whose key may hold quotes. A value
 that opens with such a stand-in which closes on the same line past the end of its token runs to
 its closing bracket, in the shared value end, in every credential position and in the candidate
 scan, so every rule tests the stand-in whole and finds it inert. Where a token ends, what `TextView.tokens` and `TextView.urls`
@@ -92,7 +93,7 @@ judges any URL."""
 
 
 def make_stand_in(rng: random.Random) -> str:
-    """Make a stand-in of one to five words in one of the two forms that may hold spaces.
+    """Make a stand-in of one to five words in one of the three forms that may hold spaces.
 
     The double-brace form opens with a `$` in some draws, as a GitHub Actions expression does.
 
@@ -100,6 +101,8 @@ def make_stand_in(rng: random.Random) -> str:
         The stand-in.
     """
     words = ' '.join(rng.choice(WORDS) for _ in range(rng.randint(1, 5)))
+    if rng.random() < 0.25:
+        return f'$({words})'
     if rng.random() < 0.5:
         return f'<{words}>'
     dollar = '$' if rng.random() < 0.3 else ''
@@ -142,8 +145,9 @@ def check_stand_in(seed: int) -> None:
     """Assert that no default rule reports a character of the stand-in and that the secret is reported whole.
 
     The allowlist marks no character of the secret, and none of a stand-in that a rule reads as a
-    value, because the allowlist never marks a value the rules read; a stand-in in a URL userinfo is
-    no such value (`USERINFO`).
+    value: a bracket form is one value it never marks, and a command substitution, whose inside it
+    judges part by part, holds only plain words here, which it marks nowhere; a stand-in in a URL
+    userinfo is no such value (`USERINFO`).
     """
     text, stand_in, secret = placed(seed)
     findings = [(finding.start, finding.end) for finding in Redactor(default_rules()).find(text)]
@@ -200,7 +204,8 @@ def stand_in_holding_a_secret(seed: int) -> str:
     words = [rng.choice(WORDS) for _ in range(rng.randint(1, 4))]
     words.insert(rng.randrange(len(words) + 1), make_inner_secret(rng))
     body = ' '.join(words)
-    stand_in = f'<{body}>' if rng.random() < 0.5 else rng.choice(('{{{{ {} }}}}', '{{{{ {}}}}}', '{{{{{}}}}}')).format(body)
+    forms = ('<{}>', '<{}>', '<{}>', '$({})', '{{{{ {} }}}}', '{{{{ {}}}}}', '{{{{{}}}}}')
+    stand_in = rng.choice(forms).format(body)
     glued = rng.choice(('', '', make_secret(rng) + rng.choice(':=')))
     return rng.choice((*POSITIONS, USERINFO)).replace('{v}', glued + stand_in)
 
@@ -222,34 +227,99 @@ def test_a_second_pass_changes_nothing_when_a_rule_reports_inside_a_stand_in(see
 # the data and the shared value end
 
 
-def test_the_data_names_the_forms_that_may_span_tokens() -> None:
+def test_the_data_names_the_forms_that_may_span_tokens_by_whether_their_inside_is_read() -> None:
     data = tomllib.loads((files('secret_redactor') / 'data' / 'inert_values.toml').read_text(encoding='utf-8'))
+    spaced = [*data['spaced_patterns'], *data['substitution_patterns']]
 
-    assert set(data) == {'words', 'patterns', 'spaced_patterns'}
+    assert set(data) == {'words', 'patterns', 'spaced_patterns', 'substitution_patterns'}
     assert len(data['spaced_patterns']) == 3
-    assert all(isinstance(pattern, str) for pattern in data['spaced_patterns'])
-    assert all(re.compile(pattern).groups == 1 for pattern in data['spaced_patterns'])
+    assert data['substitution_patterns'] == ['\\$\\(([^()\\n]*)\\)']
+    assert all(isinstance(pattern, str) for pattern in spaced)
+    assert all(re.compile(pattern).groups == 1 for pattern in spaced)
 
 
 @pytest.mark.parametrize(
     ('text', 'expected'),
     [
-        ('<a b> {{ c }}', [(0, 5, 4), (6, 13, 11)]),
-        ('{{a b}}x <your api key>', [(0, 7, 5), (9, 23, 22)]),
-        ('<a\nb> {{}}', [(6, 10, 8)]),
-        ('x ${{ a b }}', [(2, 12, 10)]),
-        ('a${{ b c }}', [(1, 11, 9)]),
+        ('<a b> {{ c }}', [(0, 5, 4, False), (6, 13, 11, False)]),
+        ('{{a b}}x <your api key>', [(0, 7, 5, False), (9, 23, 22, False)]),
+        ('<a\nb> {{}}', [(6, 10, 8, False)]),
+        ('x ${{ a b }}', [(2, 12, 10, False)]),
+        ('a${{ b c }}', [(1, 11, 9, False)]),
+        ("os.environ['AB'] x", [(0, 16, 15, False)]),
+        ('x $(cat a b) $(c', [(2, 12, 11, True)]),
+        ('$(echo $(cat f))', [(7, 15, 14, True)]),
+        ('$((1+2))', []),
+        ('<a b> $(c d)', [(0, 5, 4, False), (6, 12, 11, True)]),
+        ('$(echo <a b> {{ c }})', [(0, 21, 20, True), (7, 12, 11, False), (13, 20, 18, False)]),
+        ("$(echo os.environ['K'] x)", [(0, 25, 24, True), (7, 22, 21, False)]),
+        ('{{ $(a b) }}', [(0, 12, 10, False)]),
     ],
 )
-def test_each_stand_in_carries_where_its_closing_bracket_starts(text: str, expected: list[tuple[int, int, int]]) -> None:
+def test_each_stand_in_carries_where_its_closing_bracket_starts_and_whether_it_is_a_command_substitution(
+    text: str, expected: list[tuple[int, int, int, bool]]
+) -> None:
     assert list(find_stand_ins(text)) == expected
 
 
 @pytest.mark.parametrize(
-    'value', ['<your api key>', '<db-pass.1 here>', '{{ secrets.token }}', '{{a b}}', '${{ secrets.token }}']
+    ('text', 'offset', 'expected'),
+    [
+        ('API_KEY=<your api key>', 14, (8, 22)),
+        ('API_KEY=<your api key>', 8, (8, 22)),
+        ('see {{ a b }} c', 7, (4, 13)),
+        ('see ${{ a b }} c', 4, (4, 14)),
+        ("K = os.environ['AB'] c", 16, (4, 20)),
+        ('API_KEY=<your api key>', 22, None),
+        ('API_KEY=<your api key>', 3, None),
+        ('X=$(echo a b)', 9, None),
+        ('X=$(echo a b)', 2, None),
+        ('X=$(echo a b)', 12, None),
+        ('X=$(echo <a b>)', 11, (9, 14)),
+        ('X=$(echo <a b>)', 6, None),
+        ('X=$(echo <a b> c)', 15, None),
+    ],
+)
+def test_the_view_tells_which_stand_in_hides_an_offset(text: str, offset: int, expected: tuple[int, int] | None) -> None:
+    assert TextView(text).hiding_stand_in(offset) == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'offset', 'expected'),
+    [
+        ('X=$(echo a b)', 9, 12),
+        ('X=$(echo a b)', 3, 12),
+        ('X=$(echo a b)', 11, 12),
+        ('X=$(echo a b)', 2, None),
+        ('X=$(echo a b)', 12, None),
+        ('X=$(echo a b) c', 14, None),
+        ('X=(echo a b)', 8, None),
+        ('API_KEY=<your api key>', 14, None),
+        ('X={{ a b }}', 6, None),
+        ('X=$(echo $(cat f))', 12, 16),
+        ('X=$(echo $(cat f))', 6, None),
+        ('X=$(echo a\nb)', 6, None),
+        ('X=$(echo <a b> c)', 15, 16),
+        ('X=$(echo <a b> c)', 11, 16),
+    ],
+)
+def test_the_view_tells_where_the_command_substitution_that_holds_an_offset_closes(
+    text: str, offset: int, expected: int | None
+) -> None:
+    assert TextView(text).substitution_closer(offset) == expected
+
+
+@pytest.mark.parametrize(
+    'value',
+    ['<your api key>', '<db-pass.1 here>', '{{ secrets.token }}', '{{a b}}', '${{ secrets.token }}', '$(gcloud auth token)'],
 )
 def test_the_spaced_forms_are_inert(value: str) -> None:
     assert is_inert(value)
+
+
+@pytest.mark.parametrize('value', ['$(cat a\nb)', '$(echo $(cat f))', '$((1+2))', '$(cat f', '`cat key.txt`'])
+def test_a_command_substitution_that_holds_a_line_break_or_a_parenthesis_is_no_inert_value(value: str) -> None:
+    assert not is_inert(value)
 
 
 @pytest.mark.parametrize(
@@ -450,10 +520,58 @@ def detected(stage: ValueStage, text: str) -> list[str]:
         (PasswordShapes(), 'see <aB3-kL9xQ2 here>'),
         (PasswordShapes(), 'see <Ab1 [redacted token 1] here>'),
         (Entropy(), 'see <Ab1 [redacted token 1] x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5 here>'),
+        (Entropy(), 'API_KEY=${{ x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5 }}'),
+        (PasswordShapes(), 'see ${{ aB3$kL9xQ2 here }}'),
+        (Keywords(), 'X=$(echo the password <your password here>)'),
+        (Keywords(), 'X=$(echo <the password Xy7pQ2wR9zLm here>)'),
+        (Keywords(), 'X=$(echo the password is {{ vault: Xy7pQ2wR9zLm }})'),
+        (Entropy(), 'X=$(x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5 arg)'),
+        (PasswordShapes(), 'X=$(aB3$kL9xQ2 arg)'),
+        (Entropy(), 'echo $(cat f)x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5'),
+        (PasswordShapes(), 'see $(cat f)aB3$kL9xQ2'),
     ],
 )
 def test_no_rule_stage_reports_a_stand_in(stage: ValueStage, text: str) -> None:
     assert detected(stage, text) == []
+
+
+@pytest.mark.parametrize(
+    ('stage', 'text', 'expected'),
+    [
+        (Entropy(), 'X=$(echo x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5)', ['x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5']),
+        (Entropy(), 'X=$(echo a x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5 b)', ['x9Kq2LmZ7pR4vTa8sDf3gHj6kLz1QwE5']),
+        (PasswordShapes(), 'see $(echo aB3$kL9xQ2 here)', ['aB3$kL9xQ2']),
+        (PasswordShapes(), 'see $(echo aB3$kL9xQ2)', ['aB3$kL9xQ2']),
+        (KeyValues(), 'X=$(echo the password: Xy7pQ2wR9zLm)', ['Xy7pQ2wR9zLm']),
+    ],
+)
+def test_the_tokens_inside_a_command_substitution_after_its_first_are_still_scored(
+    stage: ValueStage, text: str, expected: list[str]
+) -> None:
+    assert detected(stage, text) == expected
+
+
+@pytest.mark.parametrize(
+    'command',
+    [
+        'docker login -u ci --password Xy7pQ2wR9zLm registry.example.com',
+        'echo the password Xy7pQ2wR9zLm',
+        'echo the password is Xy7pQ2wR9zLm',
+        'echo creds admin:Xy7pQ2wR9zLm',
+        'echo login: admin / Xy7pQ2wR9zLm',
+    ],
+)
+def test_keywords_reads_a_naming_word_or_a_pair_word_inside_a_command_substitution_as_in_the_command_alone(
+    command: str,
+) -> None:
+    assert detected(Keywords(), command) == ['Xy7pQ2wR9zLm']
+    assert detected(Keywords(), f'X=$({command})') == ['Xy7pQ2wR9zLm']
+
+
+def test_a_quote_inside_a_later_command_substitution_counts_for_nothing_after_a_naming_word_inside_one() -> None:
+    assert detected(Keywords(), 'X=$(echo the password) $(cat "Xy7pQ2wR9zLm")') == []
+    assert detected(Keywords(), 'X=$(echo the password x) $(cat "Xy7pQ2wR9zLm")') == []
+    assert detected(Keywords(), 'X=$(echo the password "Xy7pQ2wR9zLm")') == ['Xy7pQ2wR9zLm']
 
 
 # the allowlist
@@ -465,6 +583,43 @@ def test_the_allowlist_marks_no_character_of_a_stand_in_and_keeps_its_other_mark
     marks = [(text[span.start : span.end], span.kind) for span in Allowlist().detect(text)]
 
     assert marks == [(commit, 'hex id')]
+
+
+@pytest.mark.parametrize('name', ['TOKEN', 'RESULT', 'export DB_PASSWORD'])
+@pytest.mark.parametrize(
+    'command',
+    [
+        'curl -s -u admin:Xy7pQ2wR9zLm https://auth.example.com/token',
+        'curl -s https://api.example.com/v1/items?page=2',
+        'echo postgres://app:Xy7pQ2wR9zLm@db.example.com/orders',
+    ],
+)
+def test_the_allowlist_marks_a_url_inside_an_assigned_command_substitution_as_it_marks_the_command(
+    name: str, command: str
+) -> None:
+    head = f'{name}=$('
+    text = f'{head}{command})'
+    inside = [
+        (span.start - len(head), min(span.end - len(head), len(command)), span.kind)
+        for span in Allowlist().detect(text)
+        if span.kind == 'url part'
+    ]
+    alone = [(span.start, span.end, span.kind) for span in Allowlist().detect(command) if span.kind == 'url part']
+
+    assert alone
+    assert inside == alone
+
+
+@pytest.mark.parametrize(
+    'text',
+    ['DB_PASSWORD={{ https://vault.example.com/v1/db }}', 'API_URL=${{ https://api.example.com/v1 }}'],
+)
+def test_the_allowlist_marks_nothing_inside_an_assigned_stand_in_that_hides_its_tokens(text: str) -> None:
+    stand_in = (text.index('=') + 1, len(text))
+    marked = {offset for span in Allowlist().detect(text) for offset in range(span.start, span.end)}
+
+    assert TextView(text).hiding_stand_in(stand_in[0]) == stand_in
+    assert not marked.intersection(range(*stand_in))
 
 
 def test_the_allowlist_leaves_a_stand_in_after_a_naming_word_unmarked() -> None:

@@ -2,10 +2,11 @@
 
 The inert values ship as `data/inert_values.toml`: whole words, patterns of a whole value, and the
 patterns of the stand-ins that may span tokens because they may hold a character that ends a
-token: a name in angle brackets such as `<your api key>` and a template reference in double braces
-such as `{{ secrets.token }}`, or a GitHub Actions expression such as `${{ secrets.GITHUB_TOKEN }}`,
-which may hold spaces, and a Python environment lookup such as
-`os.environ['DB_PASSWORD']`, whose key may hold quotes. `is_inert` tests a value against all of
+token. Four of them may hold spaces: a name in angle brackets such as `<your api key>`, a template
+reference in double braces such as `{{ secrets.token }}`, a GitHub Actions expression such as
+`${{ secrets.GITHUB_TOKEN }}`, and a shell command substitution that holds no parenthesis, such as
+`$(gcloud auth print-access-token)`, which stands for the command's output. A Python environment
+lookup such as `os.environ['DB_PASSWORD']` may hold quotes in its key. `is_inert` tests a value against all of
 them; `find_stand_ins` finds the stand-ins of the forms that may span tokens, so the readers of a
 value can read such a stand-in whole before they test it. A match that holds no character that
 ends a token, as `os.environ[NAME]` with an unquoted key or `<password>`, is one token, and the
@@ -24,18 +25,30 @@ def _alternation(patterns: list[str]) -> re.Pattern[str]:
     return re.compile('|'.join(f'(?:{pattern})' for pattern in patterns), re.IGNORECASE)
 
 
-def _load() -> tuple[frozenset[str], int, re.Pattern[str], re.Pattern[str]]:
+def _load() -> tuple[frozenset[str], int, re.Pattern[str], re.Pattern[str], re.Pattern[str]]:
     source = (files('secret_redactor') / 'data' / 'inert_values.toml').read_text(encoding='utf-8')
     data = tomllib.loads(source)
     words = frozenset(str(word).casefold() for word in data['words'])
     patterns = [str(pattern) for pattern in data['patterns']]
-    spaced = [str(pattern) for pattern in data['spaced_patterns']]
-    return words, max(len(word) for word in words), _alternation([*patterns, *spaced]), _alternation(spaced)
+    hidden = [str(pattern) for pattern in data['spaced_patterns']]
+    spaced = [*hidden, *(str(pattern) for pattern in data['substitution_patterns'])]
+    return (
+        words,
+        max(len(word) for word in words),
+        _alternation([*patterns, *spaced]),
+        _alternation(spaced),
+        _alternation(hidden),
+    )
 
 
-_WORDS, _LONGEST_WORD, _PATTERN, _SPACED_PATTERN = _load()
-_SPACED_GROUPS = range(1, _SPACED_PATTERN.groups + 1)
-"""The groups of the spaced patterns, one per pattern; only the one of the pattern that matched takes part."""
+_WORDS, _LONGEST_WORD, _PATTERN, _SPACED_PATTERN, _HIDDEN_PATTERN = _load()
+_HIDDEN_GROUPS = _HIDDEN_PATTERN.groups
+"""The number of forms that hide their tokens from the candidate scan.
+
+Each pattern holds one group, and only the one of the pattern that matched takes part. In
+`_SPACED_PATTERN` the first `_HIDDEN_GROUPS` groups belong to the forms that hide their tokens, the
+rest to the command substitution, whose tokens after the first are candidates; `_HIDDEN_PATTERN`
+holds the first kind alone."""
 
 
 def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
@@ -43,10 +56,11 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
 
     The inert values ship as package data in `data/inert_values.toml`: empty and masked values such
     as `***` and `xxxx`, `...`, a name in angle brackets, shell and template references such as
-    `${...}`, `$VAR`, `{{...}}` and the GitHub Actions expression `${{...}}`, `%s` and `%(...)s`,
+    `${...}`, `$VAR`, `{{...}}` and the GitHub Actions expression `${{...}}`, a shell command
+    substitution `$(...)` that holds no parenthesis and no line break, `%s` and `%(...)s`,
     `os.environ[...]`, and the words `changeme`, `example`, `null`, `none`, `true` and `false`, all
-    without regard to case. A name in angle brackets and a reference in double braces, with or
-    without a `$` in front, may hold spaces, as in `<your api key>`, and the key
+    without regard to case. A name in angle brackets, a reference in double braces, with or
+    without a `$` in front, and a command substitution may hold spaces, as in `<your api key>`, and the key
     of `os.environ[...]` may be quoted, as in `os.environ['DB_PASSWORD']`, but holds no whitespace.
 
     Args:
@@ -63,26 +77,43 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
     return _PATTERN.fullmatch(text, start, stop) is not None
 
 
-def find_stand_ins(text: str) -> Iterator[tuple[int, int, int]]:
+def find_stand_ins(text: str) -> Iterator[tuple[int, int, int, bool]]:
     """Find the stand-ins of the forms that may span tokens, each on one line.
 
-    The forms are the `spaced_patterns` of the inert data: a name in angle brackets, a reference in
-    double braces, with or without a `$` in front, and a Python environment lookup. Each pattern
+    The forms are those of two kinds in the inert data: the `spaced_patterns`, a name in angle
+    brackets, a reference in double braces, with or without a `$` in front, and a Python
+    environment lookup, which hide their tokens from the candidate scan, and the
+    `substitution_patterns`, a shell command substitution that holds no parenthesis, whose tokens
+    after the first are candidates (`TextView.hiding_stand_in`). Each pattern
     holds one group, around what stands between the brackets, which tells where the closing bracket
-    starts. Each line is searched by itself, left to right, and each
-    stand-in closes at the first closing bracket its pattern allows, so the stand-ins never overlap.
+    starts. Each line is searched by itself, left to right, and each stand-in closes at the first
+    closing bracket its pattern allows. What a command substitution holds is searched again for the
+    forms that hide their tokens, so a name in angle brackets inside a command, as in
+    `$(curl -u admin:<your password> ...)`, is a stand-in there as it is outside one. No other
+    stand-ins overlap: a stand-in of the first kind holds none, and two command substitutions never
+    share a character.
 
     Args:
         text: The text to search.
 
     Yields:
-        The start of each stand-in, the offset just past it and the offset where its closing bracket
-        starts, left to right.
+        The start of each stand-in, the offset just past it, the offset where its closing bracket
+        starts and whether it is a command substitution, by start, a command substitution before the
+        stand-ins it holds.
     """
     line_start = 0
     while line_start <= len(text):
         line_end = text.find('\n', line_start)
         line_end = len(text) if line_end < 0 else line_end
         for match in _SPACED_PATTERN.finditer(text, line_start, line_end):
-            yield match.start(), match.end(), max(match.end(group) for group in _SPACED_GROUPS)
+            group = _matched_group(match)
+            substitution = group > _HIDDEN_GROUPS
+            yield match.start(), match.end(), match.end(group), substitution
+            if substitution:
+                for inner in _HIDDEN_PATTERN.finditer(text, match.start(group), match.end(group)):
+                    yield inner.start(), inner.end(), inner.end(_matched_group(inner)), False
         line_start = line_end + 1
+
+
+def _matched_group(match: re.Match[str]) -> int:
+    return next(group for group in range(1, match.re.groups + 1) if match.start(group) >= 0)

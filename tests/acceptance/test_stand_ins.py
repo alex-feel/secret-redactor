@@ -2,7 +2,8 @@
 
 Each position a rule reads a value from holds such a stand-in, in the angle-bracket form and in the
 double-brace form, with and without the `$` in front that a GitHub Actions expression such as
-`${{ secrets.GITHUB_TOKEN }}` carries, and the default rules report no character of it. The same position with a
+`${{ secrets.GITHUB_TOKEN }}` carries, and in the form of a shell command substitution such as
+`$(gcloud auth print-access-token)`, and the default rules report no character of it. The same position with a
 generated value still reports the value whole, so reading the stand-in whole costs no secret. The
 forms the change leaves alone keep their findings: a bracket that does not close on the line, a
 value whose angle brackets hold other punctuation, a bracket form without spaces, the other inert
@@ -56,6 +57,8 @@ STAND_INS = (
     '${{secrets.DB_PASSWORD}}',
     '<password>',
     '<new secret value here please>',
+    '$(gcloud auth print-access-token)',
+    '$(cat /run/secrets/db_password)',
 )
 
 
