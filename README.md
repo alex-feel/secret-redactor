@@ -48,7 +48,7 @@ redactor = Redactor.default('models/pii-large')
 clean = redactor.redact('the staging password is `...`, rotate it')
 ```
 
-With a real password in place of `...`, `clean` reads ``the staging password is `[redacted password 1]`, rotate it``. Building the redactor loads and checks the model, so build one and reuse it for every text; it serves any number of threads at once.
+With a password of letters and digits such as a generator makes in place of `...`, `clean` reads ``the staging password is `[redacted password 1]`, rotate it``. A password shorter than eight characters or made only of letters is [left to the model](https://github.com/alex-feel/secret-redactor/blob/main/docs/rules.md#what-is-left-to-the-model), which replaces what it finds as `[redacted secret 1]` and can miss it. Building the redactor loads and checks the model, so build one and reuse it for every text; it serves any number of threads at once.
 
 ## Look before you replace
 
