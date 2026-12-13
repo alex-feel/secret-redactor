@@ -78,7 +78,8 @@ class GitHubError(Exception):
 
     Attributes:
         status: The HTTP status GitHub answered with, or None when none is known.
-        response: The response body GitHub sent, kept for the caller and never part of the message.
+        response: The response body GitHub sent, kept for the caller. The message carries the error line gh
+            printed and leaves the body out; only when gh printed no error line does the body stand in for it.
     """
 
     def __init__(self, message: str, status: int | None = None, response: str = '') -> None:
