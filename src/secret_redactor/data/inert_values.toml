@@ -37,7 +37,8 @@ patterns = [
 # PasswordShapes, and the allowlist leaves such a form unmarked as one value when it is assigned
 # whole. The tokens of a form in substitution_patterns after its first give candidates up to the
 # closing bracket, the allowlist judges what it holds part by part, and a finding that widen grows
-# inside it stops before the closing bracket.
+# inside it stops before the closing bracket. A form of the first kind inside a command substitution
+# is a stand-in of its own there, as it is outside one.
 spaced_patterns = [
   # a name in angle brackets, such as <password> or <your api key>; punctuation other than the
   # name separators inside the brackets makes it a value, because generated passwords contain < and >

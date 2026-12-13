@@ -249,6 +249,38 @@ def _may_open_value(text: str, start: int, placeholder_ends: frozenset[int]) -> 
     return start == 0 or text[start - 1].isspace() or text[start - 1] in _STAND_IN_OPENERS or start in placeholder_ends
 
 
+class _StandIns:
+    """Stand-ins of one kind, sorted and never overlapping, each with where its closing bracket starts."""
+
+    __slots__ = ('closers', 'ends', 'starts')
+
+    def __init__(self, found: list[tuple[int, int, int, bool]]) -> None:
+        self.starts = [start for start, _, _, _ in found]
+        self.ends = [end for _, end, _, _ in found]
+        self.closers = [closer for _, _, closer, _ in found]
+
+    def end_of(self, start: int) -> int | None:
+        index = bisect_left(self.starts, start)
+        if index < len(self.starts) and self.starts[index] == start:
+            return self.ends[index]
+        return None
+
+    def holding(self, offset: int) -> int | None:
+        """Return the index of the stand-in that holds the character at an offset, if one does."""
+        index = bisect_right(self.starts, offset) - 1
+        return index if index >= 0 and self.ends[index] > offset else None
+
+    def bound(self, start: int, end: int) -> int:
+        """Return where a value that starts at `start` and runs to `end` must end to keep clear of every bracket."""
+        index = bisect_right(self.starts, start)
+        if index < len(self.starts) and self.starts[index] < end:
+            end = self.starts[index]
+        around = index - 1
+        if around >= 0 and self.starts[around] < start < self.ends[around]:
+            end = min(end, max(start, self.closers[around]))
+        return end
+
+
 def _continues(text: str, newline: int) -> bool:
     before = newline - 1 if newline > 0 and text[newline - 1] == '\r' else newline
     return before > 0 and text[before - 1] == '\\'
@@ -274,7 +306,8 @@ class TextView:
         key_blocks: The private key blocks a rule may report, merged and sorted: every block
             (`find_blocks`) whose BEGIN line stands in no token that a placeholder borders
             (`in_cut_token`).
-        stand_ins: The stand-ins that span tokens, sorted: every stand-in of a form that may hold
+        stand_ins: The stand-ins that span tokens, sorted by start, a command substitution before a
+            stand-in of another form that it holds: every stand-in of a form that may hold
             a character that ends a token (`find_stand_ins`: a name in angle brackets, as in
             `<your api key>`, or a reference in double braces, as in `{{ secrets.token }}` and,
             with a `$` in front that opens it, `${{ secrets.GITHUB_TOKEN }}`, or a shell command
@@ -296,15 +329,14 @@ class TextView:
     __slots__ = (
         '_boundaries',
         '_command_breaks',
+        '_hiding',
         '_newlines',
         '_placeholder_ends',
         '_placeholder_starts',
         '_quotes',
         '_spaced_names',
-        '_stand_in_closers',
-        '_stand_in_read',
-        '_stand_in_starts',
         '_stops',
+        '_substitutions',
         '_url_starts',
         'key_blocks',
         'placeholders',
@@ -338,9 +370,8 @@ class TextView:
             if found[1] > self.token_end(found[0]) and _may_open_value(text, found[0], placeholder_ends)
         ]
         self.stand_ins: tuple[Interval, ...] = tuple((start, end) for start, end, _, _ in stand_ins)
-        self._stand_in_starts = [start for start, _, _, _ in stand_ins]
-        self._stand_in_closers = [closer for _, _, closer, _ in stand_ins]
-        self._stand_in_read = [read for _, _, _, read in stand_ins]
+        self._hiding = _StandIns([found for found in stand_ins if not found[3]])
+        self._substitutions = _StandIns([found for found in stand_ins if found[3]])
         self.key_blocks: tuple[Interval, ...] = tuple(
             union(block for block in find_blocks(text) if not in_cut_token(self, block[0]))
         )
@@ -431,13 +462,14 @@ class TextView:
         Returns:
             The offset just past the closing bracket, or `None` when no such stand-in opens at `start`.
         """
-        index = bisect_left(self._stand_in_starts, start)
-        if index < len(self.stand_ins) and self._stand_in_starts[index] == start:
-            return self.stand_ins[index][1]
-        return None
+        end = self._hiding.end_of(start)
+        return self._substitutions.end_of(start) if end is None else end
 
     def stand_in_at(self, offset: int) -> Interval | None:
         """Return the stand-in that spans tokens and holds the character at an offset (`stand_ins`).
+
+        When a command substitution and a stand-in it holds both hold the character, the answer is
+        the command substitution.
 
         Args:
             offset: An offset into the text.
@@ -445,10 +477,10 @@ class TextView:
         Returns:
             The stand-in's interval, or `None` when no stand-in holds the character.
         """
-        index = bisect_right(self._stand_in_starts, offset) - 1
-        if index >= 0 and self.stand_ins[index][1] > offset:
-            return self.stand_ins[index]
-        return None
+        substitution = self._substitutions.holding(offset)
+        if substitution is not None:
+            return self._substitutions.starts[substitution], self._substitutions.ends[substitution]
+        return self.hiding_stand_in(offset)
 
     def hiding_stand_in(self, offset: int) -> Interval | None:
         """Return the stand-in that hides its tokens and holds the character at an offset.
@@ -464,10 +496,8 @@ class TextView:
         Returns:
             The stand-in's interval, or `None` when no such stand-in holds the character.
         """
-        index = bisect_right(self._stand_in_starts, offset) - 1
-        if index >= 0 and self.stand_ins[index][1] > offset and not self._stand_in_read[index]:
-            return self.stand_ins[index]
-        return None
+        index = self._hiding.holding(offset)
+        return None if index is None else (self._hiding.starts[index], self._hiding.ends[index])
 
     def substitution_closer(self, offset: int) -> int | None:
         """Return where the closing bracket of the command substitution that holds an offset starts.
@@ -481,9 +511,9 @@ class TextView:
         Returns:
             The offset of the closing bracket, or `None` when no command substitution holds `offset`.
         """
-        index = bisect_left(self._stand_in_starts, offset) - 1
-        if index >= 0 and self._stand_in_read[index] and offset < self._stand_in_closers[index]:
-            return self._stand_in_closers[index]
+        index = bisect_left(self._substitutions.starts, offset) - 1
+        if index >= 0 and offset < self._substitutions.closers[index]:
+            return self._substitutions.closers[index]
         return None
 
     def stand_in_bound(self, start: int, end: int) -> int:
@@ -500,13 +530,7 @@ class TextView:
         Returns:
             `end`, or the earlier offset where the value must end.
         """
-        index = bisect_right(self._stand_in_starts, start)
-        if index < len(self.stand_ins) and self._stand_in_starts[index] < end:
-            end = self._stand_in_starts[index]
-        around = bisect_right(self._stand_in_starts, start) - 1
-        if around >= 0 and self._stand_in_starts[around] < start < self.stand_ins[around][1]:
-            end = min(end, max(start, self._stand_in_closers[around]))
-        return end
+        return self._hiding.bound(start, self._substitutions.bound(start, end))
 
     def value_end(self, offset: int) -> int:
         """Return where an unquoted value that starts at an offset ends.

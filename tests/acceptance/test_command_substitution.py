@@ -77,6 +77,21 @@ def test_a_quoted_command_substitution_stays_as_written(text: str) -> None:
 @pytest.mark.parametrize(
     'text',
     [
+        'OUT=$(curl -s -u admin:<your password> https://auth.example.com/token)',
+        'TOKEN=$(curl -s -u admin:<your password> https://auth.example.com/token)',
+        'OUT=$(curl -s -u admin:{{ secrets.password }} https://auth.example.com/token)',
+        "OUT=$(curl -s -u admin:os.environ['API_PASSWORD'] https://auth.example.com/token)",
+        'OUT=$(curl -s -H "Authorization: Bearer <your token>" https://api.example.com/v1)',
+    ],
+)
+def test_a_stand_in_inside_the_command_is_inert_as_it_is_outside_one(text: str) -> None:
+    assert reported(text) == []
+    assert redacted(text) == text
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
         'export PASSWORD=$(cat /run/secrets/pw).txt',
         'TOKEN=$(gcloud auth print-access-token)/v1',
     ],
@@ -157,6 +172,7 @@ def test_a_secret_written_as_the_whole_content_of_a_substitution_is_not_reported
         'OUT=$(docker login -u ci --password {v} registry.example.com)',
         'OUT=$(echo the password {v})',
         'OUT=$(echo creds ci:{v})',
+        'OUT=$(echo <your user> password {v})',
     ],
 )
 def test_a_value_only_a_naming_word_marks_inside_the_command_is_found_only_by_its_score(template: str) -> None:

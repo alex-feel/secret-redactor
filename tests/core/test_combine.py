@@ -149,6 +149,7 @@ class TestWiden:
             'OUT=$(docker login -u ci --password Xy7pQ2wR9zLm)',
             'see $(echo Xy7pQ2wR9zLm) and more',
             'X=$(echo Xy7pQ2wR9zLm)x',
+            'X=$(curl -u admin:<your password> -d Xy7pQ2wR9zLm)',
         ],
     )
     def test_a_finding_inside_a_command_substitution_never_takes_its_closing_parenthesis(self, text: str, found: str) -> None:

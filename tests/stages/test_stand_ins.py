@@ -251,6 +251,9 @@ def test_the_data_names_the_forms_that_may_span_tokens_by_whether_their_inside_i
         ('$(echo $(cat f))', [(7, 15, 14, True)]),
         ('$((1+2))', []),
         ('<a b> $(c d)', [(0, 5, 4, False), (6, 12, 11, True)]),
+        ('$(echo <a b> {{ c }})', [(0, 21, 20, True), (7, 12, 11, False), (13, 20, 18, False)]),
+        ("$(echo os.environ['K'] x)", [(0, 25, 24, True), (7, 22, 21, False)]),
+        ('{{ $(a b) }}', [(0, 12, 10, False)]),
     ],
 )
 def test_each_stand_in_carries_where_its_closing_bracket_starts_and_whether_it_is_a_command_substitution(
@@ -272,7 +275,9 @@ def test_each_stand_in_carries_where_its_closing_bracket_starts_and_whether_it_i
         ('X=$(echo a b)', 9, None),
         ('X=$(echo a b)', 2, None),
         ('X=$(echo a b)', 12, None),
-        ('X=$(echo <a b>)', 11, None),
+        ('X=$(echo <a b>)', 11, (9, 14)),
+        ('X=$(echo <a b>)', 6, None),
+        ('X=$(echo <a b> c)', 15, None),
     ],
 )
 def test_the_view_tells_which_stand_in_hides_an_offset(text: str, offset: int, expected: tuple[int, int] | None) -> None:
@@ -294,6 +299,8 @@ def test_the_view_tells_which_stand_in_hides_an_offset(text: str, offset: int, e
         ('X=$(echo $(cat f))', 12, 16),
         ('X=$(echo $(cat f))', 6, None),
         ('X=$(echo a\nb)', 6, None),
+        ('X=$(echo <a b> c)', 15, 16),
+        ('X=$(echo <a b> c)', 11, 16),
     ],
 )
 def test_the_view_tells_where_the_command_substitution_that_holds_an_offset_closes(
