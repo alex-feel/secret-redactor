@@ -12,8 +12,9 @@ the other configurations stored there, and renders `results.md` from that file. 
 the counts with `results.json` and exits with status 1 when any differs, listing every difference.
 Both take only the configurations of the results table, `configs.CHECKED`.
 Usage errors exit with status 2, and so does a configuration that cannot be built: an extra it needs
-is not installed, or its model directory does not hold the model's files. The time taken is printed,
-never stored.
+is not installed, its model directory does not hold the model's files, or the model there is one a
+model stage cannot be built from, such as a model whose tokenizer is not a fast tokenizer. The time
+taken is printed, never stored.
 """
 
 import argparse
