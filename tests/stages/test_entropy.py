@@ -596,6 +596,7 @@ def test_harmless_shapes_must_match_the_whole_value() -> None:
 
 def test_inert_values_are_left() -> None:
     assert found('${A_VERY_LONG_ENVIRONMENT_VARIABLE_NAME_2024}') == []
+    assert found('{.items[0].data.A_VERY_LONG_FIELD_NAME_2024}') == []
 
 
 def test_values_in_a_token_a_placeholder_borders_are_left() -> None:
