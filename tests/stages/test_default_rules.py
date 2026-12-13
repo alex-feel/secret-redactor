@@ -185,14 +185,16 @@ def test_the_semicolon_that_closes_a_connection_string_stays_whatever_the_passwo
     assert redactor.redact(f'{prefix}{value};') == f'{prefix}[redacted password 1];'
 
 
+def linted_patterns(module: ModuleType) -> set[str]:
+    """Return the patterns the shape lint reads in a module: those of its module-level compiled patterns."""
+    return {value.pattern for value in vars(module).values() if isinstance(value, re.Pattern)}
+
+
 @pytest.mark.parametrize('module', STAGE_MODULES, ids=lambda module: module.__name__)
 def test_every_rule_pattern_passes_the_shape_lint(module: ModuleType) -> None:
     """Every module-level pattern passes, except the kind grammar, which checks a kind word and never reads the text."""
-    patterns = [value for value in vars(module).values() if isinstance(value, re.Pattern)]
-
-    for pattern in patterns:
-        if pattern.pattern != KIND_GRAMMAR:
-            assert lint_violations(pattern.pattern) == [], pattern.pattern
+    for pattern in linted_patterns(module) - {KIND_GRAMMAR}:
+        assert lint_violations(pattern) == [], pattern
 
 
 def test_every_module_of_the_stages_package_is_linted_or_needs_an_extra() -> None:
@@ -206,11 +208,9 @@ def test_every_module_of_the_stages_package_is_linted_or_needs_an_extra() -> Non
 
 def test_the_rule_module_patterns_are_seen_by_the_lint() -> None:
     assert lint_violations('(?:a+)+') != []
-    assert _paths._OUTSIDE_POSIX_PATH in vars(_paths).values()
-    assert _naming_values._PAIR_USER.pattern in {
-        value.pattern for value in vars(_naming_values).values() if isinstance(value, re.Pattern)
-    }
-    assert _setting_names._COMPONENT in vars(_setting_names).values()
+    assert _paths._OUTSIDE_POSIX_PATH.pattern in linted_patterns(_paths)
+    assert _naming_values._PAIR_USER.pattern in linted_patterns(_naming_values)
+    assert _setting_names._COMPONENT.pattern in linted_patterns(_setting_names)
 
 
 def test_the_naming_word_matchers_pass_the_shape_lint() -> None:

@@ -360,8 +360,8 @@ class TestCopies:
         ]
 
     def test_a_copy_overlapping_a_found_region_is_left_out(self) -> None:
-        text = 'aaaa-aaaa found'
-        stage = FakeStage('s', spans=[Span(2, 7, Kind.PASSWORD)])
+        text = 'aa-aa-aa found'
+        stage = FakeStage('s', spans=[Span(0, 5, Kind.PASSWORD)])
 
         assert regions([stage], text) == [('aa-aa', 'password', ('s',))]
 
@@ -379,10 +379,12 @@ class TestCopies:
         ]
 
     def test_overlapping_occurrences_yield_non_overlapping_copies(self) -> None:
-        text = 'aaa: x aaaaaaa'
-        stage = FakeStage('s', spans=[Span(0, 3, Kind.PASSWORD)])
+        text = 'a-a-a x a-a'
+        stage = FakeStage('s', spans=[Span(8, 11, Kind.PASSWORD)])
 
-        assert regions([stage], text, min_repeat_length=3) == [('aaa', 'password', ('s',))]
+        found = Pipeline([stage], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=3).combine(text).regions
+
+        assert [(r.start, r.end, r.stages) for r in found] == [(0, 3, ()), (8, 11, ('s',))]
 
     def test_copies_of_a_value_shorter_than_the_setting_stay(self) -> None:
         text = 'pin 123 and 123'

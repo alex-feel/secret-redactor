@@ -1,9 +1,10 @@
 """The transformers stage reports a model's labels as the kinds the caller maps them to.
 
-The model is a tiny BERT token classifier with seeded random weights, built in a temporary directory,
-so its tags are arbitrary. Whatever it tags, the labels the mapping names come back as their
-kinds, the labels it leaves out never come back, and every span is a run of whole tokens of the
-original text.
+Each model is a tiny BERT token classifier built in a temporary directory. The first test runs one
+with seeded random weights, so its tags are arbitrary: whatever it tags, the labels the mapping names
+come back as their kinds, the labels it leaves out never come back, and every span is a run of whole
+tokens of the original text. The second runs one that tags chosen words with chosen tags, so a
+secret it tags becomes a placeholder of the kind its label maps to.
 """
 
 from __future__ import annotations

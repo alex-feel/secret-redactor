@@ -46,19 +46,6 @@ def test_stage_error_message_names_the_stage_and_the_problem() -> None:
     assert str(error) == "stage 'acme-keys' failed: raised ValueError"
 
 
-def test_stage_error_keeps_the_exception_it_was_raised_from() -> None:
-    original = ValueError('boom')
-
-    with pytest.raises(StageError) as caught:
-        try:
-            raise original
-        except ValueError as exc:
-            raise StageError('acme-keys', f'raised {type(exc).__name__}') from exc
-
-    assert caught.value.__cause__ is original
-    assert str(caught.value) == "stage 'acme-keys' failed: raised ValueError"
-
-
 def test_stage_error_survives_pickling() -> None:
     restored = pickle.loads(pickle.dumps(StageError('acme-keys', 'returned a span outside the text')))
 

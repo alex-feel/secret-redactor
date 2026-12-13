@@ -18,6 +18,20 @@ from tests.model_server import use_server
 PATHS = ('onnx/weights.onnx', 'tokenizer.json', 'NOTICE')
 
 
+def error_line(err: str) -> str:
+    """Return the error line of an argument error, the last line, after the usage that names every option.
+
+    The usage names `--timeout` and `DIR` whatever the error says, so a test of the error reads this line alone.
+
+    Returns:
+        The last line of err.
+    """
+    lines = err.splitlines()
+    assert len(lines) >= 2
+    assert 'error:' in lines[-1]
+    return lines[-1]
+
+
 def test_fetch_model_writes_the_files_and_prints_one_line_per_file_to_stderr(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -121,15 +135,17 @@ def test_fetch_model_with_a_zero_timeout_waits_through_a_stall(tmp_path: Path, m
     assert {path: (tmp_path / path).read_bytes() for path in PATHS} == files
 
 
-@pytest.mark.parametrize('value', ['-1', 'nan', 'inf', 'soon'])
+@pytest.mark.parametrize(('value', 'shown'), [('-1', '-1.0'), ('nan', 'nan'), ('inf', 'inf'), ('soon', "'soon'")])
 def test_fetch_model_rejects_a_timeout_that_is_not_a_finite_number_of_seconds(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], value: str
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], value: str, shown: str
 ) -> None:
     with pytest.raises(SystemExit) as raised:
         main(['fetch-model', str(tmp_path / 'model'), '--timeout', value])
 
+    error = error_line(capsys.readouterr().err)
     assert raised.value.code == 2
-    assert 'timeout' in capsys.readouterr().err
+    assert 'timeout' in error
+    assert shown in error
     assert not (tmp_path / 'model').exists()
 
 
@@ -142,7 +158,7 @@ def test_module_runs_as_a_program_and_requires_a_command() -> None:
     )
 
     assert completed.returncode == 2
-    assert 'fetch-model' in completed.stderr
+    assert 'required: command' in error_line(completed.stderr)
     assert completed.stdout == ''
 
 
@@ -151,4 +167,4 @@ def test_fetch_model_requires_a_directory(capsys: pytest.CaptureFixture[str]) ->
         main(['fetch-model'])
 
     assert raised.value.code == 2
-    assert 'DIR' in capsys.readouterr().err
+    assert 'required: DIR' in error_line(capsys.readouterr().err)
