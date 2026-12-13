@@ -166,9 +166,12 @@ class TestWiden:
             ('Ab3', 'secret', ('model',)),
         ]
 
-    def test_punctuation_reported_past_the_closing_parenthesis_is_dropped(self) -> None:
-        text = 'see $(echo Xy7pQ2wR9zLm). Then more'
-        model = FakeStage('model', spans=[at(text, 'R9zLm).')])
+    @pytest.mark.parametrize(
+        ('text', 'found'),
+        [('see $(echo Xy7pQ2wR9zLm). Then more', 'R9zLm).'), ('X=$(echo Xy7pQ2wR9zLm)#% more', 'R9zLm)#%')],
+    )
+    def test_symbols_reported_past_the_closing_parenthesis_are_dropped(self, text: str, found: str) -> None:
+        model = FakeStage('model', spans=[at(text, found)])
 
         assert regions([widen(model)], text) == [('Xy7pQ2wR9zLm', 'secret', ('model',))]
 
