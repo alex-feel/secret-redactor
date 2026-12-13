@@ -4,10 +4,11 @@ The shell runs the command and puts its output where the value goes, as it puts 
 there for `${NAME}`, so the default rules read such a substitution to its closing parenthesis and
 find it inert in every credential position. What the command line holds is still read: a password
 of `curl -u`, a header value, a URL password and a named parameter inside the command are found, and
-`Entropy` and `PasswordShapes` still score its tokens. A nested substitution, the arithmetic form
-`$((...))`, a `$(` that does not close on its line and the backtick form keep their reading. The
-cost: a secret written as the whole content of a substitution in a credential position is not
-reported.
+`Entropy` and `PasswordShapes` still score its tokens. A naming word or a pair word inside the
+command marks nothing. A nested substitution, the arithmetic form `$((...))`, a `$(` that does not
+close on its line and the backtick form keep their reading. The costs: a secret written as the whole
+content of a substitution in a credential position is not reported, and neither is a short one
+written after a naming word or a pair word inside the command.
 """
 
 import random
@@ -147,6 +148,23 @@ def test_a_secret_written_as_the_whole_content_of_a_substitution_is_not_reported
 
     assert reported(template.format(v=value)) == [value]
     assert reported(template.format(v=f'$({value})')) == []
+
+
+@pytest.mark.parametrize(
+    'template',
+    [
+        'OUT=$(docker login -u ci --password {v} registry.example.com)',
+        'OUT=$(echo the password {v})',
+        'OUT=$(echo creds ci:{v})',
+    ],
+)
+def test_a_value_only_a_naming_word_marks_inside_the_command_is_found_only_by_its_score(template: str) -> None:
+    short = generated_value()
+    long = generated_value(34)
+
+    assert reported(template.removeprefix('OUT=$(').removesuffix(')').format(v=short)) == [short]
+    assert reported(template.format(v=short)) == []
+    assert reported(template.format(v=long)) == [long]
 
 
 def test_a_second_pass_under_the_rules_changes_nothing() -> None:

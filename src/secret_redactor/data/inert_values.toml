@@ -27,8 +27,10 @@ patterns = [
 # bracket, such as a comma or a closing parenthesis, stays part of the value, which is then no
 # inert value. The cost: a real value of several words written inside angle brackets or double
 # braces is not reported as a value, and neither is one written as the whole content of a command
-# substitution. What such a stand-in holds is still found where it has a shape of its own, such as
-# a provider token, and the words of a command after its first are still scored as anywhere else.
+# substitution, and a short one written after a naming word inside the command, which marks
+# nothing there. What such a stand-in holds is still found where it has a shape of its own, such
+# as a provider token, and the words of a command after its first are still scored as anywhere
+# else.
 # Each pattern holds exactly one group, around what stands between the brackets, so the rules know
 # where the closing bracket starts and keep a value read inside off it.
 spaced_patterns = [
