@@ -484,8 +484,6 @@ def test_a_value_in_a_token_a_placeholder_borders_is_not_reported(template: str)
         f'login — admin:{VALUE}',
         f'login—admin:{VALUE}',
         f'login - admin / {VALUE}',
-        f'creds- admin:{VALUE}',
-        f'creds -admin:{VALUE}',
         f'LOGIN: admin:{VALUE}',
     ],
 )
@@ -517,6 +515,11 @@ def test_a_pair_word_glued_by_a_dash_to_the_next_word_is_part_of_a_name_and_read
 )
 def test_a_pair_written_with_the_dash_glued_to_the_pair_word_is_not_read(text: str) -> None:
     assert found(text) == []
+
+
+@pytest.mark.parametrize('text', [f'creds- admin:{VALUE}', f'creds -admin:{VALUE}', f'creds - admin:{VALUE}'])
+def test_a_dash_that_a_blank_precedes_or_follows_still_separates_the_pair(text: str) -> None:
+    assert found(text) == [(VALUE, Kind.PASSWORD)]
 
 
 def test_a_pair_after_an_image_reference_on_the_same_line_is_still_read() -> None:
