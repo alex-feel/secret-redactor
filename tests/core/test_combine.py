@@ -194,6 +194,13 @@ class TestWiden:
 
         assert regions([widen(model)], text) == [('Xy7pQ2wR9zLm)', 'secret', ('model',))]
 
+    @pytest.mark.parametrize('found', ['Xy7pQ2wR9zLm', 'pQ2w', '$(Xy7pQ2wR9zLm)'])
+    @pytest.mark.parametrize('text', ['X=$(Xy7pQ2wR9zLm) more', 'see $(Xy7pQ2wR9zLm) and more'])
+    def test_a_finding_inside_a_substitution_of_one_token_grows_to_the_whole_of_it(self, text: str, found: str) -> None:
+        model = FakeStage('model', spans=[at(text, found)])
+
+        assert regions([widen(model)], text) == [('$(Xy7pQ2wR9zLm)', 'secret', ('model',))]
+
     def test_a_finding_that_opens_a_command_substitution_keeps_its_closing_parenthesis(self) -> None:
         text = 'X=$(echo Xy7pQ2wR9zLm) more'
         model = FakeStage('model', spans=[at(text, '$(echo Xy7pQ2wR9zLm)')])

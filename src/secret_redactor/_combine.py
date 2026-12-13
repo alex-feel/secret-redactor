@@ -284,13 +284,15 @@ def widen(step: Step) -> Combined:
     splits at the first `=` of an assignment only, so in `--from-literal=password=VALUE` the value is
     `password=VALUE`. A value that is a token of its own, as in `NAME: VALUE`, splits again when it
     opens with a name and `=`, so a finding after that inner `=` grows to the part after it only. A
-    finding that starts inside a shell command substitution that opens where a value can never
-    takes its closing parenthesis, also when the step reported it, so a second pass reads the same
-    substitution (`TextView.substitution_closer`); what the step reported past that parenthesis
-    stays a finding of its own when it holds a letter or a digit and is dropped otherwise. A `$(`
-    glued to other characters, as in `mysql -p$(echo VALUE)`, opens no such substitution, so a
-    finding inside it grows over its closing parenthesis as inside plain parentheses. A placeholder
-    ends every token, so a finding never grows into one.
+    finding that starts inside a shell command substitution that spans tokens and opens where a
+    value can never takes its closing parenthesis, also when the step reported it, so a second pass
+    reads the same substitution (`TextView.substitution_closer`); what the step reported past that
+    parenthesis stays a finding of its own when it holds a letter or a digit and is dropped
+    otherwise. A `$(` glued to other characters, as in `mysql -p$(echo VALUE)`, opens no such
+    substitution, so a finding inside it grows over its closing parenthesis as inside plain
+    parentheses. A substitution of one token, as `$(VALUE)`, is one component, so a finding inside
+    it grows to the whole of it, both brackets included. A placeholder ends every token, so a
+    finding never grows into one.
 
     Args:
         step: The step whose findings grow.
