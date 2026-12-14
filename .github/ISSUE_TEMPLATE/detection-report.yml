@@ -16,7 +16,7 @@ body:
     attributes:
       label: Pre-submission Checks
       options:
-        - label: I am using the latest version of secret-redactor
+        - label: I am using the latest version of Secret Redactor
           required: true
         - label: I searched existing issues and found no duplicates
           required: true

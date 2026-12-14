@@ -1,6 +1,6 @@
 # Models
 
-secret-redactor finds secrets with rule stages and with model stages. This page covers the default model stage, how you get its files, what checks them, the ONNX Runtime stage that runs the same model or one of your own, the transformers stage that runs a token-classification model on PyTorch, how both of those stages read a model's output, and the license terms that come with the model files.
+Secret Redactor finds secrets with rule stages and with model stages. This page covers the default model stage, how you get its files, what checks them, the ONNX Runtime stage that runs the same model or one of your own, the transformers stage that runs a token-classification model on PyTorch, how both of those stages read a model's output, and the license terms that come with the model files.
 
 ## The default model stage
 
@@ -231,6 +231,6 @@ The `transformers` extra installs where torch publishes a wheel; the [torch rele
 
 ## Model licenses and attribution
 
-The model files are published under the Apache License 2.0. secret-redactor does not include or redistribute them: you download them yourself, and the download writes the model's `LICENSE` and `NOTICE` beside the weights, so every copy of the directory carries the terms.
+The model files are published under the Apache License 2.0. Secret Redactor does not include or redistribute them: you download them yourself, and the download writes the model's `LICENSE` and `NOTICE` beside the weights, so every copy of the directory carries the terms.
 
 The model's publisher makes a request in its `NOTICE` file. It is a request, not a license condition: if you use the models in a product, the publisher asks for a "Powered by newmean.ai" mention, linking to <https://newmean.ai>, in your documentation or in an about, licenses or settings screen.
