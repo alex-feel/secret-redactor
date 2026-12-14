@@ -1,5 +1,5 @@
 name: Question
-description: Ask a question about secret-redactor
+description: Ask a question about Secret Redactor
 labels: [question]
 body:
   - type: markdown

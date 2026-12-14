@@ -25,7 +25,7 @@ FORM_LABELS = {
     'feature-request.yml': 'enhancement',
     'question.yml': 'question',
 }
-LATEST_VERSION = 'I am using the latest version of secret-redactor'
+LATEST_VERSION = 'I am using the latest version of Secret Redactor'
 NO_DUPLICATES = 'I searched existing issues and found no duplicates'
 NO_REAL_SECRET = 'This issue contains no real secret: every value in it is made up'
 TEMPLATE_BOXES = [

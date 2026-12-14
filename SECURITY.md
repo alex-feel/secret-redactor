@@ -2,7 +2,7 @@
 
 ## What the library does not promise
 
-secret-redactor lowers the chance that a secret in a text reaches a place it should not. It does not remove that chance, and it is no substitute for rotating a secret that was exposed.
+Secret Redactor lowers the chance that a secret in a text reaches a place it should not. It does not remove that chance, and it is no substitute for rotating a secret that was exposed.
 
 - No detector finds every secret. The rule stages find the shapes [Rules](docs/rules.md) describes, and the model stage finds what its training taught it; a secret that matches no rule and that the model does not flag stays in the text.
 - Short passwords with no naming word and no structure are the hardest class. A short word with a few digits, written in a sentence with no `password` before it, matches no rule of the default pipeline, and the model finds such a password only from the words around it. The opt-in `PasswordShapes` stage finds a password with no naming word when it mixes lowercase and uppercase letters, digits and punctuation, and it also masks ordinary strings that mix all four, as [Rules](docs/rules.md#passwordshapes) explains.

@@ -458,7 +458,7 @@ def load_cases(path: Path) -> list[Case]:
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog='python -m benchmark', description='Run the secret-redactor benchmark.')
+    parser = argparse.ArgumentParser(prog='python -m benchmark', description='Run the Secret Redactor benchmark.')
     commands = parser.add_subparsers(dest='command', required=True)
     command = commands.add_parser('run', help='run configurations over the generated or given cases and score them')
     command.add_argument('--config', action='append', required=True, help=f'one of: {", ".join(configs.CONFIGURATIONS)}')

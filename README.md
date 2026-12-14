@@ -2,7 +2,7 @@
   <img alt="secret-redactor" src="https://raw.githubusercontent.com/alex-feel/secret-redactor/main/.github/images/banner.svg" width="600">
 </h1>
 
-secret-redactor removes secrets from text people wrote, such as chat messages, tickets and notes, and replaces each one with a placeholder that names its kind and a number, such as `[redacted password 1]`. Run it on a text before you store it, log it or pass it to a language model.
+Secret Redactor removes secrets from text people wrote, such as chat messages, tickets and notes, and replaces each one with a placeholder that names its kind and a number, such as `[redacted password 1]`. Run it on a text before you store it, log it or pass it to a language model.
 
 It looks for passwords, tokens, API keys, private keys, and credentials inside URLs and connection strings, and for nothing else. It is not a tool for personal data in general: it does not look for names, email addresses or phone numbers.
 
@@ -120,4 +120,4 @@ The default model stage runs [newmean-ai/pii-large](https://huggingface.co/newme
 
 ## License
 
-secret-redactor is released under the MIT License; see [LICENSE](https://github.com/alex-feel/secret-redactor/blob/main/LICENSE). [THIRD_PARTY_NOTICES.md](https://github.com/alex-feel/secret-redactor/blob/main/THIRD_PARTY_NOTICES.md) lists the third-party material it adapts or uses.
+Secret Redactor is released under the MIT License; see [LICENSE](https://github.com/alex-feel/secret-redactor/blob/main/LICENSE). [THIRD_PARTY_NOTICES.md](https://github.com/alex-feel/secret-redactor/blob/main/THIRD_PARTY_NOTICES.md) lists the third-party material it adapts or uses.

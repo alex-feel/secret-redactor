@@ -51,7 +51,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         The exit status: 0 on success, 1 when a model file could not be fetched. Invalid arguments exit
         with status 2.
     """
-    parser = argparse.ArgumentParser(prog='python -m secret_redactor', description='Tools for secret-redactor.')
+    parser = argparse.ArgumentParser(prog='python -m secret_redactor', description='Tools for Secret Redactor.')
     commands = parser.add_subparsers(dest='command', required=True)
     fetch = commands.add_parser(
         'fetch-model',
