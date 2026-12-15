@@ -28,17 +28,19 @@ RAW = 'https://raw.githubusercontent.com/alex-feel/secret-redactor/main/.github/
 BLOB = 'https://github.com/alex-feel/secret-redactor/blob/main/'
 """The address of the repository root on the default branch, which the README puts before every file it links."""
 LOGO = IMAGES / 'banner.svg'
-LOGO_BLOCK = f'<h1 align="center">\n  <img alt="secret-redactor" src="{RAW}/banner.svg" width="600">\n</h1>\n'
+LOGO_BLOCK = f'<h1 align="center">\n  <img alt="Secret Redactor" src="{RAW}/banner.svg" width="600">\n</h1>\n'
 IMAGE_ADDRESS = re.compile(r'<img\b[^>]*\bsrc="([^"]+)"')
 SCHEME_SWITCHES = ('<picture', '<source', 'prefers-color-scheme', '#gh-light-mode-only', '#gh-dark-mode-only')
 """What makes a page choose between images by a color scheme."""
 SVG = '{http://www.w3.org/2000/svg}'
 SVG_ROOT = f'{SVG}svg'
-PLATE_FILL = '#F0F1F3'
-"""The light gray of the plate behind the logo, on which its dark lettering reads on every page."""
+PLATE_FILL = '#FFFFFF'
+"""The white of the plate behind the logo, on which its dark lettering reads on every page."""
 READABLE_CONTRAST = 4.5
 """The contrast ratio WCAG 2 asks of text against its background."""
 PLACEMENT = re.compile(r'translate\(([\d.]+) ([\d.]+)\) scale\(([\d.]+)\)')
+CONTENT_SHIFT = re.compile(r'translate\(([\d.]+) ([\d.]+)\)')
+"""How the group that holds the bars and the lettering is moved from the corner of the plate."""
 NUMBER = re.compile(r'-?\d+(?:\.\d+)?')
 DOCUMENTED_MODEL_DIR = 'models/pii-large'
 FENCE = re.compile(r'^```(\w*)\n(.*?)^```$', re.MULTILINE | re.DOTALL)
@@ -190,40 +192,138 @@ def test_logo_paints_an_opaque_plate_of_its_own_before_anything_else() -> None:
     assert b'prefers-color-scheme' not in data
 
 
-def vertical_placement(element: ET.Element) -> tuple[float, float]:
-    """Return how far down an element placed by `translate(x y) scale(s)` is moved and how much it is scaled.
+def placement(element: ET.Element) -> tuple[float, float, float]:
+    """Return how an element placed by `translate(x y) scale(s)` is moved and scaled.
 
     Returns:
-        The vertical part of the translation and the scale.
+        The horizontal part of the translation, its vertical part, and the scale.
     """
     match = PLACEMENT.fullmatch(element.get('transform', ''))
     assert match is not None, element.get('transform')
-    return float(match[2]), float(match[3])
+    return float(match[1]), float(match[2]), float(match[3])
 
 
-def test_logo_lettering_has_the_body_of_its_lowercase_letters_centered_on_the_bars() -> None:
-    """The lettering is lowercase with a few ascenders and no descender, so centering its whole height would set it low.
+def content_shift(root: ET.Element) -> tuple[float, float]:
+    """Return how far the group that holds the bars and the lettering is moved from the corner of the plate.
 
-    Most outlines of the lettering are lowercase letters without an ascender, so the median top of the
-    outlines is the top of a letter such as `e` and the median bottom is the baseline.
+    Returns:
+        The horizontal and the vertical part of the group's translation.
     """
+    [content] = [group for group in root.iter(f'{SVG}g') if group.find(f'{SVG}path') is not None]
+    match = CONTENT_SHIFT.fullmatch(content.get('transform', ''))
+    assert match is not None, content.get('transform')
+    return float(match[1]), float(match[2])
+
+
+def bars_of(root: ET.Element) -> ET.Element:
+    """Return the group that draws the bars of the mark.
+
+    Returns:
+        The one group whose own children include a rectangle.
+    """
+    [bars] = [group for group in root.iter(f'{SVG}g') if group.find(f'{SVG}rect') is not None]
+    return bars
+
+
+def bar_rows(bars: ET.Element) -> list[tuple[float, float]]:
+    """Return where each bar starts from the top of its group and how tall it is.
+
+    Returns:
+        The `y` and the `height` of every rectangle of the group.
+    """
+    return [(float(bar.get('y', '')), float(bar.get('height', ''))) for bar in bars.iter(f'{SVG}rect')]
+
+
+def outline_boxes(lettering: ET.Element) -> list[tuple[float, float, float, float]]:
+    """Return the box each outline of the lettering fits in, in the lettering's own units.
+
+    Returns:
+        The left, right, top and bottom of the points that draw each outline, ordered from left to right.
+    """
+    data = lettering.get('d', '')
+    assert set(re.findall(r'[A-Za-z]', data)) <= set('MLCZ'), 'only M, L, C and Z list their points as pairs'
+    boxes = []
+    for outline in data.split('M')[1:]:
+        numbers = [float(number) for number in NUMBER.findall(outline)]
+        across, down = numbers[0::2], numbers[1::2]
+        boxes.append((min(across), max(across), min(down), max(down)))
+    return sorted(boxes)
+
+
+def test_logo_lettering_is_centered_on_the_bars_from_top_to_bottom() -> None:
+    """The lettering has capitals and no descender, so its height runs from the top of a capital to the baseline."""
     root = ET.fromstring(LOGO.read_bytes())
     [lettering] = list(root.iter(f'{SVG}path'))
-    [bars] = [group for group in root.iter(f'{SVG}g') if group.find(f'{SVG}rect') is not None]
-    data = lettering.get('d', '')
-    shift, scale = vertical_placement(lettering)
-    bars_shift, bars_scale = vertical_placement(bars)
+    bars = bars_of(root)
+    _, shift, scale = placement(lettering)
+    _, bars_shift, bars_scale = placement(bars)
 
-    outlines = [[float(number) for number in NUMBER.findall(outline)][1::2] for outline in data.split('M')[1:]]
-    body_top = statistics.median(shift + scale * min(heights) for heights in outlines)
-    baseline = statistics.median(shift + scale * max(heights) for heights in outlines)
-    rows = [(float(bar.get('y', '')), float(bar.get('height', ''))) for bar in bars.iter(f'{SVG}rect')]
+    boxes = outline_boxes(lettering)
+    letters_top = shift + scale * min(top for _, _, top, _ in boxes)
+    letters_bottom = shift + scale * max(bottom for _, _, _, bottom in boxes)
+    rows = bar_rows(bars)
     bars_top = bars_shift + bars_scale * min(top for top, _ in rows)
-    bars_bottom = bars_shift + bars_scale * max(top + height for top, height in rows)
+    bars_bottom = bars_shift + bars_scale * max(top + tall for top, tall in rows)
 
-    assert set(re.findall(r'[A-Za-z]', data)) <= set('MLCZ')
-    assert len(outlines) > len('secret-redactor')
-    assert abs((body_top + baseline) / 2 - (bars_top + bars_bottom) / 2) < 0.5
+    assert len(boxes) > len('Secret Redactor')
+    assert abs((letters_top + letters_bottom) / 2 - (bars_top + bars_bottom) / 2) < 0.5
+
+
+def test_logo_lettering_is_two_words_that_each_start_with_a_tall_letter() -> None:
+    """The display name is two words with a capital each, and the package name is one run of lowercase letters.
+
+    Most outlines are lowercase letters without an ascender, so the median top of the boxes is the top of
+    a letter such as `e` and the median bottom is the baseline. The space between the two words is about
+    as wide as the body of such a letter is tall, several times the widest space inside a word, a hyphen
+    included.
+    """
+    [lettering] = list(ET.fromstring(LOGO.read_bytes()).iter(f'{SVG}path'))
+
+    boxes = outline_boxes(lettering)
+    body_top = statistics.median(top for _, _, top, _ in boxes)
+    body = statistics.median(bottom for _, _, _, bottom in boxes) - body_top
+    word_starts = [boxes[0]]
+    reach = boxes[0][1]
+    for box in boxes[1:]:
+        if box[0] - reach > body / 2:
+            word_starts.append(box)
+        reach = max(reach, box[1])
+
+    assert len(word_starts) == 2
+    assert all(body_top - top > body / 4 for _, _, top, _ in word_starts)
+
+
+def test_logo_plate_is_centered_on_the_bars_from_top_to_bottom() -> None:
+    """The lettering is centered on the bars, so a plate centered on them leaves the same margin above and below."""
+    root = ET.fromstring(LOGO.read_bytes())
+    _, _, _, height = root.get('viewBox', '').split()
+    _, down = content_shift(root)
+    bars = bars_of(root)
+    _, bars_shift, bars_scale = placement(bars)
+
+    rows = bar_rows(bars)
+    bars_top = down + bars_shift + bars_scale * min(top for top, _ in rows)
+    bars_bottom = down + bars_shift + bars_scale * max(top + tall for top, tall in rows)
+
+    assert abs((bars_top + bars_bottom) / 2 - float(height) / 2) < 0.5
+
+
+def test_logo_leaves_the_same_margin_left_of_the_bars_and_right_of_the_lettering() -> None:
+    root = ET.fromstring(LOGO.read_bytes())
+    _, _, width, _ = root.get('viewBox', '').split()
+    right_shift, _ = content_shift(root)
+    [lettering] = list(root.iter(f'{SVG}path'))
+    bars = bars_of(root)
+    letters_right, _, letters_scale = placement(lettering)
+    bars_right, _, bars_scale = placement(bars)
+
+    reach = max(right for _, right, _, _ in outline_boxes(lettering))
+    bars_start = min(float(bar.get('x', '')) for bar in bars.iter(f'{SVG}rect'))
+    left_margin = right_shift + bars_right + bars_scale * bars_start
+    right_margin = float(width) - (right_shift + letters_right + letters_scale * reach)
+
+    assert left_margin > 0
+    assert abs(left_margin - right_margin) < 1
 
 
 def test_logo_lettering_contrasts_with_the_plate() -> None:
