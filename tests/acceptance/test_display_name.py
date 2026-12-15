@@ -2,19 +2,24 @@
 
 The package, the repository, the import and every command keep the name `secret-redactor`. A page or an
 issue form may hold that name where it is something to type or to follow: in code, in an address and in
-the markup of the logo. A sentence that names the product uses the display name, and so does the help of
-each command.
+an attribute of markup. A sentence that names the product uses the display name, and so do the help of
+each command and the logo, in its title and in the text a page gives in place of the image.
 """
 
 import re
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 README = ROOT / 'README.md'
+LOGO = ROOT / '.github' / 'images' / 'banner.svg'
+LOGO_TITLE = '{http://www.w3.org/2000/svg}title'
+IMAGE_TEXT = re.compile(r'<img\b[^>]*\balt="([^"]*)"')
+"""The text a page gives in place of an image."""
 DISPLAY_NAME = 'Secret Redactor'
 PACKAGE_NAME = 'secret-redactor'
 
@@ -41,7 +46,7 @@ TYPED_OR_FOLLOWED = (
     re.compile(r'\]\([^)\n]*\)'),
     re.compile(r'\b[a-z-]+="[^"\n]*"'),
 )
-"""Inline code, an address, the target of a link, and an attribute of markup such as the logo's."""
+"""Inline code, an address, the target of a link, and an attribute of markup."""
 
 
 def prose(text: str) -> str:
@@ -72,7 +77,7 @@ def test_prose_keeps_a_name_in_a_sentence_and_drops_a_name_to_type_or_follow() -
             'secret-redactor in a sentence.',
             'Install `secret-redactor` first.',
             'See https://example.com/secret-redactor/ and [the page](https://example.com/secret-redactor).',
-            '<img alt="secret-redactor" src="logo.svg">',
+            '<span data-package="secret-redactor">the package</span>',
             '```text',
             'pip install secret-redactor',
             '```',
@@ -94,6 +99,14 @@ def test_a_page_holds_the_package_name_only_where_a_reader_types_or_follows_it(p
     sentences = [line.strip() for line in prose(page.read_text(encoding='utf-8')).splitlines() if PACKAGE_NAME in line]
 
     assert sentences == []
+
+
+def test_the_logo_names_the_product_in_its_title_and_in_the_text_given_in_its_place() -> None:
+    title = ET.fromstring(LOGO.read_bytes()).find(LOGO_TITLE)
+
+    assert title is not None
+    assert title.text == DISPLAY_NAME
+    assert IMAGE_TEXT.findall(README.read_text(encoding='utf-8')) == [DISPLAY_NAME]
 
 
 def test_the_readme_opens_by_naming_the_product() -> None:
