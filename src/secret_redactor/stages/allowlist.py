@@ -7,8 +7,9 @@ default settings could report: the credential positions, the token-shape matches
 after a naming word and the value side of every assignment are cut out of every region it marks,
 computed by the same recognizers and the same value end the rule stages use, also in a token that a
 placeholder borders, where the rules report nothing, and so is every value the entropy rule reports
-with its default settings. Under a name that names no secret, a URL value is judged part by part
-and a prefixed digest is marked, because no rule reports either.
+with its default settings. Under a name that names no secret, a URL value is judged part by part,
+a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
+digest is marked, because no rule reports any of them.
 """
 
 import re
@@ -136,7 +137,10 @@ class Allowlist:
       order, whether or not the closer has its opener in the token, as in `(id).`, `(see id).` and
       `id).`, at the end of a token that whitespace or the end of the text follows; two closers
       after it make it no hex id, and a token that a closing quote or backtick ends, as in
-      `"(id)."`, keeps that punctuation and holds no hex id;
+      `"(id)."`, keeps that punctuation and holds no hex id; a token is split at each `](`
+      first, link or not, into the text before it, the text after it up to its closing `)` and the
+      rest, and each piece is judged as a token, so any of them can be a hex id, and so can each
+      shape below;
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
       the option and `=`, before it, set apart as a hex id is;
     - `uuid`: a uuid as a token of its own, set apart as a hex id is;
@@ -147,7 +151,9 @@ class Allowlist:
       characters that starts with a letter and ends in `bot` in any case, as in
       `/stop@ExampleHelperBot`, set apart as a hex id is; a path holds a second `/`, and an e-mail
       address or a URL user holds no leading `/`, so neither reads as one; a secret written as such
-      a token with no naming word before it is marked too, so a model finding on it is cut;
+      a token with no naming word before it is marked too, so a model finding on it is cut, and a
+      longer token with a piece of the command form keeps that piece visible when a model finds the
+      token and no rule reports it;
     - `header name`: an HTTP header name in backticks, or the name of a header passed to `-H`;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
