@@ -358,7 +358,9 @@ def test_letters_joined_by_separators_fail(value: str) -> None:
 
 
 @pytest.mark.parametrize('method', ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
-@pytest.mark.parametrize('path', ['/api/v1/widgetsets/V2/gadgetrecords', '/api/v1/gadgets/1234', '/'])
+@pytest.mark.parametrize(
+    'path', ['/api/v1/widgetsets/V2/gadgetrecords', '/api/v1/gadgets/1234', '/', 'C:/data/widgets', 'C:\\data\\widgets']
+)
 def test_an_http_method_one_space_and_a_path_fail(method: str, path: str) -> None:
     value = f'{method} {path}'
     view = TextView(value)
