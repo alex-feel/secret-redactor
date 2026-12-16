@@ -18,6 +18,7 @@ from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages._harmless import is_harmless
 from secret_redactor.stages._text import shannon_entropy
+from tests.stages import russian
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 
@@ -592,6 +593,59 @@ def test_harmless_shapes_must_match_the_whole_value() -> None:
 
     assert is_harmless(f'sha256:{digest}', 0, 71)
     assert not is_harmless(text, 0, len(text))
+
+
+@pytest.mark.parametrize(
+    'frame',
+    [
+        'org.example.queue.Sender.runOnce(Sender.java:243)',
+        'ExportTask3.runBatch(ExportTask3.java:9)',
+        'java.base/java.lang.Thread.run(Thread.java:840)',
+        'reports@3.1/org.example.reports.Exporter.write(Exporter.java:118)',
+        'org.example.plugins.loader/reports@3.1/org.example.reports.Exporter.write(Exporter.java:118)',
+        'org.example.plugins.loader/reports/org.example.reports.Exporter.write(Exporter.java:118)',
+        'app//org.example.web.Handler.handle(Handler.java:57)',
+        'org.example.JobRunner$Worker.lambda$run$0(JobRunner.java:77)',
+        'org.example.cache.Store.<init>(Store.java:31)',
+        'org.example.cache.RegionStore.<clinit>(RegionStore.java:31)',
+        'org.example.jobs.Scheduler.tick(Scheduler.kt:12)',
+    ],
+)
+def test_a_stack_frame_with_a_source_line_is_left(frame: str) -> None:
+    assert found(f'    at {frame}') == []
+    assert found(frame) == []
+
+
+def test_a_stack_frame_whose_names_hold_letters_of_another_alphabet_is_left() -> None:
+    frame = f'org.example.{russian.QUEUE}.{russian.SENDER}2.{russian.RUN_ONCE}({russian.SENDER}2.java:243)'
+    without_line = frame.replace(':243', '')
+    assert found(without_line) == [without_line]
+    assert found(f'    at {frame}') == []
+    assert found(frame) == []
+
+
+@pytest.mark.parametrize(
+    'frame',
+    ['org.example.queue.Sender.runOnce(Sender.java:243)', 'org.example.queue.Sender2.runOnce(Sender2.java:243)'],
+)
+@pytest.mark.parametrize('template', ['see ({}). next', '({})', 'the frame ({} is where it stops) moved'])
+def test_a_stack_frame_in_brackets_or_before_a_sentence_mark_is_left(frame: str, template: str) -> None:
+    assert found(template.format(frame)) == []
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        'org.example.queue.Sender2.runOnce(Sender2.java)',
+        '/org.example.queue.Sender.runOnce(Sender.java:243)',
+        'org.example..queue.Sender.runOnce(Sender.java:243)',
+        'org.example.queue.Sender.runOnce(Sender.java:243)x',
+        'org.example.queue.Sender.runOnce(Sender.java:24x3)',
+        'org.example.plugins.loader/reports@3.1/extra/org.example.Exporter.write(Exporter.java:118)',
+    ],
+)
+def test_a_value_outside_the_frame_grammar_is_no_harmless_shape(value: str) -> None:
+    assert not is_harmless(value, 0, len(value))
 
 
 def test_inert_values_are_left() -> None:
