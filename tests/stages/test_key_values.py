@@ -16,6 +16,7 @@ from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 
 VALUE = synth.make_password(random.Random(21), 14)
+P = ''.join(['Kq7', 'vR2', 'mZ9', 'xW4', 'tL'])
 
 
 def found(text: str, stage: KeyValues | None = None) -> list[tuple[str, str]]:
@@ -214,3 +215,19 @@ def test_connection_string_parameters_give_their_value_alone(text: str, value: s
 @given(chat_texts())
 def test_nothing_is_reported_beside_a_placeholder(text: str) -> None:
     assert_nothing_reported_beside_a_placeholder(KeyValues(), text)
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        (f'password: {P}. next', P),
+        (f'password: {P}.', P + '.'),
+        (f'DB_PASSWORD={P}. next', P + '.'),
+    ],
+)
+def test_a_sentence_tail_leaves_the_span_only_before_more_words_and_never_after_equals(text: str, value: str) -> None:
+    assert [text[span.start : span.end] for span in KeyValues().detect(text)] == [value]
+
+
+def test_a_stand_in_with_a_sentence_tail_is_inert() -> None:
+    assert KeyValues().detect('token: ${NAME}.') == []

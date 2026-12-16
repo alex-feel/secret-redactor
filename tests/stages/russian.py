@@ -46,3 +46,5 @@ RUN_ONCE = 'запуститьРаз'
 """'runOnce', a method name."""
 LINE = 'строка'
 """'line', the word for 'line' in a stack frame the .NET runtime prints in Russian, as in 'C:\\src\\App.cs:строка 57'."""
+IT = '\N{CYRILLIC SMALL LETTER IE}\N{CYRILLIC SMALL LETTER GHE}\N{CYRILLIC SMALL LETTER O}'
+"""'it', as in 'forward it to a colleague', written by letter names because each letter looks like a Latin one."""

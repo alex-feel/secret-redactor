@@ -373,6 +373,22 @@ def test_value_shape_reads_only_the_given_range() -> None:
     assert not view_shapes(text, 'reset')
 
 
+def test_the_inert_clause_reads_a_value_up_to_the_given_inert_end() -> None:
+    view = TextView('password: <password>. next')
+    start, end = interval_of(view.text, '<password>.')
+
+    assert not view.has_value_shape(start, end, min_length=1, inert_end=end - 1)
+    assert view.has_value_shape(start, end, min_length=1)
+
+
+def test_every_other_clause_reads_the_value_with_its_tail() -> None:
+    view = TextView('password: Sunshine. next')
+    start, end = interval_of(view.text, 'Sunshine.')
+
+    assert view.has_value_shape(start, end, min_length=1, inert_end=end - 1)
+    assert view.is_value_shaped(start, end, min_length=1, inert_end=end - 1)
+
+
 def view_shapes(text: str, part: str) -> bool:
     start, end = interval_of(text, part)
     return TextView(text).is_value_shaped(start, end, min_length=1)
