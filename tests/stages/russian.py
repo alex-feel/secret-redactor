@@ -38,5 +38,11 @@ ANDREY = 'андрей'
 """A first name that holds 'й', a letter macOS writes in file names as 'и' and a combining breve."""
 IN = 'в'
 """'in', the word before the file of a stack frame the .NET runtime prints in Russian."""
+QUEUE = 'очередь'
+"""'queue', a package name."""
+SENDER = 'Отправитель'
+"""'Sender', a class name."""
+RUN_ONCE = 'запуститьРаз'
+"""'runOnce', a method name."""
 LINE = 'строка'
 """'line', the word for 'line' in a stack frame the .NET runtime prints in Russian, as in 'C:\\src\\App.cs:строка 57'."""
