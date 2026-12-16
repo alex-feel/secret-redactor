@@ -25,6 +25,7 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.stages._candidates import link_targets
+from secret_redactor.stages._harmless import BOT_COMMAND
 from secret_redactor.stages._harmless import DIGEST
 from secret_redactor.stages._harmless import HEADER_NAME
 from secret_redactor.stages._harmless import HEX_ID
@@ -60,11 +61,18 @@ HEX = 'hex id'
 DIGEST_KIND = 'digest'
 UUID_KIND = 'uuid'
 PACKAGE_FILE_KIND = 'package file'
+BOT_COMMAND_KIND = 'bot command'
 HEADER_NAME_KIND = 'header name'
 PROVIDER_PREFIX = 'provider prefix'
 PLACEHOLDER = 'placeholder'
 
-_WHOLE_VALUES = ((HEX_ID, HEX), (DIGEST, DIGEST_KIND), (UUID, UUID_KIND), (PACKAGE_FILE, PACKAGE_FILE_KIND))
+_WHOLE_VALUES = (
+    (HEX_ID, HEX),
+    (DIGEST, DIGEST_KIND),
+    (UUID, UUID_KIND),
+    (PACKAGE_FILE, PACKAGE_FILE_KIND),
+    (BOT_COMMAND, BOT_COMMAND_KIND),
+)
 """The shapes a whole token piece is tested against, with the kind each marks."""
 
 _OPENERS = '<{'
@@ -128,12 +136,23 @@ class Allowlist:
       order, whether or not the closer has its opener in the token, as in `(id).`, `(see id).` and
       `id).`, at the end of a token that whitespace or the end of the text follows; two closers
       after it make it no hex id, and a token that a closing quote or backtick ends, as in
-      `"(id)."`, keeps that punctuation and holds no hex id;
+      `"(id)."`, keeps that punctuation and holds no hex id; a token is split at each `](`
+      first, link or not, into the text before it, the text after it up to its closing `)` and the
+      rest, and each piece is judged as a token, so any of them can be a hex id, and so can each
+      shape below;
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
       the option and `=`, before it, set apart as a hex id is;
     - `uuid`: a uuid as a token of its own, set apart as a hex id is;
     - `package file`: a wheel or source archive file name as a token of its own, set apart as a hex
       id is;
+    - `bot command`: a chat command addressed to a bot as a token of its own: a `/`, a command of 1
+      to 32 Latin letters, digits or underscores, an `@`, and a bot user name of 5 to 32 such
+      characters that starts with a letter and ends in `bot` in any case, as in
+      `/stop@ExampleHelperBot`, set apart as a hex id is; a path holds a second `/`, and an e-mail
+      address or a URL user holds no leading `/`, so neither reads as one; a secret written as such
+      a token with no naming word before it is marked too, so a model finding on it is cut, and a
+      longer token with a piece of the command form keeps that piece visible when a model finds the
+      token and no rule reports it;
     - `header name`: an HTTP header name in backticks, or the name of a header passed to `-H`;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
@@ -396,7 +415,7 @@ def _relative(text: str, start: int, end: int) -> Iterator[Interval]:
 
 
 def _whole_values(view: TextView) -> Iterator[tuple[Interval, str]]:
-    """Yield the token pieces that are a hex id, a digest, a uuid or a package file name as a whole.
+    """Yield the token pieces that are a hex id, a digest, a uuid, a package file name or a bot command as a whole.
 
     A piece is a token split at Markdown link syntax, without the `[` or `(` it opens with; one
     more opening `<` or `{` is set aside. The piece is tested without the punctuation a sentence

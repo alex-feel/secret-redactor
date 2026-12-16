@@ -112,6 +112,30 @@ def test_a_rule_finding_survives_the_veto_of_the_model_step() -> None:
     assert [finding.stages for finding in redaction.findings] == [('keywords',)]
 
 
+@pytest.mark.parametrize('tail', ['', '.'])
+def test_a_model_finding_on_a_bot_name_spares_the_command_and_keeps_another_value(tail: str) -> None:
+    other = synth.make_password(random.Random(13), 16, alphabet=synth.ALNUM)
+    text = f'please /stop@ExampleHelperBot{tail} now, then use {other} for the mirror'
+    model = FakeStage('model', values={'ExampleHelperBot': Kind.SECRET, other: Kind.SECRET})
+
+    redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
+
+    assert redaction.text == text.replace(other, '[redacted secret 1]')
+    assert [text[finding.start : finding.end] for finding in redaction.findings] == [other]
+
+
+@pytest.mark.model
+@pytest.mark.parametrize(
+    'text', ['/stop@ExampleHelperBot', '/stop@MyTeamAssistantBot', '/stop@ExampleHelperBot.', '/stop@ExampleHelperBot please']
+)
+def test_the_default_pipeline_leaves_a_chat_command_addressed_to_a_bot_as_written(model_dir: Path, text: str) -> None:
+    with Redactor.default(model_dir) as redactor:
+        redaction = redactor.redact_with_findings(text)
+
+    assert redaction.findings == ()
+    assert redaction.text == text
+
+
 URL_USERINFO_CASES = 40
 """How many short generated url-userinfo cases the model test redacts twice."""
 

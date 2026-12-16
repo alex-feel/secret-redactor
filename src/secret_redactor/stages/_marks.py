@@ -24,12 +24,12 @@ its quotes is not read as one.
 when it decides whether to score the assignment whole (the first scoring of that value takes it as
 a scored form, which keeps the tail when leaving it out falls short of `min_length`), when the
 candidate scan tests whether the value of an assignment holds nothing but `=` signs, when
-the allowlist tests whether a token piece is a hex id, a digest, a uuid or a package file name as a
-whole, or whether an assigned value is a prefixed digest, and when `Keywords` tests whether the
-value after a naming word or a pair word is a path as a whole or a Windows drive path that one
-line reference ends, which also decides whether a drive colon splits that value. The URL reading tests whether a host
-ends a raw password with `sentence_tail_start`, which reads the same tail also before a closing
-quote or backtick.
+the allowlist tests whether a token piece is a hex id, a digest, a uuid, a package file name or a
+chat command addressed to a bot as a whole, or whether an assigned value is a prefixed digest, and
+when `Keywords` tests whether the value after a naming word or a pair word is a path as a whole or
+a Windows drive path that one line reference ends, which also decides whether a drive colon splits
+that value. The URL reading tests whether a host ends a raw password with `sentence_tail_start`,
+which reads the same tail also before a closing quote or backtick.
 """
 
 __all__ = ['SENTENCE_MARKS', 'sentence_tail_start', 'strip_trailing_mark', 'strip_trailing_marks']

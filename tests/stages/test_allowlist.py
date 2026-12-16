@@ -8,6 +8,7 @@ import pytest
 from benchmark import synth
 from secret_redactor import PlaceholderFormat
 from secret_redactor.stages import Allowlist
+from secret_redactor.stages import Entropy
 from secret_redactor.stages import TokenShape
 from secret_redactor.stages import allowlist
 from secret_redactor.stages import default_rules
@@ -29,6 +30,18 @@ CLOSER_AND_MARK_FRAMES = (
     'it is here {}).',
 )
 """Sentences that put one closer and one sentence mark after a value, in either order, with or without its opener."""
+
+
+def bot_command(rng: random.Random, *, command_length: int, name_length: int) -> str:
+    """Build a chat command addressed to a bot from generated characters.
+
+    Returns:
+        A command of word characters and a name that starts with a letter and ends in `bot`, as in
+        `/command@NameBot`.
+    """
+    command = synth.random_string(rng, synth.WORD, command_length)
+    name = rng.choice(synth.LETTERS) + synth.random_string(rng, synth.ALNUM, name_length - 4) + 'bot'
+    return f'/{command}@{name}'
 
 
 def test_every_allowlist_pattern_passes_the_shape_lint() -> None:
@@ -270,6 +283,59 @@ class TestWholeValues:
     def test_package_file_names_are_marked(self) -> None:
         assert marked('install fastgrid-1.2.0-py3-none-any.whl') == [('fastgrid-1.2.0-py3-none-any.whl', 'package file')]
         assert marked('or textflow-0.9.1.tar.gz,') == [('textflow-0.9.1.tar.gz', 'package file')]
+
+    @pytest.mark.parametrize(
+        ('text', 'command'),
+        [
+            ('/stop@ExampleHelperBot', '/stop@ExampleHelperBot'),
+            ('(/stop@ExampleHelperBot).', '/stop@ExampleHelperBot'),
+            ('/start@ab_cd_bot', '/start@ab_cd_bot'),
+            ('please /stop@ExampleHelperBot now', '/stop@ExampleHelperBot'),
+            ('/stop@ExampleHelperBot](notes', '/stop@ExampleHelperBot'),
+            ('/a@Abbot', '/a@Abbot'),
+            (
+                '/export_quarterly_report_to_sheet@ExampleQuarterlyReportsHelperBot',
+                '/export_quarterly_report_to_sheet@ExampleQuarterlyReportsHelperBot',
+            ),
+        ],
+    )
+    def test_a_chat_command_addressed_to_a_bot_is_marked_with_its_name(self, text: str, command: str) -> None:
+        assert marked(text) == [(command, 'bot command')]
+
+    @pytest.mark.parametrize(
+        'text',
+        [
+            'alice@example.com',
+            'deploy@buildbot',
+            '/home/deploy@buildbot',
+            '/stop@ExampleHelper',
+            '/stop@abot',
+            '/stop:pw@ExampleBot',
+            '/go@4abcbot',
+            f'/{"a" * 33}@ExampleHelperBot',
+            f'/stop@{"A" * 30}bot',
+        ],
+    )
+    def test_a_token_outside_the_bot_command_grammar_is_not_marked(self, text: str) -> None:
+        assert marked(text) == []
+
+    def test_a_bot_command_inside_a_url_is_marked_as_a_url_part(self) -> None:
+        url = 'https://example.com/stop@ExampleHelperBot'
+
+        assert marked(url) == [(url, 'url part')]
+
+    def test_a_bot_command_that_entropy_reports_stays_unmarked(self) -> None:
+        text = bot_command(random.Random(30), command_length=6, name_length=28)
+
+        assert [text[span.start : span.end] for span in Entropy().detect(text)] == [text]
+        assert marked(text) == []
+
+    @pytest.mark.parametrize('frame', ['password: {}', 'BOT_SECRET = {}'])
+    def test_a_bot_command_in_a_secret_position_is_not_marked(self, frame: str) -> None:
+        text = frame.format(bot_command(random.Random(31), command_length=4, name_length=8))
+
+        assert Entropy().detect(text) == []
+        assert marked(text) == []
 
 
 class TestHeaderNames:
