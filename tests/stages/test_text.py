@@ -357,6 +357,54 @@ def test_letters_joined_by_separators_fail(value: str) -> None:
     assert not view.is_value_shaped(0, len(value), min_length=1)
 
 
+@pytest.mark.parametrize('method', ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
+@pytest.mark.parametrize('path', ['/api/v1/widgetsets/V2/gadgetrecords', '/api/v1/gadgets/1234', '/'])
+def test_an_http_method_one_space_and_a_path_fail(method: str, path: str) -> None:
+    value = f'{method} {path}'
+    view = TextView(value)
+
+    assert not view.is_value_shaped(0, len(value), min_length=1)
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        'post /api/v1/widgetsets',
+        'Post /api/v1/widgetsets',
+        'POST  /api/v1/widgetsets',
+        'POST\t/api/v1/widgetsets',
+        'POST/api/v1/widgetsets',
+        'FETCH /api/v1/widgetsets',
+        'POSTS /api/v1/widgetsets',
+        'POST Xy7#mQ2!vL9p',
+        'POST https://api.example.com/v1/widgets',
+        'GET /api/v1/widgets?limit=10',
+        'GET /api/v1/widgets/{id}',
+        'GET /api/v1/widgets now',
+        'POST ',
+    ],
+    ids=[
+        'lowercase method',
+        'capitalized method',
+        'two spaces',
+        'tab',
+        'no space',
+        'capital word that is no method',
+        'method word with a letter after it',
+        'value that is no path',
+        'URL',
+        'path with a query',
+        'path with braces',
+        'path and another word',
+        'nothing after the space',
+    ],
+)
+def test_a_value_that_is_no_method_one_space_and_a_path_passes(value: str) -> None:
+    view = TextView(value)
+
+    assert view.is_value_shaped(0, len(value), min_length=1)
+
+
 def test_value_touching_a_placeholder_fails() -> None:
     text = f'Xy7#mQ2!vL9p{PLACEHOLDER}Xy7#mQ2!vL9p'
     view = TextView(text)
