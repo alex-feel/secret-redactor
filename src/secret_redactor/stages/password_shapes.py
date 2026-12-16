@@ -32,10 +32,11 @@ backslash counts."""
 class PasswordShapes:
     """Finds passwords that mix lowercase and uppercase letters, digits and punctuation.
 
-    The candidates are those of the entropy rule (`token_candidates`): the tokens, split at Markdown
-    link syntax and at the parameters of a connection string, where a piece holding a URL, a link
-    target, a token that a placeholder borders and a token that would hold the `=` of a parameter
-    name running through a placeholder give no candidate. A parameter of a connection string gives
+    The candidates are the tokens and pieces the entropy rule reads (`token_candidates`), with a
+    route as one candidate: only the entropy rule reads a route piece by piece. They are the tokens,
+    split at Markdown link syntax and at the parameters of a connection string, where a piece
+    holding a URL, a link target, a token that a placeholder borders and a token that would hold the
+    `=` of a parameter name running through a placeholder give no candidate. A parameter of a connection string gives
     its value, tested whole. Any other piece that opens with an identifier-like name and `=`, `:` or
     `:=` gives its value alone, and nothing when the value is empty, and so does a piece that opens a
     token with the dashes of a command-line option before such a name and `=`, as `--password=`

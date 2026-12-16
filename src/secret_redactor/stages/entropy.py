@@ -70,6 +70,18 @@ class Entropy:
     separator and those signs, and reported whole when that passes. A connection string is scored
     one parameter value at a time, never across a parameter boundary (`token_candidates`).
 
+    A candidate that starts with `/`, a word of lowercase ASCII letters or a version (`v` and ASCII
+    digits, as in `/v1/`) and at least two more segments, none of them empty, with or without a
+    query after `?`, and holds no `#`, is a route, as an API route or an absolute path is
+    (`_route_reading`). A route is never scored whole: each
+    segment is a piece, except that a run of neighboring segments that are not identifier-like is
+    one piece with the `/` between them (`_identifier_like_segment`), and each query value, the text
+    after the first `=` of an item between `&`, or the whole item when it holds no `=`, is a piece
+    (`_route_pieces`). A piece that passes is a finding of its own, scored as written and never read
+    as an assignment. A candidate with a name and `=`, `:` or `:=` before its value opens with that
+    name, so its value is never read as a route. The route is read without one unbalanced closer and
+    one sentence mark after it (`strip_trailing_marks`), so its last piece ends before both.
+
     A form is scored without one trailing sentence mark or unbalanced closer before whitespace or
     the end of the text, unless that leaves it shorter than `min_length`, and with the token's
     leading `[` or `(` when that bracket is part of the value or leaving it out would make the form
@@ -149,12 +161,24 @@ class Entropy:
         view = TextView(text, self.placeholder)
         spans: list[Span] = []
         for token in token_candidates(view, self.naming_words):
-            found = [found for candidate in token.pieces if (found := self._scored(view, token.token, candidate))]
+            found = [found for candidate in token.pieces for found in self._candidate_findings(view, token.token, candidate)]
             if not found and token.whole is not None:
                 whole = self._scored(view, token.token, token.whole)
                 found = [] if whole is None else [whole]
             spans.extend(Span(*interval, Kind.SECRET) for interval in found)
         return spans
+
+    def _candidate_findings(self, view: TextView, token: Interval, candidate: Candidate) -> list[Interval]:
+        """Return the findings of one candidate: each passing piece of a route, or what `_scored` gives otherwise.
+
+        Returns:
+            The findings of the candidate, left to right.
+        """
+        pieces = _route_reading(view.text, candidate)
+        if pieces is None:
+            scored = self._scored(view, token, candidate)
+            return [] if scored is None else [scored]
+        return [passing for piece in pieces if (passing := self._passing(view, token, *piece))]
 
     def _scored(self, view: TextView, token: Interval, candidate: Candidate) -> Interval | None:
         """Return the finding a candidate gives: its value when that passes, else the whole piece when it passes.
@@ -228,3 +252,98 @@ def _excluded(text: str, start: int, end: int) -> bool:
         or is_harmless(text, start, end)
         or _identifier_like(value)
     )
+
+
+_ROUTE_FIRST_SEGMENT = re.compile(r'[a-z]+|v[0-9]+', re.ASCII)
+"""The first segment of a route: a word of lowercase ASCII letters, or a version, `v` and ASCII digits."""
+
+
+def _identifier_like_segment(segment: str) -> bool:
+    """Tell whether a segment of a route is identifier-like: one or more parts, each as `_identifier_like` reads one.
+
+    The parts are split at the separators `_identifier_like` splits at. One part is enough: the floor
+    of three parts belongs to a whole value, never to one segment.
+
+    Returns:
+        Whether the segment reads as an identifier.
+    """
+    parts = [part for part in _PART_SEPARATORS.split(segment) if part]
+    return bool(parts) and all(_IDENTIFIER_PART.fullmatch(part) for part in parts)
+
+
+def _route_reading(text: str, candidate: Candidate) -> list[Interval] | None:
+    """Return the pieces of a candidate that reads as a route, read without the punctuation a sentence puts after it.
+
+    Returns:
+        The pieces left to right, or `None` when the candidate is no route.
+    """
+    start, end = candidate.piece
+    return _route_pieces(text, start, strip_trailing_marks(text, start, end))
+
+
+def _route_pieces(text: str, start: int, end: int) -> list[Interval] | None:
+    """Return the pieces of a route: its segments, joined in runs, and then its query values.
+
+    A route starts with `/`, holds no `#`, and has at least three segments before the first `?`,
+    none of them empty, the first a word of lowercase ASCII letters or a version, `v` and ASCII
+    digits.
+
+    Returns:
+        The pieces left to right, or `None` when the value is no route.
+    """
+    value = text[start:end]
+    if not value.startswith('/') or '#' in value:
+        return None
+    query_at = value.find('?')
+    path_end = end if query_at < 0 else start + query_at
+    segments = _segment_pieces(text, start, path_end)
+    if segments is None or query_at < 0:
+        return segments
+    return segments + _query_pieces(text, path_end + 1, end)
+
+
+def _segment_pieces(text: str, start: int, end: int) -> list[Interval] | None:
+    """Return the segments of the path of a route, each run of neighboring segments that are not identifier-like as one piece.
+
+    A run spans the `/` between its segments.
+
+    Returns:
+        The pieces left to right, or `None` when the path has fewer than three segments, an empty
+        one, or a first segment that is neither a word of lowercase ASCII letters nor a version.
+    """
+    segments = text[start + 1 : end].split('/')
+    if len(segments) < 3 or not all(segments) or _ROUTE_FIRST_SEGMENT.fullmatch(segments[0]) is None:
+        return None
+    pieces: list[Interval] = []
+    offset = start + 1
+    run_open = False
+    for segment in segments:
+        segment_end = offset + len(segment)
+        plain = _identifier_like_segment(segment)
+        if run_open and not plain:
+            pieces[-1] = (pieces[-1][0], segment_end)
+        else:
+            pieces.append((offset, segment_end))
+        run_open = not plain
+        offset = segment_end + 1
+    return pieces
+
+
+def _query_pieces(text: str, start: int, end: int) -> list[Interval]:
+    """Return the values of a query: per item between `&`, the text after its first `=`, or the whole item without one.
+
+    An empty value gives no piece.
+
+    Returns:
+        The pieces left to right.
+    """
+    pieces: list[Interval] = []
+    position = start
+    for item in text[start:end].split('&'):
+        item_end = position + len(item)
+        equals = item.find('=')
+        value_start = position if equals < 0 else position + equals + 1
+        if value_start < item_end:
+            pieces.append((value_start, item_end))
+        position = item_end + 1
+    return pieces
