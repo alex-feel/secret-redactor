@@ -30,6 +30,7 @@ from secret_redactor._intervals import Interval
 from secret_redactor._types import Kind
 from secret_redactor.stages._connection import PASSWORD_PARAMETER
 from secret_redactor.stages._connection import closing_semicolon_end
+from secret_redactor.stages._marks import span_tail_start
 from secret_redactor.stages._paths import password_name_before_path
 from secret_redactor.stages._text import OPTION_DASHES
 from secret_redactor.stages._text import TextView
@@ -497,7 +498,11 @@ def token_components(view: TextView) -> list[Interval]:
     `=`: a password may hold one, and a finding on part of such a value has to grow to all of it, so
     in `a=b=c` the components are `a` and `b=c`. A value that is a token of its own, as in `NAME = VALUE`
     and `NAME: VALUE`, is split as every token is, so in `conf: a=b` the components are `conf`, `a` and
-    `b`, and in `Cookie: session=v` the cookie name stays a component of its own.
+    `b`, and in `Cookie: session=v` the cookie name stays a component of its own. A component ends
+    before a sentence tail when the line goes on after it (`span_tail_start`): a period, or a
+    closing `»` whose opening `«` stands before the component on its line, or one of each, followed
+    by one or more spaces or tabs and another character, unless the character right before the
+    component is `=`, so in `see VALUE. next` the component is `VALUE`.
 
     Args:
         view: The scanned text.
@@ -520,7 +525,14 @@ def token_components(view: TextView) -> list[Interval]:
                 position = url.end + 1
                 url_start = find_url(text, url.end, piece_end)
             _plain_components(view, curl_passwords, position, piece_end, parts)
-    return [(start, end) for start, end in parts if start < end]
+    return [_without_tail(text, start, end) for start, end in parts if start < end]
+
+
+def _without_tail(text: str, start: int, end: int) -> Interval:
+    """Return a component without the sentence tail after it (`span_tail_start`), unless the character before it is `=`."""
+    if start > 0 and text[start - 1] == '=':
+        return start, end
+    return start, span_tail_start(text, start, end)
 
 
 def _url_components(url: Url) -> list[Interval]:

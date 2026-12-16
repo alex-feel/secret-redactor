@@ -2,7 +2,9 @@
 
 import pytest
 
+from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._marks import sentence_tail_start
+from secret_redactor.stages._marks import span_tail_start
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._marks import strip_trailing_marks
 
@@ -117,3 +119,85 @@ def test_an_empty_candidate_and_one_made_only_of_the_tail() -> None:
     assert strip_trailing_marks('see ). next', 4, 6) == 4
     assert strip_trailing_marks('see . next', 4, 5) == 4
     assert strip_trailing_marks('see a.) next', 6, 7) == 6
+
+
+# The sentence tail after a named value
+
+VALUE = 'Xy7#mQ2w'
+
+
+def ends(text: str, value: str = VALUE, *, min_length: int = 4) -> tuple[int, int, int, int]:
+    """Return the value's end, `named_value_ends` and `span_tail_start` for the first occurrence of the value."""
+    start = text.index(value)
+    end = start + len(value)
+    inert_end, span_end = named_value_ends(text, start, end, min_length=min_length)
+    return end, inert_end, span_end, span_tail_start(text, start, end)
+
+
+@pytest.mark.parametrize(('before', 'tail'), [('', '.'), ('«', '.'), ('«', '»'), ('«', '».'), ('«', '.»')])
+def test_a_period_or_a_paired_closing_guillemet_before_more_words_is_set_aside(before: str, tail: str) -> None:
+    value = VALUE + tail
+    end, inert_end, span_end, tail_start = ends(f'{before}see {value} next', value)
+
+    assert inert_end == span_end == tail_start == end - len(tail)
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        *[(f'see {VALUE}{mark} next', VALUE + mark) for mark in ',;!)'],
+        (f'see {VALUE}» next', VALUE + '»'),
+        (f'«x» see {VALUE}» next', VALUE + '»'),
+        ('see Xy7«mQ2w» next', 'Xy7«mQ2w»'),
+        (f'see "{VALUE}." next', VALUE + '.'),
+        (f'see `{VALUE}.` next', VALUE + '.'),
+        ('see . next', '.'),
+        (f'«see\n{VALUE}» next', VALUE + '»'),
+    ],
+)
+def test_other_marks_and_unpaired_closers_are_no_sentence_tail(text: str, value: str) -> None:
+    end, inert_end, span_end, tail_start = ends(text, value, min_length=1)
+
+    assert inert_end == span_end == tail_start == end
+
+
+@pytest.mark.parametrize(('before', 'tail'), [('', '..'), ('«', '»»')])
+def test_two_periods_or_two_closers_lose_one_character(before: str, tail: str) -> None:
+    value = VALUE + tail
+    end, inert_end, span_end, _ = ends(f'{before}see {value} next', value)
+
+    assert inert_end == span_end == end - 1
+
+
+@pytest.mark.parametrize('after', [' next', '\tnext', '  \t next'])
+def test_spaces_or_tabs_and_another_character_on_the_line_end_the_span_before_the_tail(after: str) -> None:
+    value = VALUE + '.'
+    end, inert_end, span_end, tail_start = ends(f'see {value}{after}', value)
+
+    assert inert_end == span_end == tail_start == end - 1
+
+
+@pytest.mark.parametrize('after', ['', '\nnext', '\r\nnext', '   \nnext', '   ', ' \t'])
+def test_at_the_end_of_a_line_or_of_the_text_only_the_inert_end_leaves_the_tail_out(after: str) -> None:
+    value = VALUE + '.'
+    end, inert_end, span_end, tail_start = ends(f'see {value}{after}', value)
+
+    assert inert_end == end - 1
+    assert span_end == tail_start == end
+
+
+@pytest.mark.parametrize(('before', 'tail'), [('', '.'), ('«', '».')])
+def test_the_tail_stays_whole_when_the_value_without_it_is_shorter_than_min_length(before: str, tail: str) -> None:
+    value = VALUE + tail
+    end, inert_end, span_end, _ = ends(f'{before}see {value} next', value, min_length=len(VALUE) + 1)
+
+    assert inert_end == span_end == end
+
+
+@pytest.mark.parametrize('assignment', ['NAME=', 'NAME = ', 'NAME:=', 'NAME\t=\t'])
+def test_a_value_assigned_with_equals_keeps_its_tail(assignment: str) -> None:
+    value = VALUE + '.'
+    end, inert_end, span_end, tail_start = ends(f'{assignment}{value} next', value)
+
+    assert inert_end == span_end == end
+    assert tail_start == end - 1

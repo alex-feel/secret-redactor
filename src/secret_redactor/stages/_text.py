@@ -318,7 +318,9 @@ class TextView:
             past the run of token characters it opens. A
             match that closes inside that run, as `os.environ[NAME]` with an unquoted key does, is
             none, so it is read as any value of one token: alone it is inert, and punctuation glued
-            after its closing bracket, as in `os.environ[NAME],`, stays part of the value. A
+            after its closing bracket, as in `os.environ[NAME],`, stays part of the value, except
+            the sentence tail that the inert test sets aside after a separator or under a setting
+            name (`named_value_ends`). A
             placeholder counts as a word of a stand-in, so a stand-in whose inner word a first pass
             replaced is the same stand-in on a second pass, and a stand-in that a first pass left
             glued to a placeholder still opens there. A bracket glued to other characters, as inside a
@@ -649,7 +651,7 @@ class TextView:
         line_end = self._newlines[newline] if newline < len(self._newlines) else len(self.text)
         return positions[index] if positions[index] < line_end else None
 
-    def is_value_shaped(self, start: int, end: int, *, min_length: int) -> bool:
+    def is_value_shaped(self, start: int, end: int, *, min_length: int, inert_end: int | None = None) -> bool:
         """Tell whether a value has the shape of a secret, by the shared value-shape test.
 
         A value is rejected when it is shorter than `min_length`, is inert (`is_inert`), touches a
@@ -664,13 +666,18 @@ class TextView:
             start: The offset of the value's first character.
             end: The offset just past the value.
             min_length: The shortest value the rule accepts.
+            inert_end: Where the inert clause stops reading, when not at `end`: a value read after
+                a separator or under a setting name is judged inert without its sentence tail
+                (`named_value_ends`), while every other clause reads it to `end`.
 
         Returns:
             Whether the value passes every clause.
         """
-        return not self.touches_placeholder(start, end) and self.has_value_shape(start, end, min_length=min_length)
+        return not self.touches_placeholder(start, end) and self.has_value_shape(
+            start, end, min_length=min_length, inert_end=inert_end
+        )
 
-    def has_value_shape(self, start: int, end: int, *, min_length: int) -> bool:
+    def has_value_shape(self, start: int, end: int, *, min_length: int, inert_end: int | None = None) -> bool:
         """Tell whether a value has the shape of a secret by every clause of `is_value_shaped` but the placeholder one.
 
         A stage that judges what is harmless reads the values a rule would report beside a
@@ -680,6 +687,7 @@ class TextView:
             start: The offset of the value's first character.
             end: The offset just past the value.
             min_length: The shortest value the rule accepts.
+            inert_end: Where the inert clause stops reading, when not at `end` (`is_value_shaped`).
 
         Returns:
             Whether the value passes every clause but the one about placeholders.
@@ -687,7 +695,7 @@ class TextView:
         text = self.text
         return not (
             end - start < min_length
-            or is_inert(text, start, end)
+            or is_inert(text, start, end if inert_end is None else inert_end)
             or _FLAG.match(text, start, end) is not None
             or is_path(text, start, end)
             or starts_url(text, start, end)

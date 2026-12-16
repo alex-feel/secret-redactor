@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 from secret_redactor._intervals import Interval
 from secret_redactor._types import Kind
+from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._paths import is_drive_path_before_line_reference
@@ -186,7 +187,8 @@ class NamingValues:
     one inert value: `<your password here>` holds no naming word. Inside a command substitution a
     naming word or a pair word is read as in any other text. Within `max_gap` characters after it, on the
     same line and before the next placeholder, the search looks for a value in three forms: a quoted
-    or backticked value; a value after `:`, `=`, `—` or ` - `, optionally quoted; and the unquoted
+    or backticked value; a value after `:`, `=`, `—` or ` - `, optionally quoted, which ends before
+    a sentence tail when the line goes on after it (`named_value_ends`); and the unquoted
     token right after the naming word, or right after a connector word that follows it, with one
     trailing sentence mark or unbalanced closer stripped before whitespace or the end of the text,
     unless the token without it is shorter than `min_length`: then the character stays, so a value
@@ -318,7 +320,9 @@ class NamingValues:
         `--password` it is `password`, the name of an option, whose value takes the shared value
         end, as no connection-string parameter's does. The shape test reads a value after a
         separator as written, an opening bracket included, so the path of
-        `token: (/etc/app/token.txt).` is no path and is read.
+        `token: (/etc/app/token.txt).` is no path and is read; only its inert clause reads the
+        value without its sentence tail, and the value ends before that tail when the line goes on
+        after it (`named_value_ends`).
         """
         text = view.text
         at = position
@@ -356,7 +360,10 @@ class NamingValues:
                 name = glued_name(view, at)
                 start, end = assigned_value(view, name, _skip_blanks(text, at + length))
                 if end - start >= self.min_length:
-                    return self._checked(view, start, end)
+                    inert_end, span_end = named_value_ends(text, start, end, min_length=self.min_length)
+                    if not view.has_value_shape(start, end, min_length=self.min_length, inert_end=inert_end):
+                        return None
+                    return start, span_end
                 at += length
                 continue
             at += 1

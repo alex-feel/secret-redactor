@@ -5,6 +5,7 @@ from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._setting_names import secret_name_kind
@@ -35,8 +36,10 @@ class KeyValues:
     naming word is matched at the end of a component, because `pass`, `key` and `auth` end ordinary
     words such as `bypass`, `monkey` and `oauth`. The value follows the shared value end, or the
     connection-string one for a connection-string parameter, and must pass the shared value-shape
-    test. The kind is the kind of the last naming word in the name, the longer match first: an
-    identifier word names the kind it is listed under, a two-component form the kind of the form, a
+    test, whose inert clause reads it without its sentence tail; the span ends before that tail
+    when the line goes on after it, unless the value is assigned with `=` (`named_value_ends`). The
+    kind is the kind of the last naming word in the name, the longer match first: an identifier
+    word names the kind it is listed under, a two-component form the kind of the form, a
     component ending in `password` the kind of the identifier word `password`, and `key` on its own
     the kind `secret`. So `SECRET_ACCESS_KEY` is an API key, `DB_PASS` and `PGPASSWORD` passwords
     and `SECRET_KEY` a secret. Nothing is reported in a token that a placeholder borders, and a name
@@ -105,6 +108,7 @@ class KeyValues:
             if not closed.reportable(start, end, [name_start]):
                 continue
             kind = self.name_kind(text[name_start:name_end])
-            if kind is not None and view.is_value_shaped(start, end, min_length=self.min_length):
-                spans.append(Span(start, end, kind))
+            inert_end, span_end = named_value_ends(text, start, end, min_length=self.min_length)
+            if kind is not None and view.is_value_shaped(start, end, min_length=self.min_length, inert_end=inert_end):
+                spans.append(Span(start, span_end, kind))
         return spans

@@ -20,7 +20,8 @@ class Keywords:
     A naming word, such as `password`, `api key` or `пароль`, matches only as a whole word, without
     regard to case, and never inside or right next to a placeholder. Within `max_gap` characters after
     it, on the same line and before the next placeholder, the stage looks for a value in three forms:
-    a quoted or backticked value; a value after `:`, `=`, `—` or ` - `, optionally quoted; and the
+    a quoted or backticked value; a value after `:`, `=`, `—` or ` - `, optionally quoted, which
+    ends before a sentence tail when the line goes on after it (`named_value_ends`); and the
     unquoted token right after the naming word, or right after a connector word that follows it, with
     one trailing sentence mark or unbalanced closer stripped before whitespace or the end of the
     text, unless the token without it is shorter than `min_length`: then the character stays, so a
