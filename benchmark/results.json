@@ -172,7 +172,7 @@
         "secret_characters": 567,
         "leaked_characters": 378,
         "other_characters": 2968,
-        "over_masked_characters": 9,
+        "over_masked_characters": 8,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -2380,7 +2380,7 @@
         "secret_characters": 636,
         "leaked_characters": 20,
         "other_characters": 3347,
-        "over_masked_characters": 10,
+        "over_masked_characters": 9,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -2494,7 +2494,7 @@
         "secret_characters": 567,
         "leaked_characters": 147,
         "other_characters": 2968,
-        "over_masked_characters": 16,
+        "over_masked_characters": 15,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -2570,7 +2570,7 @@
         "secret_characters": 2230,
         "leaked_characters": 0,
         "other_characters": 1212,
-        "over_masked_characters": 24,
+        "over_masked_characters": 21,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -2589,7 +2589,7 @@
         "secret_characters": 2259,
         "leaked_characters": 0,
         "other_characters": 1379,
-        "over_masked_characters": 29,
+        "over_masked_characters": 25,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -2608,7 +2608,7 @@
         "secret_characters": 2098,
         "leaked_characters": 0,
         "other_characters": 3652,
-        "over_masked_characters": 29,
+        "over_masked_characters": 26,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -3552,7 +3552,7 @@
         "secret_characters": 636,
         "leaked_characters": 20,
         "other_characters": 3347,
-        "over_masked_characters": 10,
+        "over_masked_characters": 9,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -3666,7 +3666,7 @@
         "secret_characters": 567,
         "leaked_characters": 147,
         "other_characters": 2968,
-        "over_masked_characters": 16,
+        "over_masked_characters": 15,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -3742,7 +3742,7 @@
         "secret_characters": 2230,
         "leaked_characters": 0,
         "other_characters": 1212,
-        "over_masked_characters": 24,
+        "over_masked_characters": 21,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -3761,7 +3761,7 @@
         "secret_characters": 2259,
         "leaked_characters": 0,
         "other_characters": 1379,
-        "over_masked_characters": 29,
+        "over_masked_characters": 25,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -3780,7 +3780,7 @@
         "secret_characters": 2098,
         "leaked_characters": 0,
         "other_characters": 3652,
-        "over_masked_characters": 29,
+        "over_masked_characters": 26,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -4724,7 +4724,7 @@
         "secret_characters": 636,
         "leaked_characters": 0,
         "other_characters": 3347,
-        "over_masked_characters": 10,
+        "over_masked_characters": 9,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -4838,7 +4838,7 @@
         "secret_characters": 567,
         "leaked_characters": 6,
         "other_characters": 2968,
-        "over_masked_characters": 16,
+        "over_masked_characters": 15,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -4914,7 +4914,7 @@
         "secret_characters": 2230,
         "leaked_characters": 0,
         "other_characters": 1212,
-        "over_masked_characters": 24,
+        "over_masked_characters": 21,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -4933,7 +4933,7 @@
         "secret_characters": 2259,
         "leaked_characters": 0,
         "other_characters": 1379,
-        "over_masked_characters": 29,
+        "over_masked_characters": 25,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}
@@ -4952,7 +4952,7 @@
         "secret_characters": 2098,
         "leaked_characters": 0,
         "other_characters": 3652,
-        "over_masked_characters": 29,
+        "over_masked_characters": 26,
         "second_pass_changes": 0,
         "placeholders_reported": 0,
         "flagged_by_stage": {}

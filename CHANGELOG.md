@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.3](https://github.com/alex-feel/secret-redactor/compare/v0.1.2...v0.1.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* judge a Markdown link after a plain name as the same link standing alone ([#150](https://github.com/alex-feel/secret-redactor/issues/150)) ([e439a29](https://github.com/alex-feel/secret-redactor/commit/e439a2900f80cb0d16ab8b3e16475c67b6f62989))
+* leave a JVM stack frame with a source line out of the entropy findings ([#147](https://github.com/alex-feel/secret-redactor/issues/147)) ([5445d65](https://github.com/alex-feel/secret-redactor/commit/5445d65c50acccee16752053f7294b7ef879f150))
+* mark a chat command addressed to a bot as harmless in the allowlist ([#149](https://github.com/alex-feel/secret-redactor/issues/149)) ([553643c](https://github.com/alex-feel/secret-redactor/commit/553643cd3eb32f8b46b5644c20e483e9e6891dd1))
+* set a sentence's closing period or quote aside when reading a named value ([#151](https://github.com/alex-feel/secret-redactor/issues/151)) ([8c82982](https://github.com/alex-feel/secret-redactor/commit/8c8298255cb5c567c54192fe404489c16a349fd7))
+
 ## [0.1.2](https://github.com/alex-feel/secret-redactor/compare/v0.1.1...v0.1.2) (2026-12-16)
 
 

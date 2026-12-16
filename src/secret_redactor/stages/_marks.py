@@ -10,8 +10,18 @@ the character stays and goes into the placeholder, so a value one character shor
 is still found, with the mark after it. A sentence may also put two characters after
 a value, a closer and a mark, as in `(see VALUE).`: these readings still leave out one character, so
 the mark stays out and the closer goes into the placeholder, as in `(see [redacted secret 1].`. A
-value after a separator or under a setting name keeps every mark and closer glued to it, and a
-quoted value ends at its quote.
+value after a separator or under a setting name keeps every mark and closer glued to it, except a
+sentence tail: a period, or a closing `»` whose opening `«` stands before the value on its line,
+or one of each. A quoted value ends at its quote.
+
+`named_value_ends` decides where such a value ends: the inert test reads it without its sentence
+tail, and its span ends before the tail only when one or more spaces or tabs and another character
+follow the tail on the same line (`span_tail_start`), so at the end of a line or of the text the
+tail stays in the span. Neither end leaves the tail out when the value is assigned with `=` or
+when the value without the tail would be shorter than `min_length`. `KeyValues` and the separator
+reading of `Keywords` call it; `token_components` ends a component before the same tail with
+`span_tail_start`, unless the character before the component is `=`, so a widened model finding
+stops there.
 
 Both helpers read the punctuation only at the end of a token that whitespace or the end of the text
 follows. A token that a closing quote or backtick ends keeps it, because a value in quotes or
@@ -32,11 +42,118 @@ that value. The URL reading tests whether a host ends a raw password with `sente
 which reads the same tail also before a closing quote or backtick.
 """
 
-__all__ = ['SENTENCE_MARKS', 'sentence_tail_start', 'strip_trailing_mark', 'strip_trailing_marks']
+__all__ = [
+    'SENTENCE_MARKS',
+    'named_value_ends',
+    'sentence_tail_start',
+    'span_tail_start',
+    'strip_trailing_mark',
+    'strip_trailing_marks',
+]
 
 SENTENCE_MARKS = frozenset('.,;:!?')
 """The marks that may end a sentence or a clause right after a value."""
 _OPENERS = {')': '(', ']': '[', '}': '{', '>': '<'}
+
+
+def named_value_ends(text: str, start: int, end: int, *, min_length: int) -> tuple[int, int]:
+    """Return where a value read after a separator or under a setting name ends for the inert test and for its span.
+
+    The inert test reads the value without its sentence tail (`span_tail_start` describes the
+    tail), and the span ends before the tail when the line goes on after it. Either end leaves the
+    tail out only whole, and only when the value without it keeps at least `min_length` characters.
+    A value assigned with `=`, glued to the sign or with spaces or tabs around it, keeps its tail
+    for both.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+        min_length: The shortest value the reading accepts.
+
+    Returns:
+        The end the inert test reads and the end of the span.
+    """
+    if _assigned_with_equals(text, start):
+        return end, end
+    inert_end = _value_tail_start(text, start, end)
+    span_end = span_tail_start(text, start, end)
+    return (
+        inert_end if inert_end - start >= min_length else end,
+        span_end if span_end - start >= min_length else end,
+    )
+
+
+def span_tail_start(text: str, start: int, end: int) -> int:
+    """Return where a span ends before the sentence tail after it, when the line goes on after the tail.
+
+    The tail is one period, or one closing `»` whose opening `«` stands before `start` on the same
+    line with no `»` between that `«` and `start`, or one of each in either order. It is read only
+    when whitespace or the end of the text follows the value, and never so that nothing of the
+    value is left. The span ends before it only when one or more spaces or tabs and then another
+    character that is no whitespace follow it on the same line; at the end of a line or of the
+    text the tail stays in the span.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        The end of the span: the start of the tail, or `end`.
+    """
+    tail = _value_tail_start(text, start, end)
+    if tail == end:
+        return end
+    after = end
+    while after < len(text) and text[after] in ' \t':
+        after += 1
+    goes_on = after > end and after < len(text) and not text[after].isspace()
+    return tail if goes_on else end
+
+
+def _value_tail_start(text: str, start: int, end: int) -> int:
+    """Return where the sentence tail after a value starts, or `end` when it has none (`span_tail_start`)."""
+    if end <= start or not _ends_before_space(text, end):
+        return end
+    tail = end
+    if text[tail - 1] == '.':
+        tail -= 1
+        if tail > start and _open_guillemet_closer(text, start, tail - 1):
+            tail -= 1
+    elif _open_guillemet_closer(text, start, tail - 1):
+        tail -= 1
+        if tail > start and text[tail - 1] == '.':
+            tail -= 1
+    return tail if tail > start else end
+
+
+def _open_guillemet_closer(text: str, start: int, at: int) -> bool:
+    """Tell whether the character at `at` is a `»` closing a `«` opened before `start` on its line.
+
+    The opener is the last `«` before `start` on the line, and no `»` may stand between it and
+    `start`, so a `«` or `»` inside the value pairs with nothing.
+
+    Returns:
+        Whether it is such a closer.
+    """
+    if text[at] != '»':
+        return False
+    line_start = text.rfind('\n', 0, start) + 1
+    opener = text.rfind('«', line_start, start)
+    return opener >= 0 and text.find('»', opener + 1, start) < 0
+
+
+def _assigned_with_equals(text: str, start: int) -> bool:
+    """Tell whether the nearest character before a value, past spaces and tabs, is `=`.
+
+    Returns:
+        Whether the value is assigned with `=`, with or without blanks around the sign.
+    """
+    at = start
+    while at > 0 and text[at - 1] in ' \t':
+        at -= 1
+    return at > 0 and text[at - 1] == '='
 
 
 def strip_trailing_mark(text: str, start: int, end: int) -> int:

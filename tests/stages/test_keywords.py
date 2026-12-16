@@ -25,6 +25,8 @@ from tests.stages.chat_texts import chat_texts
 RNG = random.Random(31)
 VALUE = synth.make_password(RNG, 14, alphabet=synth.ALNUM + '!#$%&*+-=@^_~')
 """A generated password with no sentence mark or bracket, so it is found whole in every form."""
+TAILED = ''.join(['Kq7', 'vR2', 'mZ9', 'xW4', 'tL'])
+"""A made-up password with no period, comma, semicolon or guillemet in it."""
 OTHER = synth.make_password(RNG, 12, alphabet=synth.ALNUM + '!#$%&*+-=@^_~')
 
 
@@ -132,6 +134,19 @@ def test_one_trailing_sentence_mark_of_an_unquoted_token_is_stripped() -> None:
     assert found(f'the password is {VALUE}!') == [(VALUE, Kind.PASSWORD)]
     assert found(f'the password is ({VALUE})') == [(f'({VALUE})', Kind.PASSWORD)]
     assert found(f'the password is {VALUE}), see') == [(f'{VALUE})', Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        (f'password: {TAILED}. next', TAILED),
+        (f'the password {TAILED}. next', TAILED),
+        (f'the password = {TAILED}. next', f'{TAILED}.'),
+        (f'{russian.PASSWORD}={TAILED}. next', f'{TAILED}.'),
+    ],
+)
+def test_a_value_after_a_separator_ends_before_a_sentence_tail_unless_assigned_with_equals(text: str, value: str) -> None:
+    assert [text[span.start : span.end] for span in Keywords().detect(text)] == [value]
 
 
 def test_a_trailing_mark_stays_when_the_token_without_it_is_shorter_than_min_length() -> None:
