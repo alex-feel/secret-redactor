@@ -775,4 +775,6 @@ def test_the_release_install_prints_one_line_per_failed_attempt_naming_the_attem
     assert len(lines) == failed
     for number, line in enumerate(lines, start=1):
         assert '1.2.3' in line
-        assert re.search(rf'\b{number}\b', line.replace('1.2.3', '')), line
+        first_number = re.search(r'\d+', line.replace('1.2.3', ''))
+        assert first_number is not None, line
+        assert int(first_number.group()) == number, line

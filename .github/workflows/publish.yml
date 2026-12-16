@@ -89,7 +89,7 @@ jobs:
             if uv pip install --python smoke-venv --no-cache "secret-redactor==${TAG#v}"; then
               exit 0
             fi
-            echo "The package index does not serve secret-redactor ${TAG#v} yet (attempt $attempt of $attempts)" >&2
+            echo "Attempt $attempt of $attempts to install secret-redactor ${TAG#v} failed; the package index may not serve the release yet" >&2
             if ((attempt < attempts)); then
               sleep 30
             fi
