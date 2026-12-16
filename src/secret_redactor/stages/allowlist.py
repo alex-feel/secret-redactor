@@ -7,8 +7,9 @@ default settings could report: the credential positions, the token-shape matches
 after a naming word and the value side of every assignment are cut out of every region it marks,
 computed by the same recognizers and the same value end the rule stages use, also in a token that a
 placeholder borders, where the rules report nothing, and so is every value the entropy rule reports
-with its default settings. Under a name that names no secret, a URL value is judged part by part
-and a prefixed digest is marked, because no rule reports either.
+with its default settings. Under a name that names no secret, a URL value is judged part by part,
+a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
+digest is marked, because no rule reports any of them.
 """
 
 import re
