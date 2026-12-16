@@ -31,8 +31,8 @@ BRANCH_FILE = 'https://raw.githubusercontent.com/alex-feel/secret-redactor/main/
 TAG_LINK = f'https://github.com/alex-feel/secret-redactor/blob/v{VERSION}/'
 TAG_FILE = f'https://raw.githubusercontent.com/alex-feel/secret-redactor/v{VERSION}/'
 EXTRA_PACKAGES = ('torch', 'onnxruntime', 'transformers')
-TOKENIZERS_WITHOUT_TOKEN_TO_ID = ('1.0.0', '1.0.1', '1.9.0', '2.0.0')
-"""Releases from the one whose `Tokenizer` has no `token_to_id`, which the ONNX Runtime stage calls."""
+TOKENIZERS_WITHOUT_OFFSETS = ('1.0.0', '1.0.1', '1.9.0', '2.0.0')
+"""Releases from 1.0.0 on, whose `Encoding` has no character offsets, which the ONNX Runtime stage needs to place findings."""
 _NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
 _EXTRA = re.compile(r"""extra\s*==\s*['"]([^'"]+)['"]""")
 
@@ -224,7 +224,7 @@ def test_both_tokenizer_extras_admit_only_tokenizers_releases_before_1_0(wheel: 
     assert sorted(admitted) == ['onnx', 'transformers']
     for extra, specifier in admitted.items():
         assert specifier.contains(locked), extra
-        for release in TOKENIZERS_WITHOUT_TOKEN_TO_ID:
+        for release in TOKENIZERS_WITHOUT_OFFSETS:
             assert not specifier.contains(release), (extra, release)
 
 
