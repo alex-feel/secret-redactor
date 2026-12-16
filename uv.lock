@@ -896,15 +896,15 @@ wheels = [
 
 [[package]]
 name = "newmean-pii"
-version = "1.7.2"
+version = "1.7.3"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/c0/a0/9a198c9520a840a274eea18ec437bc9416bb488263f2ca1a5970f4812cf9/newmean_pii-1.7.2.tar.gz", hash = "sha256:0413f1b29ef7868b67aa2de6b339ac2d64ebc46806f06026b151f8bc4d585967", size = 1267522, upload-time = "2026-11-26T12:25:30.206Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/26/08/4bb5bb654377b3e3f087c854996a01ea230bdf347f1e1cbb34296804781f/newmean_pii-1.7.3.tar.gz", hash = "sha256:f69d5ddef6746efc7e80dcd7681632407ac29757cee9f635f50d67b32d983ecf", size = 2064608, upload-time = "2026-12-11T23:35:23.753Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/86/49/71bdf0502e2e0d5e217320b001dc87964fb8a88ea0bd60e341e3e15883a2/newmean_pii-1.7.2-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:25663c904d3f84a98e7f1794de7bac9e7f20506f3c9ad9199e30380daabc4db1", size = 224915, upload-time = "2026-11-26T12:25:23.51Z" },
-    { url = "https://files.pythonhosted.org/packages/85/64/f87f7e05c349b7960867a66b897fb1659d4474cb802d428ef76480c4b71a/newmean_pii-1.7.2-cp39-abi3-macosx_11_0_x86_64.whl", hash = "sha256:fd6a208431cfb4d4bc50e7a5a4ae0f5f95ff3db753e5bdde822b9c503a8f1576", size = 229048, upload-time = "2026-11-26T12:25:24.967Z" },
-    { url = "https://files.pythonhosted.org/packages/69/dc/4b4b5f17885e4b7aefecfaed25d035f34c2dbccfecc2e390639d37a3aa70/newmean_pii-1.7.2-cp39-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:fdd86283849a6466593157b89a55043ba1c46cc41cd56aa08f29f6b937fa3e2c", size = 421064, upload-time = "2026-11-26T12:25:26.09Z" },
-    { url = "https://files.pythonhosted.org/packages/2d/eb/50baf891a31619828cb79cc3bc5c7fd1e156c1e9e6f1ed443a2c82329d6e/newmean_pii-1.7.2-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:0bb2397a960349263ec5b798977da0b85dba12cee4549110e49124a8967713f4", size = 451889, upload-time = "2026-11-26T12:25:27.523Z" },
-    { url = "https://files.pythonhosted.org/packages/9d/ba/f69893dba16b26f9c1e07f103dc85e5be4df371b5ed640a47fea0a1e58b8/newmean_pii-1.7.2-cp39-abi3-win_amd64.whl", hash = "sha256:4dd432e0ea58c4b989c0579e548e4c62f30517af4a4b64794ab46cbac5a692d0", size = 215657, upload-time = "2026-11-26T12:25:29.044Z" },
+    { url = "https://files.pythonhosted.org/packages/c5/b3/722156d3b2da8f3d6399f1c4c8632252b42096227fd9ef53b9f8eff4ddaf/newmean_pii-1.7.3-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:6b8d291bfebc21de590a4b2473ced94ac64f1ed86292bbaf6eead58a1d97d20e", size = 258986, upload-time = "2026-12-11T23:35:16.941Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/6d/84604ba3ccef55f52ac9d27c294477ad7e830fa45f4fede09c67fa06ae0c/newmean_pii-1.7.3-cp39-abi3-macosx_11_0_x86_64.whl", hash = "sha256:2a74fe066559bc10310977d84e8061f9b5cf6b5453d121bf71efd0759976306a", size = 265187, upload-time = "2026-12-11T23:35:18.174Z" },
+    { url = "https://files.pythonhosted.org/packages/02/9f/9ab2aad6a052c2c7776fa998e4f7cc7633fc81e2aa2e956bdec1337ca1b4/newmean_pii-1.7.3-cp39-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:566d848ee51841715358a2ad29c7df804301e141aae72eb6d311d693e39c505b", size = 510466, upload-time = "2026-12-11T23:35:19.747Z" },
+    { url = "https://files.pythonhosted.org/packages/8a/97/0654259863ca1d09bb2ce61c4cdc2958dafe86db66b6cf1aa9913c2f6c49/newmean_pii-1.7.3-cp39-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:dede5b89f39e5f43512b6cfbcee83ddda24125c95fe1cba33a06a57d62d96283", size = 544231, upload-time = "2026-12-11T23:35:20.943Z" },
+    { url = "https://files.pythonhosted.org/packages/e8/3a/a71e4ed1a0d73d44d2e3610a81d8241b5271c9b076a762b9b7062e5b1428/newmean_pii-1.7.3-cp39-abi3-win_amd64.whl", hash = "sha256:82e85a8f498af90ab08045e5cea2db3affd96141fa3abba2b18ef797647a15e0", size = 246287, upload-time = "2026-12-11T23:35:22.201Z" },
 ]
 
 [[package]]
@@ -1574,7 +1574,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "newmean-pii", specifier = "==1.7.2" },
+    { name = "newmean-pii", specifier = "==1.7.3" },
     { name = "numpy", marker = "extra == 'onnx'", specifier = ">=2.0" },
     { name = "numpy", marker = "extra == 'transformers'", specifier = ">=2.0" },
     { name = "onnxruntime", marker = "extra == 'onnx'", specifier = ">=1.32.0" },
