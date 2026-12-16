@@ -116,6 +116,7 @@ def test_a_route_whose_pieces_do_not_pass_gives_nothing(text: str) -> None:
         (f'Open `/V1/download/{RANDOM_24}` once.', f'/V1/download/{RANDOM_24}'),
         (f'Open `/1/download/{RANDOM_24}` once.', f'/1/download/{RANDOM_24}'),
         (f'Open `/v٣/download/{RANDOM_24}` once.', f'/v٣/download/{RANDOM_24}'),
+        (f'Open `/api2/download/{RANDOM_24}` once.', f'/api2/download/{RANDOM_24}'),
     ],
     ids=[
         'trailing slash',
@@ -134,6 +135,7 @@ def test_a_route_whose_pieces_do_not_pass_gives_nothing(text: str) -> None:
         'capital version',
         'digits only',
         'version digit outside ASCII',
+        'word with a digit after it',
     ],
 )
 def test_a_value_that_is_no_route_is_scored_whole(text: str, expected: str) -> None:

@@ -259,6 +259,7 @@ def test_an_absolute_path_with_a_lowercase_first_directory_is_read_as_a_route(
         (f'Open `/V1/download/{RANDOM_24}` once.', f'/V1/download/{RANDOM_24}'),
         (f'Open `/1/download/{RANDOM_24}` once.', f'/1/download/{RANDOM_24}'),
         (f'Open `/v٣/download/{RANDOM_24}` once.', f'/v٣/download/{RANDOM_24}'),
+        (f'Open `/api2/download/{RANDOM_24}` once.', f'/api2/download/{RANDOM_24}'),
     ],
     ids=[
         'relative route',
@@ -273,6 +274,7 @@ def test_an_absolute_path_with_a_lowercase_first_directory_is_read_as_a_route(
         'capital version',
         'digits only',
         'version digit outside ASCII',
+        'word with a digit after it',
     ],
 )
 def test_a_token_without_the_route_shape_is_scored_whole(text: str, value: str) -> None:
