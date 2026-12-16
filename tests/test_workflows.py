@@ -646,6 +646,17 @@ def test_the_install_checks_run_the_check_script_without_extras_on_python_3_14(w
         assert first_step(job, 'uv build') < first_step(job, 'uv pip install')
 
 
+def write_executable(path: Path, body: str) -> None:
+    """Write a shell script that a workflow step runs in place of a real program.
+
+    Args:
+        path: Where the script goes; its directory must exist.
+        body: The commands of the script.
+    """
+    path.write_text('#!/bin/sh\n' + body, encoding='utf-8', newline='\n')
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+
+
 def fake_python(directory: Path) -> None:
     """Write a stand-in for the smoke environment's interpreter that prints its arguments.
 
@@ -654,8 +665,7 @@ def fake_python(directory: Path) -> None:
     """
     path = directory / 'smoke-venv' / 'bin' / 'python'
     path.parent.mkdir(parents=True)
-    path.write_text('#!/bin/sh\necho "$@"\n', encoding='utf-8', newline='\n')
-    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    write_executable(path, 'echo "$@"\n')
 
 
 @pytest.mark.parametrize(('workflow', 'job_id'), INSTALL_CHECKS)
@@ -671,3 +681,100 @@ def test_the_install_check_step_passes_the_model_directory_and_the_expected_vers
     assert completed.returncode == 0, completed.stderr
     expected = ['-I', 'tools/check_install.py', '--model-dir', '.cache/models/pii-large', '--version', '1.2.3']
     assert completed.stdout.split() == expected
+
+
+INDEX_CACHE_SECONDS = 600
+NEVER_SERVED = 10_000
+STAND_IN_UV_ERROR = 'stand-in uv: no version of the package matches'
+VENV_CALL = 'venv --python 3.14 smoke-venv'
+INSTALL_CALL = 'pip install --python smoke-venv --no-cache secret-redactor==1.2.3'
+
+
+def run_release_install(tmp_path: Path, failures: int) -> tuple[subprocess.CompletedProcess[str], list[str], list[float]]:
+    """Run the verify job's install step against a package index that does not serve the release at first.
+
+    A stand-in `uv` fails the first `failures` installs the way uv fails while the index page lacks the
+    version, and records every call. A stand-in `sleep` records each pause instead of waiting. Either
+    stand-in stops the script once it has been called a hundred times, so a loop that never ends fails
+    the test instead of hanging it.
+    The script puts the stand-ins first on its own PATH, because the bash of Git for Windows puts its own
+    program directory, which holds a real `sleep`, ahead of the PATH it inherits.
+
+    Args:
+        tmp_path: The directory the step runs in.
+        failures: How many installs fail before one succeeds.
+
+    Returns:
+        The finished process, the arguments of each `uv` call, and the requested pauses in seconds.
+    """
+    programs = tmp_path / 'bin'
+    programs.mkdir()
+    write_executable(
+        programs / 'uv',
+        'echo "$*" >> uv-calls\n'
+        '[ "$(grep -c "^pip " uv-calls)" -le 100 ] || kill "$PPID"\n'
+        'if [ "$1" = pip ] && [ "$(grep -c "^pip " uv-calls)" -le "$FAILURES" ]; then\n'
+        f"  echo '{STAND_IN_UV_ERROR}' >&2\n"
+        '  exit 1\n'
+        'fi\n',
+    )
+    write_executable(programs / 'sleep', 'echo "$1" >> pauses\n[ "$(wc -l < pauses)" -le 100 ] || exit 99\n')
+    step = step_running(load_workflow('publish.yml')['jobs']['verify'], 'uv pip install')
+
+    completed = run_script(f'PATH="$PWD/bin:$PATH"\n{step}', tmp_path, {'TAG': 'v1.2.3', 'FAILURES': str(failures)})
+
+    pauses = [float(pause) for pause in recorded_lines(tmp_path / 'pauses')]
+    return completed, recorded_lines(tmp_path / 'uv-calls'), pauses
+
+
+def recorded_lines(path: Path) -> list[str]:
+    return path.read_text(encoding='utf-8').splitlines() if path.exists() else []
+
+
+def waiting_lines(completed: subprocess.CompletedProcess[str]) -> list[str]:
+    return [line for line in (completed.stdout + completed.stderr).splitlines() if line != STAND_IN_UV_ERROR]
+
+
+def test_the_release_install_succeeds_at_once_when_the_index_serves_the_version(tmp_path: Path) -> None:
+    completed, calls, pauses = run_release_install(tmp_path, 0)
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert calls == [VENV_CALL, INSTALL_CALL]
+    assert pauses == []
+
+
+@pytest.mark.parametrize('failures', [1, 4])
+def test_the_release_install_repeats_until_the_index_serves_the_version(tmp_path: Path, failures: int) -> None:
+    completed, calls, pauses = run_release_install(tmp_path, failures)
+
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert calls == [VENV_CALL] + [INSTALL_CALL] * (failures + 1)
+    assert len(pauses) == failures
+    assert len(set(pauses)) == 1
+    assert pauses[0] > 0
+
+
+def test_the_release_install_fails_once_its_wait_outlasts_the_index_page_cache(tmp_path: Path) -> None:
+    completed, calls, pauses = run_release_install(tmp_path, NEVER_SERVED)
+
+    assert completed.returncode == 1, completed.stdout + completed.stderr
+    assert calls[0] == VENV_CALL
+    assert set(calls[1:]) == {INSTALL_CALL}
+    assert len(calls[1:]) == len(pauses) + 1
+    assert len(set(pauses)) == 1
+    assert INDEX_CACHE_SECONDS < sum(pauses) <= INDEX_CACHE_SECONDS * 1.2
+
+
+@pytest.mark.parametrize('failures', [0, 3, NEVER_SERVED])
+def test_the_release_install_prints_one_line_per_failed_attempt_naming_the_attempt(tmp_path: Path, failures: int) -> None:
+    completed, calls, _ = run_release_install(tmp_path, failures)
+    failed = min(failures, len(calls) - 1)
+
+    lines = waiting_lines(completed)
+
+    assert len(lines) == failed
+    for number, line in enumerate(lines, start=1):
+        assert '1.2.3' in line
+        first_number = re.search(r'\d+', line.replace('1.2.3', ''))
+        assert first_number is not None, line
+        assert int(first_number.group()) == number, line

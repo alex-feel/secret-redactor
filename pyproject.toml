@@ -19,7 +19,7 @@ classifiers = [
   'Typing :: Typed',
   'Operating System :: OS Independent',
 ]
-dependencies = ['newmean-pii==1.7.2']
+dependencies = ['newmean-pii==1.7.3']
 
 [project.optional-dependencies]
 onnx = ['onnxruntime>=1.32.0', 'tokenizers>=0.23.3,<1', 'numpy>=2.0']
@@ -34,14 +34,14 @@ dev = [
   'pytest-asyncio>=1.5',
   'pytest-cov>=7.1',
   'pytest-xdist>=3.8',
-  'hypothesis>=6.170',
-  'ruff>=0.17.6',
+  'hypothesis>=6.177.0',
+  'ruff>=0.17.7',
   'mypy>=2.4',
   'pyright>=1.1.414',
   'ty>=1.2',
   'pre-commit>=4.7',
-  'pyyaml>=6.0.4',
-  'types-pyyaml>=6.0.12.20261206',
+  'pyyaml>=6.0.5',
+  'types-pyyaml>=6.0.12.20261216',
   'hatchling>=1.33.0',
   'packaging>=26.4',
 ]
