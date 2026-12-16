@@ -22,8 +22,8 @@ classifiers = [
 dependencies = ['newmean-pii==1.7.2']
 
 [project.optional-dependencies]
-onnx = ['onnxruntime>=1.32.0', 'tokenizers>=0.23.3', 'numpy>=2.0']
-transformers = ['transformers>=5.27.0', 'torch>=2.15.0', 'tokenizers>=0.23.3', 'numpy>=2.0']
+onnx = ['onnxruntime>=1.32.0', 'tokenizers>=0.23.3,<1', 'numpy>=2.0']
+transformers = ['transformers>=5.27.0', 'torch>=2.15.0', 'tokenizers>=0.23.3,<1', 'numpy>=2.0']
 
 [project.urls]
 Repository = 'https://github.com/alex-feel/secret-redactor'
@@ -43,6 +43,7 @@ dev = [
   'pyyaml>=6.0.4',
   'types-pyyaml>=6.0.12.20261206',
   'hatchling>=1.33.0',
+  'packaging>=26.4',
 ]
 
 [tool.hatch.build.targets.wheel]

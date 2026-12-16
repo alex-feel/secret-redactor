@@ -21,6 +21,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[2]
 README = ROOT / 'README.md'
@@ -30,6 +31,8 @@ BRANCH_FILE = 'https://raw.githubusercontent.com/alex-feel/secret-redactor/main/
 TAG_LINK = f'https://github.com/alex-feel/secret-redactor/blob/v{VERSION}/'
 TAG_FILE = f'https://raw.githubusercontent.com/alex-feel/secret-redactor/v{VERSION}/'
 EXTRA_PACKAGES = ('torch', 'onnxruntime', 'transformers')
+TOKENIZERS_WITHOUT_TOKEN_TO_ID = ('1.0.0', '1.0.1', '1.9.0', '2.0.0')
+"""Releases from the one whose `Tokenizer` has no `token_to_id`, which the ONNX Runtime stage calls."""
 _NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
 _EXTRA = re.compile(r"""extra\s*==\s*['"]([^'"]+)['"]""")
 
@@ -206,6 +209,23 @@ def test_core_install_pulls_no_torch(wheel: zipfile.ZipFile) -> None:
     assert requirements(wheel, None) == ['newmean-pii']
     assert {'torch', 'transformers'} <= set(requirements(wheel, 'transformers'))
     assert 'onnxruntime' in requirements(wheel, 'onnx')
+
+
+def test_both_tokenizer_extras_admit_only_tokenizers_releases_before_1_0(wheel: zipfile.ZipFile) -> None:
+    lock = tomllib.loads((ROOT / 'uv.lock').read_text(encoding='utf-8'))
+    [locked] = [package['version'] for package in lock['package'] if package['name'] == 'tokenizers']
+    admitted = {}
+    for line in metadata(wheel).get_all('Requires-Dist', []):
+        requirement = Requirement(line)
+        found = _EXTRA.search(str(requirement.marker))
+        if requirement.name == 'tokenizers' and found:
+            admitted[found.group(1)] = requirement.specifier
+
+    assert sorted(admitted) == ['onnx', 'transformers']
+    for extra, specifier in admitted.items():
+        assert specifier.contains(locked), extra
+        for release in TOKENIZERS_WITHOUT_TOKEN_TO_ID:
+            assert not specifier.contains(release), (extra, release)
 
 
 @pytest.mark.parametrize('distribution', ['wheel', 'sdist'])
