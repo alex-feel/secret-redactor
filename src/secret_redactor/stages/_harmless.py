@@ -1,14 +1,15 @@
 """Recognizers of values that look like a secret but are none.
 
-The shapes are digests, uuids, package file names, stack frames, hex ids and header names. They are
-written to match a whole value, so a secret that merely contains such a shape is not taken for one.
-`is_harmless` tests the long values the entropy rule leaves alone; the allowlist uses every shape but
-the stack frame.
+The shapes are digests, uuids, package file names, stack frames, hex ids, chat commands addressed to
+a bot and header names. They are written to match a whole value, so a secret that merely contains
+such a shape is not taken for one. `is_harmless` tests the digest, the uuid, the package file name
+and the stack frame, the long values the entropy rule leaves alone; the allowlist uses every shape
+but the stack frame.
 """
 
 import re
 
-__all__ = ['DIGEST', 'HEADER_NAME', 'HEX_ID', 'PACKAGE_FILE', 'STACK_FRAME', 'UUID', 'is_harmless']
+__all__ = ['BOT_COMMAND', 'DIGEST', 'HEADER_NAME', 'HEX_ID', 'PACKAGE_FILE', 'STACK_FRAME', 'UUID', 'is_harmless']
 
 _STANDARD_HEADERS = (
     'Accept',
@@ -115,6 +116,13 @@ module of a named class loader. Then come the class name, its package parts join
 (`$` allowed), a dot, the method name or `<init>` or `<clinit>`, and the file and the line number in
 parentheses. Names may hold letters of any alphabet, as Java names do. A frame without a line
 number, as in `(Sender.java)`, `(Unknown Source)` or `(Native Method)`, is not this shape.
+"""
+
+BOT_COMMAND = re.compile(r'/[A-Za-z0-9_]{1,32}@[A-Za-z][A-Za-z0-9_]{1,28}(?i:bot)', re.ASCII)
+"""A chat command addressed to a bot, as in `/stop@ExampleHelperBot`.
+
+A `/`, a command of 1 to 32 Latin letters, digits or underscores, an `@`, and a bot user name of 5 to
+32 such characters that starts with a letter and ends in `bot` in any case.
 """
 
 _SHAPES = (DIGEST, UUID, PACKAGE_FILE, STACK_FRAME)
