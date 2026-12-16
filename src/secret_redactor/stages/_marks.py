@@ -39,7 +39,9 @@ chat command addressed to a bot as a whole, or whether an assigned value is a pr
 when `Keywords` tests whether the value after a naming word or a pair word is a path as a whole or
 a Windows drive path that one line reference ends, which also decides whether a drive colon splits
 that value. The URL reading tests whether a host ends a raw password with `sentence_tail_start`,
-which reads the same tail also before a closing quote or backtick.
+which reads the same tail also before a closing quote or backtick. One reading of `Entropy` takes a
+reported span from it: a route is read piece by piece up to where `strip_trailing_marks` ends it,
+so the last piece of a route ends there and both characters of the tail stay out of its span.
 """
 
 __all__ = [
