@@ -32,7 +32,8 @@ patterns = [
 # one token and is read like any inert value of one token: punctuation glued after its closing
 # bracket, such as a comma or a closing parenthesis, stays part of the value, which is then no
 # inert value; a period or a paired closing guillemet after it, read after a separator or under a
-# setting name, is a sentence tail that the inert test sets aside. The cost: a real value of several words written inside angle brackets or double
+# setting name, is a sentence tail that the inert test sets aside, unless the value is assigned
+# with = or :=. The cost: a real value of several words written inside angle brackets or double
 # braces is not reported as a value, and neither is one written as the whole content of a command
 # substitution. What such a stand-in holds is still found where it has a shape of its own, such
 # as a provider token.

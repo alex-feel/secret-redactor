@@ -292,9 +292,10 @@ def widen(step: Step) -> Combined:
     substitution, so a finding inside it grows over its closing parenthesis as inside plain
     parentheses. A substitution of one token, as `$(VALUE)`, is one component, so a finding inside
     it grows to the whole of it, both brackets included. A component ends before a sentence tail
-    when the line goes on after it, a period or a paired closing `»` (`token_components`), so a
-    finding grows to the value without that tail, while a finding the step reported with its tail
-    keeps it. A placeholder ends every token, so a finding never grows into one.
+    when the line goes on after it, a period or a paired closing `»`, unless the character right
+    before the component is `=` (`token_components`), so a finding grows to the value without that
+    tail, while a finding the step reported with its tail keeps it. A placeholder ends every token,
+    so a finding never grows into one.
 
     Args:
         step: The step whose findings grow.

@@ -13,7 +13,7 @@ same way and is never reported either, whatever follows its closing bracket. A l
 unquoted key is one token and is read as any inert value of one token: alone it stays as written,
 and with punctuation glued after its closing bracket it is a value that keeps that punctuation, so
 a credential position reports it, unless that punctuation is a sentence tail after a separator or
-under a setting name, which the inert test sets aside.
+under a setting name, which the inert test sets aside when the value is not assigned with `=` or `:=`.
 """
 
 import random

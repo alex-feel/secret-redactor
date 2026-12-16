@@ -320,7 +320,7 @@ class TextView:
             none, so it is read as any value of one token: alone it is inert, and punctuation glued
             after its closing bracket, as in `os.environ[NAME],`, stays part of the value, except
             the sentence tail that the inert test sets aside after a separator or under a setting
-            name (`named_value_ends`). A
+            name, unless the value is assigned with `=` or `:=` (`named_value_ends`). A
             placeholder counts as a word of a stand-in, so a stand-in whose inner word a first pass
             replaced is the same stand-in on a second pass, and a stand-in that a first pass left
             glued to a placeholder still opens there. A bracket glued to other characters, as inside a
@@ -667,8 +667,9 @@ class TextView:
             end: The offset just past the value.
             min_length: The shortest value the rule accepts.
             inert_end: Where the inert clause stops reading, when not at `end`: a value read after
-                a separator or under a setting name is judged inert without its sentence tail
-                (`named_value_ends`), while every other clause reads it to `end`.
+                a separator or under a setting name is judged inert without its sentence tail,
+                unless it is assigned with `=` or `:=` (`named_value_ends`), while every other
+                clause reads it to `end`.
 
         Returns:
             Whether the value passes every clause.

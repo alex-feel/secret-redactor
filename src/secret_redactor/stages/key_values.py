@@ -36,8 +36,9 @@ class KeyValues:
     naming word is matched at the end of a component, because `pass`, `key` and `auth` end ordinary
     words such as `bypass`, `monkey` and `oauth`. The value follows the shared value end, or the
     connection-string one for a connection-string parameter, and must pass the shared value-shape
-    test, whose inert clause reads it without its sentence tail; the span ends before that tail
-    when the line goes on after it, unless the value is assigned with `=` (`named_value_ends`). The
+    test, whose inert clause reads it without its sentence tail, and the span ends before that tail
+    when the line goes on after it; a value assigned with `=` or `:=` keeps its tail for both
+    (`named_value_ends`). The
     kind is the kind of the last naming word in the name, the longer match first: an identifier
     word names the kind it is listed under, a two-component form the kind of the form, a
     component ending in `password` the kind of the identifier word `password`, and `key` on its own
