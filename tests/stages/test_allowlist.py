@@ -291,6 +291,12 @@ class TestWholeValues:
             ('(/stop@ExampleHelperBot).', '/stop@ExampleHelperBot'),
             ('/start@ab_cd_bot', '/start@ab_cd_bot'),
             ('please /stop@ExampleHelperBot now', '/stop@ExampleHelperBot'),
+            ('/stop@ExampleHelperBot](notes', '/stop@ExampleHelperBot'),
+            ('/a@Abbot', '/a@Abbot'),
+            (
+                '/export_quarterly_report_to_sheet@ExampleQuarterlyReportsHelperBot',
+                '/export_quarterly_report_to_sheet@ExampleQuarterlyReportsHelperBot',
+            ),
         ],
     )
     def test_a_chat_command_addressed_to_a_bot_is_marked_with_its_name(self, text: str, command: str) -> None:
@@ -300,6 +306,7 @@ class TestWholeValues:
         'text',
         [
             'alice@example.com',
+            'deploy@buildbot',
             '/home/deploy@buildbot',
             '/stop@ExampleHelper',
             '/stop@abot',
@@ -323,7 +330,7 @@ class TestWholeValues:
         assert [text[span.start : span.end] for span in Entropy().detect(text)] == [text]
         assert marked(text) == []
 
-    @pytest.mark.parametrize('frame', ['password: {}', 'BOT_SECRET={}'])
+    @pytest.mark.parametrize('frame', ['password: {}', 'BOT_SECRET = {}'])
     def test_a_bot_command_in_a_secret_position_is_not_marked(self, frame: str) -> None:
         text = frame.format(bot_command(random.Random(31), command_length=4, name_length=8))
 
