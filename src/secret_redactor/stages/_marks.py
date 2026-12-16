@@ -9,7 +9,8 @@ placeholder, unless the value without it is shorter than `min_length` (`trailing
 the character stays and goes into the placeholder, so a value one character short of `min_length`
 is still found, with the mark after it. A sentence may also put two characters after
 a value, a closer and a mark, as in `(see VALUE).`: these readings still leave out one character, so
-the mark stays out and the closer goes into the placeholder, as in `(see [redacted secret 1].`. A
+the mark stays out and the closer goes into the placeholder, as in `(see [redacted secret 1].`,
+except after the last piece of a route that `Entropy` reads, where both stay out (see below). A
 value after a separator or under a setting name keeps every mark and closer glued to it, except a
 sentence tail: a period, or a closing `»` whose opening `«` stands before the value on its line,
 or one of each. A quoted value ends at its quote.
@@ -29,8 +30,9 @@ backticks is the quoted text whole: a mark typed inside the closing quote, as in
 part of the value, so a harmless shape is judged with it and a padded encoding with a mark inside
 its quotes is not read as one.
 
-`strip_trailing_marks` recognizes the two-character tail where no reported span is decided: when
-`Entropy` judges the shape of a candidate, or the shape and the score of the value of an assignment
+`strip_trailing_marks` recognizes the two-character tail, and all but one of the readings that call
+it decide no reported span with it: when `Entropy` judges the shape of a candidate, or the shape
+and the score of the value of an assignment
 when it decides whether to score the assignment whole (the first scoring of that value takes it as
 a scored form, which keeps the tail when leaving it out falls short of `min_length`), when the
 candidate scan tests whether the value of an assignment holds nothing but `=` signs, when
@@ -184,8 +186,10 @@ def strip_trailing_marks(text: str, start: int, end: int) -> int:
     sentence mark before a stripped closer, as in `VALUE.)`. Two marks, as in `VALUE.,`, and two
     closers, as in `VALUE))`, lose one character only, and a balanced closer stays, as in `f(x).`.
     Like `strip_trailing_mark`, it strips nothing unless the candidate stands before whitespace or
-    the end of the text, so `VALUE).` before a closing quote or backtick keeps its tail. The end it
-    returns recognizes the tail and decides no reported span.
+    the end of the text, so `VALUE).` before a closing quote or backtick keeps its tail. One reading
+    takes a reported span from the end it returns: `Entropy` ends the last piece of a route there,
+    so both characters of the tail stay out of that piece's span. Every other reading uses the end
+    only to recognize the tail.
 
     Args:
         text: The text holding the candidate.
