@@ -38,6 +38,9 @@ def found(text: str) -> list[str]:
         (f'see (/api/v2/download/{RANDOM_40}). next', [RANDOM_40]),
         (f'Open `/api/v2/session?state={RANDOM_40}==` once.', [f'{RANDOM_40}==']),
         (f'Open /api/v2/items/view={RANDOM_40} once.', [f'view={RANDOM_40}']),
+        (f'Open `/v1/download/{RANDOM_40}` once.', [RANDOM_40]),
+        (f'Open `/v10/download/{RANDOM_40}` once.', [RANDOM_40]),
+        (f'The value /v1/{PART_B}/{PART_C} is here.', [f'{PART_B}/{PART_C}']),
     ],
     ids=[
         'segment',
@@ -53,6 +56,9 @@ def found(text: str) -> list[str]:
         'closer and period',
         'first =',
         'segment scored whole',
+        'led by a version',
+        'led by a version of two digits',
+        'random value led by a version',
     ],
 )
 def test_a_route_reports_only_its_passing_pieces(text: str, expected: list[str]) -> None:
@@ -69,8 +75,20 @@ def test_a_route_reports_only_its_passing_pieces(text: str, expected: list[str])
         f'Open /api/v2/download/{RANDOM_40[:31]}. Then stop.',
         f'Open `/api/v2/download/{UUID_VALUE}/file` once.',
         f'Read `/opt/app/{RANDOM_24}/config.yaml` once.',
+        'Call `/v1/gadgets/{gadgetName}/parts/{partNumber}/{revisionTag}` to read it.',
+        f'Open `/v2/download/{RANDOM_24}/file` once.',
     ],
-    ids=['placeholders', 'query', 'mixed id', 'short segment', 'short before a period', 'uuid', 'short directory'],
+    ids=[
+        'placeholders',
+        'query',
+        'mixed id',
+        'short segment',
+        'short before a period',
+        'uuid',
+        'short directory',
+        'placeholders after a version',
+        'short segment after a version',
+    ],
 )
 def test_a_route_whose_pieces_do_not_pass_gives_nothing(text: str) -> None:
     assert found(text) == []
@@ -93,6 +111,11 @@ def test_a_route_whose_pieces_do_not_pass_gives_nothing(text: str) -> None:
         (f'Open `/апи/v2/download/{RANDOM_24}` once.', f'/апи/v2/download/{RANDOM_24}'),
         (f'Set cfg=/api/v2/download/{RANDOM_24}/file once.', f'/api/v2/download/{RANDOM_24}/file'),
         (f'Open `/api/{RANDOM_24}x9Q` once.', f'/api/{RANDOM_24}x9Q'),
+        (f'Open `/v1beta1/download/{RANDOM_24}` once.', f'/v1beta1/download/{RANDOM_24}'),
+        (f'Open `/v1beta/download/{RANDOM_24}` once.', f'/v1beta/download/{RANDOM_24}'),
+        (f'Open `/V1/download/{RANDOM_24}` once.', f'/V1/download/{RANDOM_24}'),
+        (f'Open `/1/download/{RANDOM_24}` once.', f'/1/download/{RANDOM_24}'),
+        (f'Open `/v٣/download/{RANDOM_24}` once.', f'/v٣/download/{RANDOM_24}'),
     ],
     ids=[
         'trailing slash',
@@ -106,6 +129,11 @@ def test_a_route_whose_pieces_do_not_pass_gives_nothing(text: str) -> None:
         'first segment outside ASCII',
         'assignment',
         'two segments',
+        'version with letters and a digit after it',
+        'version with letters after it',
+        'capital version',
+        'digits only',
+        'version digit outside ASCII',
     ],
 )
 def test_a_value_that_is_no_route_is_scored_whole(text: str, expected: str) -> None:

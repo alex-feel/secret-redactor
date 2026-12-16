@@ -73,6 +73,8 @@ def test_the_generated_values_give_what_the_route_tests_rely_on_when_they_stand_
         'See `/api/v2/widgets/7781/history?ownerId=&fromTime=1712345678901&toTime=&status=open` now.',
         f'```\ncurl -s {HISTORY_ROUTE}\n```',
         'It moved (see /api/v2/gadgets/{gadgetKey}/parts/{partNumber}/{revisionTag}) last week.',
+        'Call `/v1/gadgets/{gadgetName}/parts/{partNumber}/{revisionTag}` to read it.',
+        'Call `/v1/widgets/{widgetId}/parts?limit=20&cursor=B7` to read it.',
     ],
 )
 def test_a_documented_route_that_holds_no_secret_comes_back_as_written(text: str) -> None:
@@ -89,6 +91,29 @@ def test_a_random_value_as_a_segment_is_replaced_and_the_route_around_it_stays_v
 
     assert findings(text) == entropy_finding(RANDOM_40)
     assert redact(text) == 'Open `/api/v2/download/[redacted secret 1]` once.'
+
+
+@pytest.mark.parametrize('version', ['v1', 'v2', 'v10'])
+def test_a_random_value_in_a_route_led_by_a_version_is_replaced_and_the_route_stays_visible(version: str) -> None:
+    text = f'Open `/{version}/download/{RANDOM_40}` once.'
+
+    assert findings(text) == entropy_finding(RANDOM_40)
+    assert redact(text) == f'Open `/{version}/download/[redacted secret 1]` once.'
+
+
+@pytest.mark.parametrize('version', ['v1', 'v2', 'v10'])
+def test_a_short_random_value_in_a_route_led_by_a_version_is_left(version: str) -> None:
+    text = f'Open `/{version}/download/{RANDOM_24}/file` once.'
+
+    assert findings(text) == []
+    assert redact(text) == text
+
+
+def test_a_random_value_that_starts_with_a_version_segment_keeps_only_that_segment_visible() -> None:
+    text = f'The value /v1/{PART_B}/{PART_C} is here.'
+
+    assert findings(text) == entropy_finding(f'{PART_B}/{PART_C}')
+    assert redact(text) == 'The value /v1/[redacted secret 1] is here.'
 
 
 @pytest.mark.parametrize(
@@ -229,6 +254,11 @@ def test_an_absolute_path_with_a_lowercase_first_directory_is_read_as_a_route(
         (f'Open `/апи/v2/download/{RANDOM_24}` once.', f'/апи/v2/download/{RANDOM_24}'),
         (f'Set cfg=/api/v2/download/{RANDOM_24}/file once.', f'/api/v2/download/{RANDOM_24}/file'),
         (f'Open `/api/{RANDOM_24}x9Q` once.', f'/api/{RANDOM_24}x9Q'),
+        (f'Open `/v1beta1/download/{RANDOM_24}` once.', f'/v1beta1/download/{RANDOM_24}'),
+        (f'Open `/v1beta/download/{RANDOM_24}` once.', f'/v1beta/download/{RANDOM_24}'),
+        (f'Open `/V1/download/{RANDOM_24}` once.', f'/V1/download/{RANDOM_24}'),
+        (f'Open `/1/download/{RANDOM_24}` once.', f'/1/download/{RANDOM_24}'),
+        (f'Open `/v٣/download/{RANDOM_24}` once.', f'/v٣/download/{RANDOM_24}'),
     ],
     ids=[
         'relative route',
@@ -238,6 +268,11 @@ def test_an_absolute_path_with_a_lowercase_first_directory_is_read_as_a_route(
         'first segment outside ASCII',
         'assignment',
         'two segments',
+        'version with letters and a digit after it',
+        'version with letters after it',
+        'capital version',
+        'digits only',
+        'version digit outside ASCII',
     ],
 )
 def test_a_token_without_the_route_shape_is_scored_whole(text: str, value: str) -> None:

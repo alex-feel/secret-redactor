@@ -70,9 +70,10 @@ class Entropy:
     separator and those signs, and reported whole when that passes. A connection string is scored
     one parameter value at a time, never across a parameter boundary (`token_candidates`).
 
-    A candidate that starts with `/`, a word of lowercase ASCII letters and at least two more
-    segments, none of them empty, with or without a query after `?`, and holds no `#`, is a route,
-    as an API route or an absolute path is (`_route_reading`). A route is never scored whole: each
+    A candidate that starts with `/`, a word of lowercase ASCII letters or a version (`v` and ASCII
+    digits, as in `/v1/`) and at least two more segments, none of them empty, with or without a
+    query after `?`, and holds no `#`, is a route, as an API route or an absolute path is
+    (`_route_reading`). A route is never scored whole: each
     segment is a piece, except that a run of neighboring segments that are not identifier-like is
     one piece with the `/` between them (`_identifier_like_segment`), and each query value, the text
     after the first `=` of an item between `&`, or the whole item when it holds no `=`, is a piece
@@ -253,8 +254,8 @@ def _excluded(text: str, start: int, end: int) -> bool:
     )
 
 
-_ROUTE_WORD = re.compile(r'[a-z]+', re.ASCII)
-"""The first segment of a route: a word of lowercase ASCII letters."""
+_ROUTE_FIRST_SEGMENT = re.compile(r'[a-z]+|v[0-9]+', re.ASCII)
+"""The first segment of a route: a word of lowercase ASCII letters, or a version, `v` and ASCII digits."""
 
 
 def _identifier_like_segment(segment: str) -> bool:
@@ -284,7 +285,8 @@ def _route_pieces(text: str, start: int, end: int) -> list[Interval] | None:
     """Return the pieces of a route: its segments, joined in runs, and then its query values.
 
     A route starts with `/`, holds no `#`, and has at least three segments before the first `?`,
-    none of them empty, the first a word of lowercase ASCII letters.
+    none of them empty, the first a word of lowercase ASCII letters or a version, `v` and ASCII
+    digits.
 
     Returns:
         The pieces left to right, or `None` when the value is no route.
@@ -307,10 +309,10 @@ def _segment_pieces(text: str, start: int, end: int) -> list[Interval] | None:
 
     Returns:
         The pieces left to right, or `None` when the path has fewer than three segments, an empty
-        one, or a first segment that is no word of lowercase ASCII letters.
+        one, or a first segment that is neither a word of lowercase ASCII letters nor a version.
     """
     segments = text[start + 1 : end].split('/')
-    if len(segments) < 3 or not all(segments) or _ROUTE_WORD.fullmatch(segments[0]) is None:
+    if len(segments) < 3 or not all(segments) or _ROUTE_FIRST_SEGMENT.fullmatch(segments[0]) is None:
         return None
     pieces: list[Interval] = []
     offset = start + 1
