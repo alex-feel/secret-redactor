@@ -146,6 +146,7 @@ def test_a_sentence_tail_at_the_end_of_a_line_or_of_the_text_stays_in_the_findin
         (f'password = {ANGLE}.', f'password = {PH}', [ANGLE + '.']),
         (f'DB_PASSWORD={DOLLAR}. next', f'DB_PASSWORD={PH} next', [DOLLAR + '.']),
         (f'db_password = {DOLLAR}. next', f'db_password = {PH} next', [DOLLAR + '.']),
+        ('DB_PASSWORD=os.environ[NAME]. next', f'DB_PASSWORD={PH} next', ['os.environ[NAME].']),
     ],
 )
 def test_a_value_assigned_with_equals_keeps_its_sentence_tail(text: str, expected: str, found: list[str]) -> None:
