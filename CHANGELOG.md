@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/alex-feel/secret-redactor/compare/v0.1.1...v0.1.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* keep both tokenizer extras on tokenizers releases before 1.0 ([#145](https://github.com/alex-feel/secret-redactor/issues/145)) ([d3c9c37](https://github.com/alex-feel/secret-redactor/commit/d3c9c372e0a436ce65e48cd0f1e9a22836af693d))
+
 ## [0.1.1](https://github.com/alex-feel/secret-redactor/compare/v0.1.0...v0.1.1) (2026-12-13)
 
 
