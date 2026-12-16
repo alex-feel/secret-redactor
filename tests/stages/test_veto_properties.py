@@ -294,20 +294,45 @@ def test_the_allowlist_marks_no_character_a_rule_reports(text: str) -> None:
     assert marked.isdisjoint(reported)
 
 
-def plain_name_lines(seed: int) -> tuple[str, list[int]]:
-    """Make lines that assign a URL or a prefixed digest to a name that names no secret.
+def link_label(rng: random.Random) -> str:
+    """Make the label of a link: a whole-value shape the allowlist marks, a phrase, or generated characters.
 
     Returns:
-        The text, with the offsets of the URL and of the digest, which the allowlist marks.
+        The label, without its brackets.
+    """
+    uuid_digits = synth.make_hex(rng, 32)
+    return rng.choice(
+        [
+            synth.make_hex(rng, 40),
+            '-'.join([uuid_digits[:8], uuid_digits[8:12], uuid_digits[12:16], uuid_digits[16:20], uuid_digits[20:]]),
+            f'sha256:{synth.make_hex(rng, 64)}',
+            'fastgrid-1.2.0-py3-none-any.whl',
+            '/stop@ExampleHelperBot',
+            'release notes',
+            synth.random_string(rng, rng.choice([synth.ALNUM, synth.WORD_DASH, synth.BASE64]), rng.randint(8, 48)),
+        ]
+    )
+
+
+def plain_name_lines(seed: int) -> tuple[str, list[int]]:
+    """Make lines that assign a URL, a prefixed digest or a Markdown link to a name that names no secret.
+
+    Returns:
+        The text, with the offsets of the URL, of the digest and of the link's target, which the allowlist marks.
     """
     rng = random.Random(seed)
     name = rng.choice(['Docs', 'DOCS_URL', 'image', 'IMAGE_REF', 'mirror', 'Download'])
     segment = synth.random_string(rng, rng.choice([synth.ALNUM, synth.WORD_DASH, synth.BASE64]), rng.randint(32, 80))
     url = f'https://{rng.choice(["example.com", "files.example.net"])}/{rng.choice(["files", "d", "x"])}/{segment}'
     digest = f'{rng.choice(["", "app@", "registry.example.com/team/app@"])}sha256:{synth.make_hex(rng, 64)}'
+    target = rng.choice([url, 'docs/setup.md', '#installation', '../notes/release.md#version-2'])
     separator = rng.choice(['=', ': ', ' := '])
-    first = f'{name}{separator}{url}'
-    return f'{first}\n{name}{separator}{digest}', [len(name) + len(separator), len(first) + 1 + len(name) + len(separator)]
+    head = f'{name}{separator}'
+    label = link_label(rng)
+    lines = [f'{head}{url}', f'{head}{digest}', f'{head}[{label}]({target})']
+    third = len(lines[0]) + 1 + len(lines[1]) + 1
+    starts = [len(head), len(lines[0]) + 1 + len(head), third + len(head) + len(label) + 3]
+    return '\n'.join(lines), starts
 
 
 def assert_no_rule_reports_a_marked_character_under_a_plain_name(seed: int) -> None:
