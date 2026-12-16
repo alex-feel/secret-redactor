@@ -317,6 +317,9 @@ def link_label(rng: random.Random) -> str:
 def plain_name_lines(seed: int) -> tuple[str, list[int]]:
     """Make lines that assign a URL, a prefixed digest or a Markdown link to a name that names no secret.
 
+    A link's target is a URL, one with a password or a credential-named query value among them, or a
+    relative path.
+
     Returns:
         The text, with the offsets of the URL, of the digest and of the link's target, which the allowlist marks.
     """
@@ -325,7 +328,17 @@ def plain_name_lines(seed: int) -> tuple[str, list[int]]:
     segment = synth.random_string(rng, rng.choice([synth.ALNUM, synth.WORD_DASH, synth.BASE64]), rng.randint(32, 80))
     url = f'https://{rng.choice(["example.com", "files.example.net"])}/{rng.choice(["files", "d", "x"])}/{segment}'
     digest = f'{rng.choice(["", "app@", "registry.example.com/team/app@"])}sha256:{synth.make_hex(rng, 64)}'
-    target = rng.choice([url, 'docs/setup.md', '#installation', '../notes/release.md#version-2'])
+    credential = synth.random_string(rng, synth.ALNUM, rng.randint(12, 32))
+    target = rng.choice(
+        [
+            url,
+            f'https://deploy:{credential}@example.com/d/{segment}',
+            f'https://example.com/d/report?token={credential}',
+            'docs/setup.md',
+            '#installation',
+            '../notes/release.md#version-2',
+        ]
+    )
     separator = rng.choice(['=', ': ', ' := '])
     head = f'{name}{separator}'
     label = link_label(rng)
