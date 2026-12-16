@@ -32,7 +32,10 @@ TAG_LINK = f'https://github.com/alex-feel/secret-redactor/blob/v{VERSION}/'
 TAG_FILE = f'https://raw.githubusercontent.com/alex-feel/secret-redactor/v{VERSION}/'
 EXTRA_PACKAGES = ('torch', 'onnxruntime', 'transformers')
 TOKENIZERS_WITHOUT_OFFSETS = ('1.0.0', '1.0.1', '1.9.0', '2.0.0')
-"""Releases from 1.0.0 on, whose `Encoding` has no character offsets, which the ONNX Runtime stage needs to place findings."""
+"""Releases from 1.0.0 on, whose `Encoding` has no character offsets.
+
+The ONNX Runtime stage and the PyTorch stage both need those offsets to place findings.
+"""
 _NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
 _EXTRA = re.compile(r"""extra\s*==\s*['"]([^'"]+)['"]""")
 
