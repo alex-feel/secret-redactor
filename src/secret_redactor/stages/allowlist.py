@@ -7,8 +7,9 @@ default settings could report: the credential positions, the token-shape matches
 after a naming word and the value side of every assignment are cut out of every region it marks,
 computed by the same recognizers and the same value end the rule stages use, also in a token that a
 placeholder borders, where the rules report nothing, and so is every value the entropy rule reports
-with its default settings. Under a name that names no secret, a URL value is judged part by part
-and a prefixed digest is marked, because no rule reports either.
+with its default settings. Under a name that names no secret, a URL value is judged part by part,
+a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
+digest is marked, because no rule reports any of them.
 """
 
 import re
@@ -165,8 +166,9 @@ class Allowlist:
     match, the values read after a naming word or a pair word with the default reach and length of
     `Keywords`, the value side of every assignment outside a URL, and every value `Entropy` reports
     with its default settings and the stage's naming words. Under a name that names no secret for
-    `KeyValues`, two values are the exception: a URL value is judged part by part, as a URL
-    elsewhere is, and a prefixed digest value is marked; a bare hex id or uuid stays unmarked,
+    `KeyValues`, three values are the exception: a URL value is judged part by part, as a URL
+    elsewhere is, a value that opens with a Markdown link is judged as the same link standing
+    alone up to the link's `)`, and a prefixed digest value is marked; a bare hex id or uuid stays unmarked,
     because a secret has that shape too. A command substitution assigned whole, as in
     `TOKEN=$(curl -s https://auth.example.com/token)`, is no value of its own under any name: what
     stands inside it is judged part by part, so the host and path of such a URL are marked. The
@@ -244,10 +246,11 @@ class Allowlist:
     def _excluded(self, view: TextView) -> list[Interval]:
         """Return the characters of a text that are never marked, merged and sorted."""
         urls = union([*((url.start, url.end) for url in view.urls), *_list_separators(view)])
+        links = link_targets(view)
         return union(
             [
                 *((position.start, position.end) for position in credential_positions(view)),
-                *(part for assignment in assignments(view) for part in self._assigned_value(view, assignment, urls)),
+                *(part for assignment in assignments(view) for part in self._assigned_value(view, assignment, urls, links)),
                 *((span.start, span.end) for span in self._token_shape_stage.matches(view.text)),
                 *((value.start, value.end) for value in self._naming_values.find(view)),
                 *((span.start, span.end) for span in self._entropy.detect(view.text)),
@@ -281,14 +284,19 @@ class Allowlist:
         ]
         return _subtract_all(parts, self._excluded(raw))
 
-    def _assigned_value(self, view: TextView, assignment: Assignment, urls: list[Interval]) -> list[Interval]:
+    def _assigned_value(
+        self, view: TextView, assignment: Assignment, urls: list[Interval], links: dict[int, int]
+    ) -> list[Interval]:
         """Return the parts of an assigned value that are never marked.
 
         Under a name that names a secret for `KeyValues`, that is the whole value. Under any other
         name, a value that is a URL, or a list of URLs, is left to the URL reading, which marks its
-        harmless parts and never its credential positions, and a value that is a prefixed digest,
-        such as `sha256:...` or `app@sha256:...`, is no secret; any other value, a bare hex id or
-        uuid included, is never marked, because a secret has that shape too. The digest is tested
+        harmless parts and never its credential positions; a value that opens with a Markdown link
+        (`_opening_link_end`, over the link syntax `links` holds) is judged as the same link
+        standing alone, its label and target marked or left as they are there, while what follows
+        the link's `)` is never marked; and a value that is a prefixed digest, such as `sha256:...`
+        or `app@sha256:...`, is no secret; any other value, a bare hex id or uuid included, is
+        never marked, because a secret has that shape too. The digest is tested
         without the punctuation a sentence puts after a value, one unbalanced closer and one
         sentence mark in either order before whitespace or the end of the text
         (`strip_trailing_marks`), as in `(set NAME=digest).`. A value that opens with a command
@@ -304,6 +312,9 @@ class Allowlist:
             return [(start, end)]
         if starts_url(text, start, end):
             return subtract((start, end), urls)
+        link_end = _opening_link_end(text, start, end, links)
+        if link_end is not None:
+            return subtract((start, end), [(start, link_end)])
         form_end = strip_trailing_marks(text, start, end)
         if DIGEST.fullmatch(text, start, form_end) is not None:
             return subtract((start, end), [(start, form_end)])
@@ -407,6 +418,28 @@ def _link_targets(view: TextView) -> Iterator[Interval]:
         start, end = match.span('target')
         if any(text.find(mark, start, end) >= 0 for mark in _PATH_MARKS):
             yield from _relative(text, start, end)
+
+
+def _opening_link_end(text: str, start: int, end: int, links: dict[int, int]) -> int | None:
+    """Return where the Markdown link a value opens with ends, just past its `)`, or `None` when it opens with none.
+
+    The value opens with a link when its first character is the `[` that opens the label of a
+    `[label](target)` the link reading takes for a link (`links`, as `link_targets` returns them),
+    brackets inside the label included, and the `)` that closes the target lies inside the value,
+    as in `[label](target)`, `[[label]](target)` and `[label](target).`.
+    """
+    if text[start] != '[':
+        return None
+    depth = 0
+    for offset in range(start, end):
+        if text[offset] == '[':
+            depth += 1
+        elif text[offset] == ']':
+            depth -= 1
+            if depth == 0:
+                close = links.get(offset)
+                return close + 1 if close is not None and close < end else None
+    return None
 
 
 def _relative(text: str, start: int, end: int) -> Iterator[Interval]:

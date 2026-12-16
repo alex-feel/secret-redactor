@@ -26,6 +26,12 @@ ASSIGNMENT_FRAMES = ('(set {}). next', 'set {}). next', '(in {}.) next')
 """Sentences that put a closer and a sentence mark, in either order, after an assignment."""
 
 
+def commit_link(seed: int) -> str:
+    """Return a Markdown link whose label is a commit id and whose target is that commit's page."""
+    commit = hex_value(seed)
+    return f'[{commit}](https://git.example.com/team/app/commit/{commit})'
+
+
 class TestExclusions:
     @pytest.mark.parametrize(
         'template',
@@ -150,6 +156,70 @@ class TestExclusions:
         assert unmarked_runs(f'CALLBACK={query.text}') == ['CALLBACK=', query.text[query.start : query.end]]
         assert ('sb://ns.example.net/', 'url part') in marked(endpoint)
         assert marked_characters(endpoint).isdisjoint(range(endpoint.index(key), len(endpoint)))
+
+    @pytest.mark.parametrize('frame', ['Built from: {}', 'Built from: {}.', 'Commit: {}', 'NOTE = {}', 'Built from: {}tail'])
+    def test_a_link_assigned_to_a_plain_name_is_judged_as_the_link_standing_alone(self, frame: str) -> None:
+        link = commit_link(80)
+        alone = marked(link)
+
+        assert {kind for _, kind in alone} == {'hex id', 'url part'}
+        assert marked(frame.format(link)) == alone
+
+    def test_a_link_whose_label_holds_brackets_is_judged_as_the_link_standing_alone(self) -> None:
+        commit = hex_value(87)
+        link = f'[[{commit}]](https://git.example.com/team/app/commit/{commit})'
+        alone = marked(link)
+
+        assert [kind for _, kind in alone] == ['url part']
+        assert marked(f'Built from: {link}') == alone
+
+    def test_a_link_glued_to_the_equals_sign_keeps_its_label_in_the_name_token(self) -> None:
+        link = commit_link(88)
+        target = link[link.index('(') + 1 : -1]
+
+        assert marked(f'NOTE={link}') == [(target, 'url part')]
+
+    def test_a_relative_link_target_under_a_plain_name_is_marked(self) -> None:
+        assert marked('Note: [setup](docs/setup.md)') == [('docs/setup.md', 'link target')]
+
+    def test_a_second_link_glued_to_the_first_in_an_assigned_value_is_never_marked(self) -> None:
+        link = commit_link(81)
+        second = f'[{hex_value(82)}](https://example.com/files/{synth.random_string(random.Random(83), synth.ALNUM, 24)})'
+
+        assert marked(second)
+        assert marked(f'Built from: {link}{second}') == marked(link)
+
+    def test_a_link_with_credentials_assigned_to_a_plain_name_keeps_its_password_unmarked(self) -> None:
+        password = synth.make_password(random.Random(84), 20, alphabet=synth.ALNUM)
+        link = f'[mirror](https://deploy:{password}@git.example.com/team/app.git)'
+        text = f'Mirror: {link}'
+        start = text.index(password)
+        user = link.index('deploy')
+
+        assert set(range(user, user + len('deploy'))) <= marked_characters(link)
+        assert marked(text) == marked(link)
+        assert marked_characters(text).isdisjoint(range(start, start + len(password)))
+
+    @pytest.mark.parametrize('assignment', ['token: {}', 'password: {}', 'secret: {}', 'api_key: {}', 'API_KEY={}'])
+    def test_a_link_assigned_to_a_name_that_names_a_secret_is_never_marked(self, assignment: str) -> None:
+        short = '[x](k9)'
+
+        assert marked(short) == [('k9', 'link target')]
+        assert Keywords().detect(assignment.format(short)) == []
+        for link in (commit_link(85), short):
+            assert marked(assignment.format(link)) == [], link
+
+    @pytest.mark.parametrize(
+        'value',
+        [
+            '[{commit}]',
+            '[{commit}](https://git.example.com/team/app/commit/{commit}',
+            'x[{commit}](https://git.example.com/team/app/commit/{commit})',
+            '[{commit}](https://git.example.com/team/app/commit/{commit} "Commit")',
+        ],
+    )
+    def test_a_value_under_a_plain_name_that_opens_with_no_whole_link_is_never_marked(self, value: str) -> None:
+        assert marked('Built from: ' + value.format(commit=hex_value(86))) == []
 
     def test_a_digest_after_a_naming_word_is_never_marked(self) -> None:
         rng = random.Random(39)

@@ -9,6 +9,7 @@ from benchmark import synth
 from benchmark.generate import generate
 from secret_redactor import Kind
 from secret_redactor import Redactor
+from secret_redactor import Span
 from secret_redactor import veto
 from secret_redactor import widen
 from secret_redactor.stages import Allowlist
@@ -122,6 +123,64 @@ def test_a_model_finding_on_a_bot_name_spares_the_command_and_keeps_another_valu
 
     assert redaction.text == text.replace(other, '[redacted secret 1]')
     assert [text[finding.start : finding.end] for finding in redaction.findings] == [other]
+
+
+COMMIT_LINE = 'Ready to merge.\n\n{name}: [{commit}](https://git.example.com/team/app/commit/{commit})'
+"""A comment that ends in a commit link after a name, its label the commit id and its target the commit's page."""
+
+
+def commit_trailer(name: str = 'Built from') -> tuple[str, str]:
+    commit = synth.make_hex(random.Random(14), 40)
+    return COMMIT_LINE.format(name=name, commit=commit), commit
+
+
+@pytest.mark.parametrize('flagged', ['label', 'id in the target', 'opening bracket and label'])
+def test_a_model_finding_on_a_commit_link_after_a_plain_name_is_cut(flagged: str) -> None:
+    text, commit = commit_trailer()
+    label, target = text.index(commit), text.rindex(commit)
+    start, end = {
+        'label': (label, label + len(commit)),
+        'id in the target': (target, target + len(commit)),
+        'opening bracket and label': (label - 1, label + len(commit)),
+    }[flagged]
+    model = FakeStage('model', spans=[Span(start, end, Kind.SECRET)])
+
+    redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
+
+    assert redaction.text == text
+    assert redaction.findings == ()
+
+
+def test_a_model_finding_on_a_commit_link_after_a_secret_name_stands() -> None:
+    text, commit = commit_trailer('token')
+    model = FakeStage('model', values={commit: Kind.SECRET})
+
+    redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
+
+    assert [text[finding.start : finding.end] for finding in redaction.findings] == [commit, commit]
+
+
+def test_a_link_with_credentials_after_a_plain_name_keeps_only_its_password_masked() -> None:
+    password = synth.make_password(random.Random(15), 20, alphabet=synth.ALNUM)
+    target = f'https://deploy:{password}@git.example.com/team/app.git'
+    text = f'Mirror: [mirror]({target})'
+    model = FakeStage('model', values={target: Kind.SECRET})
+
+    redaction = Redactor([veto(widen(model), by=Allowlist()), *default_rules()]).redact_with_findings(text)
+
+    assert redaction.text == text.replace(password, '[redacted password 1]')
+    assert [text[finding.start : finding.end] for finding in redaction.findings] == [password]
+
+
+@pytest.mark.model
+def test_the_default_pipeline_leaves_a_commit_link_after_a_plain_name_as_written(model_dir: Path) -> None:
+    commit = synth.make_hex(random.Random(14), 40)
+    text = f'Built from: [{commit}](https://git.example.com/team/app/commit/{commit})'
+    with Redactor.default(model_dir) as redactor:
+        redaction = redactor.redact_with_findings(text)
+
+    assert redaction.findings == ()
+    assert redaction.text == text
 
 
 @pytest.mark.model
