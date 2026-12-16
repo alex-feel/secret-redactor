@@ -18,6 +18,7 @@ from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages._harmless import is_harmless
 from secret_redactor.stages._text import shannon_entropy
+from tests.stages import russian
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
 
@@ -613,6 +614,23 @@ def test_harmless_shapes_must_match_the_whole_value() -> None:
 def test_a_stack_frame_with_a_source_line_is_left(frame: str) -> None:
     assert found(f'    at {frame}') == []
     assert found(frame) == []
+
+
+def test_a_stack_frame_whose_names_hold_letters_of_another_alphabet_is_left() -> None:
+    frame = f'org.example.{russian.QUEUE}.{russian.SENDER}2.{russian.RUN_ONCE}({russian.SENDER}2.java:243)'
+    without_line = frame.replace(':243', '')
+    assert found(without_line) == [without_line]
+    assert found(f'    at {frame}') == []
+    assert found(frame) == []
+
+
+@pytest.mark.parametrize(
+    'frame',
+    ['org.example.queue.Sender.runOnce(Sender.java:243)', 'org.example.queue.Sender2.runOnce(Sender2.java:243)'],
+)
+@pytest.mark.parametrize('template', ['see ({}). next', '({})', 'the frame ({} is where it stops) moved'])
+def test_a_stack_frame_in_brackets_or_before_a_sentence_mark_is_left(frame: str, template: str) -> None:
+    assert found(template.format(frame)) == []
 
 
 @pytest.mark.parametrize(

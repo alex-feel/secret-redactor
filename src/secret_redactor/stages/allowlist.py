@@ -136,7 +136,9 @@ class Allowlist:
       order, whether or not the closer has its opener in the token, as in `(id).`, `(see id).` and
       `id).`, at the end of a token that whitespace or the end of the text follows; two closers
       after it make it no hex id, and a token that a closing quote or backtick ends, as in
-      `"(id)."`, keeps that punctuation and holds no hex id;
+      `"(id)."`, keeps that punctuation and holds no hex id; a token is split at each `](`
+      first, link or not, and each piece is judged as a token, so the text before a `](` can be a
+      hex id, and so can each shape below;
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
       the option and `=`, before it, set apart as a hex id is;
     - `uuid`: a uuid as a token of its own, set apart as a hex id is;
@@ -147,7 +149,9 @@ class Allowlist:
       characters that starts with a letter and ends in `bot` in any case, as in
       `/stop@ExampleHelperBot`, set apart as a hex id is; a path holds a second `/`, and an e-mail
       address or a URL user holds no leading `/`, so neither reads as one; a secret written as such
-      a token with no naming word before it is marked too, so a model finding on it is cut;
+      a token with no naming word before it is marked too, so a model finding on it is cut, and a
+      longer token whose piece before a `](` has the command form keeps that piece visible when a
+      model finds the token;
     - `header name`: an HTTP header name in backticks, or the name of a header passed to `-H`;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
