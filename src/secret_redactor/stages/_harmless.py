@@ -1,13 +1,14 @@
-"""Recognizers of values that look like a secret but are none: digests, uuids, package file names, hex ids, header names.
+"""Recognizers of values that look like a secret but are none.
 
-The shapes are written to match a whole value, so a secret that merely contains such a shape is not
-taken for one. `is_harmless` tests the long values the entropy rule leaves alone; the allowlist uses
-every shape.
+The shapes are digests, uuids, package file names, stack frames, hex ids and header names. They are
+written to match a whole value, so a secret that merely contains such a shape is not taken for one.
+`is_harmless` tests the long values the entropy rule leaves alone; the allowlist uses every shape but
+the stack frame.
 """
 
 import re
 
-__all__ = ['DIGEST', 'HEADER_NAME', 'HEX_ID', 'PACKAGE_FILE', 'UUID', 'is_harmless']
+__all__ = ['DIGEST', 'HEADER_NAME', 'HEX_ID', 'PACKAGE_FILE', 'STACK_FRAME', 'UUID', 'is_harmless']
 
 _STANDARD_HEADERS = (
     'Accept',
@@ -101,11 +102,26 @@ PACKAGE_FILE = re.compile(
 )
 """A wheel file name (`name-version(-build)-python-abi-platform.whl`) or a source archive name."""
 
-_SHAPES = (DIGEST, UUID, PACKAGE_FILE)
+STACK_FRAME = re.compile(
+    r'(?:[\w$.-]+/(?:[\w$.-]+(?:@[\w.+-]+)?)?/|[\w$.-]+(?:@[\w.+-]+)?/)?'
+    r'(?![\w$.]*\.\.)[\w$][\w$.]*\.(?:<init>|<clinit>|[\w$]+)'
+    r'\([\w$-]+\.[A-Za-z]+:[0-9]+\)'
+)
+"""A stack frame as the JVM prints it with a source line, as in `org.example.queue.Sender.runOnce(Sender.java:243)`.
+
+An optional prefix names a class loader, a module or both and ends in `/`: `module/` or
+`module@version/`, `loader/module/` or `loader/module@version/`, or `loader//` for the unnamed
+module of a named class loader. Then come the class name, its package parts joined by single dots
+(`$` allowed), a dot, the method name or `<init>` or `<clinit>`, and the file and the line number in
+parentheses. Names may hold letters of any alphabet, as Java names do. A frame without a line
+number, as in `(Sender.java)`, `(Unknown Source)` or `(Native Method)`, is not this shape.
+"""
+
+_SHAPES = (DIGEST, UUID, PACKAGE_FILE, STACK_FRAME)
 
 
 def is_harmless(text: str, start: int, end: int) -> bool:
-    """Tell whether a value is a digest, a uuid or a package file name as a whole.
+    """Tell whether a value is a digest, a uuid, a package file name or a stack frame with a source line as a whole.
 
     Args:
         text: The text holding the value.

@@ -594,6 +594,42 @@ def test_harmless_shapes_must_match_the_whole_value() -> None:
     assert not is_harmless(text, 0, len(text))
 
 
+@pytest.mark.parametrize(
+    'frame',
+    [
+        'org.example.queue.Sender.runOnce(Sender.java:243)',
+        'ExportTask3.runBatch(ExportTask3.java:9)',
+        'java.base/java.lang.Thread.run(Thread.java:840)',
+        'reports@3.1/org.example.reports.Exporter.write(Exporter.java:118)',
+        'org.example.plugins.loader/reports@3.1/org.example.reports.Exporter.write(Exporter.java:118)',
+        'org.example.plugins.loader/reports/org.example.reports.Exporter.write(Exporter.java:118)',
+        'app//org.example.web.Handler.handle(Handler.java:57)',
+        'org.example.JobRunner$Worker.lambda$run$0(JobRunner.java:77)',
+        'org.example.cache.Store.<init>(Store.java:31)',
+        'org.example.cache.RegionStore.<clinit>(RegionStore.java:31)',
+        'org.example.jobs.Scheduler.tick(Scheduler.kt:12)',
+    ],
+)
+def test_a_stack_frame_with_a_source_line_is_left(frame: str) -> None:
+    assert found(f'    at {frame}') == []
+    assert found(frame) == []
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        'org.example.queue.Sender2.runOnce(Sender2.java)',
+        '/org.example.queue.Sender.runOnce(Sender.java:243)',
+        'org.example..queue.Sender.runOnce(Sender.java:243)',
+        'org.example.queue.Sender.runOnce(Sender.java:243)x',
+        'org.example.queue.Sender.runOnce(Sender.java:24x3)',
+        'org.example.plugins.loader/reports@3.1/extra/org.example.Exporter.write(Exporter.java:118)',
+    ],
+)
+def test_a_value_outside_the_frame_grammar_is_no_harmless_shape(value: str) -> None:
+    assert not is_harmless(value, 0, len(value))
+
+
 def test_inert_values_are_left() -> None:
     assert found('${A_VERY_LONG_ENVIRONMENT_VARIABLE_NAME_2024}') == []
     assert found('{.items[0].data.A_VERY_LONG_FIELD_NAME_2024}') == []
