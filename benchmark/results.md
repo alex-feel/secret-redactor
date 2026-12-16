@@ -26,7 +26,7 @@ Runs the built-in rule stages of `default_rules()` alone.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | named-password | 106 | 83 | 79 | 0 | 23 | 0 | 22.13 | 0.10 | 0 | 0 |
 | unnamed-password | 106 | 0 | 0 | 0 | 106 | 0 | 100.00 | 0.00 | 0 | 0 |
-| login-password | 106 | 43 | 43 | 0 | 63 | 0 | 61.30 | 0.46 | 0 | 0 |
+| login-password | 106 | 43 | 43 | 0 | 63 | 0 | 61.30 | 0.44 | 0 | 0 |
 | human-password | 106 | 43 | 41 | 0 | 63 | 0 | 59.43 | 0.00 | 0 | 0 |
 | provider-token | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 0.80 | 0 | 0 |
 | query-token | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
@@ -120,11 +120,11 @@ Runs the default pipeline: `default_steps` around the default model.
 
 | Category | Cases | Caught | Fully masked | Partial | Missed | Flagged | Leak % | Over-masking % | Second-pass changes | Placeholders reported |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| named-password | 106 | 98 | 98 | 0 | 8 | 0 | 5.62 | 0.59 | 0 | 0 |
+| named-password | 106 | 98 | 98 | 0 | 8 | 0 | 5.62 | 0.57 | 0 | 0 |
 | unnamed-password | 106 | 61 | 60 | 1 | 44 | 0 | 37.99 | 0.18 | 0 | 0 |
-| login-password | 106 | 88 | 88 | 1 | 17 | 0 | 17.24 | 0.88 | 0 | 0 |
+| login-password | 106 | 88 | 88 | 1 | 17 | 0 | 17.24 | 0.85 | 0 | 0 |
 | human-password | 106 | 99 | 99 | 0 | 7 | 0 | 6.31 | 0.36 | 0 | 0 |
-| provider-token | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 1.31 | 0 | 0 |
+| provider-token | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 1.15 | 0 | 0 |
 | query-token | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 2.04 | 0 | 0 |
 | url-userinfo | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
 | connection-string | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.31 | 5 | 0 |
@@ -146,7 +146,7 @@ Runs the default pipeline: `default_steps` around the default model.
 | Language | Cases | Caught | Fully masked | Partial | Missed | Flagged | Leak % | Over-masking % | Second-pass changes | Placeholders reported |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ru | 670 | 472 | 472 | 0 | 23 | 9 | 0.66 | 0.25 | 1 | 0 |
-| en | 665 | 468 | 468 | 1 | 21 | 15 | 0.73 | 0.34 | 1 | 0 |
+| en | 665 | 468 | 468 | 1 | 21 | 15 | 0.73 | 0.33 | 1 | 0 |
 | mixed | 665 | 457 | 456 | 1 | 32 | 11 | 0.79 | 0.24 | 4 | 0 |
 
 ### default: flagged negative cases by stage
@@ -168,11 +168,11 @@ Runs the default steps around the ONNX route of the default model.
 
 | Category | Cases | Caught | Fully masked | Partial | Missed | Flagged | Leak % | Over-masking % | Second-pass changes | Placeholders reported |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| named-password | 106 | 98 | 98 | 0 | 8 | 0 | 5.62 | 0.59 | 0 | 0 |
+| named-password | 106 | 98 | 98 | 0 | 8 | 0 | 5.62 | 0.57 | 0 | 0 |
 | unnamed-password | 106 | 61 | 60 | 1 | 44 | 0 | 37.99 | 0.18 | 0 | 0 |
-| login-password | 106 | 88 | 88 | 1 | 17 | 0 | 17.24 | 0.88 | 0 | 0 |
+| login-password | 106 | 88 | 88 | 1 | 17 | 0 | 17.24 | 0.85 | 0 | 0 |
 | human-password | 106 | 99 | 99 | 0 | 7 | 0 | 6.31 | 0.36 | 0 | 0 |
-| provider-token | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 1.31 | 0 | 0 |
+| provider-token | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 1.15 | 0 | 0 |
 | query-token | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 2.04 | 0 | 0 |
 | url-userinfo | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
 | connection-string | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.31 | 5 | 0 |
@@ -194,7 +194,7 @@ Runs the default steps around the ONNX route of the default model.
 | Language | Cases | Caught | Fully masked | Partial | Missed | Flagged | Leak % | Over-masking % | Second-pass changes | Placeholders reported |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ru | 670 | 472 | 472 | 0 | 23 | 9 | 0.66 | 0.25 | 1 | 0 |
-| en | 665 | 468 | 468 | 1 | 21 | 15 | 0.73 | 0.34 | 1 | 0 |
+| en | 665 | 468 | 468 | 1 | 21 | 15 | 0.73 | 0.33 | 1 | 0 |
 | mixed | 665 | 457 | 456 | 1 | 32 | 11 | 0.79 | 0.24 | 4 | 0 |
 
 ### default-onnx: flagged negative cases by stage
@@ -216,11 +216,11 @@ Runs the default steps followed by the opt-in `PasswordShapes` stage.
 
 | Category | Cases | Caught | Fully masked | Partial | Missed | Flagged | Leak % | Over-masking % | Second-pass changes | Placeholders reported |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| named-password | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 0.59 | 0 | 0 |
+| named-password | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 0.57 | 0 | 0 |
 | unnamed-password | 106 | 103 | 99 | 3 | 0 | 0 | 1.51 | 0.18 | 0 | 0 |
-| login-password | 106 | 105 | 105 | 1 | 0 | 0 | 0.34 | 0.88 | 0 | 0 |
+| login-password | 106 | 105 | 105 | 1 | 0 | 0 | 0.34 | 0.85 | 0 | 0 |
 | human-password | 106 | 105 | 105 | 0 | 1 | 0 | 0.95 | 0.36 | 1 | 0 |
-| provider-token | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 1.31 | 0 | 0 |
+| provider-token | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 1.15 | 0 | 0 |
 | query-token | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 2.04 | 0 | 0 |
 | url-userinfo | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
 | connection-string | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.31 | 5 | 0 |

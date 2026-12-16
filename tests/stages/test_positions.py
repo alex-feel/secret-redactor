@@ -554,6 +554,10 @@ def test_credential_positions_name_the_offsets_they_anchor_at(text: str, anchor_
         ('NAME=postgres://u:p@example.com/db', ['NAME', 'postgres', 'u', 'p', 'example.com', 'db']),
         (f'ab{PLACEHOLDER}cd', ['ab', 'cd']),
         ('(Xy7!pw).', ['Xy7!pw).']),
+        ('see Xy7!pw. next', ['see', 'Xy7!pw', 'next']),
+        ('see Xy7!pw.', ['see', 'Xy7!pw.']),
+        ('id=Xy7!pw. next', ['id', 'Xy7!pw.', 'next']),
+        ('x = Xy7!pw. next', ['x', '=', 'Xy7!pw', 'next']),
         ('NAME:=v x:y', ['NAME', 'v', 'x', 'y']),
         (
             'jdbc:sqlserver://db:1433;user=app;password=Xy7!pw',

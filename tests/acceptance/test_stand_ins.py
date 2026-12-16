@@ -12,7 +12,8 @@ Python environment lookup with a quoted key, as in `os.environ['DB_PASSWORD']`, 
 same way and is never reported either, whatever follows its closing bracket. A lookup with an
 unquoted key is one token and is read as any inert value of one token: alone it stays as written,
 and with punctuation glued after its closing bracket it is a value that keeps that punctuation, so
-a credential position reports it.
+a credential position reports it, unless that punctuation is a sentence tail after a separator or
+under a setting name, which the inert test sets aside when the value is not assigned with `=` or `:=`.
 """
 
 import random
@@ -193,6 +194,8 @@ def test_a_python_environment_lookup_with_a_quoted_key_is_inert(text: str) -> No
         ('connect(password=os.environ[name])', ['os.environ[name])']),
         ('the password os.environ[NAME],', []),
         ('the password os.environ[NAME]).', ['os.environ[NAME])']),
+        ('X-Api-Key: os.environ[NAME]. next', ['os.environ[NAME].']),
+        ('Server=db.example.com;Password=os.environ[NAME]. next', ['os.environ[NAME].']),
     ],
 )
 def test_a_python_environment_lookup_with_an_unquoted_key_keeps_the_punctuation_glued_after_it(
