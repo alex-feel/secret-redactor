@@ -24,9 +24,9 @@ from tests.stages.chat_texts import chat_texts
 
 RNG = random.Random(31)
 VALUE = synth.make_password(RNG, 14, alphabet=synth.ALNUM + '!#$%&*+-=@^_~')
+"""A generated password with no sentence mark or bracket, so it is found whole in every form."""
 TAILED = ''.join(['Kq7', 'vR2', 'mZ9', 'xW4', 'tL'])
 """A made-up password with no period, comma, semicolon or guillemet in it."""
-"""A generated password with no sentence mark or bracket, so it is found whole in every form."""
 OTHER = synth.make_password(RNG, 12, alphabet=synth.ALNUM + '!#$%&*+-=@^_~')
 
 
