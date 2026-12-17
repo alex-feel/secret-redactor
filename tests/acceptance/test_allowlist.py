@@ -74,7 +74,7 @@ def test_a_commit_id_before_a_closer_and_a_mark_stays_when_the_model_flags_it(te
 
 
 @pytest.mark.parametrize('separator', ['=', ' = '])
-def test_a_hex_id_assigned_to_a_name_is_left_to_the_model_with_either_equals_form(separator: str) -> None:
+def test_a_hex_id_assigned_and_shown_nowhere_else_is_left_to_the_model_with_either_equals_form(separator: str) -> None:
     rng = random.Random(11)
     commit = synth.make_hex(rng, 40)
     text = f'[build]\ncommit{separator}{commit}\nsee {commit[::-1]}'

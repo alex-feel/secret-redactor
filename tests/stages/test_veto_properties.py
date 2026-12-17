@@ -130,7 +130,11 @@ def glued_token(rng: random.Random) -> Segment:
 
 
 def protected_segment(seed: int) -> Segment:
-    """Make a line holding a value in a position the allowlist must never mark.
+    """Make a line holding a value in a position the allowlist must never mark in these texts.
+
+    A hex value assigned to a plain name, as after `export T=` or `"word":`, is such a position only
+    while the text shows the value nowhere else, and a generated text never shows it: a harmless line
+    draws the same hex id only from the same seed, which makes the protected line a credential position.
 
     Returns:
         The line, with the offsets of its value.

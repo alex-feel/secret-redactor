@@ -87,7 +87,7 @@ class TestExclusions:
             *(frame.format('COMMIT={value}') for frame in ASSIGNMENT_FRAMES),
         ],
     )
-    def test_a_bare_hex_id_or_uuid_assigned_to_a_plain_name_is_never_marked(self, template: str) -> None:
+    def test_a_bare_hex_id_or_uuid_assigned_to_a_plain_name_and_shown_nowhere_else_stays_unmarked(self, template: str) -> None:
         rng = random.Random(32)
         for value in (synth.make_hex(rng, 32), '-'.join(synth.make_hex(rng, length) for length in (8, 4, 4, 4, 12))):
             assert marked(template.format(value=value)) == [], value
