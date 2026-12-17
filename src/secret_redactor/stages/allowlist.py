@@ -265,10 +265,11 @@ class Allowlist:
     def detect(self, text: str, /) -> list[Span]:
         """Mark the harmless regions of a text.
 
-        The text is read once; when it assigns a bare hex id outside every HTML comment under a name
-        that names no secret (`_assigned_hex_ids`) and that reading marks the same id at another
-        place (`_shown_hex_ids`), it is read once more with those assigned ids marked too. The ids
-        that reading marks show no other id, so no third reading is needed.
+        The text is read once; when it assigns a bare hex id outside every HTML comment
+        (`_assigned_hex_ids`) and that reading marks the same id at another place
+        (`_shown_hex_ids`), it is read once more with those assigned ids marked too, each freed in
+        its own assignment unless the name names a secret (`_assigned_value`). The ids that reading
+        marks show no other id, so no third reading is needed.
 
         Args:
             text: The text to search.
@@ -298,14 +299,15 @@ class Allowlist:
         return spans
 
     def _assigned_hex_ids(self, view: TextView) -> list[Interval]:
-        """Return the assigned values outside every HTML comment that are a bare hex id under a name that names no secret.
+        """Return the assigned values outside every HTML comment that are a bare hex id.
 
-        The name names no secret for `KeyValues`; the value is tested without the punctuation a
-        sentence puts after it (`strip_trailing_marks`), and the interval returned is the hex id
-        alone. An assignment whose value starts inside an HTML comment (`_html_comments`) gives
-        none. Such a value is hex digits followed by at most a sentence mark and a closer, and none
-        of them is the `<` that opens a comment, so a value that starts outside every comment lies
-        wholly outside every comment.
+        The value is tested without the punctuation a sentence puts after it
+        (`strip_trailing_marks`), and the interval returned is the hex id alone. The name plays no
+        part here: under a name that names a secret, `_assigned_value` keeps the whole value
+        unmarked whatever the text shows. An assignment whose value starts inside an HTML comment
+        (`_html_comments`) gives none. Such a value is hex digits followed by at most a sentence
+        mark and a closer, and none of them is the `<` that opens a comment, so a value that starts
+        outside every comment lies wholly outside every comment.
         """
         text = view.text
         comments = list(_html_comments(text))
@@ -314,11 +316,7 @@ class Allowlist:
         for assignment in assignments(view):
             start, end = assignment.value
             form_end = strip_trailing_marks(text, start, end)
-            if (
-                HEX_ID.fullmatch(text, start, form_end) is not None
-                and not _inside_any(comments, comment_starts, start)
-                and self._key_values.name_kind(text[assignment.name[0] : assignment.name[1]]) is None
-            ):
+            if HEX_ID.fullmatch(text, start, form_end) is not None and not _inside_any(comments, comment_starts, start):
                 found.append((start, form_end))
         return found
 
