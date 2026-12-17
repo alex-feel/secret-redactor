@@ -53,6 +53,8 @@ _FLAG = re.compile(r'--?[A-Za-z](?:[A-Za-z]|-(?=[A-Za-z]))*(?:=|\Z)', re.ASCII)
 """A command-line flag: `-` or `--`, then letters joined by single `-`, then `=` or the end of the value."""
 _LETTER_WORDS = re.compile(r'[^\W\d_](?:[^\W\d_]|[-_.](?=[^\W\d_]))*')
 """Letters joined by single `-`, `_` or `.`; Unicode letters, so a word in any alphabet is a word."""
+_METHOD = re.compile(r'(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) ', re.ASCII)
+"""An HTTP method word in capitals and the one space after it, as API documentation writes it before a path."""
 
 _STAND_IN_OPENERS = frozenset('=:`"\'')
 """The characters a value may follow besides whitespace: quotes, a backtick and the separators `=` and `:`."""
@@ -73,6 +75,26 @@ def is_word(text: str, start: int, end: int) -> bool:
         Whether the whole value is such a word.
     """
     return _LETTER_WORDS.fullmatch(text, start, end) is not None
+
+
+def _is_method_and_path(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is an HTTP method word, one space and a path, as API documentation names an endpoint.
+
+    The method is `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` or `OPTIONS` in capitals, and the
+    rest after its one space is a path by `is_path`, so `POST /api/v1/items` is such a value, while
+    a lowercase method, a second space, a URL after the method and a path with a query or braces,
+    which `is_path` rejects, are not.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        Whether the whole value is a method word, one space and a path.
+    """
+    method = _METHOD.match(text, start, end)
+    return method is not None and is_path(text, method.end(), end)
 
 
 def shannon_entropy(value: str) -> float:
@@ -657,7 +679,8 @@ class TextView:
         A value is rejected when it is shorter than `min_length`, is inert (`is_inert`), touches a
         placeholder, is a CLI flag (`-` or `--`, then letters joined by `-`, with an optional
         `=value`), is a path (`is_path`: a POSIX path that starts with `/`, `./`, `../` or `~/`, or a
-        Windows drive path), is a URL, or is made only of letters joined by `-`, `_` or `.`. The
+        Windows drive path), is an HTTP method word in capitals, one space and such a path, as in
+        `POST /api/v1/items`, is a URL, or is made only of letters joined by `-`, `_` or `.`. The
         flag and path clauses test the whole value, never its first character alone, because a
         generated password may start with `-` or `/`. Every clause reads only the given range and
         stops at the first character that settles it.
@@ -699,6 +722,7 @@ class TextView:
             or is_inert(text, start, end if inert_end is None else inert_end)
             or _FLAG.match(text, start, end) is not None
             or is_path(text, start, end)
+            or _is_method_and_path(text, start, end)
             or starts_url(text, start, end)
             or is_word(text, start, end)
         )
