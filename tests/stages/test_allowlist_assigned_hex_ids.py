@@ -237,6 +237,22 @@ class TestTheCopyDoesNotShowTheId:
         assert all_marked_at(text, text.index(ID40), len(ID40), stage)
         assert unmarked_at(text, assigned_at(text, 'site-challenge=', ID40), len(ID40), stage)
 
+    def test_a_copy_whose_mark_starts_after_a_digit_touching_it_does_not_show_it(self) -> None:
+        shape = TokenShape(id='acme-prefix', pattern=r'xq[0-9]{6}', kind='api key')
+        stage = Allowlist(token_shapes=[shape])
+        text = f'https://example.com/files/xq123456{ID40}\nsite-challenge={ID40}'
+
+        assert all_marked_at(text, text.index(ID40), len(ID40), stage)
+        assert unmarked_at(text, assigned_at(text, 'site-challenge=', ID40), len(ID40), stage)
+
+    def test_only_the_assigned_id_the_text_shows_is_marked(self) -> None:
+        other = hex_value(55, 40)
+        text = f'{challenge_url(ID40)}\nsite-challenge={ID40}\nother-ref: {other}'
+
+        assert all_marked_at(text, text.index(ID40), len(ID40))
+        assert marks_at(text, assigned_at(text, 'site-challenge=', ID40), len(ID40)) == [(ID40, 'hex id')]
+        assert unmarked_at(text, assigned_at(text, 'other-ref: ', other), len(other))
+
 
 class TestNothingElseChanges:
     def test_a_query_value_behind_a_password_placeholder_keeps_the_marks_of_the_raw_url(self) -> None:
@@ -254,6 +270,14 @@ class TestTheAssignmentKeepsTheIdUnmarked:
     def test_a_name_that_names_a_secret(self, name: str) -> None:
         url = challenge_url(ID40)
         text = f'{url}\n{name}={ID40}'
+
+        assert KeyValues().name_kind(name) is not None
+        assert all_marked_at(text, text.index(ID40), len(ID40))
+        assert unmarked_at(text, assigned_at(text, f'{name}=', ID40), len(ID40))
+
+    @pytest.mark.parametrize('name', ['DB_PASS', 'PGPASSWORD', 'x-auth', 'client-credential', 'pass-code', 'sshpass'])
+    def test_a_name_only_key_values_takes_for_a_secret_name(self, name: str) -> None:
+        text = f'{challenge_url(ID40)}\n{name}={ID40}'
 
         assert KeyValues().name_kind(name) is not None
         assert all_marked_at(text, text.index(ID40), len(ID40))
