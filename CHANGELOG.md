@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/alex-feel/secret-redactor/compare/v0.1.4...v0.1.5) (2026-12-17)
+
+
+### Bug Fixes
+
+* leave the hex id of a marker in an HTML comment unmasked ([#158](https://github.com/alex-feel/secret-redactor/issues/158)) ([fd21095](https://github.com/alex-feel/secret-redactor/commit/fd210958c7e1c4ce9200e78486a344f62d4c5c5f))
+
 ## [0.1.4](https://github.com/alex-feel/secret-redactor/compare/v0.1.3...v0.1.4) (2026-12-17)
 
 
