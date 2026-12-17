@@ -9,12 +9,12 @@ computed by the same recognizers and the same value end the rule stages use, als
 placeholder borders, where the rules report nothing, and so is every value the entropy rule reports
 with its default settings. Under a name that names no secret, a URL value is judged part by part,
 a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
-digest is marked, because no rule reports any of them. A bare hex id assigned to such a name outside
-an HTML comment is marked too when the same text also shows it where the stage marks it, in a URL
-or standing alone, because the reader gets it there anyway; it stays unmarked wherever a rule could
-report it and inside the value of another assignment. So is the id of the marker a tool leaves in an
+digest is marked, because no rule reports any of them. So is the id of the marker a tool leaves in an
 HTML comment that holds nothing else, `<!-- label:id -->`, a hex id of 32 or 64 digits glued to the
-colon, unless the label names a secret.
+colon, unless the label names a secret. A bare hex id assigned to a name that names no secret
+outside an HTML comment is marked too when the same text also shows it where the stage marks it, in
+a URL or standing alone, because the reader gets it there anyway; it stays unmarked wherever a rule
+could report it and inside the value of another assignment.
 """
 
 import re
