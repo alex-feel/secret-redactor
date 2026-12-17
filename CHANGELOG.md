@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.4](https://github.com/alex-feel/secret-redactor/compare/v0.1.3...v0.1.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* leave a method and a route after a naming word unmasked ([#157](https://github.com/alex-feel/secret-redactor/issues/157)) ([a5184ab](https://github.com/alex-feel/secret-redactor/commit/a5184ab2d8c0d25c68c8ac7db2c075f3b99ccdde))
+* move the pinned model package to newmean-pii 1.7.3 ([#152](https://github.com/alex-feel/secret-redactor/issues/152)) ([503fed7](https://github.com/alex-feel/secret-redactor/commit/503fed7697d566cf809e4dcf646b60d13ecbbd0b))
+* score a route segment by segment in the entropy stage ([#156](https://github.com/alex-feel/secret-redactor/issues/156)) ([fb25ccb](https://github.com/alex-feel/secret-redactor/commit/fb25ccbf420909832c53b71805ea72366ee5ef86))
+
 ## [0.1.3](https://github.com/alex-feel/secret-redactor/compare/v0.1.2...v0.1.3) (2026-12-16)
 
 
