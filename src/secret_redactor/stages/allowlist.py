@@ -9,7 +9,9 @@ computed by the same recognizers and the same value end the rule stages use, als
 placeholder borders, where the rules report nothing, and so is every value the entropy rule reports
 with its default settings. Under a name that names no secret, a URL value is judged part by part,
 a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
-digest is marked, because no rule reports any of them.
+digest is marked, because no rule reports any of them. So is the id of the marker a tool leaves in an
+HTML comment that holds nothing else, `<!-- label:id -->`, a hex id of 32 or 64 digits glued to the
+colon, unless the label names a secret.
 """
 
 import re
@@ -95,6 +97,18 @@ _HEADER_FLAG = re.compile(
 )
 """A header passed to `curl -H`, as in `-H "X-Request-Id: ..."`; the name ends at the colon."""
 
+_COMMENT_MARKER = re.compile(
+    r'<!--[ \t]+(?P<label>[a-z]+-[a-z]+):(?P<value>[0-9a-fA-F]{64}|[0-9a-fA-F]{32})[ \t]+-->',
+    re.ASCII,
+)
+"""The whole of a marker comment: blanks, a label of two lowercase words joined by `-`, a colon and,
+glued to it, a hex id of 32 or 64 digits, blanks, as in `<!-- review-state:... -->`; a blank is a
+space or a tab, so the comment is on one line."""
+
+_COMMENT_OPENER = '<!--'
+_COMMENT_CLOSER = '-->'
+
+
 _PREFIX_START = r'(?<![^\s`"\'(\[{<])'
 """A prefix starts a token or stands right after an opening bracket, whatever precedes the bracket."""
 _PREFIX_END = r'(?:\.\.\.|(?=[\s`"\']|\Z))'
@@ -140,7 +154,15 @@ class Allowlist:
       `"(id)."`, keeps that punctuation and holds no hex id; a token is split at each `](`
       first, link or not, into the text before it, the text after it up to its closing `)` and the
       rest, and each piece is judged as a token, so any of them can be a hex id, and so can each
-      shape below;
+      shape below; one hex id inside a token is marked too: the value of the marker a tool leaves
+      in an HTML comment, `<!-- label:id -->` on one line with nothing else in the comment, a label
+      of two lowercase words joined by `-`, such as `review-state`, the id of 32 or 64 digits glued
+      to the colon, and blanks after `<!--` and before `-->`; a comment runs from a `<!--` to the
+      first `-->` after it that shares none of its characters, comments are read from left to right
+      without overlapping, and a `<!--` that no `-->` follows opens none, so a marker after an opener
+      left open, as in `<!-- note <!-- label:id -->`, is part of a longer comment and stays as it is;
+      what stands around the comment plays no part; the value alone is marked, the label stays as it
+      is, and a label that names a secret for `KeyValues`, such as `db-password`, marks nothing;
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
       the option and `=`, before it, set apart as a hex id is;
     - `uuid`: a uuid as a token of its own, set apart as a hex id is;
@@ -328,6 +350,7 @@ class Allowlist:
         yield from ((separator, URL_PART) for separator in separators)
         yield from ((target, LINK_TARGET) for target in _link_targets(view))
         yield from _whole_values(view)
+        yield from ((value, HEX) for value in self._comment_marker_values(view.text))
         yield from ((name, HEADER_NAME_KIND) for name in _header_names(view.text))
         for pattern in self._prefixes:
             yield from ((match.span(), PROVIDER_PREFIX) for match in pattern.finditer(view.text))
@@ -348,6 +371,18 @@ class Allowlist:
         for parameter in (*url.query, *url.fragment_parameters):
             if parameter.value is not None and self._names_credential(text[parameter.name[0] : parameter.name[1]]):
                 yield parameter.value
+
+    def _comment_marker_values(self, text: str) -> Iterator[Interval]:
+        """Yield the ids of the marker comments of a text whose label names no secret for `KeyValues`.
+
+        A marker comment is an HTML comment (`_html_comments`) whose whole text is `_COMMENT_MARKER`.
+        The colon glued to the id makes the pair one token and no assignment, so the token is no hex id
+        as a whole and no rule reads the id as an assigned value; the id alone is yielded.
+        """
+        for start, end in _html_comments(text):
+            match = _COMMENT_MARKER.fullmatch(text, start, end)
+            if match is not None and self._key_values.name_kind(match['label']) is None:
+                yield match.span('value')
 
     def _names_credential(self, name: str) -> bool:
         return credential_parameter_kind(name) is not None or self._key_values.name_kind(name) is not None
@@ -474,6 +509,22 @@ def _whole_value_kind(text: str, start: int, end: int) -> str | None:
         if start < end and shape.fullmatch(text, start, end) is not None:
             return kind
     return None
+
+
+def _html_comments(text: str) -> Iterator[Interval]:
+    """Yield the HTML comments of a text, each from its `<!--` through its `-->`.
+
+    A comment ends at the first `-->` that starts at or after the end of its `<!--`, so `<!-->` closes
+    nothing. Comments are read from left to right and never overlap: the next one is looked for after
+    the `-->` of the one before. A `<!--` that no `-->` follows opens no comment.
+    """
+    position = 0
+    while (start := text.find(_COMMENT_OPENER, position)) != -1:
+        closer = text.find(_COMMENT_CLOSER, start + len(_COMMENT_OPENER))
+        if closer == -1:
+            return
+        position = closer + len(_COMMENT_CLOSER)
+        yield start, position
 
 
 def _header_names(text: str) -> Iterator[Interval]:
