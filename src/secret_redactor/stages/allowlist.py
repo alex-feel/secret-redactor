@@ -302,8 +302,10 @@ class Allowlist:
 
         The name names no secret for `KeyValues`; the value is tested without the punctuation a
         sentence puts after it (`strip_trailing_marks`), and the interval returned is the hex id
-        alone. An assignment any character of whose value lies inside an HTML comment
-        (`_html_comments`) gives none.
+        alone. An assignment whose value starts inside an HTML comment (`_html_comments`) gives
+        none. Such a value is hex digits followed by at most a sentence mark and a closer, and none
+        of them is the `<` that opens a comment, so a value that starts outside every comment lies
+        wholly outside every comment.
         """
         text = view.text
         comments = list(_html_comments(text))
@@ -314,7 +316,7 @@ class Allowlist:
             form_end = strip_trailing_marks(text, start, end)
             if (
                 HEX_ID.fullmatch(text, start, form_end) is not None
-                and not _overlaps_any(comments, comment_starts, start, end)
+                and not _inside_any(comments, comment_starts, start)
                 and self._key_values.name_kind(text[assignment.name[0] : assignment.name[1]]) is None
             ):
                 found.append((start, form_end))
@@ -629,22 +631,19 @@ def _html_comments(text: str) -> Iterator[Interval]:
         yield start, position
 
 
-def _overlaps_any(intervals: Sequence[Interval], starts: Sequence[int], start: int, end: int) -> bool:
-    """Tell whether any character from `start` to `end` lies in one of the sorted, non-overlapping intervals.
+def _inside_any(intervals: Sequence[Interval], starts: Sequence[int], position: int) -> bool:
+    """Tell whether a character lies in one of the sorted, non-overlapping intervals.
 
     Args:
         intervals: The intervals, sorted by start.
         starts: Their starts, in the same order.
-        start: The first character tested.
-        end: The end of the characters tested.
+        position: The character tested.
 
     Returns:
-        Whether one of the intervals shares a character with the range.
+        Whether one of the intervals holds the character.
     """
-    index = bisect_right(starts, start) - 1
-    if index >= 0 and intervals[index][1] > start:
-        return True
-    return index + 1 < len(intervals) and intervals[index + 1][0] < end
+    index = bisect_right(starts, position) - 1
+    return index >= 0 and intervals[index][1] > position
 
 
 def _header_names(text: str) -> Iterator[Interval]:
