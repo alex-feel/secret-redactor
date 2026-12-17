@@ -11,10 +11,14 @@ with its default settings. Under a name that names no secret, a URL value is jud
 a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
 digest is marked, because no rule reports any of them. So is the id of the marker a tool leaves in an
 HTML comment that holds nothing else, `<!-- label:id -->`, a hex id of 32 or 64 digits glued to the
-colon, unless the label names a secret.
+colon, unless the label names a secret. A bare hex id assigned to a name that names no secret
+outside an HTML comment is marked too when the same text also shows it where the stage marks it, in
+a URL or standing alone, because the reader gets it there anyway; it stays unmarked wherever a rule
+could report it and inside the value of another assignment.
 """
 
 import re
+from bisect import bisect_right
 from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Sequence
@@ -154,7 +158,9 @@ class Allowlist:
       `"(id)."`, keeps that punctuation and holds no hex id; a token is split at each `](`
       first, link or not, into the text before it, the text after it up to its closing `)` and the
       rest, and each piece is judged as a token, so any of them can be a hex id, and so can each
-      shape below; one hex id inside a token is marked too: the value of the marker a tool leaves
+      shape below; a hex id inside a token is marked in two cases: a bare hex id assigned to a
+      name that names no secret, as in `site-challenge=id`, when the text also shows it (see the
+      exclusions below), and the value of the marker a tool leaves
       in an HTML comment, `<!-- label:id -->` on one line with nothing else in the comment, a label
       of two lowercase words joined by `-`, such as `review-state`, the id of 32 or 64 digits glued
       to the colon, and blanks after `<!--` and before `-->`; a comment runs from a `<!--` to the
@@ -188,10 +194,20 @@ class Allowlist:
     match, the values read after a naming word or a pair word with the default reach and length of
     `Keywords`, the value side of every assignment outside a URL, and every value `Entropy` reports
     with its default settings and the stage's naming words. Under a name that names no secret for
-    `KeyValues`, three values are the exception: a URL value is judged part by part, as a URL
+    `KeyValues`, four values are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
-    alone up to the link's `)`, and a prefixed digest value is marked; a bare hex id or uuid stays unmarked,
-    because a secret has that shape too. A command substitution assigned whole, as in
+    alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,
+    40 or 64 digits that the text also shows where the stage marks it, provided the assignment
+    stands outside every HTML comment: the same characters in the same case stand once more at
+    another place, with no letter or digit of any alphabet touching them, wholly inside one
+    `url part` or `hex id` the stage marks in its reading without the assigned ids, as in
+    `site-challenge=<id>` beside `https://app.example.com/.well-known/site-challenge/<id>`; the
+    assigned id alone is marked `hex id`, tested without the punctuation a sentence puts after it,
+    and every other exclusion still cuts it, so a value a rule reports, such as the one after
+    `key=`, stays unmarked, and so does an id inside the value of another assignment, as in
+    `Cookie: sid=<id>`, because that outer value is never marked. Any other bare hex id or uuid
+    stays unmarked, because a secret has that shape too, and so does one that is only assigned,
+    once or more. A command substitution assigned whole, as in
     `TOKEN=$(curl -s https://auth.example.com/token)`, is no value of its own under any name: what
     stands inside it is judged part by part, so the host and path of such a URL are marked. The
     first four exclusions come from the same recognizers and the same value end the rule stages
@@ -249,6 +265,12 @@ class Allowlist:
     def detect(self, text: str, /) -> list[Span]:
         """Mark the harmless regions of a text.
 
+        The text is read once; when it assigns a bare hex id outside every HTML comment
+        (`_assigned_hex_ids`) and that reading marks the same id at another place
+        (`_shown_hex_ids`), it is read once more with those assigned ids marked too, each freed in
+        its own assignment unless the name names a secret (`_assigned_value`). The ids that reading
+        marks show no other id, so no third reading is needed.
+
         Args:
             text: The text to search.
 
@@ -256,23 +278,63 @@ class Allowlist:
             The marked regions, sorted by start, each cut down by the exclusions.
         """
         view = TextView(text, self.placeholder)
-        excluded = self._excluded(view)
+        separators = _list_separators(view)
+        spans = self._spans(view, separators, frozenset())
+        candidates = self._assigned_hex_ids(view)
+        if candidates:
+            shown = _shown_hex_ids(text, candidates, spans)
+            if shown:
+                spans = self._spans(view, separators, shown)
+        return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
+
+    def _spans(self, view: TextView, separators: list[Interval], shown: frozenset[Interval]) -> list[Span]:
+        """Return the marked regions of a text, with the assigned hex ids in `shown` marked as `hex id` too."""
+        excluded = self._excluded(view, shown)
         spans = [
             Span(start, end, kind)
-            for region, kind in self._regions(view, _list_separators(view))
+            for region, kind in self._regions(view, separators, shown)
             for start, end in subtract(region, excluded)
         ]
         spans += (Span(start, end, URL_PART) for start, end in self._behind_password_placeholders(view))
-        return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
+        return spans
 
-    def _excluded(self, view: TextView) -> list[Interval]:
-        """Return the characters of a text that are never marked, merged and sorted."""
+    def _assigned_hex_ids(self, view: TextView) -> list[Interval]:
+        """Return the assigned values outside every HTML comment that are a bare hex id.
+
+        The value is tested without the punctuation a sentence puts after it
+        (`strip_trailing_marks`), and the interval returned is the hex id alone. The name plays no
+        part here: under a name that names a secret, `_assigned_value` keeps the whole value
+        unmarked whatever the text shows. An assignment whose value starts inside an HTML comment
+        (`_html_comments`) gives none. Such a value is hex digits followed by at most a sentence
+        mark and a closer, and none of them is the `<` that opens a comment, so a value that starts
+        outside every comment lies wholly outside every comment.
+        """
+        text = view.text
+        comments = list(_html_comments(text))
+        comment_starts = [start for start, _ in comments]
+        found: list[Interval] = []
+        for assignment in assignments(view):
+            start, end = assignment.value
+            form_end = strip_trailing_marks(text, start, end)
+            if HEX_ID.fullmatch(text, start, form_end) is not None and not _inside_any(comments, comment_starts, start):
+                found.append((start, form_end))
+        return found
+
+    def _excluded(self, view: TextView, shown: frozenset[Interval] = frozenset()) -> list[Interval]:
+        """Return the characters of a text that are never marked, merged and sorted.
+
+        The assigned hex ids in `shown` are freed in their own assignment only (`_assigned_value`).
+        """
         urls = union([*((url.start, url.end) for url in view.urls), *_list_separators(view)])
         links = link_targets(view)
         return union(
             [
                 *((position.start, position.end) for position in credential_positions(view)),
-                *(part for assignment in assignments(view) for part in self._assigned_value(view, assignment, urls, links)),
+                *(
+                    part
+                    for assignment in assignments(view)
+                    for part in self._assigned_value(view, assignment, urls, links, shown)
+                ),
                 *((span.start, span.end) for span in self._token_shape_stage.matches(view.text)),
                 *((value.start, value.end) for value in self._naming_values.find(view)),
                 *((span.start, span.end) for span in self._entropy.detect(view.text)),
@@ -307,7 +369,12 @@ class Allowlist:
         return _subtract_all(parts, self._excluded(raw))
 
     def _assigned_value(
-        self, view: TextView, assignment: Assignment, urls: list[Interval], links: dict[int, int]
+        self,
+        view: TextView,
+        assignment: Assignment,
+        urls: list[Interval],
+        links: dict[int, int],
+        shown: frozenset[Interval],
     ) -> list[Interval]:
         """Return the parts of an assigned value that are never marked.
 
@@ -316,9 +383,12 @@ class Allowlist:
         harmless parts and never its credential positions; a value that opens with a Markdown link
         (`_opening_link_end`, over the link syntax `links` holds) is judged as the same link
         standing alone, its label and target marked or left as they are there, while what follows
-        the link's `)` is never marked; and a value that is a prefixed digest, such as `sha256:...`
-        or `app@sha256:...`, is no secret; any other value, a bare hex id or uuid included, is
-        never marked, because a secret has that shape too. The digest is tested
+        the link's `)` is never marked; a value that is a prefixed digest, such as `sha256:...`
+        or `app@sha256:...`, is no secret; and neither is a bare hex id in `shown`, one the text
+        also shows where the stage marks it (`_shown_hex_ids`); any other value, a bare hex id or
+        uuid included, is never marked, because a secret has that shape too. Only the value of the
+        assignment itself is freed, so an id inside the value of another assignment stays unmarked
+        through that one. The digest and the hex id are tested
         without the punctuation a sentence puts after a value, one unbalanced closer and one
         sentence mark in either order before whitespace or the end of the text
         (`strip_trailing_marks`), as in `(set NAME=digest).`. A value that opens with a command
@@ -338,11 +408,13 @@ class Allowlist:
         if link_end is not None:
             return subtract((start, end), [(start, link_end)])
         form_end = strip_trailing_marks(text, start, end)
-        if DIGEST.fullmatch(text, start, form_end) is not None:
+        if (start, form_end) in shown or DIGEST.fullmatch(text, start, form_end) is not None:
             return subtract((start, end), [(start, form_end)])
         return [(start, end)]
 
-    def _regions(self, view: TextView, separators: list[Interval]) -> Iterator[tuple[Interval, str]]:
+    def _regions(
+        self, view: TextView, separators: list[Interval], shown: frozenset[Interval] = frozenset()
+    ) -> Iterator[tuple[Interval, str]]:
         yield from ((placeholder, PLACEHOLDER) for placeholder in view.placeholders)
         for url in view.urls:
             kept = union(self._url_holes(view.text, url))
@@ -351,6 +423,7 @@ class Allowlist:
         yield from ((target, LINK_TARGET) for target in _link_targets(view))
         yield from _whole_values(view)
         yield from ((value, HEX) for value in self._comment_marker_values(view.text))
+        yield from ((value, HEX) for value in sorted(shown))
         yield from ((name, HEADER_NAME_KIND) for name in _header_names(view.text))
         for pattern in self._prefixes:
             yield from ((match.span(), PROVIDER_PREFIX) for match in pattern.finditer(view.text))
@@ -511,6 +584,35 @@ def _whole_value_kind(text: str, start: int, end: int) -> str | None:
     return None
 
 
+def _shown_hex_ids(text: str, assigned: Sequence[Interval], spans: Sequence[Span]) -> frozenset[Interval]:
+    """Return the assigned hex ids that the text also shows where the stage marks it.
+
+    An assigned hex id is shown when the same characters, in the same case, stand once more at
+    another place, as a whole run of letters and digits that no letter or digit of any alphabet
+    touches (`str.isalnum`), wholly inside one `url part` or `hex id` region of the reading given
+    (`spans`), as the last path segment of `https://app.example.com/.well-known/site-challenge/<id>`
+    or a commit id standing alone is. Each such region is walked once and each whole run in it
+    looked up among the assigned ids, so the work stays linear in the text.
+    """
+    places: dict[str, set[Interval]] = {}
+    for start, end in assigned:
+        places.setdefault(text[start:end], set()).add((start, end))
+    shown: set[Interval] = set()
+    for low, high in sorted({(span.start, span.end) for span in spans if span.kind in {URL_PART, HEX}}):
+        position = low
+        while position < high:
+            if not text[position].isalnum() or (position > 0 and text[position - 1].isalnum()):
+                position += 1
+                continue
+            stop = position + 1
+            while stop < high and text[stop].isalnum():
+                stop += 1
+            if stop == len(text) or not text[stop].isalnum():
+                shown.update(place for place in places.get(text[position:stop], ()) if place != (position, stop))
+            position = stop
+    return frozenset(shown)
+
+
 def _html_comments(text: str) -> Iterator[Interval]:
     """Yield the HTML comments of a text, each from its `<!--` through its `-->`.
 
@@ -525,6 +627,21 @@ def _html_comments(text: str) -> Iterator[Interval]:
             return
         position = closer + len(_COMMENT_CLOSER)
         yield start, position
+
+
+def _inside_any(intervals: Sequence[Interval], starts: Sequence[int], position: int) -> bool:
+    """Tell whether a character lies in one of the sorted, non-overlapping intervals.
+
+    Args:
+        intervals: The intervals, sorted by start.
+        starts: Their starts, in the same order.
+        position: The character tested.
+
+    Returns:
+        Whether one of the intervals holds the character.
+    """
+    index = bisect_right(starts, position) - 1
+    return index >= 0 and intervals[index][1] > position
 
 
 def _header_names(text: str) -> Iterator[Interval]:

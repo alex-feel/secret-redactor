@@ -37,7 +37,8 @@ when it decides whether to score the assignment whole (the first scoring of that
 a scored form, which keeps the tail when leaving it out falls short of `min_length`), when the
 candidate scan tests whether the value of an assignment holds nothing but `=` signs, when
 the allowlist tests whether a token piece is a hex id, a digest, a uuid, a package file name or a
-chat command addressed to a bot as a whole, or whether an assigned value is a prefixed digest, and
+chat command addressed to a bot as a whole, or whether an assigned value is a prefixed digest or a
+bare hex id, and
 when `Keywords` tests whether the value after a naming word or a pair word is a path as a whole or
 a Windows drive path that one line reference ends, which also decides whether a drive colon splits
 that value. The URL reading tests whether a host ends a raw password with `sentence_tail_start`,
