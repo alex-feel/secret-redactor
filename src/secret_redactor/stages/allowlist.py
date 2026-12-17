@@ -9,12 +9,13 @@ computed by the same recognizers and the same value end the rule stages use, als
 placeholder borders, where the rules report nothing, and so is every value the entropy rule reports
 with its default settings. Under a name that names no secret, a URL value is judged part by part,
 a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
-digest is marked, because no rule reports any of them. So is the id of the marker a tool leaves in an
-HTML comment that holds nothing else, `<!-- label:id -->`, a hex id of 32 or 64 digits glued to the
-colon, unless the label names a secret. A bare hex id assigned to a name that names no secret
-outside an HTML comment is marked too when the same text also shows it where the stage marks it, in
-a URL or standing alone, because the reader gets it there anyway; it stays unmarked wherever a rule
-could report it and inside the value of another assignment.
+digest is marked, because no rule reports any of them. So is the whole marker a tool leaves in an
+HTML comment that holds nothing else, `<!-- label:id -->`, its label, its colon and a hex id of 32
+or 64 digits glued to the colon, as a `comment marker`, unless the label names a secret. A bare hex
+id assigned to a name that names no secret outside an HTML comment is marked too when the same text
+also shows it where the stage marks it, in a URL, standing alone or as the id of such a marker,
+because the reader gets it there anyway; it stays unmarked wherever a rule could report it and
+inside the value of another assignment.
 """
 
 import re
@@ -69,6 +70,7 @@ DIGEST_KIND = 'digest'
 UUID_KIND = 'uuid'
 PACKAGE_FILE_KIND = 'package file'
 BOT_COMMAND_KIND = 'bot command'
+COMMENT_MARKER_KIND = 'comment marker'
 HEADER_NAME_KIND = 'header name'
 PROVIDER_PREFIX = 'provider prefix'
 PLACEHOLDER = 'placeholder'
@@ -158,17 +160,9 @@ class Allowlist:
       `"(id)."`, keeps that punctuation and holds no hex id; a token is split at each `](`
       first, link or not, into the text before it, the text after it up to its closing `)` and the
       rest, and each piece is judged as a token, so any of them can be a hex id, and so can each
-      shape below; a hex id inside a token is marked in two cases: a bare hex id assigned to a
+      shape below; a hex id inside a token is marked in one case: a bare hex id assigned to a
       name that names no secret, as in `site-challenge=id`, when the text also shows it (see the
-      exclusions below), and the value of the marker a tool leaves
-      in an HTML comment, `<!-- label:id -->` on one line with nothing else in the comment, a label
-      of two lowercase words joined by `-`, such as `review-state`, the id of 32 or 64 digits glued
-      to the colon, and blanks after `<!--` and before `-->`; a comment runs from a `<!--` to the
-      first `-->` after it that shares none of its characters, comments are read from left to right
-      without overlapping, and a `<!--` that no `-->` follows opens none, so a marker after an opener
-      left open, as in `<!-- note <!-- label:id -->`, is part of a longer comment and stays as it is;
-      what stands around the comment plays no part; the value alone is marked, the label stays as it
-      is, and a label that names a secret for `KeyValues`, such as `db-password`, marks nothing;
+      exclusions below);
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
       the option and `=`, before it, set apart as a hex id is;
     - `uuid`: a uuid as a token of its own, set apart as a hex id is;
@@ -182,6 +176,17 @@ class Allowlist:
       a token with no naming word before it is marked too, so a model finding on it is cut, and a
       longer token with a piece of the command form keeps that piece visible when a model finds the
       token and no rule reports it;
+    - `comment marker`: the marker a tool leaves in an HTML comment, `<!-- label:id -->` on one
+      line with nothing else in the comment, a label of two lowercase words joined by `-`, such as
+      `review-state`, the id of 32 or 64 digits glued to the colon, and blanks after `<!--` and
+      before `-->`; a comment runs from a `<!--` to the first `-->` after it that shares none of
+      its characters, comments are read from left to right without overlapping, and a `<!--` that
+      no `-->` follows opens none, so a marker after an opener left open, as in
+      `<!-- note <!-- label:id -->`, is part of a longer comment and stays as it is; what stands
+      around the comment plays no part; a label that names a secret for `KeyValues`, such as
+      `db-password`, marks nothing; otherwise the label, the colon and the id are marked as one
+      region, without the blanks, the `<!--` and the `-->`, so a model finding on the label is cut
+      as one on the id is, while every exclusion still cuts the region;
     - `header name`: an HTTP header name in backticks, or the name of a header passed to `-H`;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
@@ -200,7 +205,8 @@ class Allowlist:
     40 or 64 digits that the text also shows where the stage marks it, provided the assignment
     stands outside every HTML comment: the same characters in the same case stand once more at
     another place, with no letter or digit of any alphabet touching them, wholly inside one
-    `url part` or `hex id` the stage marks in its reading without the assigned ids, as in
+    `url part` or `hex id` the stage marks, or inside the id of a `comment marker` it marks, in its
+    reading without the assigned ids, as in
     `site-challenge=<id>` beside `https://app.example.com/.well-known/site-challenge/<id>`; the
     assigned id alone is marked `hex id`, tested without the punctuation a sentence puts after it,
     and every other exclusion still cuts it, so a value a rule reports, such as the one after
@@ -266,10 +272,11 @@ class Allowlist:
         """Mark the harmless regions of a text.
 
         The text is read once; when it assigns a bare hex id outside every HTML comment
-        (`_assigned_hex_ids`) and that reading marks the same id at another place
-        (`_shown_hex_ids`), it is read once more with those assigned ids marked too, each freed in
-        its own assignment unless the name names a secret (`_assigned_value`). The ids that reading
-        marks show no other id, so no third reading is needed.
+        (`_assigned_hex_ids`) and that reading marks the same id at another place, in a URL part,
+        as a hex id or inside the id of a comment marker (`_shown_hex_ids`), it is read once more
+        with those assigned ids marked too, each freed in its own assignment unless the name names
+        a secret (`_assigned_value`). The ids that reading marks show no other id, so no third
+        reading is needed.
 
         Args:
             text: The text to search.
@@ -282,7 +289,8 @@ class Allowlist:
         spans = self._spans(view, separators, frozenset())
         candidates = self._assigned_hex_ids(view)
         if candidates:
-            shown = _shown_hex_ids(text, candidates, spans)
+            marker_ids = [value for _, value in self._comment_markers(text)]
+            shown = _shown_hex_ids(text, candidates, spans, marker_ids)
             if shown:
                 spans = self._spans(view, separators, shown)
         return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
@@ -422,7 +430,7 @@ class Allowlist:
         yield from ((separator, URL_PART) for separator in separators)
         yield from ((target, LINK_TARGET) for target in _link_targets(view))
         yield from _whole_values(view)
-        yield from ((value, HEX) for value in self._comment_marker_values(view.text))
+        yield from ((marker, COMMENT_MARKER_KIND) for marker, _ in self._comment_markers(view.text))
         yield from ((value, HEX) for value in sorted(shown))
         yield from ((name, HEADER_NAME_KIND) for name in _header_names(view.text))
         for pattern in self._prefixes:
@@ -445,17 +453,20 @@ class Allowlist:
             if parameter.value is not None and self._names_credential(text[parameter.name[0] : parameter.name[1]]):
                 yield parameter.value
 
-    def _comment_marker_values(self, text: str) -> Iterator[Interval]:
-        """Yield the ids of the marker comments of a text whose label names no secret for `KeyValues`.
+    def _comment_markers(self, text: str) -> Iterator[tuple[Interval, Interval]]:
+        """Yield the markers of the marker comments of a text whose label names no secret for `KeyValues`.
 
         A marker comment is an HTML comment (`_html_comments`) whose whole text is `_COMMENT_MARKER`.
         The colon glued to the id makes the pair one token and no assignment, so the token is no hex id
-        as a whole and no rule reads the id as an assigned value; the id alone is yielded.
+        as a whole and no rule reads the id as an assigned value. Each marker is yielded with its id:
+        the marker runs from the first letter of the label through the last digit of the id, the
+        blanks, the `<!--` and the `-->` left out, and the exclusions then cut out of it whatever a
+        rule stage reports. The markers come sorted, and no two touch.
         """
         for start, end in _html_comments(text):
             match = _COMMENT_MARKER.fullmatch(text, start, end)
             if match is not None and self._key_values.name_kind(match['label']) is None:
-                yield match.span('value')
+                yield (match.start('label'), match.end('value')), match.span('value')
 
     def _names_credential(self, name: str) -> bool:
         return credential_parameter_kind(name) is not None or self._key_values.name_kind(name) is not None
@@ -584,21 +595,31 @@ def _whole_value_kind(text: str, start: int, end: int) -> str | None:
     return None
 
 
-def _shown_hex_ids(text: str, assigned: Sequence[Interval], spans: Sequence[Span]) -> frozenset[Interval]:
+def _shown_hex_ids(
+    text: str, assigned: Sequence[Interval], spans: Sequence[Span], marker_ids: Sequence[Interval]
+) -> frozenset[Interval]:
     """Return the assigned hex ids that the text also shows where the stage marks it.
 
     An assigned hex id is shown when the same characters, in the same case, stand once more at
     another place, as a whole run of letters and digits that no letter or digit of any alphabet
     touches (`str.isalnum`), wholly inside one `url part` or `hex id` region of the reading given
-    (`spans`), as the last path segment of `https://app.example.com/.well-known/site-challenge/<id>`
-    or a commit id standing alone is. Each such region is walked once and each whole run in it
-    looked up among the assigned ids, so the work stays linear in the text.
+    (`spans`), or inside the id of a `comment marker` region, as the last path segment of
+    `https://app.example.com/.well-known/site-challenge/<id>`, a commit id standing alone or the
+    id of `<!-- review-state:<id> -->` is. Of a `comment marker` region only the part inside the id
+    of its marker (`marker_ids`, sorted, no two touching) is walked, because its label and colon
+    show no id; the region is the one the exclusions have cut, so an id a rule reports shows
+    nothing. Each region is walked once and each whole run in it looked up among the assigned ids,
+    so the work stays linear in the text.
     """
     places: dict[str, set[Interval]] = {}
     for start, end in assigned:
         places.setdefault(text[start:end], set()).add((start, end))
+    regions = {(span.start, span.end) for span in spans if span.kind in {URL_PART, HEX}}
+    regions.update(
+        piece for span in spans if span.kind == COMMENT_MARKER_KIND for piece in intersect((span.start, span.end), marker_ids)
+    )
     shown: set[Interval] = set()
-    for low, high in sorted({(span.start, span.end) for span in spans if span.kind in {URL_PART, HEX}}):
+    for low, high in sorted(regions):
         position = low
         while position < high:
             if not text[position].isalnum() or (position > 0 and text[position - 1].isalnum()):

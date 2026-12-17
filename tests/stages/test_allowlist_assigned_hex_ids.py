@@ -166,6 +166,38 @@ class TestTheAssignedIdIsMarked:
         assert all_marked_at(text, text.index(value), len(value))
         assert marks_at(text, assigned, len(value)) == [(value, 'hex id')]
 
+    @pytest.mark.parametrize('value', [ID32, ID64], ids=['32', '64'])
+    def test_the_id_of_a_marker_comment_shows_it(self, value: str) -> None:
+        text = f'<!-- review-state:{value} -->\nbuild-ref={value}'
+
+        assert marked(text) == [(f'review-state:{value}', 'comment marker'), (value, 'hex id')]
+
+    @pytest.mark.parametrize('form', ['{w}-state', 'review-{w}'], ids=['first word', 'second word'])
+    def test_the_label_of_a_marker_comment_shows_no_id(self, form: str) -> None:
+        rng = random.Random(11)
+        word = ''.join(rng.choice('abcdef') for _ in range(32))
+        label = form.format(w=word)
+        text = f'<!-- {label}:{ID32} -->\nbuild-ref={word}'
+        control = f'https://example.com/files/{word}\nbuild-ref={word}'
+
+        assert KeyValues().name_kind(label) is None
+        assert unmarked_at(text, assigned_at(text, 'build-ref=', word), len(word))
+        assert marked(text) == [(f'{label}:{ID32}', 'comment marker')]
+        assert marks_at(control, assigned_at(control, 'build-ref=', word), len(word)) == [(word, 'hex id')]
+
+    def test_the_id_of_a_marker_comment_a_rule_reports_shows_nothing(self) -> None:
+        comment = f'<!-- key-id:{ID32} -->'
+        text = f'{comment}\nbuild-ref={ID32}'
+
+        assert unmarked_at(text, assigned_at(text, 'build-ref=', ID32), len(ID32))
+        assert marks_at(text, 0, len(comment)) == [('key-id:', 'comment marker')]
+
+    def test_a_token_shape_over_the_label_of_a_marker_comment_leaves_the_id_showing(self) -> None:
+        shape = TokenShape(id='acme-label', pattern='review-state', kind='api key', prefixes=())
+        text = f'<!-- review-state:{ID32} -->\nbuild-ref={ID32}'
+
+        assert marked(text, Allowlist(token_shapes=[shape])) == [(f':{ID32}', 'comment marker'), (ID32, 'hex id')]
+
     def test_an_id_assigned_twice_and_shown_once_is_marked_twice(self) -> None:
         text = f'site-challenge={ID40}\n{challenge_url(ID40)}\nbuild-ref: {ID40}'
 
