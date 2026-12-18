@@ -97,6 +97,30 @@ def test_a_further_run_reads_the_placeholder_form_the_redactor_writes() -> None:
     assert_maps_back(redactor, text, redaction)
 
 
+def test_a_further_run_reads_a_word_like_placeholder_form() -> None:
+    form = PlaceholderFormat('Redacted{kind}No{n}x')
+    value = 'Rt5%kLm' + 'Np2;Ab'
+    own = 'Redacted' + 'passwordNo1x'
+    text = 'Pwd=' + value + ' ' + own + ' Password=' + Q2 + " Pwd='" + value + "'"
+    probe = FakeStage('probe')
+    redactor = Redactor([probe, PasswordShapes(placeholder=form)], placeholder=form)
+
+    redaction = redactor.redact_with_findings(text)
+
+    second = 'Redacted' + 'passwordNo2x'
+    third = 'Redacted' + 'passwordNo3x'
+    assert probe.calls == [text, 'Pwd=' + second + ' ' + own + ' Password=' + Q2 + " Pwd='" + second + "'"]
+    assert redaction.text == 'Pwd=' + second + ' ' + own + ' Password=' + third + " Pwd='" + second + "'"
+    assert shape(redaction) == [
+        (4, 17, 'password', (), second),
+        (48, 61, 'password', ('password-shapes',), third),
+        (67, 80, 'password', ('password-shapes',), second),
+    ]
+    check_redaction(text, redaction, placeholder=form)
+    assert redactor.redact(redaction.text) == redaction.text
+    assert_maps_back(redactor, text, redaction)
+
+
 NECESSARY_PROPERTY_CASES = {
     'no placeholder': (
         'Pwd=' + Q1 + ' Password=' + Q2 + ' Pwd=' + Q1 + ',',
