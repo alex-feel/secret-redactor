@@ -7,6 +7,8 @@ import pytest
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._closed_tokens import name_runs
+from secret_redactor.stages._closed_tokens import skip_semicolons
 from secret_redactor.stages._connection import could_start_parameter_name
 from secret_redactor.stages._text import TextView
 
@@ -228,3 +230,61 @@ def test_each_parameter_name_that_runs_into_a_placeholder_is_kept_with_the_place
 
     assert runs == ((text.index(';h') + 1, text.index(PLACEHOLDER)), (text.index(';Data') + 1, second))
     assert ClosedTokens(TextView('Pass=chae;h Source=x')).name_runs == ()
+
+
+PASSWORD_PLACEHOLDER = '[redacted ' + 'password 1]'
+VALUE = 'Rt5%kLm' + 'Np2;'
+OTHER = 'Wz8&uVb' + 'Hq4!Ys'
+SKIPPED_TOKEN_TEXTS = {
+    'reduced': 'Pwd=' + VALUE + PASSWORD_PLACEHOLDER + ' Password=' + OTHER + ' Pwd=' + VALUE + ',',
+    'no placeholder': 'Pwd=' + VALUE + ' Password=' + OTHER + ' Pwd=' + VALUE + ',',
+    'blank': 'Pwd=' + VALUE + ' ' + PASSWORD_PLACEHOLDER + ' Password=' + OTHER + ' Pwd=' + VALUE + ',',
+    'lowercase': 'Pwd=' + VALUE + PASSWORD_PLACEHOLDER + ' password=' + OTHER + ' Pwd=' + VALUE + ',',
+    'colon': 'Pwd=' + VALUE + PASSWORD_PLACEHOLDER + ' Password: ' + OTHER + ' Pwd=' + VALUE + ',',
+    'glued': 'Pwd=' + VALUE + PASSWORD_PLACEHOLDER + 'Password=' + OTHER + ' Pwd=' + VALUE + ',',
+    'three': ' '.join(f'k{i};[redacted password {i}] Password=v{i}' for i in (1, 2, 3)),
+}
+"""Texts whose `;` a skipped token may rest on, and texts that each lack one property of such a `;`."""
+
+
+def placeholder_intervals(text: str) -> list[tuple[int, int]]:
+    return [(start, end) for start, end, _, _ in DEFAULT_PLACEHOLDER.finditer(text)]
+
+
+@pytest.mark.parametrize(
+    ('name', 'expected'),
+    [
+        ('reduced', [14]),
+        ('no placeholder', []),
+        ('blank', []),
+        ('lowercase', []),
+        ('colon', []),
+        ('glued', []),
+        ('three', [2, 39, 76]),
+    ],
+)
+def test_the_semicolons_a_skipped_token_rests_on_are_those_whose_name_reaches_an_equals_sign(
+    name: str, expected: list[int]
+) -> None:
+    text = SKIPPED_TOKEN_TEXTS[name]
+
+    assert skip_semicolons(text, placeholder_intervals(text)) == expected
+
+
+@pytest.mark.parametrize(
+    ('name', 'expected'),
+    [('no placeholder', []), ('blank', []), ('lowercase', [(15, 15)]), ('colon', [(15, 15)]), ('glued', [(15, 15)])],
+)
+def test_a_name_run_that_reaches_no_equals_sign_holds_no_semicolon_a_token_rests_on(
+    name: str, expected: list[tuple[int, int]]
+) -> None:
+    text = SKIPPED_TOKEN_TEXTS[name]
+
+    assert name_runs(text, placeholder_intervals(text)) == expected
+
+
+@pytest.mark.parametrize('name', sorted(SKIPPED_TOKEN_TEXTS))
+def test_the_name_runs_of_a_text_are_those_its_closed_tokens_read(name: str) -> None:
+    view = TextView(SKIPPED_TOKEN_TEXTS[name])
+
+    assert tuple(name_runs(view.text, view.placeholders)) == ClosedTokens(view).name_runs

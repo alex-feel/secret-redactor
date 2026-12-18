@@ -6,11 +6,13 @@ of each call local, so one redactor may serve any number of threads and tasks wh
 
 import asyncio
 import os
+from bisect import bisect_right
 from collections.abc import Sequence
 from typing import Self
 
 from secret_redactor._combine import Combination
 from secret_redactor._combine import Pipeline
+from secret_redactor._combine import Region
 from secret_redactor._combine import Step
 from secret_redactor._defaults import default_steps
 from secret_redactor._occurrences import DEFAULT_MIN_REPEAT_LENGTH
@@ -20,12 +22,63 @@ from secret_redactor._stage import SupportsClose
 from secret_redactor._types import Finding
 from secret_redactor._types import Redaction
 from secret_redactor.errors import RedactorClosedError
+from secret_redactor.stages._closed_tokens import skip_semicolons
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages.newmean import NewmeanStage
 
 
+class _Offsets:
+    """Maps the offsets of a run's text back to the caller's text.
+
+    A run's text is the caller's text with the placeholders of the earlier runs written over regions.
+    Each anchor is an offset of the run's text with what to add to reach the caller's text, set just
+    past each such placeholder; an offset outside the placeholders maps by the last anchor at or
+    before it.
+    """
+
+    __slots__ = ('_deltas', '_ends')
+
+    def __init__(self, ends: list[int], deltas: list[int]) -> None:
+        self._ends = ends
+        self._deltas = deltas
+
+    def caller(self, offset: int) -> int:
+        """Map an offset of the run's text that no placeholder of an earlier run holds.
+
+        Returns:
+            The offset in the caller's text.
+        """
+        return offset + self._deltas[bisect_right(self._ends, offset) - 1]
+
+    def written(self, regions: Sequence[Region], rendered: Sequence[str]) -> '_Offsets':
+        """Map the text a run writes: each region replaced with its placeholder, in one walk.
+
+        Args:
+            regions: The run's regions, sorted and never overlapping.
+            rendered: The placeholder written over each region.
+
+        Returns:
+            The offsets of the written text.
+        """
+        ends, deltas = [0], [self._deltas[0]]
+        index, shift = 1, 0
+        for region, placeholder in zip(regions, rendered, strict=True):
+            while index < len(self._ends) and self._ends[index] <= region.start:
+                ends.append(self._ends[index] + shift)
+                deltas.append(self._deltas[index] - shift)
+                index += 1
+            caller_end = self.caller(region.end)
+            shift += len(placeholder) - (region.end - region.start)
+            ends.append(region.end + shift)
+            deltas.append(caller_end - region.end - shift)
+        for end, delta in zip(self._ends[index:], self._deltas[index:], strict=True):
+            ends.append(end + shift)
+            deltas.append(delta - shift)
+        return _Offsets(ends, deltas)
+
+
 def _replace(text: str, combination: Combination, placeholder: PlaceholderFormat) -> Redaction:
-    """Number the regions of one call and write their placeholders into the text.
+    """Number the regions of one run, or of every run of a call mapped to its text, and write their placeholders.
 
     A value is the exact text of a region. Each value gets one number per kind, in order of its first
     occurrence, continuing after the highest number of that kind already in the text.
@@ -54,8 +107,9 @@ def _replace(text: str, combination: Combination, placeholder: PlaceholderFormat
 class Redactor:
     """Finds secrets in text through a pipeline of steps and replaces each with a numbered placeholder.
 
-    Every stage sees the original text. A failing stage fails the whole call with `StageError`, and no
-    call returns anything before every stage returned and every span was checked.
+    Every stage sees the caller's text, and, when a run replaced a `;` that a skipped token rested on,
+    the redactor's own output in a further run. A failing stage fails the whole call with
+    `StageError`, and no call returns anything before every stage returned and every span was checked.
     """
 
     __slots__ = ('_closed', '_owned', '_pipeline', '_placeholder')
@@ -125,6 +179,12 @@ class Redactor:
     def redact_with_findings(self, text: str) -> Redaction:
         """Replace the secrets in a text and report what was replaced.
 
+        A run combines the steps' findings on a text and writes them into it. When a run replaces a
+        `;` that the decision to skip a token rested on, a `;` whose parameter name could reach a word
+        and its `=` behind a placeholder, the redactor runs its steps again on that run's output, and
+        repeats while a run replaces such a `;`. The findings of every run are reported against
+        `text`, with one numbering, so a further call on the result finds no such `;` replaced.
+
         Args:
             text: The text to redact.
 
@@ -141,7 +201,62 @@ class Redactor:
             raise TypeError(f'the text to redact must be a str, not {type(text).__name__}')
         if not text:
             return Redaction('', ())
-        return _replace(text, self._pipeline.combine(text), self._placeholder)
+        combination = self._pipeline.combine(text)
+        if self._replaces_a_skip_semicolon(text, combination.regions):
+            combination = self._further_runs(text, combination)
+        return _replace(text, combination, self._placeholder)
+
+    def _replaces_a_skip_semicolon(self, text: str, regions: Sequence[Region]) -> bool:
+        """Tell whether a run's regions hold a `;` of its text that a skipped token rested on.
+
+        Returns:
+            Whether a region holds the offset of a `;` that `skip_semicolons` finds.
+        """
+        if not regions or ';' not in text:
+            return False
+        placeholders = [(start, end) for start, end, _, _ in self._placeholder.finditer(text)]
+        if not placeholders:
+            return False
+        starts = [region.start for region in regions]
+        for offset in skip_semicolons(text, placeholders):
+            index = bisect_right(starts, offset) - 1
+            if index >= 0 and offset < regions[index].end:
+                return True
+        return False
+
+    def _further_runs(self, text: str, first: Combination) -> Combination:
+        """Run the steps again on each run's output while a run replaces a `;` a skipped token rested on.
+
+        A later run's regions lie outside every placeholder of its text, so each maps to one stretch
+        of `text` that no earlier region holds. A text gets the kind that the first run to report it
+        gave it, wherever its regions stand.
+
+        Returns:
+            The regions of every run, in offsets of `text`, with the numbers the first run read.
+        """
+        runs = [first.regions]
+        combination, current, offsets = first, text, _Offsets([0], [0])
+        while True:
+            written = _replace(current, combination, self._placeholder)
+            offsets = offsets.written(combination.regions, [finding.placeholder for finding in written.findings])
+            current = written.text
+            combination = self._pipeline.combine(current)
+            mapped = []
+            for region in combination.regions:
+                start = offsets.caller(region.start)
+                mapped.append(Region(start, start + region.end - region.start, region.kind, region.stages))
+            runs.append(tuple(mapped))
+            if not self._replaces_a_skip_semicolon(current, combination.regions):
+                break
+        kinds: dict[str, str] = {}
+        for regions in runs:
+            for region in regions:
+                kinds.setdefault(text[region.start : region.end], region.kind)
+        every = sorted((region for regions in runs for region in regions), key=lambda region: region.start)
+        regions = tuple(
+            Region(region.start, region.end, kinds[text[region.start : region.end]], region.stages) for region in every
+        )
+        return Combination(regions, first.numbers)
 
     def redact(self, text: str) -> str:
         """Replace the secrets in a text.

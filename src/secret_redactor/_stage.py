@@ -15,8 +15,9 @@ from secret_redactor._types import Span
 class Stage(Protocol):
     """Finds secrets in text.
 
-    `detect` receives the exact input string and returns spans as code-point offsets into it, in any
-    order, overlapping or not. A stage that normalizes the text it searches maps its offsets back to
+    `detect` receives the exact string of one run, the caller's text or, in a further run, the
+    redactor's own output, and returns spans as code-point offsets into it, in any order, overlapping
+    or not. A stage that normalizes the text it searches maps its offsets back to
     the string it was given. `detect` must be safe to call from several threads at once. A failure is
     an exception; an empty result means nothing was found, never that the stage could not look.
 

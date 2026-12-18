@@ -29,6 +29,14 @@ def check_redaction(
     finding or an existing placeholder, and a copy, a finding no stage made, is such an occurrence of
     a value some stage found.
 
+    A copy is judged on the text of the run that made it, and a further run within a call reads the
+    redactor's own output. So beside an occurrence, the characters a run may have read are the input
+    character on that side and, where another finding ends exactly at the occurrence's start or starts
+    exactly at its end, the adjoining end character of that finding's placeholder. A copy has, on each
+    side that has such a character, at least one that is no letter or digit; an occurrence that no
+    finding and no placeholder covers has, on some side, at least one that is a letter or digit. For an
+    occurrence no finding adjoins, both read as the input alone.
+
     Args:
         text: The input text.
         redaction: What the redactor returned for it.
@@ -64,21 +72,32 @@ def check_redaction(
     for kind, run in numbers.items():
         first = highest.get(kind, 0) + 1
         assert run == list(range(first, first + len(run)))
+    ending = {finding.end: finding.placeholder[-1] for finding in findings}
+    starting = {finding.start: finding.placeholder[0] for finding in findings}
+
+    def before(at: int) -> list[str]:
+        seen = [text[at - 1]] if at > 0 else []
+        return [*seen, ending[at]] if at in ending else seen
+
+    def after(end: int) -> list[str]:
+        seen = [text[end]] if end < len(text) else []
+        return [*seen, starting[end]] if end in starting else seen
+
     for value in placeholders:
         if len(value) < min_repeat_length:
             continue
         at = text.find(value)
         while at >= 0:
             end = at + len(value)
-            glued = (at > 0 and text[at - 1].isalnum()) or (end < len(text) and text[end].isalnum())
+            glued = any(character.isalnum() for character in (*before(at), *after(end)))
             assert glued or any(start < end and at < stop for start, stop in taken)
             at = text.find(value, at + 1)
     found_values = {text[f.start : f.end] for f in findings if f.stages}
     for copy in (f for f in findings if not f.stages):
         assert text[copy.start : copy.end] in found_values
         assert copy.end - copy.start >= min_repeat_length
-        assert not (copy.start > 0 and text[copy.start - 1].isalnum())
-        assert not (copy.end < len(text) and text[copy.end].isalnum())
+        for side in (before(copy.start), after(copy.end)):
+            assert not side or not all(character.isalnum() for character in side)
 
 
 class FakeStage:
