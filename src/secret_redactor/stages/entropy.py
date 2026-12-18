@@ -49,6 +49,30 @@ def _identifier_like(value: str) -> bool:
     return len(parts) >= 3 and all(_IDENTIFIER_PART.fullmatch(part) for part in parts)
 
 
+_FILE_EXTENSION = re.compile(r'\.[A-Za-z]{1,5}\Z')
+"""The end of a file name: a dot and one to five ASCII letters, in either case."""
+_SHORT_LOWERCASE_PART = re.compile(r'[a-z0-9]{1,8}')
+"""A part outside the identifier grammar that a file path may hold: one to eight lowercase ASCII letters and digits."""
+
+
+def _file_path_like(value: str) -> bool:
+    """Tell whether a value is a file path whose parts read as an identifier's, but for one short lowercase part.
+
+    The value holds `/` or `\\`, ends in a dot and one to five ASCII letters, and splits as
+    `_identifier_like` splits it into at least three parts. Every part but at most one is made as
+    `_identifier_like` requires, and that one is one to eight lowercase ASCII letters and digits in
+    any order, as the `e2e` of `deploy/e2e-suites/smoke-run.yaml` is.
+
+    Returns:
+        Whether the value reads as such a file path.
+    """
+    if ('/' not in value and '\\' not in value) or _FILE_EXTENSION.search(value) is None:
+        return False
+    parts = [part for part in _PART_SEPARATORS.split(value) if part]
+    others = [part for part in parts if not _IDENTIFIER_PART.fullmatch(part)]
+    return len(parts) >= 3 and len(others) <= 1 and all(_SHORT_LOWERCASE_PART.fullmatch(part) for part in others)
+
+
 class Entropy:
     """Finds long values whose characters are spread like a random string's.
 
@@ -98,7 +122,10 @@ class Entropy:
     and the file and line in parentheses, as in `org.example.queue.Sender.runOnce(Sender.java:243)`;
     a generated value of exactly that shape is left too), identifier-like (at least three parts joined by
     one or more of `_`, `-`, `.`, `/`, `\\`, `:` and `@`, each made of letters, digits, or letters
-    followed by digits, as a POSIX or Windows path of plain parts is), or an inert value. The shape
+    followed by digits, as a POSIX or Windows path of plain parts is), a file path that holds `/` or
+    `\\`, splits so into at least three parts, all so made but for one of one to eight lowercase
+    ASCII letters and digits, and ends in a dot and one to five ASCII letters (`_file_path_like`, as
+    `deploy/e2e-suites/smoke-run.yaml` is), or an inert value. The shape
     is judged on the candidate as given, which leaves out the token's leading bracket, without the
     punctuation a sentence puts after a value: one unbalanced closer and one sentence mark, in
     either order, at the end of a token that whitespace or the end of the text follows
@@ -281,7 +308,7 @@ class Entropy:
 
 
 def _excluded(text: str, start: int, end: int) -> bool:
-    """Tell whether a value is excluded by its shape: hexadecimal digits only, a harmless shape, inert or identifier-like.
+    """Tell whether a value is excluded by its shape: hex digits only, harmless, inert, identifier-like or a file path.
 
     Returns:
         Whether the value is excluded.
@@ -292,6 +319,7 @@ def _excluded(text: str, start: int, end: int) -> bool:
         or is_inert(text, start, end)
         or is_harmless(text, start, end)
         or _identifier_like(value)
+        or _file_path_like(value)
     )
 
 
