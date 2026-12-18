@@ -17,9 +17,10 @@ id assigned to a name that names no secret outside an HTML comment is marked too
 also shows it where the stage marks it, in a URL, standing alone or as the id of such a marker,
 because the reader gets it there anyway; it stays unmarked wherever a rule could report it, where
 `Keywords` would read it but for its stop at the end of a credential value, and inside a value
-whose name names a secret. So is the value of a public verification record, the string a provider
-issues to be published so that it can check who controls a site or a domain, as in
-`example-site-verification=...`, on the same terms.
+whose name names a secret. The value of a public verification record, the string a provider issues
+to be published so that it can check who controls a site or a domain, as in
+`example-site-verification=...`, is marked too, outside every HTML comment and with the same
+exclusions, and needs no second occurrence in the text.
 """
 
 import re
