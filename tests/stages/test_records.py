@@ -1,11 +1,13 @@
 """Tests of how the public verification records of a text are read."""
 
 import random
+import time
 
 import pytest
 
 from benchmark import synth
 from secret_redactor.stages import NamingWords
+from secret_redactor.stages._records import holding_tokens
 from secret_redactor.stages._records import one_piece
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._text import TextView
@@ -227,3 +229,15 @@ def test_one_piece_drops_a_record_whose_name_and_value_stand_in_separate_tokens(
 
     assert records(text) == [(NAME, V28)]
     assert pieces(text) == []
+
+
+def test_many_records_written_in_one_piece_are_read_in_linear_time() -> None:
+    text = '\n'.join(f'{NAME}={V15}{index:06d}' for index in range(40_000))
+    view = TextView(text)
+    found = verification_records(view, WORDS)
+    started = time.perf_counter()
+    kept = one_piece(view, found)
+    tokens = holding_tokens(view, kept)
+    assert time.perf_counter() - started < 5
+    assert len(kept) == 40_000
+    assert len(tokens) == 40_000

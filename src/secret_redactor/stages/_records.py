@@ -9,6 +9,7 @@ it from its name through its value (`one_piece`), and the `Allowlist` marks ever
 
 import re
 from bisect import bisect_right
+from collections.abc import Iterator
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -119,13 +120,18 @@ def verification_records(view: TextView, naming_words: NamingWords) -> list[Reco
     return records
 
 
-def _holding_token(view: TextView, record: Record) -> Interval | None:
-    """Return the token of a text that holds a record from the first character of its name through the last of its value."""
+def _holding_tokens(view: TextView, records: Sequence[Record]) -> Iterator[tuple[Record, Interval]]:
+    """Yield each record one token of a text holds from the first character of its name through the last of its value.
+
+    Each record comes with that token. The starts of the tokens are listed once, so the work stays
+    linear in the text and the records.
+    """
     tokens = view.tokens
-    index = bisect_right([start for start, _ in tokens], record.name[0]) - 1
-    if index >= 0 and tokens[index][0] <= record.name[0] and record.value[1] <= tokens[index][1]:
-        return tokens[index]
-    return None
+    starts = [start for start, _ in tokens]
+    for record in records:
+        index = bisect_right(starts, record.name[0]) - 1
+        if index >= 0 and record.value[1] <= tokens[index][1]:
+            yield record, tokens[index]
 
 
 def one_piece(view: TextView, records: Sequence[Record]) -> list[Record]:
@@ -142,7 +148,7 @@ def one_piece(view: TextView, records: Sequence[Record]) -> list[Record]:
     Returns:
         The records written in one piece, in the order given.
     """
-    return [record for record in records if _holding_token(view, record) is not None]
+    return [record for record, _ in _holding_tokens(view, records)]
 
 
 def holding_tokens(view: TextView, records: Sequence[Record]) -> list[Interval]:
@@ -155,4 +161,4 @@ def holding_tokens(view: TextView, records: Sequence[Record]) -> list[Interval]:
     Returns:
         The tokens, as a set in normal form.
     """
-    return union(token for record in records if (token := _holding_token(view, record)) is not None)
+    return union(token for _, token in _holding_tokens(view, records))
