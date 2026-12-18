@@ -109,7 +109,7 @@ The suite holds no skipped or expected-failure tests: a failing test is fixed, n
 
 The repository never contains a real secret or a string shaped like a real provider token, not even a fake one. Tests build such strings at run time with the seeded makers in `benchmark/synth.py`, which assemble every token from the prefix its shape declares and a random body. Documentation examples write `...` in place of every secret value and use the reserved hosts `example.com`, `example.net` and `example.org`.
 
-`tools/check_token_literals.py FILE...` runs the package's own token-shape and private-key stages over the given files and prints where it finds something, never the found text. The gate runs it over the staged files as the `no-token-literals` hook, and the test suite runs it over every tracked file.
+`tools/check_token_literals.py FILE...` runs the package's own token-shape and private-key stages over the given files and prints where it finds something, never the found text. The gate runs it over the staged files as the `no-token-literals` hook, and the test suite runs it over every tracked file. The token-shape stage takes a declared prefix followed by filler, a run of one character or of `x`, for a stand-in and reports none, so the check passes such a string; the rule above holds for it all the same.
 
 ## Building the package
 

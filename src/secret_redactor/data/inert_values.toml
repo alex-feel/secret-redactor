@@ -1,6 +1,7 @@
 # Values that stand in for a secret rather than being one: empty or masked values, template and
 # environment references, format placeholders and words people write where the real value goes.
-# Every rule stage rejects a value that is one of these, so such stand-ins are never reported.
+# Every rule stage rejects a value that is one of these, so such stand-ins are never reported, and
+# TokenShapes leaves a match that is one, or is one after the longest prefix its shape declares.
 
 # Whole values compared without regard to case.
 words = ['', '...', '%s', 'changeme', 'example', 'null', 'none', 'true', 'false']
@@ -21,6 +22,22 @@ patterns = [
   # The cost: a real password in braces that opens with a dot and holds only those characters, as
   # {.Pa55w0rdx9}, is not reported.
   '\{\.[a-z0-9_.\\\[\]*-]*\}',
+]
+
+# Regular expressions of filler written in place of a generated value. They are compared like the
+# patterns above and are inert like those; the allowlist also marks such a value, so a model finding
+# on it is cut. Each reads ASCII alone, so a letter outside ASCII that case-insensitive matching
+# takes for an ASCII one, such as the Kelvin sign, makes no filler.
+filler_patterns = [
+  # one ASCII letter or digit in one case repeated sixteen times or more, alone or after at most
+  # three labels of one to ten letters each ending in _ . or -, such as 0000000000000000 or
+  # test_0000000000000000. The cost: a password of sixteen or more of one character, alone or after
+  # such labels, is not reported.
+  '(?a:(?:[a-z]{1,10}[_.-]){0,3}(?P<run>[a-z0-9])(?-i:(?P=run){15,}))',
+  # a uuid of one repeated hexadecimal digit in one case, such as
+  # 00000000-0000-0000-0000-000000000000 or ffffffff-ffff-ffff-ffff-ffffffffffff. The cost: a
+  # password written as such a uuid is not reported.
+  '(?a:(?P<uuid>[0-9a-f])(?-i:(?P=uuid){7}-(?P=uuid){4}-(?P=uuid){4}-(?P=uuid){4}-(?P=uuid){12}))',
 ]
 
 # Regular expressions of the stand-ins that may span tokens, because they may hold a character that

@@ -1,12 +1,16 @@
 """Values that stand in for a secret rather than being one, read from the package data.
 
-The inert values ship as `data/inert_values.toml`: whole words, patterns of a whole value, and the
-patterns of the stand-ins that may span tokens because they may hold a character that ends a
-token. Four of them may hold spaces: a name in angle brackets such as `<your api key>`, a template
-reference in double braces such as `{{ secrets.token }}`, a GitHub Actions expression such as
-`${{ secrets.GITHUB_TOKEN }}`, and a shell command substitution that holds no parenthesis, such as
-`$(gcloud auth print-access-token)`, which stands for the command's output. A Python environment
-lookup such as `os.environ['DB_PASSWORD']` may hold quotes in its key. `is_inert` tests a value against all of
+The inert values ship as `data/inert_values.toml`: whole words, patterns of a whole value, patterns
+of filler written in place of a generated value, and the patterns of the stand-ins that may span
+tokens because they may hold a character that ends a token. Filler is one ASCII letter or digit in
+one case repeated sixteen times or more, alone or after at most three labels of one to ten letters
+each ending in `_`, `.` or `-`, or a uuid of one repeated hexadecimal digit in one case;
+`is_filler` tests a value against those forms alone. Four of the stand-ins may hold spaces: a name
+in angle brackets such as `<your api key>`, a template reference in double braces such as
+`{{ secrets.token }}`, a GitHub Actions expression such as `${{ secrets.GITHUB_TOKEN }}`, and a
+shell command substitution that holds no parenthesis, such as `$(gcloud auth print-access-token)`,
+which stands for the command's output. A Python environment lookup such as
+`os.environ['DB_PASSWORD']` may hold quotes in its key. `is_inert` tests a value against all of
 them; `find_stand_ins` finds the stand-ins of the forms that may span tokens, so the readers of a
 value can read such a stand-in whole before they test it. A match that holds no character that
 ends a token, as `os.environ[NAME]` with an unquoted key or `<password>`, is one token, and the
@@ -18,18 +22,19 @@ import tomllib
 from collections.abc import Iterator
 from importlib.resources import files
 
-__all__ = ['find_stand_ins', 'is_inert']
+__all__ = ['find_stand_ins', 'is_filler', 'is_inert']
 
 
 def _alternation(patterns: list[str]) -> re.Pattern[str]:
     return re.compile('|'.join(f'(?:{pattern})' for pattern in patterns), re.IGNORECASE)
 
 
-def _load() -> tuple[frozenset[str], int, re.Pattern[str], re.Pattern[str], re.Pattern[str]]:
+def _load() -> tuple[frozenset[str], int, re.Pattern[str], re.Pattern[str], re.Pattern[str], re.Pattern[str]]:
     source = (files('secret_redactor') / 'data' / 'inert_values.toml').read_text(encoding='utf-8')
     data = tomllib.loads(source)
     words = frozenset(str(word).casefold() for word in data['words'])
-    patterns = [str(pattern) for pattern in data['patterns']]
+    filler = [str(pattern) for pattern in data['filler_patterns']]
+    patterns = [*(str(pattern) for pattern in data['patterns']), *filler]
     hidden = [str(pattern) for pattern in data['spaced_patterns']]
     spaced = [*hidden, *(str(pattern) for pattern in data['substitution_patterns'])]
     return (
@@ -38,10 +43,11 @@ def _load() -> tuple[frozenset[str], int, re.Pattern[str], re.Pattern[str], re.P
         _alternation([*patterns, *spaced]),
         _alternation(spaced),
         _alternation(hidden),
+        _alternation(filler),
     )
 
 
-_WORDS, _LONGEST_WORD, _PATTERN, _SPACED_PATTERN, _HIDDEN_PATTERN = _load()
+_WORDS, _LONGEST_WORD, _PATTERN, _SPACED_PATTERN, _HIDDEN_PATTERN, _FILLER_PATTERN = _load()
 _HIDDEN_GROUPS = _HIDDEN_PATTERN.groups
 """The number of forms that hide their tokens from the candidate scan.
 
@@ -60,10 +66,12 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
     substitution `$(...)` that holds no parenthesis and no line break, `%s` and `%(...)s`,
     `os.environ[...]`, a JSONPath field path in braces such as `{.data.token}` or
     `{.items[0].metadata.name}` that holds only letters, digits, `_`, `.`, `-`, `\\`, `[`, `]` and
-    `*` after its `{.`, and the words `changeme`, `example`, `null`, `none`, `true` and `false`, all
-    without regard to case. A name in angle brackets, a reference in double braces, with or
-    without a `$` in front, and a command substitution may hold spaces, as in `<your api key>`, and the key
-    of `os.environ[...]` may be quoted, as in `os.environ['DB_PASSWORD']`, but holds no whitespace.
+    `*` after its `{.`, filler as `is_filler` reads it, such as `0000000000000000`,
+    `test_0000000000000000` or `00000000-0000-0000-0000-000000000000`, and the words `changeme`,
+    `example`, `null`, `none`, `true` and `false`, all without regard to case. A name in angle
+    brackets, a reference in double braces, with or without a `$` in front, and a command
+    substitution may hold spaces, as in `<your api key>`, and the key of `os.environ[...]` may be
+    quoted, as in `os.environ['DB_PASSWORD']`, but holds no whitespace.
 
     Args:
         text: The text holding the value.
@@ -77,6 +85,28 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
     if stop - start <= _LONGEST_WORD and text[start:stop].casefold() in _WORDS:
         return True
     return _PATTERN.fullmatch(text, start, stop) is not None
+
+
+def is_filler(text: str, start: int = 0, end: int | None = None) -> bool:
+    """Tell whether a value is filler written in place of a generated value.
+
+    Filler is one ASCII letter or digit in one case repeated sixteen times or more, alone or after
+    at most three labels, each one to ten ASCII letters in any case followed by `_`, `.` or `-`, as
+    in `0000000000000000` or `test_0000000000000000`, or a uuid of one repeated hexadecimal digit,
+    `0` to `9` or `a` to `f`, in one case, as in `00000000-0000-0000-0000-000000000000` or
+    `ffffffff-ffff-ffff-ffff-ffffffffffff`. A run of fifteen, a run that changes case, a label that
+    holds a digit or another character, a letter outside ASCII and a uuid of two different
+    characters are no filler. Every filler value is inert.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value; the end of the text when omitted.
+
+    Returns:
+        Whether `text[start:end]` is filler.
+    """
+    return _FILLER_PATTERN.fullmatch(text, start, len(text) if end is None else end) is not None
 
 
 def find_stand_ins(text: str) -> Iterator[tuple[int, int, int, bool]]:

@@ -11,6 +11,7 @@ from secret_redactor._types import KIND_GRAMMAR
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._token_shapes_data import TokenShape
 from secret_redactor.stages._token_shapes_data import builtin_token_shapes
 
@@ -46,7 +47,8 @@ class TokenShapes:
     Each shape is a pattern compiled with `re.ASCII`; a match is reported with the shape's kind. A match
     that shares a character with a placeholder of the configured form is no token, and a match in a
     token that such a placeholder borders is not reported: it is the rest of a token whose other part
-    a placeholder replaced.
+    a placeholder replaced. A match that is an inert value, or one after the longest prefix its shape
+    declares, as a prefix followed by sixteen of one character, is no token: it stands in for one.
 
     Attributes:
         name: The stage name, `token-shapes`.
@@ -99,14 +101,37 @@ class TokenShapes:
             text: The text to search.
 
         Returns:
-            One span per match of each shape that shares no character with a placeholder, in no
-            particular order; matches of different shapes may overlap.
+            One span per match of each shape that shares no character with a placeholder and does
+            not stand in for a token (`_stands_in`), in no particular order; matches of different
+            shapes may overlap.
         """
         placeholders = union((start, end) for start, end, _, _ in self.placeholder.finditer(text))
         spans: list[Span] = []
         for shape, pattern in self._shapes:
             for match in pattern.finditer(text):
                 start, end = match.span(shape.group)
-                if start < end and not intersect((start, end), placeholders):
+                if start < end and not intersect((start, end), placeholders) and not _stands_in(text, start, end, shape):
                     spans.append(Span(start, end, shape.kind))
         return spans
+
+
+def _stands_in(text: str, start: int, end: int, shape: TokenShape) -> bool:
+    """Tell whether a match stands in for a token rather than being one.
+
+    It does when the matched text is inert as a whole (`is_inert`), or when, after the longest
+    prefix the shape declares that the matched text starts with, at least one character follows and
+    everything that follows is inert, as a prefix followed by sixteen of one character or by a run of
+    `x` is. A prefix is compared without regard to case when the shape's pattern starts with `(?i)`,
+    and letter for letter otherwise.
+
+    Returns:
+        Whether the match stands in for a token.
+    """
+    if is_inert(text, start, end):
+        return True
+    fold = shape.pattern.startswith('(?i)')
+    matched = text[start:end].casefold() if fold else text[start:end]
+    longest = max(
+        (len(prefix) for prefix in shape.prefixes if matched.startswith(prefix.casefold() if fold else prefix)), default=0
+    )
+    return 0 < longest < end - start and is_inert(text, start + longest, end)

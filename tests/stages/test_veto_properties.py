@@ -21,6 +21,7 @@ from secret_redactor import widen
 from secret_redactor.stages import Allowlist
 from secret_redactor.stages import builtin_token_shapes
 from secret_redactor.stages import default_rules
+from secret_redactor.stages._inert import is_filler
 from secret_redactor.stages._text import TextView
 from tests.helpers import FakeStage
 from tests.helpers import check_redaction
@@ -546,3 +547,89 @@ def assert_a_second_pass_leaves_every_url_tail_behind_a_redacted_password(seed: 
 @given(seed=st.integers(0, 2**32))
 def test_a_second_pass_with_a_model_flagging_every_url_tail_leaves_the_tails_behind_redacted_passwords(seed: int) -> None:
     assert_a_second_pass_leaves_every_url_tail_behind_a_redacted_password(seed)
+
+
+FILLER_POSITIONS: dict[str, Callable[[str, str], str]] = {
+    'plain-equals': lambda value, mark: f'ID={value}{mark}',
+    'plain-colon': lambda value, mark: f'Build: {value}{mark}',
+    'plain-spaced': lambda value, mark: f'build_id = {value}{mark}',
+    'plain-walrus': lambda value, mark: f'build_id := {value}{mark}',
+    'secret-equals': lambda value, mark: f'API_KEY={value}{mark}',
+    'secret-colon': lambda value, mark: f'api_key: {value}{mark}',
+    'secret-spaced': lambda value, mark: f'api_key = {value}{mark}',
+    'secret-walrus': lambda value, mark: f'api_key := {value}{mark}',
+    'json-field': lambda value, mark: f'{{"client_secret": "{value}"}}{mark}',
+    'quoted': lambda value, mark: f'API_KEY="{value}"{mark}',
+    'naming-word': lambda value, mark: f'the password is {value}{mark} then more',
+    'running-text': lambda value, mark: f'see {value}{mark} here',
+    'url-password': lambda value, mark: f'https://admin:{value}@example.com/x{mark}',
+    'password-at-token-start': lambda value, mark: f'password={value}{mark}',
+    'connection-string': lambda value, mark: f'Server=db.example.com;Password={value};{mark}',
+    'curl': lambda value, mark: f'curl -u admin:{value}{mark} https://example.com',
+    'header': lambda value, mark: f'X-Api-Key: {value}{mark}',
+}
+"""Where a drawn value stands: each makes a line from the value and what follows it."""
+FILLER_CREDENTIAL_POSITIONS = frozenset({'url-password', 'password-at-token-start', 'connection-string', 'curl', 'header'})
+FILLER_QUOTED_OR_RUNNING = frozenset({'json-field', 'quoted', 'running-text'})
+"""The positions where a filler value is marked without a mark glued after it."""
+FILLER_FOLLOWERS = ('', '.', ',', ';', '!', ')', ').')
+FILLER_LABELS = ('test', 'key', 'dev', 'Te', 'sample', 'my')
+
+
+def filler_run(rng: random.Random, length: int) -> str:
+    return rng.choice(['0', '7', 'a', 'A', 'z', 'Z', 'f', 'F', 'x', 'q']) * length
+
+
+def drawn_value(rng: random.Random) -> str:
+    """Draw a filler value of either form, a short run, a random value, or a random label before a run.
+
+    Returns:
+        The value.
+    """
+    form = rng.randrange(7)
+    if form == 0:
+        return filler_run(rng, rng.choice([16, 17, 24, 32, 40, 64]))
+    if form == 1:
+        labels = ''.join(rng.choice(FILLER_LABELS) + rng.choice('_.-') for _ in range(rng.randint(1, 3)))
+        return labels + filler_run(rng, rng.choice([16, 20, 32]))
+    if form == 2:
+        digit = rng.choice('0123456789abcdefABCDEF')
+        return '-'.join(digit * length for length in (8, 4, 4, 4, 12))
+    if form == 3:
+        return rng.choice(['gh' + 'p_', 'sk' + '_test_', 'gl' + 'pat-']) + filler_run(rng, 36)
+    if form == 4:
+        return filler_run(rng, rng.randint(8, 15))
+    if form == 5:
+        return synth.random_string(rng, synth.ALNUM, rng.randint(8, 48))
+    return synth.random_string(rng, synth.ALNUM, 16) + '_' + filler_run(rng, 16)
+
+
+def assert_filler_is_marked_where_no_rule_reads_it(seed: int) -> None:
+    rng = random.Random(seed)
+    position = rng.choice(sorted(FILLER_POSITIONS))
+    value = drawn_value(rng)
+    follower = rng.choice(FILLER_FOLLOWERS)
+    text = FILLER_POSITIONS[position](value, follower)
+    start = text.index(value)
+    characters = set(range(start, start + len(value)))
+    reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
+    marked = {offset for span in ALLOWLIST.detect(text) for offset in range(span.start, span.end)}
+
+    assert marked.isdisjoint(reported), text
+    if not is_filler(value):
+        return
+    if position in FILLER_CREDENTIAL_POSITIONS:
+        assert characters.isdisjoint(marked), text
+    elif not follower or position in FILLER_QUOTED_OR_RUNNING:
+        assert characters <= marked, text
+    elif position == 'naming-word':
+        if follower != ').':
+            assert characters <= marked, text
+    else:
+        assert characters.isdisjoint(marked), text
+
+
+@settings(max_examples=400, deadline=None)
+@given(seed=st.integers(0, 2**32))
+def test_filler_is_marked_where_no_rule_reads_it_and_never_where_one_does(seed: int) -> None:
+    assert_filler_is_marked_where_no_rule_reads_it(seed)
