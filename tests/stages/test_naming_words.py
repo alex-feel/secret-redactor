@@ -2,6 +2,8 @@
 
 import random
 from pathlib import Path
+from typing import Any
+from typing import cast
 
 import pytest
 
@@ -115,7 +117,7 @@ def test_merging_keeps_equal_sets_equal() -> None:
 def test_repr_counts_the_words() -> None:
     words = NamingWords(kinds={'token': ['token', 'tokens']}, pairs=['creds'])
 
-    assert repr(words) == 'NamingWords(2 forms, 1 pair words, 0 connectors, 0 identifier words)'
+    assert repr(words) == 'NamingWords(2 forms, 1 pair words, 0 connectors, 0 identifier words, 0 record endings)'
 
 
 @pytest.mark.parametrize(
@@ -175,3 +177,126 @@ def test_identifier_words_given_as_one_string_are_a_configuration_error() -> Non
 def test_words_given_as_one_string_are_a_configuration_error() -> None:
     with pytest.raises(ConfigurationError, match='array'):
         NamingWords(pairs='creds')
+
+
+# the endings of the names of public verification records
+
+
+def test_the_builtin_words_hold_three_record_endings_of_fifteen_characters() -> None:
+    assert dict(NamingWords.builtin().records) == {'site verification': 15, 'domain verification': 15, 'domain verify': 15}
+
+
+def test_record_endings_are_compared_lowercased_with_single_spaces() -> None:
+    words = NamingWords(records={'Site  Verification': 20, ' domain\tproof ': 24})
+
+    assert dict(words.records) == {'site verification': 20, 'domain proof': 24}
+
+
+def test_the_record_endings_cannot_be_changed_in_place() -> None:
+    records = cast(Any, NamingWords(records={'site verification': 15}).records)
+
+    with pytest.raises(TypeError):
+        records['domain proof'] = 24
+
+
+def test_a_set_without_record_endings_holds_none() -> None:
+    assert dict(NamingWords().records) == {}
+    assert dict(NamingWords(kinds={'password': ['password']}).records) == {}
+
+
+def test_a_toml_file_adds_record_endings(tmp_path: Path) -> None:
+    path = tmp_path / 'records.toml'
+    path.write_text("[records]\n'domain proof' = 24\n'Site Check' = 30\n", encoding='utf-8')
+
+    words = NamingWords.from_toml(path)
+    merged = NamingWords.builtin().merged(words)
+
+    assert dict(words.records) == {'domain proof': 24, 'site check': 30}
+    assert dict(merged.records) == {
+        'site verification': 15,
+        'domain verification': 15,
+        'domain verify': 15,
+        'domain proof': 24,
+        'site check': 30,
+    }
+    assert merged.kinds == NamingWords.builtin().kinds
+
+
+def test_merging_keeps_the_record_endings_of_every_set() -> None:
+    first = NamingWords(records={'site verification': 15})
+    second = NamingWords(records={'domain proof': 24})
+
+    assert dict(first.merged(second).records) == {'site verification': 15, 'domain proof': 24}
+
+
+def test_the_same_ending_with_the_same_minimum_in_two_sets_is_no_conflict() -> None:
+    builtin = NamingWords.builtin()
+    merged = builtin.merged(NamingWords(records={'site verification': 15}))
+
+    assert merged == builtin
+    assert hash(merged) == hash(builtin)
+
+
+def test_equality_and_hash_see_the_record_endings() -> None:
+    plain = NamingWords(kinds={'password': ['password']})
+    with_records = NamingWords(kinds={'password': ['password']}, records={'site verification': 15})
+    other_minimum = NamingWords(kinds={'password': ['password']}, records={'site verification': 20})
+
+    assert plain != with_records
+    assert with_records != other_minimum
+    assert with_records == NamingWords(kinds={'password': ['password']}, records={'Site Verification': 15})
+    assert hash(with_records) == hash(NamingWords(kinds={'password': ['password']}, records={'site verification': 15}))
+    assert hash(with_records) != hash(other_minimum)
+
+
+def test_repr_counts_the_record_endings() -> None:
+    assert repr(NamingWords(records={'site verification': 15, 'domain proof': 24})) == (
+        'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, 2 record endings)'
+    )
+
+
+@pytest.mark.parametrize('minimum', [0, -1, True, False, 15.0, '15', None])
+def test_a_record_minimum_that_is_no_whole_number_of_at_least_one_is_a_configuration_error(minimum: object) -> None:
+    with pytest.raises(ConfigurationError, match='whole number of at least 1'):
+        NamingWords(records={'site verification': cast(Any, minimum)})
+
+
+@pytest.mark.parametrize('ending', ['', '   ', 3])
+def test_an_empty_record_ending_is_a_configuration_error(ending: object) -> None:
+    with pytest.raises(ConfigurationError, match=r'non-empty word'):
+        NamingWords(records={cast(Any, ending): 15})
+
+
+@pytest.mark.parametrize(
+    ('content', 'message'),
+    [
+        ('records = 3\n', r'\[records\] .* must be a table'),
+        ("[records]\n'site verification' = 0\n", 'whole number of at least 1'),
+        ("[records]\n'site verification' = -1\n", 'whole number of at least 1'),
+        ("[records]\n'site verification' = true\n", 'whole number of at least 1'),
+        ("[records]\n'site verification' = 15.0\n", 'whole number of at least 1'),
+        ("[records]\n'site verification' = '15'\n", 'whole number of at least 1'),
+        ("[records]\n'' = 15\n", 'non-empty word'),
+        ("[records]\n'site verification' = 15\n'Site  Verification' = 20\n", "'site verification' has two minimums"),
+    ],
+)
+def test_a_malformed_records_table_is_a_configuration_error(tmp_path: Path, content: str, message: str) -> None:
+    path = tmp_path / 'words.toml'
+    path.write_text(content, encoding='utf-8')
+
+    with pytest.raises(ConfigurationError, match=message):
+        NamingWords.from_toml(path)
+
+
+def test_two_keys_of_one_mapping_giving_one_ending_two_minimums_are_a_configuration_error() -> None:
+    with pytest.raises(ConfigurationError, match="'site verification' has two minimums"):
+        NamingWords(records={'site verification': 15, 'Site Verification': 20})
+
+
+def test_two_keys_of_one_mapping_giving_one_ending_the_same_minimum_are_accepted() -> None:
+    assert dict(NamingWords(records={'site verification': 15, 'Site Verification': 15}).records) == {'site verification': 15}
+
+
+def test_one_ending_given_two_minimums_across_merged_sets_is_a_configuration_error() -> None:
+    with pytest.raises(ConfigurationError, match="'site verification' has two minimums"):
+        NamingWords(records={'site verification': 15}).merged(NamingWords(records={'site verification': 20}))

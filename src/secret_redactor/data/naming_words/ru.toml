@@ -3,7 +3,7 @@
 # Russian inflects nouns by case and number, and a form matches only as a whole word, so every form
 # is listed explicitly: `ключ` never matches inside `подключения`. The bare word `ключ` takes the
 # fallback kind `secret`, as `key` does in English. The tables mean what they mean in `en.toml`;
-# setting names are written in Latin letters, so this file lists no identifier words.
+# setting names are written in Latin letters, so this file lists no identifier words and no record endings.
 
 [kinds]
 password = [

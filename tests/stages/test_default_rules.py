@@ -20,6 +20,7 @@ from secret_redactor.stages import _connection
 from secret_redactor.stages import _credential_values
 from secret_redactor.stages import _default_rules
 from secret_redactor.stages import _harmless
+from secret_redactor.stages import _html_comments
 from secret_redactor.stages import _inert
 from secret_redactor.stages import _key_blocks
 from secret_redactor.stages import _marks
@@ -27,6 +28,7 @@ from secret_redactor.stages import _naming_values
 from secret_redactor.stages import _naming_words
 from secret_redactor.stages import _paths
 from secret_redactor.stages import _positions
+from secret_redactor.stages import _records
 from secret_redactor.stages import _setting_names
 from secret_redactor.stages import _text
 from secret_redactor.stages import _token_shapes_data
@@ -52,6 +54,7 @@ STAGE_MODULES = (
     _credential_values,
     _default_rules,
     _harmless,
+    _html_comments,
     _inert,
     _key_blocks,
     _marks,
@@ -59,6 +62,7 @@ STAGE_MODULES = (
     _naming_words,
     _paths,
     _positions,
+    _records,
     _setting_names,
     _text,
     _token_shapes_data,

@@ -103,7 +103,7 @@ A redactor used as a context manager, as in the previous example, closes when it
 
 ## Documentation
 
-- [Getting started](https://github.com/alex-feel/secret-redactor/blob/main/docs/getting-started.md): install, fetch the model, work offline, and what the default pipeline runs, including the `naming_words` setting for the words that name a secret in other languages.
+- [Getting started](https://github.com/alex-feel/secret-redactor/blob/main/docs/getting-started.md): install, fetch the model, work offline, and what the default pipeline runs, including the `naming_words` setting for the words that name a secret in other languages and the names of public verification records.
 - [The pipeline](https://github.com/alex-feel/secret-redactor/blob/main/docs/pipeline.md): steps and their order, `veto`, `confirm` and `widen`, how findings merge, and a pipeline under full control.
 - [Rules](https://github.com/alex-feel/secret-redactor/blob/main/docs/rules.md): each built-in rule stage with its settings, the naming-word data, the token shapes, the allowlist, and the opt-in `PasswordShapes` stage.
 - [Models](https://github.com/alex-feel/secret-redactor/blob/main/docs/models.md): the default model stage, its files and their checks, the ONNX Runtime and transformers stages, and platform notes.
