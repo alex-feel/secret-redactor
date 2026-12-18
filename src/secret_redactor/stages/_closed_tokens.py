@@ -15,7 +15,8 @@ secret another rule replaces, and that decides whether the `;` starts a paramete
 value before it ends. No reading of the redacted text can tell what the replaced text was, so the
 token is closed when the text between the `;` and the placeholder is the beginning of a name that
 has not reached its `=` (`could_start_parameter_name`). A `;` whose name reaches its `=` before the
-placeholder reads as on the first pass.
+placeholder reads as on the first pass. The redactor reads the same `;` to decide whether a
+replacement removed one that a skipped token rested on (`skip_semicolons`).
 
 Redacting a redacted text again therefore changes nothing. The cost is that what the first pass
 leaves of a glued run stays visible on later passes too, and that in a text that already holds a
@@ -25,6 +26,7 @@ whose following words could begin a parameter name that runs into it, is not fou
 
 from bisect import bisect_right
 from collections.abc import Iterable
+from collections.abc import Sequence
 from typing import Self
 
 from secret_redactor._intervals import Interval
@@ -34,9 +36,10 @@ from secret_redactor._intervals import union
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor.stages._anchors import in_cut_token
 from secret_redactor.stages._connection import could_start_parameter_name
+from secret_redactor.stages._connection import equals_behind_replaced_text
 from secret_redactor.stages._text import TextView
 
-__all__ = ['ClosedTokens']
+__all__ = ['ClosedTokens', 'name_runs', 'skip_semicolons']
 
 
 class ClosedTokens:
@@ -61,7 +64,7 @@ class ClosedTokens:
             view: The scanned text.
         """
         self._view = view
-        self.name_runs: tuple[Interval, ...] = tuple(_name_runs(view))
+        self.name_runs: tuple[Interval, ...] = tuple(name_runs(view.text, view.placeholders))
         closed = [*view.placeholders, *(token for token in view.tokens if in_cut_token(view, token[0]))]
         closed += (view.tokens[bisect_right(view.tokens, (start - 1, len(view.text) + 1)) - 1] for start, _ in self.name_runs)
         self.regions: tuple[Interval, ...] = tuple(union(closed))
@@ -130,25 +133,50 @@ class ClosedTokens:
         return subtract((start, end), self.regions)
 
 
-def _name_runs(view: TextView) -> list[Interval]:
+def name_runs(text: str, placeholders: Sequence[Interval]) -> list[Interval]:
     """Find every parameter name that could start at a `;` and run into a placeholder.
 
     Each `;` outside a placeholder is read once, and its name stretch ends at the next `;`, so the scan
     is linear in the length of the text.
 
+    Args:
+        text: The text.
+        placeholders: The placeholders of the text, sorted and never overlapping.
+
     Returns:
         The offset just past each such `;`, with the start of the placeholder its name runs into,
         sorted.
     """
-    if not view.placeholders:
+    if not placeholders:
         return []
-    text, starts = view.text, [start for start, _ in view.placeholders]
+    starts = [start for start, _ in placeholders]
     found: list[Interval] = []
     semicolon = text.find(';')
     while semicolon >= 0:
         index = bisect_right(starts, semicolon)
-        inside = index > 0 and view.placeholders[index - 1][1] > semicolon
+        inside = index > 0 and placeholders[index - 1][1] > semicolon
         if not inside and index < len(starts) and could_start_parameter_name(text, semicolon + 1, starts[index]):
             found.append((semicolon + 1, starts[index]))
         semicolon = text.find(';', semicolon + 1)
     return found
+
+
+def skip_semicolons(text: str, placeholders: Sequence[Interval]) -> list[int]:
+    """Find the `;` whose parameter name could reach a word and its `=` behind a placeholder.
+
+    A token holding such an `=` is skipped by the entropy and password-shape rules, so this is the `;`
+    that decision rests on (`equals_behind_replaced_text`).
+
+    Args:
+        text: The text.
+        placeholders: The placeholders of the text, sorted and never overlapping.
+
+    Returns:
+        The offset of each such `;`, sorted.
+    """
+    replaced = dict(placeholders)
+    return sorted(
+        start - 1
+        for start, cut in name_runs(text, placeholders)
+        if equals_behind_replaced_text(text, start, cut, replaced) is not None
+    )

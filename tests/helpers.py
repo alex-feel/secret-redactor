@@ -11,6 +11,7 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Redaction
 from secret_redactor._types import Span
+from secret_redactor.stages._closed_tokens import skip_semicolons
 
 _TOKEN_STOP = re.compile(r'[\s`"\']')
 """A character that ends a token: whitespace, a backtick or a quote."""
@@ -28,6 +29,16 @@ def check_redaction(
     found value of at least `min_repeat_length` characters that no letter or digit touches overlaps a
     finding or an existing placeholder, and a copy, a finding no stage made, is such an occurrence of
     a value some stage found.
+
+    A copy is judged on the text of the run that made it, and a further run within a call reads the
+    redactor's own output. A call made a further run exactly when a finding holds a `;` of the input
+    that `skip_semicolons` finds, since its first run then replaced one. In such a call, the characters
+    a run may have read beside an occurrence are the input character on that side and, where another
+    finding ends exactly at the occurrence's start or starts exactly at its end, the adjoining end
+    character of that finding's placeholder. A copy has, on each side that has such a character, at
+    least one that is no letter or digit; an occurrence that no finding and no placeholder covers has,
+    on some side, at least one that is a letter or digit. In a call of one run, and for an occurrence
+    no finding adjoins, both read as the input alone.
 
     Args:
         text: The input text.
@@ -64,21 +75,34 @@ def check_redaction(
     for kind, run in numbers.items():
         first = highest.get(kind, 0) + 1
         assert run == list(range(first, first + len(run)))
+    semicolons = skip_semicolons(text, [(start, end) for start, end, _, _ in existing])
+    further = any(f.start <= offset < f.end for f in findings for offset in semicolons)
+    ending = {finding.end: finding.placeholder[-1] for finding in findings} if further else {}
+    starting = {finding.start: finding.placeholder[0] for finding in findings} if further else {}
+
+    def before(at: int) -> list[str]:
+        seen = [text[at - 1]] if at > 0 else []
+        return [*seen, ending[at]] if at in ending else seen
+
+    def after(end: int) -> list[str]:
+        seen = [text[end]] if end < len(text) else []
+        return [*seen, starting[end]] if end in starting else seen
+
     for value in placeholders:
         if len(value) < min_repeat_length:
             continue
         at = text.find(value)
         while at >= 0:
             end = at + len(value)
-            glued = (at > 0 and text[at - 1].isalnum()) or (end < len(text) and text[end].isalnum())
+            glued = any(character.isalnum() for character in (*before(at), *after(end)))
             assert glued or any(start < end and at < stop for start, stop in taken)
             at = text.find(value, at + 1)
     found_values = {text[f.start : f.end] for f in findings if f.stages}
     for copy in (f for f in findings if not f.stages):
         assert text[copy.start : copy.end] in found_values
         assert copy.end - copy.start >= min_repeat_length
-        assert not (copy.start > 0 and text[copy.start - 1].isalnum())
-        assert not (copy.end < len(text) and text[copy.end].isalnum())
+        for side in (before(copy.start), after(copy.end)):
+            assert not side or not all(character.isalnum() for character in side)
 
 
 class FakeStage:

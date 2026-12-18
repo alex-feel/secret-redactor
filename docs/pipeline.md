@@ -21,7 +21,7 @@ redactor = Redactor(
 
 Listing steps means union: a character is replaced when any top-level step finds it. The list order decides two things: the kind of a region when two steps name different specific kinds (see below), and the order in which the stages run and appear in each finding's `stages`.
 
-Each distinct stage object runs once per call, however many times it appears in the tree, whether as a step or as the `by=` of a combinator. Stages run in the order they are first used, depth first and left to right.
+Each distinct stage object runs once per run, however many times it appears in the tree, whether as a step or as the `by=` of a combinator. A call runs the steps once, and once more on its own output each time a run replaces a `;` that a skipped token rested on ([Placeholders](placeholders.md#a-second-pass)). Stages run in the order they are first used, depth first and left to right.
 
 Building a redactor raises `ConfigurationError` when:
 
@@ -36,7 +36,7 @@ Building a redactor raises `ConfigurationError` when:
 
 ## Why every stage sees the original text
 
-Every stage receives the exact text the caller passed, never text another stage changed. Stages therefore stay independent: adding, removing or reordering one never changes what another reports, and the offsets every stage returns point into the same string. Replacement happens once, after every stage has returned.
+Within a run, every stage receives the same text, never text another stage changed: the text you passed, or, in a further run ([Placeholders](placeholders.md#a-second-pass)), the redactor's own output of the run before, placeholders included. Within a run, stages therefore stay independent: adding, removing or reordering one never changes what another reports on that run's text, and the offsets every stage returns in a run point into the same string. Across runs, what every stage reported decides whether the redactor makes a further run and what text that run reads, so adding or removing a stage can change whether another stage, a model stage included, is called again, on what text, and what it reports there. Replacement happens once per run, after every stage has returned, and the redactor maps the offsets of a further run back, so every finding points into the text you passed.
 
 ## Placeholders already in the text
 
@@ -83,11 +83,11 @@ A value is the exact text of a region. All regions with the same value get one k
 2. among those, the finding from the earliest top-level step wins;
 3. within one step, the longest finding wins, then the leftmost.
 
-So the list order decides between two specific kinds, and you control it. The result never depends on the order in which a stage returns its spans.
+So the list order decides between two specific kinds, and you control it. The result never depends on the order in which a stage returns its spans. A value that a further run finds again keeps the kind of the run that found it first.
 
 ## Repeated values
 
-When a value found somewhere occurs again elsewhere in the text, the other occurrences are replaced with the same placeholder, even where no stage flagged them. Such a copy region reports empty `stages`. A copy is taken only when it does not overlap a placeholder or another region, when no letter or digit touches it on either side, and when the value has at least `min_repeat_length` characters. Values are processed longest first, so a copy of a longer value is never cut by a copy of a shorter one. The search for copies reads the text once for all found values together, so a long log with a different secret on every line costs one pass, not one per secret. At each place it tries one length for each different length among the values that share their first characters, as many as the shortest value has, so its time grows with the length of the text and with the number of those lengths. Tokens of one issuer that vary in length, such as JSON Web Tokens, share a long head and make this search a few times slower than values of one length, still a small part of a call. [Placeholders](placeholders.md) explains the setting and its default.
+When a value found somewhere occurs again elsewhere in the text, the other occurrences are replaced with the same placeholder, even where no stage flagged them. Such a copy region reports empty `stages`. A copy is taken only when it does not overlap a placeholder or another region, when no letter or digit touches it on either side, and when the value has at least `min_repeat_length` characters; in a further run the test reads that run's text ([Placeholders](placeholders.md#copies-of-a-found-value)). Values are processed longest first, so a copy of a longer value is never cut by a copy of a shorter one. The search for copies reads the text once for all found values together, so a long log with a different secret on every line costs one pass, not one per secret. At each place it tries one length for each different length among the values that share their first characters, as many as the shortest value has, so its time grows with the length of the text and with the number of those lengths. Tokens of one issuer that vary in length, such as JSON Web Tokens, share a long head and make this search a few times slower than values of one length, still a small part of a call. [Placeholders](placeholders.md) explains the setting and its default.
 
 ## A pipeline under full control
 
@@ -160,7 +160,7 @@ What each step does:
 
 - `AcmeKeys` is a stage of your own: a `name` and a `detect` method that returns spans of the text it was given. The key format is made up for the example and belongs to no real provider. The stage is the first step, so when it and a later step name different specific kinds for one value, its kind wins. [Writing a stage](stages.md) describes the contract a stage keeps.
 - `veto(widen(base), by=Allowlist())` takes the default model's findings, grows each to the token components it shares a character with, and cuts out the harmless shapes the allowlist marks, such as commit ids and the hosts and paths of URLs. The veto changes only this step, so it never removes what the custom stage or a rule stage finds.
-- `confirm(second, by=base)` keeps a finding of the second model only where the default model finds at least one of its characters too. The default model appears twice in the list and still runs once per call.
+- `confirm(second, by=base)` keeps a finding of the second model only where the default model finds at least one of its characters too. The default model appears twice in the list and still runs once per run.
 - `*default_rules()` adds the built-in rule stages, each a step of its own.
 
 The second model is a `TransformersTokenClassifier`, which needs the `transformers` extra. The label names in `labels` are names a third-party token-classification model may carry; use the names its `config.json` gives in `id2label`, without the `B-` or `I-` prefix. The stage drops every label the mapping leaves out, so a model that also tags personal data reports only the labels you map. [Models](models.md#the-transformers-stage) describes the stage and its settings.
