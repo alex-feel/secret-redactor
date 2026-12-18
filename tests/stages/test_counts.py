@@ -100,6 +100,32 @@ def test_a_count_that_does_not_stand_as_a_word_is_none(text: str) -> None:
     assert found(text) == []
 
 
+@pytest.mark.parametrize(
+    'text',
+    [
+        'recall 12 → 57 → 90 now',
+        'The door code changed 482 / 913 / 220 last week.',
+        'password retries 3 -> 5 -> 8',
+        'workers: 2 → 4 → 8 → 16',
+        'went 30 of 60 of 90',
+        'ratio 12 → 57/90 now',
+        'ratio 12/57 → 90 now',
+        'ratio 12 \u2013 57 \u2013 90 now',
+    ],
+)
+def test_two_numbers_in_a_chain_of_three_or_more_are_none(text: str) -> None:
+    assert found(text) == []
+
+
+def test_two_counts_joined_by_a_joiner_are_none() -> None:
+    assert found('share 3/40 → 5/40 now') == []
+
+
+@pytest.mark.parametrize(('text', 'percentage'), [('went 30 → 60 → 90% now', '90%'), ('coverage 75 → 90% now', '90%')])
+def test_a_percentage_after_a_number_and_a_joiner_is_still_a_count(text: str, percentage: str) -> None:
+    assert found(text) == [percentage]
+
+
 def test_a_count_inside_a_json_value_followed_by_more_fields_is_a_count() -> None:
     assert found('{"tally": "12/57", "runs": 3}') == ['12/57']
 

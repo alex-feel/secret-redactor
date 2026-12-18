@@ -40,6 +40,11 @@ def test_a_count_in_prose_is_marked_whole(text: str, count: str) -> None:
     assert (count, COUNT) in marked(text)
 
 
+@pytest.mark.parametrize('text', ['recall 12 → 57 → 90 now', 'The door code changed 482 / 913 / 220 last week.'])
+def test_a_chain_of_three_numbers_is_not_marked(text: str) -> None:
+    assert counted(text) == []
+
+
 def test_a_count_and_a_percentage_that_share_a_number_are_two_spans() -> None:
     assert counted('12 of 50 % done') == ['12 of 50', '50 %']
 

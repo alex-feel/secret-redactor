@@ -84,6 +84,7 @@ def test_a_token_count_the_rules_read_stays_replaced_while_the_percentage_comes_
         ('5 of 12 500 runs', '5 of 12 500', f'{SECRET_1} runs'),
         ('door code 12/05 731', '12/05 731', f'door code {SECRET_1}'),
         ('ratio 1/2/3', '1/2/3', f'ratio {SECRET_1}'),
+        ('door code 482 / 913 / 220', '482 / 913 / 220', f'door code {SECRET_1}'),
         ('port 587', '587', f'port {SECRET_1}'),
         ('found 47', '47', f'found {SECRET_1}'),
     ],
