@@ -26,7 +26,7 @@ The `Stage` protocol describes the shape, and `isinstance(obj, Stage)` checks it
 ## The contract
 
 - **Name.** `name` is a string, unique among the stages of one redactor. Two different stage objects with the same name are refused when the redactor is built; the same object may appear in several places.
-- **Offsets.** `detect(text)` receives the exact string the caller passed and returns spans whose `start` and `end` are code-point offsets into that string, `end` exclusive. Spans may come in any order and may overlap.
+- **Offsets.** `detect(text)` receives the exact string of one run, the caller's string or, in a further run ([Placeholders](placeholders.md#a-second-pass)), the redactor's own output, and returns spans whose `start` and `end` are code-point offsets into the string it received, `end` exclusive. Spans may come in any order and may overlap.
 - **No normalization without mapping back.** A stage that searches a normalized copy of the text (NFC, lowercase) maps its offsets back to the original string before it returns them.
 - **Kinds.** Each span's `kind` is a `Kind` member or a kind word of your own, as [Placeholders](placeholders.md) describes.
 - **Failure.** A stage that cannot look raises an exception. An empty result means nothing was found, never that the stage could not look.
@@ -36,7 +36,7 @@ The `Stage` protocol describes the shape, and `isinstance(obj, Stage)` checks it
 
 The redactor checks every span before it uses one. Each span must be a `Span` whose offsets are integers with `0 <= start < end <= len(text)`, and whose kind is a valid kind word. A violation fails the whole call with `StageError` naming the stage; nothing is clamped or skipped.
 
-A stage that raises fails the call the same way: the exception becomes a `StageError` whose `stage` attribute names the stage and whose `__cause__` is the original exception. The message names the stage and the exception type and never quotes the text. `KeyboardInterrupt`, `SystemExit`, `asyncio.CancelledError` and other `BaseException` subclasses that are not `Exception` pass through untouched. No call returns a partial result: replacement starts only after every stage has returned and every span has been checked.
+A stage that raises fails the call the same way: the exception becomes a `StageError` whose `stage` attribute names the stage and whose `__cause__` is the original exception. The message names the stage and the exception type and never quotes the text. `KeyboardInterrupt`, `SystemExit`, `asyncio.CancelledError` and other `BaseException` subclasses that are not `Exception` pass through untouched. No call returns a partial result: replacement starts only after every stage has returned and every span has been checked. A failure in a further run ([Placeholders](placeholders.md#a-second-pass)) fails the whole call the same way.
 
 ## Optional attributes
 

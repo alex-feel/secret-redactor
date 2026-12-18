@@ -167,9 +167,53 @@ PROSE = st.lists(
 """A line of prose that may hold naming words, to stand on the lines around a connection string."""
 
 
+_PASSWORD_PLACEHOLDER = '[redacted ' + 'password 1]'
+_SEMICOLON_VALUE = 'Rt5%kLm' + 'Np2;'
+_CONNECTION = (
+    'the Driver={ODBC Driver 18 for SQL Server};Server=db.example.com;Database=orders;Uid=app;Pwd=' + 'Q7!m8D7' + '[WidA;'
+)
+_TOUCHED_VALUE = 'Rt5%k' + ';LmNp2'
+_GLUED_VALUE = '+' + 'Wz8&uVb' + 'Hq4Ys7'
+COPIED_SEMICOLON_TEXTS = (
+    _CONNECTION
+    + _PASSWORD_PLACEHOLDER
+    + ' Password='
+    + 'Q7s3M*BZ9AmG$HImK9Tr'
+    + '@j~Q8mrT8bN4O'
+    + '] '
+    + _CONNECTION
+    + ', the',
+    'Pwd='
+    + _SEMICOLON_VALUE
+    + _PASSWORD_PLACEHOLDER
+    + ' Host='
+    + 'a8F3kQ9zX2'
+    + 'mV7pL4wR1t'
+    + 'Y6nB0cH5jD'
+    + ' Pwd="'
+    + _SEMICOLON_VALUE
+    + '"',
+    'Pwd='
+    + _TOUCHED_VALUE
+    + _PASSWORD_PLACEHOLDER
+    + ' Host='
+    + _GLUED_VALUE
+    + " Pwd='"
+    + _TOUCHED_VALUE
+    + "' see postgres://app:"
+    + _TOUCHED_VALUE
+    + _GLUED_VALUE
+    + ' end',
+)
+"""Texts whose first run replaces, with a copy of a value, the `;` a token skipped beside a placeholder rested on."""
+
+
 @pytest.mark.parametrize('pipeline', sorted(REDACTORS))
 @settings(max_examples=150, deadline=None)
 @given(text=chat_texts())
+@example(text=COPIED_SEMICOLON_TEXTS[0])
+@example(text=COPIED_SEMICOLON_TEXTS[1])
+@example(text=COPIED_SEMICOLON_TEXTS[2])
 def test_rule_pipelines_keep_the_invariants_and_a_second_pass_changes_nothing(pipeline: str, text: str) -> None:
     redactor = REDACTORS[pipeline]
 

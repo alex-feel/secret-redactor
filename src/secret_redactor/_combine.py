@@ -6,7 +6,7 @@ agrees with, and `widen` grows the findings of a step to the token components th
 character with. Listing
 steps means union.
 
-One call protects the placeholders already in the text, runs each distinct stage once, clips every
+One run protects the placeholders already in the text, runs each distinct stage once, clips every
 finding against the placeholders, evaluates the steps, clips again, merges overlapping and touching
 findings into regions, resolves one kind for each found value, and adds every free copy of a found
 value as a region of its own. The spans of a `by=` stage only mark characters, so they are used as
@@ -95,7 +95,7 @@ def _components(view: TextView) -> list[Interval]:
 
 
 class _Call:
-    """The state of one call: the text, the protected placeholders and the spans each stage returned."""
+    """The state of one run: the text, the protected placeholders and the spans each stage returned."""
 
     __slots__ = ('_components', '_marked', '_placeholder', '_returned', '_spans', '_view', 'protected', 'text')
 
@@ -130,13 +130,13 @@ class _Call:
         return self._marked[key]
 
     def view(self) -> TextView:
-        """Return the view of the text that `widen` reads, built once per call."""
+        """Return the view of the text that `widen` reads, built once per run."""
         if self._view is None:
             self._view = TextView(self.text, self._placeholder)
         return self._view
 
     def components(self) -> tuple[list[Interval], list[int]]:
-        """Return the token components of the text and their end offsets, computed once per call."""
+        """Return the token components of the text and their end offsets, computed once per run."""
         if self._components is None:
             found = _components(self.view())
             self._components = (found, [end for _, end in found])
@@ -349,7 +349,7 @@ class Region:
 
 @dataclass(frozen=True, slots=True)
 class Combination:
-    """What one call found.
+    """What one run found, or the regions of every run of a call mapped to the caller's text.
 
     Attributes:
         regions: The regions to replace, sorted by start and never overlapping.
