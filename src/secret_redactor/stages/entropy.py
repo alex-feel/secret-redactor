@@ -122,10 +122,10 @@ class Entropy:
     and the file and line in parentheses, as in `org.example.queue.Sender.runOnce(Sender.java:243)`;
     a generated value of exactly that shape is left too), identifier-like (at least three parts joined by
     one or more of `_`, `-`, `.`, `/`, `\\`, `:` and `@`, each made of letters, digits, or letters
-    followed by digits, as a POSIX or Windows path of plain parts is), a file path whose parts are so
-    made but for one of one to eight lowercase ASCII letters and digits and that ends in a dot and
-    one to five ASCII letters (`_file_path_like`, as `deploy/e2e-suites/smoke-run.yaml` is), or an
-    inert value. The shape
+    followed by digits, as a POSIX or Windows path of plain parts is), a file path that holds `/` or
+    `\\`, splits so into at least three parts, all so made but for one of one to eight lowercase
+    ASCII letters and digits, and ends in a dot and one to five ASCII letters (`_file_path_like`, as
+    `deploy/e2e-suites/smoke-run.yaml` is), or an inert value. The shape
     is judged on the candidate as given, which leaves out the token's leading bracket, without the
     punctuation a sentence puts after a value: one unbalanced closer and one sentence mark, in
     either order, at the end of a token that whitespace or the end of the text follows
