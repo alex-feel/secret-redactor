@@ -1,15 +1,26 @@
 """Recognizers of values that look like a secret but are none.
 
 The shapes are digests, uuids, package file names, stack frames, hex ids, chat commands addressed to
-a bot and header names. They are written to match a whole value, so a secret that merely contains
-such a shape is not taken for one. `is_harmless` tests the digest, the uuid, the package file name
-and the stack frame, the long values the entropy rule leaves alone; the allowlist uses every shape
-but the stack frame.
+a bot, header names and runs of box-drawing characters. Every shape but the run of box-drawing
+characters is written to match a whole value, so a secret that merely contains such a shape is not
+taken for one; the run is searched for anywhere in a text, and the allowlist decides itself which
+runs it marks. `is_harmless` tests the digest, the uuid, the package file name and the stack frame,
+the long values the entropy rule leaves alone; the allowlist uses every shape but the stack frame.
 """
 
 import re
 
-__all__ = ['BOT_COMMAND', 'DIGEST', 'HEADER_NAME', 'HEX_ID', 'PACKAGE_FILE', 'STACK_FRAME', 'UUID', 'is_harmless']
+__all__ = [
+    'BOT_COMMAND',
+    'BOX_DRAWING',
+    'DIGEST',
+    'HEADER_NAME',
+    'HEX_ID',
+    'PACKAGE_FILE',
+    'STACK_FRAME',
+    'UUID',
+    'is_harmless',
+]
 
 _STANDARD_HEADERS = (
     'Accept',
@@ -124,6 +135,10 @@ BOT_COMMAND = re.compile(r'/[A-Za-z0-9_]{1,32}@[A-Za-z][A-Za-z0-9_]{1,28}(?i:bot
 A `/`, a command of 1 to 32 Latin letters, digits or underscores, an `@`, and a bot user name of 5 to
 32 such characters that starts with a letter and ends in `bot` in any case.
 """
+
+BOX_DRAWING = re.compile('[\u2500-\u257f]+')
+"""A run of characters of the Unicode block Box Drawing, U+2500 to U+257F, such as the bars and corners of
+a table drawn in a terminal."""
 
 _SHAPES = (DIGEST, UUID, PACKAGE_FILE, STACK_FRAME)
 

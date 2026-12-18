@@ -23,7 +23,10 @@ to be published so that it can check who controls a site or a domain, as in
 exclusions, and needs no second occurrence in the text. So is a count, two numbers of at most three
 digits joined as in `12 → 57` or `37 of 90`, or a percentage of at most three digits, standing as a
 word with no digit group right before or after it, and two numbers outside a chain of three numbers or
-more, under any assignment name, but for what a rule reports.
+more, under any assignment name, but for what a rule reports. A run of box-drawing characters, as in
+the border of a table drawn in a terminal, is marked too, wherever no letter or digit touches it,
+whitespace or an end of the text stands on at least one side of it and no exclusion cuts it, outside
+every private key block and outside the parts of a URL the stage never marks.
 """
 
 import re
@@ -36,6 +39,7 @@ from secret_redactor._intervals import Interval
 from secret_redactor._intervals import intersect
 from secret_redactor._intervals import subtract
 from secret_redactor._intervals import union
+from secret_redactor._occurrences import glued
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
@@ -43,6 +47,7 @@ from secret_redactor.stages._candidates import link_targets
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._counts import counts as read_counts
 from secret_redactor.stages._harmless import BOT_COMMAND
+from secret_redactor.stages._harmless import BOX_DRAWING
 from secret_redactor.stages._harmless import DIGEST
 from secret_redactor.stages._harmless import HEADER_NAME
 from secret_redactor.stages._harmless import HEX_ID
@@ -85,6 +90,7 @@ PACKAGE_FILE_KIND = 'package file'
 BOT_COMMAND_KIND = 'bot command'
 COMMENT_MARKER_KIND = 'comment marker'
 HEADER_NAME_KIND = 'header name'
+BOX_DRAWING_KIND = 'box drawing'
 PROVIDER_PREFIX = 'provider prefix'
 RECORD = 'verification record'
 COUNT_KIND = 'count'
@@ -221,6 +227,20 @@ class Allowlist:
       joiner right before them or a joiner and a digit right after them, as in `2 → 4 → 8` and
       `3/40 → 5/40`, while a percentage keeps its own reading, so `30 → 60 → 90%` holds `90%`;
       a lone number is never a count, because a PIN or a one-time code is one;
+    - `header name`: an HTTP header name in backticks, either an `X-` name or a standard one such
+      as `Content-Type`, and the name of a header passed to `-H`; its value stays unmarked;
+    - `box drawing`: every run of characters of the Unicode block Box Drawing, U+2500 to U+257F, as
+      in the borders and bars of a table drawn in a terminal, that no letter or digit of any
+      alphabet touches on either side and that has whitespace or an end of the text on at least one
+      side, wherever it stands, alone, between words or between punctuation and a line break; a run
+      that a letter or digit touches, as the bars of a table row whose cells are glued to them, and
+      a run with other characters on both sides, as the bar between two bracketed cells or a run
+      inside a token, are not marked, so a model finding over such a row or token stays one
+      finding; every exclusion still cuts a run, so a run inside an assigned value the stage keeps
+      unmarked stays unmarked, and so does a run a rule reads as a value; a run inside a private
+      key block is not marked, and neither is one inside a part of a URL that is never marked, its
+      password, a user that is no name, a connection parameter value or a credential-named
+      parameter value; a marked run inside a model finding splits it into the pieces around it;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
       the end of the text, as in `ghp_...` and `(ghp_...)`;
@@ -550,6 +570,7 @@ class Allowlist:
         yield from ((count, COUNT_KIND) for count in counts)
         yield from ((value, HEX) for value in sorted(shown))
         yield from ((name, HEADER_NAME_KIND) for name in _header_names(view.text))
+        yield from ((run, BOX_DRAWING_KIND) for run in self._box_drawing_runs(view))
         for pattern in self._prefixes:
             yield from ((match.span(), PROVIDER_PREFIX) for match in pattern.finditer(view.text))
 
@@ -570,6 +591,26 @@ class Allowlist:
             if parameter.value is not None and self._names_credential(text[parameter.name[0] : parameter.name[1]]):
                 yield parameter.value
 
+    def _box_drawing_runs(self, view: TextView) -> list[Interval]:
+        """Return the runs of box-drawing characters of a text that the stage marks, before the exclusions cut them.
+
+        A run (`BOX_DRAWING`) is left out whole when a letter or a digit of any alphabet touches it
+        (`glued`), when characters other than whitespace stand right before and right after it, the
+        start and the end of the text counting as whitespace, when it shares a character with a
+        block the private-key stage reports, and when it shares one with a part of a URL the stage
+        never marks (`_url_holes`). The blocks and the URL parts are read only when a run is left to test.
+        """
+        text = view.text
+        runs = [match.span() for match in BOX_DRAWING.finditer(text)]
+        runs = [(start, end) for start, end in runs if not glued(text, start, end) and not _enclosed(text, start, end)]
+        if not runs:
+            return []
+        kept = [
+            *((span.start, span.end) for span in self._private_keys.detect(text)),
+            *(hole for url in view.urls for hole in self._url_holes(text, url)),
+        ]
+        return [(start, end) for start, end in runs if not any(low < end and start < high for low, high in kept)]
+
     def _comment_markers(self, text: str) -> Iterator[tuple[Interval, Interval]]:
         """Yield the markers of the marker comments of a text whose label names no secret for `KeyValues`.
 
@@ -587,6 +628,15 @@ class Allowlist:
 
     def _names_credential(self, name: str) -> bool:
         return credential_parameter_kind(name) is not None or self._key_values.name_kind(name) is not None
+
+
+def _enclosed(text: str, start: int, end: int) -> bool:
+    """Tell whether characters other than whitespace stand right before and right after an interval.
+
+    Returns:
+        Whether both neighbors exist and neither is whitespace; the start and the end of the text count as whitespace.
+    """
+    return start > 0 and end < len(text) and not text[start - 1].isspace() and not text[end].isspace()
 
 
 def _subtract_all(parts: Iterable[Interval], removed: Sequence[Interval]) -> list[Interval]:
