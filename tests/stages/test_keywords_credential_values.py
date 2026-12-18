@@ -13,6 +13,8 @@ from secret_redactor import ConfigurationError
 from secret_redactor import default_steps
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import default_rules
+from secret_redactor.stages._naming_values import NamingValues
+from secret_redactor.stages._naming_words import NamingWords
 from tests.helpers import FakeStage
 from tests.stages.allowlist_marks import marked
 
@@ -54,9 +56,14 @@ def found(text: str, stage: Keywords | None = None) -> list[str]:
     return [text[span.start : span.end] for span in (stage or Keywords()).detect(text)]
 
 
-def test_the_drawn_values_hold_no_naming_word() -> None:
+def test_the_drawn_values_hold_a_letter_a_digit_and_no_naming_word() -> None:
+    naming = NamingValues(NamingWords.builtin(), max_gap=40, min_length=8)._naming
+    assert naming is not None
+    assert naming.search(LETTERED) is not None
     for value in (RANDOM, SHORT_RANDOM):
-        assert Keywords().detect(f'see {value} ok') == []
+        assert any(character.isdigit() for character in value)
+        assert any(character.isalpha() for character in value)
+        assert naming.search(value) is None
 
 
 HEADER_LINE = f'Send a `POST` with `X-API-Key: {MY_SECRET}`, `Content-Type: application/json`, `Accept: application/json`.'
@@ -115,6 +122,11 @@ def test_a_naming_word_inside_another_occurrence_of_a_credential_value_names_not
     text: str, expected: list[str]
 ) -> None:
     assert found(text) == expected
+
+
+def test_an_occurrence_that_starts_with_its_naming_word_names_nothing_after_it() -> None:
+    value = f'{TOKEN}-ab12'
+    assert found(f'Authorization: Bearer {value}\nthen {value} `repo/admin` ok') == []
 
 
 def test_a_whole_word_value_leaves_the_word_elsewhere_free() -> None:
