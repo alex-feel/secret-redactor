@@ -15,7 +15,7 @@ or 64 digits glued to the colon, as a `comment marker`, unless the label names a
 id assigned to a name that names no secret outside an HTML comment is marked too when the same text
 also shows it where the stage marks it, in a URL, standing alone or as the id of such a marker,
 because the reader gets it there anyway; it stays unmarked wherever a rule could report it and
-inside the value of another assignment.
+inside a value whose name names a secret.
 """
 
 import re
@@ -210,8 +210,9 @@ class Allowlist:
     `site-challenge=<id>` beside `https://app.example.com/.well-known/site-challenge/<id>`; the
     assigned id alone is marked `hex id`, tested without the punctuation a sentence puts after it,
     and every other exclusion still cuts it, so a value a rule reports, such as the one after
-    `key=`, stays unmarked, and so does an id inside the value of another assignment, as in
-    `Cookie: sid=<id>`, because that outer value is never marked. Any other bare hex id or uuid
+    `key=`, stays unmarked. The id is freed also in the value of every other assignment that
+    holds it, as in `Body: site-challenge=<id>`, behind a URL or a Markdown link that value opens
+    with too, unless that assignment's name names a secret. Any other bare hex id or uuid
     stays unmarked, because a secret has that shape too, and so does one that is only assigned,
     once or more. A command substitution assigned whole, as in
     `TOKEN=$(curl -s https://auth.example.com/token)`, is no value of its own under any name: what
@@ -274,8 +275,9 @@ class Allowlist:
         The text is read once; when it assigns a bare hex id outside every HTML comment
         (`_assigned_hex_ids`) and that reading marks the same id at another place, in a URL part,
         as a hex id or inside the id of a comment marker (`_shown_hex_ids`), it is read once more
-        with those assigned ids marked too, each freed in its own assignment unless the name names
-        a secret (`_assigned_value`). The ids that reading marks show no other id, so no third
+        with those assigned ids marked too, each freed in every assignment whose value holds it
+        unless that assignment's name names a secret (`_assigned_value`). The ids that reading
+        marks show no other id, so no third
         reading is needed.
 
         Args:
@@ -331,17 +333,19 @@ class Allowlist:
     def _excluded(self, view: TextView, shown: frozenset[Interval] = frozenset()) -> list[Interval]:
         """Return the characters of a text that are never marked, merged and sorted.
 
-        The assigned hex ids in `shown` are freed in their own assignment only (`_assigned_value`).
+        The assigned hex ids in `shown` are freed in every assignment whose value holds them, unless
+        that assignment's name names a secret (`_assigned_value`).
         """
         urls = union([*((url.start, url.end) for url in view.urls), *_list_separators(view)])
         links = link_targets(view)
+        freed = sorted(shown)
         return union(
             [
                 *((position.start, position.end) for position in credential_positions(view)),
                 *(
                     part
                     for assignment in assignments(view)
-                    for part in self._assigned_value(view, assignment, urls, links, shown)
+                    for part in self._assigned_value(view, assignment, urls, links, freed)
                 ),
                 *((span.start, span.end) for span in self._token_shape_stage.matches(view.text)),
                 *((value.start, value.end) for value in self._naming_values.find(view)),
@@ -382,7 +386,7 @@ class Allowlist:
         assignment: Assignment,
         urls: list[Interval],
         links: dict[int, int],
-        shown: frozenset[Interval],
+        shown: Sequence[Interval],
     ) -> list[Interval]:
         """Return the parts of an assigned value that are never marked.
 
@@ -391,12 +395,13 @@ class Allowlist:
         harmless parts and never its credential positions; a value that opens with a Markdown link
         (`_opening_link_end`, over the link syntax `links` holds) is judged as the same link
         standing alone, its label and target marked or left as they are there, while what follows
-        the link's `)` is never marked; a value that is a prefixed digest, such as `sha256:...`
-        or `app@sha256:...`, is no secret; and neither is a bare hex id in `shown`, one the text
-        also shows where the stage marks it (`_shown_hex_ids`); any other value, a bare hex id or
-        uuid included, is never marked, because a secret has that shape too. Only the value of the
-        assignment itself is freed, so an id inside the value of another assignment stays unmarked
-        through that one. The digest and the hex id are tested
+        the link's `)` is never marked, a shown hex id apart; a value that is a prefixed digest,
+        such as `sha256:...` or `app@sha256:...`, is no secret; any other value, a bare hex id or
+        uuid included, is never marked, because a secret has that shape too. A bare hex id in
+        `shown` (sorted, no two touching), one the text also shows where the stage marks it
+        (`_shown_hex_ids`), is freed in every such plain-named value that holds it: in the value it
+        is itself, in the value of an assignment it stands inside, as in `Body: site-challenge=id`,
+        and behind the URL or the link a value opens with. The digest and the hex id are tested
         without the punctuation a sentence puts after a value, one unbalanced closer and one
         sentence mark in either order before whitespace or the end of the text
         (`strip_trailing_marks`), as in `(set NAME=digest).`. A value that opens with a command
@@ -411,14 +416,16 @@ class Allowlist:
         if self._key_values.name_kind(text[assignment.name[0] : assignment.name[1]]) is not None:
             return [(start, end)]
         if starts_url(text, start, end):
-            return subtract((start, end), urls)
-        link_end = _opening_link_end(text, start, end, links)
-        if link_end is not None:
-            return subtract((start, end), [(start, link_end)])
-        form_end = strip_trailing_marks(text, start, end)
-        if (start, form_end) in shown or DIGEST.fullmatch(text, start, form_end) is not None:
-            return subtract((start, end), [(start, form_end)])
-        return [(start, end)]
+            parts = subtract((start, end), urls)
+        elif (link_end := _opening_link_end(text, start, end, links)) is not None:
+            parts = subtract((start, end), [(start, link_end)])
+        else:
+            form_end = strip_trailing_marks(text, start, end)
+            if DIGEST.fullmatch(text, start, form_end) is not None:
+                parts = subtract((start, end), [(start, form_end)])
+            else:
+                parts = [(start, end)]
+        return _subtract_all(parts, shown)
 
     def _regions(
         self, view: TextView, separators: list[Interval], shown: frozenset[Interval] = frozenset()
