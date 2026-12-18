@@ -6,6 +6,7 @@ Every value is made up and built from parts at run time.
 import pytest
 
 from secret_redactor import DEFAULT_PLACEHOLDER
+from secret_redactor import PlaceholderFormat
 from secret_redactor import Redaction
 from secret_redactor import Redactor
 from secret_redactor import Span
@@ -73,6 +74,27 @@ def test_a_replaced_semicolon_starts_a_further_run_that_tests_the_skipped_token(
     check_redaction(REDUCED, redaction)
     assert redactor.redact(redaction.text) == redaction.text
     assert_maps_back(redactor, REDUCED, redaction)
+
+
+def test_a_further_run_reads_the_placeholder_form_the_redactor_writes() -> None:
+    form = PlaceholderFormat('<{kind} no {n}>')
+    own = '<password' + ' no 1>'
+    text = 'Pwd=' + Q1 + own + ' Password=' + Q2 + ' Pwd=' + Q1 + ','
+    probe = FakeStage('probe')
+    redactor = Redactor([probe, PasswordShapes(placeholder=form)], placeholder=form)
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert probe.calls == [text, 'Pwd=<password no 2>' + own + ' Password=' + Q2 + ' Pwd=<password no 2>,']
+    assert redaction.text == 'Pwd=<password no 2>' + own + ' Password=<password no 3> Pwd=<password no 2>,'
+    assert shape(redaction) == [
+        (4, 15, 'password', (), '<password no 2>'),
+        (40, 53, 'password', ('password-shapes',), '<password no 3>'),
+        (58, 69, 'password', ('password-shapes',), '<password no 2>'),
+    ]
+    check_redaction(text, redaction, placeholder=form)
+    assert redactor.redact(redaction.text) == redaction.text
+    assert_maps_back(redactor, text, redaction)
 
 
 NECESSARY_PROPERTY_CASES = {
