@@ -191,8 +191,12 @@ def test_a_record_after_a_header_value_without_a_naming_word_is_marked(header: s
     assert (V28, RECORD) in marked(header_line(header))
 
 
-def test_a_record_value_that_is_a_hex_id_shown_elsewhere_is_marked_once_as_a_record() -> None:
-    text = f'{NAME}={HEX64}\nsee https://example.com/v/{HEX64}'
+HEX_RECORD_FORMS = ['{n}={v}', '{n}: {v}', '{n} = {v}', '"{n}": "{v}"']
+
+
+@pytest.mark.parametrize('form', HEX_RECORD_FORMS)
+def test_a_record_value_that_is_a_hex_id_shown_elsewhere_is_marked_once_as_a_record(form: str) -> None:
+    text = form.format(n=NAME, v=HEX64) + f'\nsee https://example.com/v/{HEX64}'
     start = text.index(HEX64)
 
     spans = Allowlist().detect(text)
@@ -201,8 +205,16 @@ def test_a_record_value_that_is_a_hex_id_shown_elsewhere_is_marked_once_as_a_rec
     assert [(span.start, span.end) for span in spans if span.kind == RECORD] == [(start, start + 64)]
 
 
-def test_a_record_mark_shows_no_assigned_hex_id() -> None:
-    text = f'{NAME}={HEX64}\nbuild_id={HEX64}'
+@pytest.mark.parametrize('form', HEX_RECORD_FORMS)
+def test_a_record_value_that_is_a_uuid_is_marked_once_as_a_record(form: str) -> None:
+    uuid = '123e4567-e89b-12d3-a456-426614174000'
+
+    assert marked(form.format(n=NAME, v=uuid)) == [(uuid, RECORD)]
+
+
+@pytest.mark.parametrize('form', HEX_RECORD_FORMS)
+def test_a_record_mark_shows_no_assigned_hex_id(form: str) -> None:
+    text = form.format(n=NAME, v=HEX64) + f'\nbuild_id={HEX64}'
 
     assert marked(text) == [(HEX64, RECORD)]
 

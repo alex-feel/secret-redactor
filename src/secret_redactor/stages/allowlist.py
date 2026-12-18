@@ -231,8 +231,8 @@ class Allowlist:
     every assignment whose value holds it, as the shown hex id is, and every other exclusion still
     cuts it, so it stays unmarked after a naming word, where `Keywords` would read it but for its
     stop at the end of a credential value, and where `Entropy` reports it, which happens only where
-    its name and value stand in separate tokens. A record value that is also a hex id is marked as
-    a record alone, and a record mark shows no assigned hex id. Any other bare hex id or uuid
+    its name and value stand in separate tokens. A record value that is also a hex id or a uuid is
+    marked as a record alone, in every form, and a record mark shows no assigned hex id. Any other bare hex id or uuid
     stays unmarked, because a secret has that shape too, and so does one that is only assigned,
     once or more. A command substitution assigned whole, as in
     `TOKEN=$(curl -s https://auth.example.com/token)`, is no value of its own under any name: what
@@ -481,7 +481,8 @@ class Allowlist:
             yield from ((part, URL_PART) for part in subtract((url.start, url.end), kept))
         yield from ((separator, URL_PART) for separator in separators)
         yield from ((target, LINK_TARGET) for target in _link_targets(view))
-        yield from _whole_values(view)
+        taken = set(records)
+        yield from (whole for whole in _whole_values(view) if whole[0] not in taken)
         yield from ((value, RECORD) for value in records)
         yield from ((marker, COMMENT_MARKER_KIND) for marker, _ in self._comment_markers(view.text))
         yield from ((value, HEX) for value in sorted(shown))
