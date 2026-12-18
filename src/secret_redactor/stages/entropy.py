@@ -3,6 +3,7 @@
 import re
 
 from secret_redactor._intervals import Interval
+from secret_redactor._intervals import intersect
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Kind
@@ -16,6 +17,9 @@ from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._records import holding_tokens
+from secret_redactor.stages._records import one_piece
+from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import shannon_entropy
@@ -105,12 +109,27 @@ class Entropy:
     gives no candidate at all, and neither does a token that would hold the `=` of a parameter name
     that runs through a placeholder (`token_candidates`).
 
+    A public verification record, the string a provider issues to be published so that it can check
+    who controls a site or a domain, is reported neither in its value nor in its name where one
+    token holds it from its name through its value, as `example-site-verification=VALUE`,
+    `"example-site-verification=VALUE"` and `Value: example-site-verification=VALUE` do: the
+    assignment's name ends in a record ending of the stage's naming words and names no secret, and
+    its value, without the punctuation a sentence puts after it, is one run of at least that
+    ending's minimum of ASCII letters, digits, `_` and `-`, optionally after a host name and a
+    comma (`verification_records`, `one_piece`). What else such a token holds is scored as if the
+    record were not there, so in `example-site-verification=VALUE;session=SECRET` the part
+    `;session=SECRET` is still reported. A record whose name and value stand in separate tokens, as
+    in `example-site-verification: VALUE` or `example-site-verification="VALUE"`, is read as any
+    other assignment, and so is one inside an HTML comment or inside the value of an assignment
+    whose name names a secret.
+
     Attributes:
         name: The stage name, `entropy`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
         min_length: The shortest value scored.
         min_bits_per_char: The lowest entropy, in bits per character, of a value reported.
-        naming_words: The naming words that tell a setting or parameter name that names a secret.
+        naming_words: The naming words that tell a setting or parameter name that names a secret, and
+            whose record endings tell the name of a public verification record.
     """
 
     name = 'entropy'
@@ -129,6 +148,7 @@ class Entropy:
             naming_words: The naming words that tell a setting or parameter name that names a
                 secret, read as `KeyValues` reads them; the built-in English and Russian words when
                 omitted. Give the stage the words `KeyValues` gets, so both read the same names.
+                Their record endings decide which names are the names of public verification records.
             min_length: The shortest value scored. Thirty-two characters is the length of the
                 shortest common generated keys and tokens, and below it ordinary long words,
                 identifiers and file names reach high entropy too often.
@@ -152,6 +172,11 @@ class Entropy:
     def detect(self, text: str, /) -> list[Span]:
         """Find the high-entropy values in a text.
 
+        The text is read once; when it holds a public verification record written in one piece
+        (`one_piece`), the findings that share a character with the tokens holding such a record
+        are replaced by the findings of a reading of the text with each such record written as
+        blanks, kept where they lie wholly inside those tokens.
+
         Args:
             text: The text to search.
 
@@ -159,6 +184,22 @@ class Entropy:
             One span per value found, sorted by start.
         """
         view = TextView(text, self.placeholder)
+        found = self._findings(view)
+        records = one_piece(view, verification_records(view, self.naming_words))
+        if not records:
+            return found
+        region = holding_tokens(view, records)
+        blanked = list(text)
+        for record in records:
+            start, end = record.name[0], record.value[1]
+            blanked[start:end] = ' ' * (end - start)
+        rescored = self._findings(TextView(''.join(blanked), self.placeholder))
+        kept = [span for span in found if not intersect((span.start, span.end), region)]
+        kept += (span for span in rescored if intersect((span.start, span.end), region) == [(span.start, span.end)])
+        return sorted(kept, key=lambda span: (span.start, span.end))
+
+    def _findings(self, view: TextView) -> list[Span]:
+        """Return the findings of one reading of a text, sorted by start."""
         spans: list[Span] = []
         for token in token_candidates(view, self.naming_words):
             found = [found for candidate in token.pieces for found in self._candidate_findings(view, token.token, candidate)]

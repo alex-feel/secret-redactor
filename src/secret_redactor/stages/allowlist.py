@@ -17,11 +17,12 @@ id assigned to a name that names no secret outside an HTML comment is marked too
 also shows it where the stage marks it, in a URL, standing alone or as the id of such a marker,
 because the reader gets it there anyway; it stays unmarked wherever a rule could report it, where
 `Keywords` would read it but for its stop at the end of a credential value, and inside a value
-whose name names a secret.
+whose name names a secret. So is the value of a public verification record, the string a provider
+issues to be published so that it can check who controls a site or a domain, as in
+`example-site-verification=...`, on the same terms.
 """
 
 import re
-from bisect import bisect_right
 from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Sequence
@@ -41,6 +42,8 @@ from secret_redactor.stages._harmless import HEADER_NAME
 from secret_redactor.stages._harmless import HEX_ID
 from secret_redactor.stages._harmless import PACKAGE_FILE
 from secret_redactor.stages._harmless import UUID
+from secret_redactor.stages._html_comments import html_comments
+from secret_redactor.stages._html_comments import inside_any
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
@@ -50,6 +53,7 @@ from secret_redactor.stages._positions import Assignment
 from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
+from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import is_word
 from secret_redactor.stages._text import split_markdown
@@ -75,6 +79,7 @@ BOT_COMMAND_KIND = 'bot command'
 COMMENT_MARKER_KIND = 'comment marker'
 HEADER_NAME_KIND = 'header name'
 PROVIDER_PREFIX = 'provider prefix'
+RECORD = 'verification record'
 PLACEHOLDER = 'placeholder'
 
 _WHOLE_VALUES = (
@@ -112,10 +117,6 @@ _COMMENT_MARKER = re.compile(
 """The whole of a marker comment: blanks, a label of two lowercase words joined by `-`, a colon and,
 glued to it, a hex id of 32 or 64 digits, blanks, as in `<!-- review-state:... -->`; a blank is a
 space or a tab, so the comment is on one line."""
-
-_COMMENT_OPENER = '<!--'
-_COMMENT_CLOSER = '-->'
-
 
 _PREFIX_START = r'(?<![^\s`"\'(\[{<])'
 """A prefix starts a token or stands right after an opening bracket, whatever precedes the bracket."""
@@ -189,7 +190,17 @@ class Allowlist:
       `db-password`, marks nothing; otherwise the label, the colon and the id are marked as one
       region, without the blanks, the `<!--` and the `-->`, so a model finding on the label is cut
       as one on the id is, while every exclusion still cuts the region;
-    - `header name`: an HTTP header name in backticks, or the name of a header passed to `-H`;
+    - `verification record`: the value of a public verification record, the string a provider
+      issues to be published in DNS or at a public URL so that it can check who controls a site or
+      a domain: the value of an assignment, in any form, its name and value in one token or apart,
+      whose name ends in a record ending of the stage's naming words and names no secret, and whose
+      value, without the punctuation a sentence puts after it, is one run of at least that ending's
+      minimum of ASCII letters, digits, `_` and `-`, optionally after a host name and a comma, as
+      in `acme-domain-verify=app.example.com,...`, marked whole, the host name and comma included
+      (`verification_records`); an assignment whose value starts inside an HTML comment, or whose
+      name starts inside the value of an assignment whose name names a secret, holds none; a
+      marker comment holds no assignment, so a label that is a record name, as in
+      `<!-- site-verification:id -->`, makes no record;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
       the end of the text, as in `ghp_...` and `(ghp_...)`;
@@ -202,7 +213,7 @@ class Allowlist:
     `Keywords` and without its stop at the end of a credential value, the value side of every
     assignment outside a URL, and every value `Entropy` reports with its default settings and the
     stage's naming words. Under a name that names no secret for
-    `KeyValues`, four values are the exception: a URL value is judged part by part, as a URL
+    `KeyValues`, five values are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
     alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,
     40 or 64 digits that the text also shows where the stage marks it, provided the assignment
@@ -215,7 +226,13 @@ class Allowlist:
     and every other exclusion still cuts it, so a value a rule reports, such as the one after
     `key=`, stays unmarked. The id is freed also in the value of every other assignment that
     holds it, as in `Body: site-challenge=<id>`, behind a URL or a Markdown link that value opens
-    with too, unless that assignment's name names a secret. Any other bare hex id or uuid
+    with too, unless that assignment's name names a secret. The value of a public verification
+    record is the fifth: it is marked `verification record` and freed in its own assignment and in
+    every assignment whose value holds it, as the shown hex id is, and every other exclusion still
+    cuts it, so it stays unmarked after a naming word, where `Keywords` would read it but for its
+    stop at the end of a credential value, and where `Entropy` reports it, which happens only where
+    its name and value stand in separate tokens. A record value that is also a hex id is marked as
+    a record alone, and a record mark shows no assigned hex id. Any other bare hex id or uuid
     stays unmarked, because a secret has that shape too, and so does one that is only assigned,
     once or more. A command substitution assigned whole, as in
     `TOKEN=$(curl -s https://auth.example.com/token)`, is no value of its own under any name: what
@@ -233,7 +250,8 @@ class Allowlist:
         name: The stage name, `allowlist`.
         veto_only: Always `True`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
-        naming_words: The naming words whose values and identifier words are never marked.
+        naming_words: The naming words whose values and identifier words are never marked and whose
+            record endings name the public verification records it marks.
         token_shapes: The token shapes whose matches are never marked and whose prefixes are.
     """
 
@@ -275,13 +293,15 @@ class Allowlist:
     def detect(self, text: str, /) -> list[Span]:
         """Mark the harmless regions of a text.
 
-        The text is read once; when it assigns a bare hex id outside every HTML comment
-        (`_assigned_hex_ids`) and that reading marks the same id at another place, in a URL part,
-        as a hex id or inside the id of a comment marker (`_shown_hex_ids`), it is read once more
-        with those assigned ids marked too, each freed in every assignment whose value holds it
-        unless that assignment's name names a secret (`_assigned_value`). The ids that reading
-        marks show no other id, so no third
-        reading is needed.
+        The public verification records of the text (`verification_records`) are read first, and
+        their values are marked as `verification record` and freed in every assignment whose value
+        holds them unless that assignment's name names a secret (`_assigned_value`), in every
+        reading. The text is read once; when it assigns a bare hex id that is no record value
+        outside every HTML comment (`_assigned_hex_ids`) and that reading marks the same id at
+        another place, in a URL part, as a hex id or inside the id of a comment marker
+        (`_shown_hex_ids`), it is read once more with those assigned ids marked too, each freed the
+        same way. The ids that reading marks show no other id, and a record mark shows none, so no
+        third reading is needed.
 
         Args:
             text: The text to search.
@@ -291,57 +311,73 @@ class Allowlist:
         """
         view = TextView(text, self.placeholder)
         separators = _list_separators(view)
-        spans = self._spans(view, separators, frozenset())
-        candidates = self._assigned_hex_ids(view)
+        records = sorted(record.value for record in verification_records(view, self.naming_words))
+        spans = self._spans(view, separators, frozenset(), records)
+        candidates = self._assigned_hex_ids(view, records)
         if candidates:
             marker_ids = [value for _, value in self._comment_markers(text)]
             shown = _shown_hex_ids(text, candidates, spans, marker_ids)
             if shown:
-                spans = self._spans(view, separators, shown)
+                spans = self._spans(view, separators, shown, records)
         return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
 
-    def _spans(self, view: TextView, separators: list[Interval], shown: frozenset[Interval]) -> list[Span]:
-        """Return the marked regions of a text, with the assigned hex ids in `shown` marked as `hex id` too."""
-        excluded = self._excluded(view, shown)
+    def _spans(
+        self, view: TextView, separators: list[Interval], shown: frozenset[Interval], records: Sequence[Interval]
+    ) -> list[Span]:
+        """Return the marked regions of a text, with the assigned hex ids in `shown` marked as `hex id` too.
+
+        The record values in `records` (sorted) are marked as `verification record` and freed as the
+        shown hex ids are.
+        """
+        excluded = self._excluded(view, shown, records)
         spans = [
             Span(start, end, kind)
-            for region, kind in self._regions(view, separators, shown)
+            for region, kind in self._regions(view, separators, shown, records)
             for start, end in subtract(region, excluded)
         ]
         spans += (Span(start, end, URL_PART) for start, end in self._behind_password_placeholders(view))
         return spans
 
-    def _assigned_hex_ids(self, view: TextView) -> list[Interval]:
-        """Return the assigned values outside every HTML comment that are a bare hex id.
+    def _assigned_hex_ids(self, view: TextView, records: Sequence[Interval]) -> list[Interval]:
+        """Return the assigned values outside every HTML comment that are a bare hex id and no record value.
 
         The value is tested without the punctuation a sentence puts after it
         (`strip_trailing_marks`), and the interval returned is the hex id alone. The name plays no
         part here: under a name that names a secret, `_assigned_value` keeps the whole value
         unmarked whatever the text shows. An assignment whose value starts inside an HTML comment
-        (`_html_comments`) gives none. Such a value is hex digits followed by at most a sentence
+        (`html_comments`) gives none, and neither does the value of a public verification record in
+        `records`, which is marked as a record instead. Such a value is hex digits followed by at most a sentence
         mark and a closer, and none of them is the `<` that opens a comment, so a value that starts
         outside every comment lies wholly outside every comment.
         """
         text = view.text
-        comments = list(_html_comments(text))
+        comments = list(html_comments(text))
         comment_starts = [start for start, _ in comments]
+        taken = set(records)
         found: list[Interval] = []
         for assignment in assignments(view):
             start, end = assignment.value
             form_end = strip_trailing_marks(text, start, end)
-            if HEX_ID.fullmatch(text, start, form_end) is not None and not _inside_any(comments, comment_starts, start):
+            if (
+                HEX_ID.fullmatch(text, start, form_end) is not None
+                and (start, form_end) not in taken
+                and not inside_any(comments, comment_starts, start)
+            ):
                 found.append((start, form_end))
         return found
 
-    def _excluded(self, view: TextView, shown: frozenset[Interval] = frozenset()) -> list[Interval]:
+    def _excluded(
+        self, view: TextView, shown: frozenset[Interval] = frozenset(), records: Sequence[Interval] = ()
+    ) -> list[Interval]:
         """Return the characters of a text that are never marked, merged and sorted.
 
-        The assigned hex ids in `shown` are freed in every assignment whose value holds them, unless
-        that assignment's name names a secret (`_assigned_value`).
+        The assigned hex ids in `shown` and the record values in `records` are freed in every
+        assignment whose value holds them, unless that assignment's name names a secret
+        (`_assigned_value`).
         """
         urls = union([*((url.start, url.end) for url in view.urls), *_list_separators(view)])
         links = link_targets(view)
-        freed = sorted(shown)
+        freed = union([*shown, *records])
         return union(
             [
                 *((position.start, position.end) for position in credential_positions(view)),
@@ -400,11 +436,13 @@ class Allowlist:
         standing alone, its label and target marked or left as they are there, while what follows
         the link's `)` is never marked, a shown hex id apart; a value that is a prefixed digest,
         such as `sha256:...` or `app@sha256:...`, is no secret; any other value, a bare hex id or
-        uuid included, is never marked, because a secret has that shape too. A bare hex id in
-        `shown` (sorted, no two touching), one the text also shows where the stage marks it
-        (`_shown_hex_ids`), is freed in every such plain-named value that holds it: in the value it
-        is itself, in the value of an assignment it stands inside, as in `Body: site-challenge=id`,
-        and behind the URL or the link a value opens with. The digest and the hex id are tested
+        uuid included, is never marked, because a secret has that shape too. Each interval in
+        `shown` (sorted, no two overlapping) is freed in every such plain-named value that holds it:
+        in the value it is itself, in the value of an assignment it stands inside, as in
+        `Body: site-challenge=id`, and behind the URL or the link a value opens with. It is a bare
+        hex id the text also shows where the stage marks it (`_shown_hex_ids`), or the value of a
+        public verification record (`verification_records`), which no assignment whose name names
+        a secret holds. The digest and the hex id are tested
         without the punctuation a sentence puts after a value, one unbalanced closer and one
         sentence mark in either order before whitespace or the end of the text
         (`strip_trailing_marks`), as in `(set NAME=digest).`. A value that opens with a command
@@ -431,7 +469,11 @@ class Allowlist:
         return _subtract_all(parts, shown)
 
     def _regions(
-        self, view: TextView, separators: list[Interval], shown: frozenset[Interval] = frozenset()
+        self,
+        view: TextView,
+        separators: list[Interval],
+        shown: frozenset[Interval] = frozenset(),
+        records: Sequence[Interval] = (),
     ) -> Iterator[tuple[Interval, str]]:
         yield from ((placeholder, PLACEHOLDER) for placeholder in view.placeholders)
         for url in view.urls:
@@ -440,6 +482,7 @@ class Allowlist:
         yield from ((separator, URL_PART) for separator in separators)
         yield from ((target, LINK_TARGET) for target in _link_targets(view))
         yield from _whole_values(view)
+        yield from ((value, RECORD) for value in records)
         yield from ((marker, COMMENT_MARKER_KIND) for marker, _ in self._comment_markers(view.text))
         yield from ((value, HEX) for value in sorted(shown))
         yield from ((name, HEADER_NAME_KIND) for name in _header_names(view.text))
@@ -466,14 +509,14 @@ class Allowlist:
     def _comment_markers(self, text: str) -> Iterator[tuple[Interval, Interval]]:
         """Yield the markers of the marker comments of a text whose label names no secret for `KeyValues`.
 
-        A marker comment is an HTML comment (`_html_comments`) whose whole text is `_COMMENT_MARKER`.
+        A marker comment is an HTML comment (`html_comments`) whose whole text is `_COMMENT_MARKER`.
         The colon glued to the id makes the pair one token and no assignment, so the token is no hex id
         as a whole and no rule reads the id as an assigned value. Each marker is yielded with its id:
         the marker runs from the first letter of the label through the last digit of the id, the
         blanks, the `<!--` and the `-->` left out, and the exclusions then cut out of it whatever a
         rule stage reports. The markers come sorted, and no two touch.
         """
-        for start, end in _html_comments(text):
+        for start, end in html_comments(text):
             match = _COMMENT_MARKER.fullmatch(text, start, end)
             if match is not None and self._key_values.name_kind(match['label']) is None:
                 yield (match.start('label'), match.end('value')), match.span('value')
@@ -642,37 +685,6 @@ def _shown_hex_ids(
                 shown.update(place for place in places.get(text[position:stop], ()) if place != (position, stop))
             position = stop
     return frozenset(shown)
-
-
-def _html_comments(text: str) -> Iterator[Interval]:
-    """Yield the HTML comments of a text, each from its `<!--` through its `-->`.
-
-    A comment ends at the first `-->` that starts at or after the end of its `<!--`, so `<!-->` closes
-    nothing. Comments are read from left to right and never overlap: the next one is looked for after
-    the `-->` of the one before. A `<!--` that no `-->` follows opens no comment.
-    """
-    position = 0
-    while (start := text.find(_COMMENT_OPENER, position)) != -1:
-        closer = text.find(_COMMENT_CLOSER, start + len(_COMMENT_OPENER))
-        if closer == -1:
-            return
-        position = closer + len(_COMMENT_CLOSER)
-        yield start, position
-
-
-def _inside_any(intervals: Sequence[Interval], starts: Sequence[int], position: int) -> bool:
-    """Tell whether a character lies in one of the sorted, non-overlapping intervals.
-
-    Args:
-        intervals: The intervals, sorted by start.
-        starts: Their starts, in the same order.
-        position: The character tested.
-
-    Returns:
-        Whether one of the intervals holds the character.
-    """
-    index = bisect_right(starts, position) - 1
-    return index >= 0 and intervals[index][1] > position
 
 
 def _header_names(text: str) -> Iterator[Interval]:

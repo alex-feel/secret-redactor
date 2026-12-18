@@ -10,6 +10,8 @@
 # [identifiers] maps each kind to the words that make a setting name such as `DB_PASSWORD`,
 # `DB_PASS` or `apiKey` name a secret of that kind. `sshpass` is the variable `sshpass -e` reads.
 # The word `password` also names a password at the end of a longer component, as in `PGPASSWORD`.
+# [records] maps each ending of the name of a public verification record, the string a provider asks
+# to be published so it can check who controls a site or a domain, to the fewest characters of its value.
 
 [kinds]
 password = ['password', 'passwords', 'passwd', 'pwd', 'passphrase']
@@ -28,3 +30,8 @@ password = ['password', 'passwd', 'pwd', 'pass', 'sshpass']
 token = ['token']
 'api key' = ['apikey']
 secret = ['secret', 'auth', 'credential', 'credentials']
+
+[records]
+'site verification' = 15
+'domain verification' = 15
+'domain verify' = 15
