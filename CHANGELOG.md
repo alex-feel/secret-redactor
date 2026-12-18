@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.2.0](https://github.com/alex-feel/secret-redactor/compare/v0.1.5...v0.2.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* a redactor refuses a stage whose min_repeat_length is lower than its own, so Redactor(default_rules(), min_repeat_length=12) raises ConfigurationError; pass the same value to default_rules, default_steps or Keywords.
+
+### Features
+
+* leave a public verification record under a site or domain verification name as written ([#165](https://github.com/alex-feel/secret-redactor/issues/165)) ([2add3b1](https://github.com/alex-feel/secret-redactor/commit/2add3b12cf9b98b653276312018cc9233d4f8353))
+* stop a naming word inside a credential value from naming the value after it ([#164](https://github.com/alex-feel/secret-redactor/issues/164)) ([74902a6](https://github.com/alex-feel/secret-redactor/commit/74902a68266024337cb981ac3bcbe57cb539d095))
+
+
+### Bug Fixes
+
+* leave a count of small numbers beside a word that names a secret as written ([#168](https://github.com/alex-feel/secret-redactor/issues/168)) ([b8d252b](https://github.com/alex-feel/secret-redactor/commit/b8d252bab1cf02b085ae0feb2f848ea4d9377d97))
+* leave a hex id assigned to a plain name unmasked when the text shows it elsewhere ([#160](https://github.com/alex-feel/secret-redactor/issues/160)) ([01608c2](https://github.com/alex-feel/secret-redactor/commit/01608c2f0a0f72a929846066c293ecc253f25173))
+* leave a repository file path with one short lowercase part as written ([#166](https://github.com/alex-feel/secret-redactor/issues/166)) ([551f86e](https://github.com/alex-feel/secret-redactor/commit/551f86e397ec8f1f250ae083b192d0e125b57673))
+* leave a table border drawn with box-drawing characters as written ([#170](https://github.com/alex-feel/secret-redactor/issues/170)) ([0c7ce7f](https://github.com/alex-feel/secret-redactor/commit/0c7ce7f41bfbd2ec5af79ac58a1ad66bf1b74c58))
+* leave an assigned hex id the text shows elsewhere unmasked after a label too ([#163](https://github.com/alex-feel/secret-redactor/issues/163)) ([98d35e6](https://github.com/alex-feel/secret-redactor/commit/98d35e60b6c5f3d21af17ec29f27005657cdd4f3))
+* leave the label of a marker comment unmasked with its id ([#162](https://github.com/alex-feel/secret-redactor/issues/162)) ([6ad1229](https://github.com/alex-feel/secret-redactor/commit/6ad1229b48d7847956876a5e52178f3a883b0346))
+* run the steps again when a replacement removes the semicolon a skipped token rested on ([#169](https://github.com/alex-feel/secret-redactor/issues/169)) ([56e2a73](https://github.com/alex-feel/secret-redactor/commit/56e2a7374f848e3ff30ca874b3fbda59cbd6c25c))
+
 ## [0.1.5](https://github.com/alex-feel/secret-redactor/compare/v0.1.4...v0.1.5) (2026-12-17)
 
 
