@@ -183,7 +183,9 @@ class Redactor:
         `;` that the decision to skip a token rested on, a `;` whose parameter name could reach a word
         and its `=` behind a placeholder, the redactor runs its steps again on that run's output, and
         repeats while a run replaces such a `;`. The findings of every run are reported against
-        `text`, with one numbering, so a further call on the result finds no such `;` replaced.
+        `text`, with one numbering by each value's first occurrence there. The last run replaces no
+        such `;`, so the second-pass guarantee of the built-in rule stages covers this case; a model
+        stage reads context, so for a pipeline with one that guarantee is measured rather than built in.
 
         Args:
             text: The text to redact.
