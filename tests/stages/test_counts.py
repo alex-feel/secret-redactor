@@ -121,6 +121,23 @@ def test_two_counts_joined_by_a_joiner_are_none() -> None:
     assert found('share 3/40 → 5/40 now') == []
 
 
+@pytest.mark.parametrize(
+    ('text', 'count'),
+    [
+        ('a score of 12/40 now', '12/40'),
+        ('went from start → 12/40 now', '12/40'),
+        ('ratio 12/40 → done', '12/40'),
+        ('ratio 12/40 of them', '12/40'),
+    ],
+)
+def test_a_joiner_with_no_digit_beyond_it_makes_no_chain(text: str, count: str) -> None:
+    assert found(text) == [count]
+
+
+def test_a_chain_ends_at_its_line() -> None:
+    assert found('went 7 →\n12 → 57 now') == ['12 → 57']
+
+
 @pytest.mark.parametrize(('text', 'percentage'), [('went 30 → 60 → 90% now', '90%'), ('coverage 75 → 90% now', '90%')])
 def test_a_percentage_after_a_number_and_a_joiner_is_still_a_count(text: str, percentage: str) -> None:
     assert found(text) == [percentage]
