@@ -127,6 +127,11 @@ def test_a_word_outside_every_occurrence_reads_its_value() -> None:
     assert found(text) == [LETTERED, RANDOM]
 
 
+def test_a_naming_word_only_partly_inside_a_credential_value_reads_its_value() -> None:
+    text = f'Authorization: Bearer ab12-api key: {RANDOM}'
+    assert found(text) == [RANDOM]
+
+
 @pytest.mark.parametrize('copy', [f'x{OPS_TOKEN}', OPS_TOKEN.upper()], ids=['a letter before it', 'another letter case'])
 def test_an_occurrence_touched_or_in_another_case_bounds_nothing(copy: str) -> None:
     text = BEARER_THEN_FLAG.replace(f'--auth {OPS_TOKEN}', f'--auth {copy}')
