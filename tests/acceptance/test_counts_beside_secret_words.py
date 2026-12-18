@@ -97,8 +97,10 @@ def test_a_secret_written_as_a_count_comes_back_as_written() -> None:
     assert redacted_twice('PIN changed: 765 → 262', '765 → 262') == 'PIN changed: 765 → 262'
 
 
-def test_a_count_inside_a_passphrase_shows_between_two_placeholders() -> None:
-    assert redacted_twice('passphrase: blue 26/89 kettle', 'blue 26/89 kettle') == f'passphrase: {SECRET_1}26/89{SECRET_2}'
+@pytest.mark.parametrize('count', ['26/89', '53%'])
+def test_a_count_inside_a_passphrase_shows_between_two_placeholders(count: str) -> None:
+    text = f'passphrase: blue {count} kettle'
+    assert redacted_twice(text, f'blue {count} kettle') == f'passphrase: {SECRET_1}{count}{SECRET_2}'
 
 
 def test_a_count_after_an_opening_bracket_inside_one_token_shows_behind_the_placeholder() -> None:

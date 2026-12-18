@@ -219,6 +219,7 @@ def test_the_rule_module_patterns_are_seen_by_the_lint() -> None:
     assert _paths._OUTSIDE_POSIX_PATH.pattern in linted_patterns(_paths)
     assert _naming_values._PAIR_USER.pattern in linted_patterns(_naming_values)
     assert _setting_names._COMPONENT.pattern in linted_patterns(_setting_names)
+    assert {_counts._PAIR.pattern, _counts._PERCENTAGE.pattern} <= linted_patterns(_counts)
 
 
 def test_the_naming_word_matchers_pass_the_shape_lint() -> None:

@@ -154,7 +154,7 @@ def test_a_slash_opens_no_percentage() -> None:
 
 
 @pytest.mark.parametrize('space', [' ', '\t', NBSP, NNBSP])
-@pytest.mark.parametrize('openers', ['', '(', '"', '«', '“', '\u2018', '„', '[', '{', '<', '("'])
+@pytest.mark.parametrize('openers', ['', '(', '"', '«', '[', '("', '{(', '\u201c(', '\u2018"', '\u201e«', '<['])
 def test_a_digit_group_right_before_a_count_leaves_it_none(space: str, openers: str) -> None:
     assert found(f'door code 831{space}{openers}851 \u2013 5 tries') == []
 
