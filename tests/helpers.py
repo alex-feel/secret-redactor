@@ -11,6 +11,7 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Redaction
 from secret_redactor._types import Span
+from secret_redactor.stages._closed_tokens import skip_semicolons
 
 _TOKEN_STOP = re.compile(r'[\s`"\']')
 """A character that ends a token: whitespace, a backtick or a quote."""
@@ -30,12 +31,14 @@ def check_redaction(
     a value some stage found.
 
     A copy is judged on the text of the run that made it, and a further run within a call reads the
-    redactor's own output. So beside an occurrence, the characters a run may have read are the input
-    character on that side and, where another finding ends exactly at the occurrence's start or starts
-    exactly at its end, the adjoining end character of that finding's placeholder. A copy has, on each
-    side that has such a character, at least one that is no letter or digit; an occurrence that no
-    finding and no placeholder covers has, on some side, at least one that is a letter or digit. For an
-    occurrence no finding adjoins, both read as the input alone.
+    redactor's own output. A call made a further run exactly when a finding holds a `;` of the input
+    that `skip_semicolons` finds, since its first run then replaced one. In such a call, the characters
+    a run may have read beside an occurrence are the input character on that side and, where another
+    finding ends exactly at the occurrence's start or starts exactly at its end, the adjoining end
+    character of that finding's placeholder. A copy has, on each side that has such a character, at
+    least one that is no letter or digit; an occurrence that no finding and no placeholder covers has,
+    on some side, at least one that is a letter or digit. In a call of one run, and for an occurrence
+    no finding adjoins, both read as the input alone.
 
     Args:
         text: The input text.
@@ -72,8 +75,10 @@ def check_redaction(
     for kind, run in numbers.items():
         first = highest.get(kind, 0) + 1
         assert run == list(range(first, first + len(run)))
-    ending = {finding.end: finding.placeholder[-1] for finding in findings}
-    starting = {finding.start: finding.placeholder[0] for finding in findings}
+    semicolons = skip_semicolons(text, [(start, end) for start, end, _, _ in existing])
+    further = any(f.start <= offset < f.end for f in findings for offset in semicolons)
+    ending = {finding.end: finding.placeholder[-1] for finding in findings} if further else {}
+    starting = {finding.start: finding.placeholder[0] for finding in findings} if further else {}
 
     def before(at: int) -> list[str]:
         seen = [text[at - 1]] if at > 0 else []
