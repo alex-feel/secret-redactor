@@ -22,8 +22,8 @@ to be published so that it can check who controls a site or a domain, as in
 `example-site-verification=...`, is marked too, outside every HTML comment and with the same
 exclusions, and needs no second occurrence in the text. So is a count, two numbers of at most three
 digits joined as in `12 → 57` or `37 of 90`, or a percentage of at most three digits, standing as a
-word with no digit group right before or after it, under any assignment name, but for what a rule
-reports.
+word with no digit group right before or after it, and two numbers outside a chain of three numbers or
+more, under any assignment name, but for what a rule reports.
 """
 
 import re
@@ -217,6 +217,9 @@ class Allowlist:
       before whitespace past any closers and marks, or right before a placeholder
       (`_counts.counts`); a count is none when a digit group stands right before it on its line
       or right after it, as in `831 851/5` and `5 of 12 500`, and none inside a private key block;
+      two numbers joined are none in a chain of three numbers or more on their line, a digit and a
+      joiner right before them or a joiner and a digit right after them, as in `2 → 4 → 8` and
+      `3/40 → 5/40`, while a percentage keeps its own reading, so `30 → 60 → 90%` holds `90%`;
       a lone number is never a count, because a PIN or a one-time code is one;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
