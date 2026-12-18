@@ -1,5 +1,6 @@
 """The stage that finds the value people write after a naming word, such as `password` or `пароль`."""
 
+from secret_redactor._occurrences import DEFAULT_MIN_REPEAT_LENGTH
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
@@ -18,7 +19,16 @@ class Keywords:
     """Finds the value that follows a naming word on the same line.
 
     A naming word, such as `password`, `api key` or `пароль`, matches only as a whole word, without
-    regard to case, and never inside or right next to a placeholder. Within `max_gap` characters after
+    regard to case, and never inside or right next to a placeholder. A naming word inside a credential
+    value names nothing past the end of that value: inside the value of a credential position, such
+    as a header value as in `X-API-Key: my-secret` or a URL or connection-string password, a
+    stand-in included, and inside another occurrence in the same text of such a value where the
+    redactor replaces it as a copy once a rule reports the value alone: no stand-in, at least
+    `min_repeat_length` characters long, no letter or digit touching it, with another character
+    beside the word (`NamingValues`); where the value is replaced only as part of a longer finding,
+    the occurrence still stops the word and stays as written. So the
+    next backticked value in `` `X-API-Key: my-secret`, `Content-Type: application/json` `` is not
+    reported, and neither is a secret written right after such a value. Within `max_gap` characters after
     it, on the same line and before the next placeholder, the stage looks for a value in three forms:
     a quoted or backticked value; a value after `:`, `=`, `—` or ` - `, optionally quoted, which
     ends before a sentence tail when the line goes on after it, unless it is assigned with `=` or
@@ -62,6 +72,8 @@ class Keywords:
         naming_words: The naming words, pair words and connector words.
         max_gap: How far after a naming word a value may start.
         min_length: The shortest value reported.
+        min_repeat_length: The shortest other occurrence of a credential value that ends the search
+            after a naming word inside it.
     """
 
     name = 'keywords'
@@ -72,6 +84,7 @@ class Keywords:
         naming_words: NamingWords | None = None,
         max_gap: int = DEFAULT_MAX_GAP,
         min_length: int = DEFAULT_MIN_LENGTH,
+        min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -84,18 +97,27 @@ class Keywords:
             min_length: The shortest value reported. Eight characters keep out the ordinary words
                 and numbers that follow a naming word in prose, and match the shortest password most
                 password policies accept.
+            min_repeat_length: The shortest other occurrence of a credential value that ends the
+                search after a naming word inside it. It must equal the redactor's
+                `min_repeat_length`, so the stage stops exactly at the copies the redactor replaces and
+                a second pass reads what the first read; a redactor refuses a stage set lower than
+                itself.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
-            ConfigurationError: When `max_gap` is below 0 or `min_length` is below 1.
+            ConfigurationError: When `max_gap` is below 0, or `min_length` or `min_repeat_length` is
+                below 1.
         """
         if max_gap < 0:
             raise ConfigurationError('max_gap must be at least 0')
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')
+        if min_repeat_length < 1:
+            raise ConfigurationError('min_repeat_length must be at least 1')
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
         self.max_gap = max_gap
         self.min_length = min_length
+        self.min_repeat_length = min_repeat_length
         self.placeholder = placeholder
         self._values = NamingValues(self.naming_words, max_gap=max_gap, min_length=min_length)
 
@@ -112,7 +134,7 @@ class Keywords:
         closed = ClosedTokens(view)
         spans = {
             Span(value.start, value.end, value.kind)
-            for value in self._values.find(view)
+            for value in self._values.find(view, min_repeat_length=self.min_repeat_length)
             if closed.is_open(*value.word) and closed.is_open(value.start, value.end)
         }
         return sorted(spans, key=lambda span: (span.start, span.end, span.kind))

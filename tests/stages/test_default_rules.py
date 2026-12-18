@@ -17,6 +17,7 @@ from secret_redactor.stages import _anchors
 from secret_redactor.stages import _candidates
 from secret_redactor.stages import _closed_tokens
 from secret_redactor.stages import _connection
+from secret_redactor.stages import _credential_values
 from secret_redactor.stages import _default_rules
 from secret_redactor.stages import _harmless
 from secret_redactor.stages import _inert
@@ -48,6 +49,7 @@ STAGE_MODULES = (
     _candidates,
     _closed_tokens,
     _connection,
+    _credential_values,
     _default_rules,
     _harmless,
     _inert,

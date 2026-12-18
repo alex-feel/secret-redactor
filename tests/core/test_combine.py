@@ -21,7 +21,9 @@ from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.errors import StageError
+from secret_redactor.stages import Keywords
 from secret_redactor.stages._text import TextView
+from tests.helpers import CountingFakeStage
 from tests.helpers import FakeStage
 from tests.helpers import FormattedFakeStage
 
@@ -602,6 +604,35 @@ class TestConfiguration:
         form = PlaceholderFormat('<{kind} #{n}>')
 
         Pipeline([FormattedFakeStage('rule', form)], placeholder=form, min_repeat_length=4)
+
+    @pytest.mark.parametrize(
+        'build',
+        [
+            lambda: [Keywords()],
+            lambda: [widen(Keywords())],
+            lambda: [veto(FakeStage('m'), by=Keywords())],
+            lambda: [confirm(FakeStage('m'), by=Keywords())],
+        ],
+        ids=['alone', 'inside widen', 'by of a veto', 'by of a confirm'],
+    )
+    def test_a_stage_counting_shorter_copies_than_the_pipeline_is_rejected(self, build: Callable[[], Sequence[Step]]) -> None:
+        with pytest.raises(ConfigurationError, match=r"stage 'keywords'.*\b4\b.*\b5\b.*min_repeat_length"):
+            Pipeline(build(), placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=5)
+
+    @pytest.mark.parametrize(('stage_setting', 'setting'), [(5, 5), (6, 5), (4, 2)])
+    def test_a_stage_counting_copies_from_the_same_length_or_longer_is_accepted(
+        self, stage_setting: int, setting: int
+    ) -> None:
+        Pipeline([Keywords(min_repeat_length=stage_setting)], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=setting)
+
+    @pytest.mark.parametrize('setting', [1, 4, 12])
+    def test_a_stage_without_a_repeat_length_is_accepted_at_every_setting(self, setting: int) -> None:
+        Pipeline([FakeStage('s')], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=setting)
+
+    def test_the_repeat_length_of_any_stage_is_read_from_its_attribute(self) -> None:
+        with pytest.raises(ConfigurationError, match="stage 'other'"):
+            Pipeline([CountingFakeStage('other', 3)], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+        Pipeline([CountingFakeStage('other', 4)], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
 
     def test_combined_steps_describe_themselves(self) -> None:
         class Named:

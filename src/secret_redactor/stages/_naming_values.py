@@ -4,9 +4,10 @@
 or `пароль`, and after a pair word, such as `creds`, together with the word it anchored at. It
 applies no rule about placeholders beyond treating them as hard delimiters: a word inside a
 placeholder anchors nothing, the search for a value stops at the first placeholder, and a value
-never runs into one. `Keywords` then leaves out what touches a placeholder or stands in a token
-that a placeholder closes, while the allowlist keeps every value out of what it marks, so both read
-the same values.
+never runs into one. `Keywords` reads with the stop at the end of a credential value that holds the
+naming word and then leaves out what touches a placeholder or stands in a token that a placeholder
+closes, while the allowlist reads without that stop and keeps every value out of what it marks, so
+the allowlist keeps unmarked every value `Keywords` reads and more.
 """
 
 import re
@@ -16,6 +17,7 @@ from dataclasses import dataclass
 
 from secret_redactor._intervals import Interval
 from secret_redactor._types import Kind
+from secret_redactor.stages._credential_values import CredentialValues
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
@@ -184,12 +186,28 @@ class NamingValues:
 
     A naming word matches only as a whole word, without regard to case, and never inside a
     placeholder or a stand-in that hides its tokens (`TextView.hiding_stand_in`), which reads as
-    one inert value: `<your password here>` holds no naming word. Inside a command substitution a
-    naming word or a pair word is read as in any other text. Within `max_gap` characters after it, on the
-    same line and before the next placeholder, the search looks for a value in three forms: a quoted
-    or backticked value; a value after `:`, `=`, `—` or ` - `, optionally quoted, which ends before
-    a sentence tail when the line goes on after it, unless it is assigned with `=` or `:=`
-    (`named_value_ends`); and the unquoted
+    one inert value: `<your password here>` holds no naming word. When the search is asked to stop at
+    a credential value (`find` given a `min_repeat_length`), a naming word inside a credential value
+    names nothing past the end of that value: the search for its value ends there. A credential value
+    is the value of a credential position (`credential_positions`), whatever its length, whether a
+    rule reports it or it is a stand-in, as `secret` in `X-API-Key: my-secret` or `token` in
+    `Authorization: Bearer {{token}}`, where the position already names the value the word is part
+    of; and it is every other occurrence in the same text of the exact text of such a value that the
+    redactor replaces as a copy of that value with the given `min_repeat_length` once a rule reports
+    the value alone: no stand-in, at least that long, no letter or digit touching it, overlapping no
+    placeholder, as `secret` in `{"value": "ab12-secret-9x"}` after `X-API-Key: ab12-secret-9x`
+    (`CredentialValues`); it counts also where the value is replaced only as part of a longer
+    finding, which leaves the occurrence as written. Such an
+    occurrence counts only for a value that, read alone, holds a naming word beside another
+    character, and it holds a naming word only with another character beside the word, so after
+    `X-API-Key: passphrase` the word `passphrase` elsewhere in the text keeps its reading. Where
+    several credential values hold the word, the search ends at the one that ends last. So the next
+    backticked value in `` `X-API-Key: my-secret`, `Content-Type: application/json` `` is not
+    read. Inside a command substitution a naming word or a pair word is read as in any other text.
+    Within `max_gap` characters after it, on the same line and before the next placeholder, the
+    search looks for a value in three forms: a quoted or backticked value; a value after `:`, `=`,
+    `—` or ` - `, optionally quoted, which ends before a sentence tail when the line goes on after
+    it, unless it is assigned with `=` or `:=` (`named_value_ends`); and the unquoted
     token right after the naming word, or right after a connector word that follows it, with one
     trailing sentence mark or unbalanced closer stripped before whitespace or the end of the text,
     unless the token without it is shorter than `min_length`: then the character stays, so a value
@@ -239,21 +257,30 @@ class NamingValues:
         self._pairs = _words_matcher(naming_words.pairs)
         self._connectors = _words_matcher(naming_words.connectors)
 
-    def find(self, view: TextView) -> list[NamingValue]:
+    def find(self, view: TextView, *, min_repeat_length: int | None = None) -> list[NamingValue]:
         """Read the values after the naming words and pair words of a scanned text.
 
         Args:
             view: The scanned text.
+            min_repeat_length: The shortest other occurrence of a credential value that counts; when
+                given, the search after a naming word inside a credential value ends at the end of
+                that value. Without it, no credential value stops the search.
 
         Returns:
             One value per word it was read after, in the order of the words, naming words first.
         """
         text = view.text
         values: list[NamingValue] = []
+        credentials: CredentialValues | None = None
         for match in self._naming.finditer(text) if self._naming else ():
             if view.overlaps_placeholder(*match.span()) or view.hiding_stand_in(match.start()) is not None:
                 continue
-            slot = self._value_slot(view, match.end())
+            bound = None
+            if min_repeat_length is not None:
+                if credentials is None:
+                    credentials = CredentialValues(view, match.re, min_repeat_length=min_repeat_length)
+                bound = credentials.bound(*match.span())
+            slot = self._value_slot(view, match.end(), bound)
             if slot is not None:
                 values.append(NamingValue(*slot, self._naming_kinds[(match.lastindex or 1) - 1], match.span()))
         for match in self._pairs.finditer(text) if self._pairs else ():
@@ -271,8 +298,10 @@ class NamingValues:
         index = bisect_left(view.placeholders, (position, position))
         return min(end, view.placeholders[index][0]) if index < len(view.placeholders) else end
 
-    def _value_slot(self, view: TextView, position: int) -> Interval | None:
+    def _value_slot(self, view: TextView, position: int, bound: int | None) -> Interval | None:
         limit = self._window_end(view, position)
+        if bound is not None:
+            limit = min(limit, bound)
         direct = self._direct_value(view, position, limit)
         return direct if direct is not None else self._delimited_value(view, position, limit)
 

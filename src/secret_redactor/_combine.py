@@ -17,7 +17,6 @@ import re
 from abc import ABC
 from abc import abstractmethod
 from bisect import bisect_right
-from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Mapping
 from collections.abc import Sequence
@@ -29,6 +28,7 @@ from secret_redactor._intervals import Interval
 from secret_redactor._intervals import intersect
 from secret_redactor._intervals import subtract
 from secret_redactor._intervals import union
+from secret_redactor._occurrences import free_occurrences
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._stage import Stage
 from secret_redactor._types import KIND_GRAMMAR
@@ -381,54 +381,6 @@ class _Occupied:
         self._taken[start:end] = b'\x01' * (end - start)
 
 
-def _glued(text: str, start: int, end: int) -> bool:
-    """Tell whether a letter or digit touches either side of an interval.
-
-    Returns:
-        Whether the character before `start` or the character at `end` is a letter or a digit.
-    """
-    return (start > 0 and text[start - 1].isalnum()) or (end < len(text) and text[end].isalnum())
-
-
-def _free_occurrences(text: str, values: Iterable[str]) -> dict[str, list[int]]:
-    """Find where each value occurs in a text with no letter or digit touching it.
-
-    One pass reads the positions that no letter or digit precedes (`[^\\W_]` is exactly what
-    `str.isalnum` accepts) and that start with the first character of some value. At each such
-    position the `width` characters it starts, `width` being the length of the shortest value, select
-    the lengths of the values that begin with them, and one lookup per such length decides which
-    value occurs there. The work therefore grows with the text, with the occurrences and with the
-    number of different lengths among the values that share their first `width` characters, not
-    with the number of values. Tokens of one issuer that vary in length, such as JSON Web Tokens,
-    share a long head, so they make this search a few times slower than values of one length.
-
-    Args:
-        text: The text to search.
-        values: Distinct non-empty values.
-
-    Returns:
-        For each value, the starts of its occurrences that no letter or digit touches, in ascending
-        order; occurrences may overlap.
-    """
-    found: dict[str, list[int]] = {value: [] for value in values}
-    if not found:
-        return found
-    width = min(map(len, found))
-    sizes: dict[str, set[int]] = {}
-    for value in found:
-        sizes.setdefault(value[:width], set()).add(len(value))
-    lengths = {head: sorted(each) for head, each in sizes.items()}
-    firsts = ''.join(sorted({value[0] for value in found}))
-    for match in re.finditer(f'(?<![^\\W_])(?=[{re.escape(firsts)}])', text):
-        at = match.start()
-        for size in lengths.get(text[at : at + width], ()):
-            end = at + size
-            starts = found.get(text[at:end])
-            if starts is not None and not _glued(text, at, end):
-                starts.append(at)
-    return found
-
-
 def _precedence(found: _Found) -> tuple[bool, int, int, int, int, str]:
     """Order findings by how strongly they decide a kind.
 
@@ -464,8 +416,9 @@ class Pipeline:
         Raises:
             ConfigurationError: When the list is empty, a step is neither a stage nor a combined step, a
                 `by=` is not a stage, two different stages share a name, one stage both finds and vetoes,
-                a veto-only stage finds, a stage recognizes another placeholder form, or
-                `min_repeat_length` is below 1. A stage is what the run-time check of the `Stage`
+                a veto-only stage finds, a stage recognizes another placeholder form, a stage's
+                `min_repeat_length` attribute is lower than the pipeline's, or `min_repeat_length` is
+                below 1. A stage is what the run-time check of the `Stage`
                 protocol accepts, so a stage class passed without parentheses is built into the pipeline
                 and its first call raises `StageError`.
         """
@@ -504,6 +457,12 @@ class Pipeline:
             raise ConfigurationError(f'two different stages share the name {item.name!r}')
         if getattr(item, 'placeholder', self._placeholder) != self._placeholder:
             raise ConfigurationError(f'the stage {item.name!r} recognizes a placeholder form other than the redactor uses')
+        counted = getattr(item, 'min_repeat_length', None)
+        if isinstance(counted, int) and counted < self._min_repeat_length:
+            raise ConfigurationError(
+                f'the stage {item.name!r} counts copies from {counted} characters and the redactor from '
+                f"{self._min_repeat_length}; give the stage the redactor's min_repeat_length"
+            )
         return item
 
     def combine(self, text: str) -> Combination:
@@ -575,7 +534,7 @@ class Pipeline:
         if not values:
             return []
         occupied = _Occupied(len(text), [*protected, *((region.start, region.end) for region in regions)])
-        occurrences = _free_occurrences(text, values)
+        occurrences = free_occurrences(text, values)
         copies: list[Region] = []
         for value, first in sorted(values.items(), key=lambda item: (-len(item[0]), item[1].start)):
             for at in occurrences[value]:

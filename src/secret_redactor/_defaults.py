@@ -3,6 +3,7 @@
 from secret_redactor._combine import Step
 from secret_redactor._combine import veto
 from secret_redactor._combine import widen
+from secret_redactor._occurrences import DEFAULT_MIN_REPEAT_LENGTH
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._stage import Stage
@@ -18,6 +19,7 @@ def default_steps(
     *,
     placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     naming_words: NamingWords | None = None,
+    min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
 ) -> list[Step]:
     """Build the default steps around a model stage.
 
@@ -34,11 +36,13 @@ def default_steps(
         naming_words: The naming words given to the `Allowlist` and to the rule stages of
             `default_rules()` that read them, used as given; the built-in English and Russian words
             when omitted.
+        min_repeat_length: The repeat length handed to `default_rules()` for its `Keywords` stage; it
+            must be the redactor's `min_repeat_length`, and a redactor refuses a lower one.
 
     Returns:
         A new list of steps with new rule and allowlist stages.
     """
     return [
         veto(widen(model), by=Allowlist(naming_words=naming_words, placeholder=placeholder)),
-        *default_rules(placeholder=placeholder, naming_words=naming_words),
+        *default_rules(placeholder=placeholder, naming_words=naming_words, min_repeat_length=min_repeat_length),
     ]

@@ -4,18 +4,20 @@ A model reads context, and now and then it flags what only looks like a secret: 
 digest, the host and path of a link. The allowlist marks such shapes, and `veto(model, by=Allowlist())`
 removes their characters from the model's findings. It never marks a character a rule with its
 default settings could report: the credential positions, the token-shape matches, the values read
-after a naming word and the value side of every assignment are cut out of every region it marks,
-computed by the same recognizers and the same value end the rule stages use, also in a token that a
-placeholder borders, where the rules report nothing, and so is every value the entropy rule reports
-with its default settings. Under a name that names no secret, a URL value is judged part by part,
+after a naming word, read without the stop of `Keywords` at the end of a credential value, and the
+value side of every assignment are cut out of every region it marks, computed by the same
+recognizers and the same value end the rule stages use, also in a token that a placeholder borders,
+where the rules report nothing, and so is every value the entropy rule reports with its default
+settings. Under a name that names no secret, a URL value is judged part by part,
 a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
 digest is marked, because no rule reports any of them. So is the whole marker a tool leaves in an
 HTML comment that holds nothing else, `<!-- label:id -->`, its label, its colon and a hex id of 32
 or 64 digits glued to the colon, as a `comment marker`, unless the label names a secret. A bare hex
 id assigned to a name that names no secret outside an HTML comment is marked too when the same text
 also shows it where the stage marks it, in a URL, standing alone or as the id of such a marker,
-because the reader gets it there anyway; it stays unmarked wherever a rule could report it and
-inside a value whose name names a secret.
+because the reader gets it there anyway; it stays unmarked wherever a rule could report it, where
+`Keywords` would read it but for its stop at the end of a credential value, and inside a value
+whose name names a secret.
 """
 
 import re
@@ -197,8 +199,9 @@ class Allowlist:
     passwords, credential-named query and fragment values, connection-string passwords, `curl -u`
     passwords, `/bot<id>:<token>` path segments and credential header values), every token-shape
     match, the values read after a naming word or a pair word with the default reach and length of
-    `Keywords`, the value side of every assignment outside a URL, and every value `Entropy` reports
-    with its default settings and the stage's naming words. Under a name that names no secret for
+    `Keywords` and without its stop at the end of a credential value, the value side of every
+    assignment outside a URL, and every value `Entropy` reports with its default settings and the
+    stage's naming words. Under a name that names no secret for
     `KeyValues`, four values are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
     alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,

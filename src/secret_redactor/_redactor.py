@@ -13,6 +13,7 @@ from secret_redactor._combine import Combination
 from secret_redactor._combine import Pipeline
 from secret_redactor._combine import Step
 from secret_redactor._defaults import default_steps
+from secret_redactor._occurrences import DEFAULT_MIN_REPEAT_LENGTH
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._stage import SupportsClose
@@ -64,19 +65,22 @@ class Redactor:
         steps: Sequence[Step],
         *,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
-        min_repeat_length: int = 4,
+        min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
     ) -> None:
         """Build a redactor.
 
         Building raises `ConfigurationError` when the steps are empty or malformed, two different
         stages share a name, one stage both finds and vetoes, a veto-only stage finds, a stage
-        recognizes another placeholder form, or `min_repeat_length` is below 1.
+        recognizes another placeholder form, a stage's `min_repeat_length` attribute is lower than
+        the redactor's, or `min_repeat_length` is below 1.
 
         Args:
             steps: The pipeline: stages, and steps built with `veto`, `confirm` and `widen`, whose
                 findings are united.
             placeholder: The form of the placeholders the redactor writes and protects.
             min_repeat_length: The shortest found value whose other free occurrences are replaced too.
+                A `Keywords` stage among the steps takes the same value, as
+                `default_rules(min_repeat_length=...)` gives it.
         """
         self._pipeline = Pipeline(steps, placeholder=placeholder, min_repeat_length=min_repeat_length)
         self._placeholder = placeholder

@@ -172,6 +172,24 @@ class FormattedFakeStage(FakeStage):
         self.placeholder = placeholder
 
 
+class CountingFakeStage(FakeStage):
+    """A fake stage that declares the shortest copy of a found value it counts, as the built-in `Keywords` does.
+
+    Attributes:
+        min_repeat_length: The shortest copy the stage counts.
+    """
+
+    def __init__(self, name: str, min_repeat_length: int) -> None:
+        """Configure the stage.
+
+        Args:
+            name: The stage name.
+            min_repeat_length: The shortest copy the stage counts.
+        """
+        super().__init__(name)
+        self.min_repeat_length = min_repeat_length
+
+
 def tails_behind_placeholders(placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER) -> FakeStage:
     """Make a model stand-in that flags the run of token characters behind every placeholder.
 

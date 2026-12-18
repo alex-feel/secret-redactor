@@ -1,0 +1,49 @@
+"""Tests of the search for the occurrences of values that no letter or digit touches."""
+
+import pytest
+
+from secret_redactor._occurrences import DEFAULT_MIN_REPEAT_LENGTH
+from secret_redactor._occurrences import free_occurrences
+from secret_redactor._occurrences import glued
+
+
+def test_the_occurrences_of_several_values_come_from_one_call() -> None:
+    text = 'abc-1 then xyz-22, abc-1; and xyz-22.'
+    assert free_occurrences(text, ['abc-1', 'xyz-22']) == {'abc-1': [0, 19], 'xyz-22': [11, 30]}
+
+
+def test_occurrences_may_overlap() -> None:
+    assert free_occurrences('a-a-a-a', ['a-a']) == {'a-a': [0, 2, 4]}
+
+
+@pytest.mark.parametrize('text', ['xab-1 ok', 'ab-1x ok', 'жab-1 ok', 'ab-1ж ok', '7ab-1 ok', 'ab-17 ok'])
+def test_a_letter_or_digit_of_any_alphabet_touching_leaves_the_occurrence_out(text: str) -> None:
+    assert free_occurrences(text, ['ab-1']) == {'ab-1': []}
+
+
+@pytest.mark.parametrize('text', ['ab-1', '_ab-1_', '-ab-1.', 'ab-1\n'])
+def test_the_start_and_end_of_the_text_and_marks_touch_nothing(text: str) -> None:
+    assert free_occurrences(text, ['ab-1']) == {'ab-1': [text.index('ab-1')]}
+
+
+def test_no_values_find_nothing() -> None:
+    assert free_occurrences('anything', []) == {}
+
+
+@pytest.mark.parametrize(
+    ('text', 'start', 'end', 'expected'),
+    [
+        ('ab-1', 0, 4, False),
+        ('xab-1', 1, 5, True),
+        ('ab-1x', 0, 4, True),
+        ('жab-1', 1, 5, True),
+        ('_ab-1_', 1, 5, False),
+        (' ab-1 ', 1, 5, False),
+    ],
+)
+def test_glued_tells_whether_a_letter_or_digit_touches(text: str, start: int, end: int, expected: bool) -> None:
+    assert glued(text, start, end) is expected
+
+
+def test_the_default_repeat_length_is_four() -> None:
+    assert DEFAULT_MIN_REPEAT_LENGTH == 4
