@@ -20,7 +20,10 @@ because the reader gets it there anyway; it stays unmarked wherever a rule could
 whose name names a secret. The value of a public verification record, the string a provider issues
 to be published so that it can check who controls a site or a domain, as in
 `example-site-verification=...`, is marked too, outside every HTML comment and with the same
-exclusions, and needs no second occurrence in the text.
+exclusions, and needs no second occurrence in the text. So is a count, two numbers of at most three
+digits joined as in `12 → 57` or `37 of 90`, or a percentage of at most three digits, standing as a
+word with no digit group right before or after it, under any assignment name, but for what a rule
+reports.
 """
 
 import re
@@ -37,6 +40,8 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.stages._candidates import link_targets
+from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._counts import counts as read_counts
 from secret_redactor.stages._harmless import BOT_COMMAND
 from secret_redactor.stages._harmless import DIGEST
 from secret_redactor.stages._harmless import HEADER_NAME
@@ -64,6 +69,7 @@ from secret_redactor.stages._urls import starts_url
 from secret_redactor.stages._urls import write_as_passwords
 from secret_redactor.stages.entropy import Entropy
 from secret_redactor.stages.key_values import KeyValues
+from secret_redactor.stages.private_keys import PrivateKeys
 from secret_redactor.stages.token_shapes import TokenShape
 from secret_redactor.stages.token_shapes import TokenShapes
 from secret_redactor.stages.token_shapes import builtin_token_shapes
@@ -81,6 +87,7 @@ COMMENT_MARKER_KIND = 'comment marker'
 HEADER_NAME_KIND = 'header name'
 PROVIDER_PREFIX = 'provider prefix'
 RECORD = 'verification record'
+COUNT_KIND = 'count'
 PLACEHOLDER = 'placeholder'
 
 _WHOLE_VALUES = (
@@ -202,6 +209,15 @@ class Allowlist:
       name starts inside the value of an assignment whose name names a secret, holds none; a
       marker comment holds no assignment, so a label that is a record name, as in
       `<!-- site-verification:id -->`, makes no record;
+    - `count`: two numbers of one to three ASCII digits joined by an arrow (`→`, `->`, `=>`), a
+      slash or an en dash, with any blanks or tabs around it, or by `of`, `out of` or `из` between
+      blanks or tabs, as in `12 → 57` and `37 of 90`, or a percentage of one to three ASCII digits
+      with at most one blank or tab before its `%`, as in `53%`, standing as a word: it starts the
+      text or follows whitespace, `(`, `[`, `«`, `"` or `'`, and ends at the end of the text,
+      before whitespace past any closers and marks, or right before a placeholder
+      (`_counts.counts`); a count is none when a digit group stands right before it on its line
+      or right after it, as in `831 851/5` and `5 of 12 500`, and none inside a private key block;
+      a lone number is never a count, because a PIN or a one-time code is one;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
       the end of the text, as in `ghp_...` and `(ghp_...)`;
@@ -233,14 +249,19 @@ class Allowlist:
     cuts it, so it stays unmarked after a naming word, where `Keywords` would read it but for its
     stop at the end of a credential value, and where `Entropy` reports it, which happens only where
     its name and value stand in separate tokens. A record value that is also a hex id or a uuid is
-    marked as a record alone, in every form, and a record mark shows no assigned hex id. Any other bare hex id or uuid
+    marked as a record alone, in every form, and a record mark shows no assigned hex id. A count
+    is freed in the value of every assignment that holds it, under any name: under a name that names
+    a secret, less every character `KeyValues` reports in the text, and not at all where a
+    placeholder keeps `KeyValues` from reading the assignment, as in
+    `DB_PASSWORD: 52/714[redacted secret 1]`. Any other bare hex id or uuid
     stays unmarked, because a secret has that shape too, and so does one that is only assigned,
     once or more. A command substitution assigned whole, as in
     `TOKEN=$(curl -s https://auth.example.com/token)`, is no value of its own under any name: what
     stands inside it is judged part by part, so the host and path of such a URL are marked. The
     first four exclusions come from the same recognizers and the same value end the rule stages
     use, and they hold in a token that a placeholder borders too, where the rule stages report
-    nothing; the last is what `Entropy` itself reports. So no
+    nothing, an assignment value apart from what the exceptions above free in it; the last is what
+    `Entropy` itself reports. So no
     part of a value the rule stages report with their default settings is ever marked. A `Keywords`
     or `Entropy` step set to report more than its defaults keeps its own findings, because a veto
     cuts only the step it wraps.
@@ -283,6 +304,7 @@ class Allowlist:
         self._naming_values = NamingValues(self.naming_words, max_gap=DEFAULT_MAX_GAP, min_length=DEFAULT_MIN_LENGTH)
         self._key_values = KeyValues(naming_words=self.naming_words, placeholder=placeholder)
         self._entropy = Entropy(naming_words=self.naming_words, placeholder=placeholder)
+        self._private_keys = PrivateKeys(placeholder=placeholder)
         sensitive = {prefix for shape in self.token_shapes if not _ignores_case(shape) for prefix in shape.prefixes}
         insensitive = {prefix for shape in self.token_shapes if _ignores_case(shape) for prefix in shape.prefixes}
         self._prefixes = tuple(
@@ -302,7 +324,8 @@ class Allowlist:
         another place, in a URL part, as a hex id or inside the id of a comment marker
         (`_shown_hex_ids`), it is read once more with those assigned ids marked too, each freed the
         same way. The ids that reading marks show no other id, and a record mark shows none, so no
-        third reading is needed.
+        third reading is needed. The counts of the text (`_counts.counts`) are read once too, and
+        marked as `count` and freed in every assignment whose value holds them in both readings.
 
         Args:
             text: The text to search.
@@ -313,27 +336,34 @@ class Allowlist:
         view = TextView(text, self.placeholder)
         separators = _list_separators(view)
         records = sorted(record.value for record in verification_records(view, self.naming_words))
-        spans = self._spans(view, separators, frozenset(), records)
+        counts = read_counts(view, self._private_keys)
+        spans = self._spans(view, separators, frozenset(), records, counts)
         candidates = self._assigned_hex_ids(view, records)
         if candidates:
             marker_ids = [value for _, value in self._comment_markers(text)]
             shown = _shown_hex_ids(text, candidates, spans, marker_ids)
             if shown:
-                spans = self._spans(view, separators, shown, records)
+                spans = self._spans(view, separators, shown, records, counts)
         return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
 
     def _spans(
-        self, view: TextView, separators: list[Interval], shown: frozenset[Interval], records: Sequence[Interval]
+        self,
+        view: TextView,
+        separators: list[Interval],
+        shown: frozenset[Interval],
+        records: Sequence[Interval],
+        counts: Sequence[Interval],
     ) -> list[Span]:
         """Return the marked regions of a text, with the assigned hex ids in `shown` marked as `hex id` too.
 
         The record values in `records` (sorted) are marked as `verification record` and freed as the
-        shown hex ids are.
+        shown hex ids are. The counts in `counts` (`_counts.counts`) are marked as `count` and freed
+        in every assigned value that holds them (`_assigned_value`).
         """
-        excluded = self._excluded(view, shown, records)
+        excluded = self._excluded(view, shown, records, counts)
         spans = [
             Span(start, end, kind)
-            for region, kind in self._regions(view, separators, shown, records)
+            for region, kind in self._regions(view, separators, shown, records, counts)
             for start, end in subtract(region, excluded)
         ]
         spans += (Span(start, end, URL_PART) for start, end in self._behind_password_placeholders(view))
@@ -344,7 +374,7 @@ class Allowlist:
 
         The value is tested without the punctuation a sentence puts after it
         (`strip_trailing_marks`), and the interval returned is the hex id alone. The name plays no
-        part here: under a name that names a secret, `_assigned_value` keeps the whole value
+        part here: under a name that names a secret, `_assigned_value` keeps a hex id in the value
         unmarked whatever the text shows. An assignment whose value starts inside an HTML comment
         (`html_comments`) gives none, and neither does the value of a public verification record in
         `records`, which is marked as a record instead. Such a value is hex digits followed by at most a sentence
@@ -368,24 +398,37 @@ class Allowlist:
         return found
 
     def _excluded(
-        self, view: TextView, shown: frozenset[Interval] = frozenset(), records: Sequence[Interval] = ()
+        self,
+        view: TextView,
+        shown: frozenset[Interval] = frozenset(),
+        records: Sequence[Interval] = (),
+        counts: Sequence[Interval] = (),
     ) -> list[Interval]:
         """Return the characters of a text that are never marked, merged and sorted.
 
         The assigned hex ids in `shown` and the record values in `records` are freed in every
         assignment whose value holds them, unless that assignment's name names a secret
-        (`_assigned_value`).
+        (`_assigned_value`). The counts in `counts` are freed in every assignment whose value holds
+        them, under a name that names a secret less every character `KeyValues` reports in the text.
         """
         urls = union([*((url.start, url.end) for url in view.urls), *_list_separators(view)])
         links = link_targets(view)
         freed = union([*shown, *records])
+        plain_counts: list[Interval] = []
+        secret_counts: list[Interval] = []
+        closed = None
+        if counts:
+            plain_counts = union(counts)
+            reported = union([(span.start, span.end) for span in self._key_values.detect(view.text)])
+            secret_counts = _subtract_all(plain_counts, reported)
+            closed = ClosedTokens(view)
         return union(
             [
                 *((position.start, position.end) for position in credential_positions(view)),
                 *(
                     part
                     for assignment in assignments(view)
-                    for part in self._assigned_value(view, assignment, urls, links, freed)
+                    for part in self._assigned_value(view, assignment, urls, links, freed, plain_counts, secret_counts, closed)
                 ),
                 *((span.start, span.end) for span in self._token_shape_stage.matches(view.text)),
                 *((value.start, value.end) for value in self._naming_values.find(view)),
@@ -427,15 +470,22 @@ class Allowlist:
         urls: list[Interval],
         links: dict[int, int],
         shown: Sequence[Interval],
+        counts: Sequence[Interval] = (),
+        secret_counts: Sequence[Interval] = (),
+        closed: ClosedTokens | None = None,
     ) -> list[Interval]:
         """Return the parts of an assigned value that are never marked.
 
-        Under a name that names a secret for `KeyValues`, that is the whole value. Under any other
+        Under a name that names a secret for `KeyValues`, that is the whole value less the counts in
+        `secret_counts`, the counts of the text less every character `KeyValues` reports in it; the
+        whole value stays when `closed`, the closed tokens of the text, holds the value or the
+        token the name starts in (`ClosedTokens.reportable`), because a placeholder there keeps
+        `KeyValues` from reading the assignment at all. Under any other
         name, a value that is a URL, or a list of URLs, is left to the URL reading, which marks its
         harmless parts and never its credential positions; a value that opens with a Markdown link
         (`_opening_link_end`, over the link syntax `links` holds) is judged as the same link
         standing alone, its label and target marked or left as they are there, while what follows
-        the link's `)` is never marked, a shown hex id apart; a value that is a prefixed digest,
+        the link's `)` is never marked, a shown hex id and a count apart; a value that is a prefixed digest,
         such as `sha256:...` or `app@sha256:...`, is no secret; any other value, a bare hex id or
         uuid included, is never marked, because a secret has that shape too. Each interval in
         `shown` (sorted, no two overlapping) is freed in every such plain-named value that holds it:
@@ -443,7 +493,8 @@ class Allowlist:
         `Body: site-challenge=id`, and behind the URL or the link a value opens with. It is a bare
         hex id the text also shows where the stage marks it (`_shown_hex_ids`), or the value of a
         public verification record (`verification_records`), which no assignment whose name names
-        a secret holds. The digest and the hex id are tested
+        a secret holds. Each count in `counts` (merged, sorted) is freed the same way in every
+        plain-named value that holds it. The digest and the hex id are tested
         without the punctuation a sentence puts after a value, one unbalanced closer and one
         sentence mark in either order before whitespace or the end of the text
         (`strip_trailing_marks`), as in `(set NAME=digest).`. A value that opens with a command
@@ -456,7 +507,13 @@ class Allowlist:
         if view.stand_in_end(start) is not None and view.hiding_stand_in(start) is None:
             return []
         if self._key_values.name_kind(text[assignment.name[0] : assignment.name[1]]) is not None:
-            return [(start, end)]
+            if (
+                closed is None
+                or not any(low < end and start < high for low, high in secret_counts)
+                or not closed.reportable(start, end, [assignment.name[0]])
+            ):
+                return [(start, end)]
+            return subtract((start, end), secret_counts)
         if starts_url(text, start, end):
             parts = subtract((start, end), urls)
         elif (link_end := _opening_link_end(text, start, end, links)) is not None:
@@ -467,7 +524,7 @@ class Allowlist:
                 parts = subtract((start, end), [(start, form_end)])
             else:
                 parts = [(start, end)]
-        return _subtract_all(parts, shown)
+        return _subtract_all(parts, union([*shown, *counts]) if counts else shown)
 
     def _regions(
         self,
@@ -475,6 +532,7 @@ class Allowlist:
         separators: list[Interval],
         shown: frozenset[Interval] = frozenset(),
         records: Sequence[Interval] = (),
+        counts: Sequence[Interval] = (),
     ) -> Iterator[tuple[Interval, str]]:
         yield from ((placeholder, PLACEHOLDER) for placeholder in view.placeholders)
         for url in view.urls:
@@ -486,6 +544,7 @@ class Allowlist:
         yield from (whole for whole in _whole_values(view) if whole[0] not in taken)
         yield from ((value, RECORD) for value in records)
         yield from ((marker, COMMENT_MARKER_KIND) for marker, _ in self._comment_markers(view.text))
+        yield from ((count, COUNT_KIND) for count in counts)
         yield from ((value, HEX) for value in sorted(shown))
         yield from ((name, HEADER_NAME_KIND) for name in _header_names(view.text))
         for pattern in self._prefixes:
