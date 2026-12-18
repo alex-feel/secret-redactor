@@ -4,6 +4,7 @@ import random
 from collections.abc import Sequence
 
 import pytest
+from hypothesis import example
 from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
@@ -20,6 +21,7 @@ from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import TokenShape
+from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import default_rules
 from tests.helpers import FakeStage
 from tests.stages.allowlist_marks import hex_value
@@ -472,6 +474,7 @@ RULES = default_rules()
 
 @settings(max_examples=300, deadline=None)
 @given(seed=st.integers(0, 2**32))
+@example(seed=84224)
 def test_no_rule_reports_what_the_allowlist_marks_in_an_assigned_hex_id(seed: int) -> None:
     text, name, start, value = assigned_lines(seed)
     reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
@@ -479,11 +482,12 @@ def test_no_rule_reports_what_the_allowlist_marks_in_an_assigned_hex_id(seed: in
 
     assert marked_here.isdisjoint(reported), text
     if name in PLAIN_NAMES:
-        assert set(range(start, start + len(value))) <= marked_here, text
+        assert set(range(start, start + len(value))) - reported <= marked_here, text
 
 
 @settings(max_examples=300, deadline=None)
 @given(seed=st.integers(0, 2**32))
+@example(seed=84224)
 def test_no_rule_reports_what_the_allowlist_marks_in_an_assigned_hex_id_inside_another_value(seed: int) -> None:
     text, name, start, value, form, label = drawn_lines(seed, (*PLAIN_LABELS, *CLOSING_LABELS, *SECRET_LABELS))
     reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
@@ -491,7 +495,33 @@ def test_no_rule_reports_what_the_allowlist_marks_in_an_assigned_hex_id_inside_a
 
     assert marked_here.isdisjoint(reported), text
     if name in PLAIN_NAMES and (label in PLAIN_LABELS or (label in CLOSING_LABELS and form != '{n}={v}.')):
-        assert set(range(start, start + len(value))) <= marked_here, text
+        assert set(range(start, start + len(value))) - reported <= marked_here, text
+
+
+TOKEN_PREFIX = 'EA' + 'AA'
+TOKEN_SHAPED_ID = TOKEN_PREFIX + hex_value(56, 60).upper()
+
+
+class TestAnIdThatOpensWithATokenPrefix:
+    def test_in_capitals_a_rule_reports_it_and_the_allowlist_marks_none_of_it(self) -> None:
+        text = f'{challenge_url(TOKEN_SHAPED_ID)}\nsite-challenge={TOKEN_SHAPED_ID}'
+        copies = [text.index(TOKEN_SHAPED_ID), assigned_at(text, 'site-challenge=', TOKEN_SHAPED_ID)]
+        reported = [(span.start, span.end) for span in TokenShapes().detect(text)]
+
+        assert copies[0] != copies[1]
+        for start in copies:
+            assert (start, start + len(TOKEN_SHAPED_ID)) in reported
+            assert unmarked_at(text, start, len(TOKEN_SHAPED_ID))
+
+    def test_in_lowercase_no_rule_reports_it_and_the_allowlist_marks_it_whole(self) -> None:
+        value = TOKEN_SHAPED_ID.lower()
+        text = f'{challenge_url(value)}\nsite-challenge={value}'
+        assigned = assigned_at(text, 'site-challenge=', value)
+        reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
+
+        for start in (text.index(value), assigned):
+            assert reported.isdisjoint(range(start, start + len(value)))
+        assert marks_at(text, assigned, len(value)) == [(value, 'hex id')]
 
 
 def vetoed(text: str, start: int, end: int) -> tuple[str, list[tuple[int, str]]]:
