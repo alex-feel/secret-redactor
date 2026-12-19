@@ -84,18 +84,19 @@ class TokenShapes:
             text: The text to search.
 
         Returns:
-            One span per match of each shape that lies in no token a placeholder borders, in no
-            particular order; matches of different shapes may overlap.
+            One span per match of each shape that lies in no token a placeholder borders and does
+            not stand in for a token, in no particular order; matches of different shapes may overlap.
         """
         matches = self.matches(text)
         closed = ClosedTokens.of(text, self.placeholder)
         return [span for span in matches if closed.is_open(span.start, span.end)]
 
     def matches(self, text: str, /) -> list[Span]:
-        """Find every match of every shape, also in a token that a placeholder borders.
+        """Find the matches of every shape that stand in for no token, also in a token that a placeholder borders.
 
-        A stage that judges what is harmless needs every match, while `detect` leaves out the
-        matches in a token that a placeholder borders, as every rule stage does.
+        A stage that judges what is harmless needs these matches, also in a token that a placeholder
+        borders, while `detect` leaves those out, as every rule stage does. A match that stands in
+        for a token is left out here as in `detect`.
 
         Args:
             text: The text to search.
