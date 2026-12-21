@@ -26,7 +26,10 @@ word with no digit group right before or after it, and two numbers outside a cha
 more, under any assignment name, but for what a rule reports. A run of box-drawing characters, as in
 the border of a table drawn in a terminal, is marked too, wherever no letter or digit touches it,
 whitespace or an end of the text stands on at least one side of it and no exclusion cuts it, outside
-every private key block and outside the parts of a URL the stage never marks.
+every private key block and outside the parts of a URL the stage never marks. A dummy value of one
+letter or digit repeated sixteen times or more, alone or after up to three short labels, or a uuid
+of one repeated hexadecimal digit, is marked `filler` under any name, because no rule reports it,
+outside the credential positions and every private key block.
 """
 
 import re
@@ -46,6 +49,7 @@ from secret_redactor._types import Span
 from secret_redactor.stages._candidates import link_targets
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._counts import counts as read_counts
+from secret_redactor.stages._fillers import filler_values
 from secret_redactor.stages._harmless import BOT_COMMAND
 from secret_redactor.stages._harmless import BOX_DRAWING
 from secret_redactor.stages._harmless import DIGEST
@@ -55,6 +59,7 @@ from secret_redactor.stages._harmless import PACKAGE_FILE
 from secret_redactor.stages._harmless import UUID
 from secret_redactor.stages._html_comments import html_comments
 from secret_redactor.stages._html_comments import inside_any
+from secret_redactor.stages._inert import is_filler
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
@@ -94,6 +99,7 @@ BOX_DRAWING_KIND = 'box drawing'
 PROVIDER_PREFIX = 'provider prefix'
 RECORD = 'verification record'
 COUNT_KIND = 'count'
+FILLER_KIND = 'filler'
 PLACEHOLDER = 'placeholder'
 
 _WHOLE_VALUES = (
@@ -241,6 +247,19 @@ class Allowlist:
       key block is not marked, and neither is one inside a part of a URL that is never marked, its
       password, a user that is no name, a connection parameter value or a credential-named
       parameter value; a marked run inside a model finding splits it into the pieces around it;
+    - `filler`: a value of one letter or digit repeated sixteen times or more, alone or after up to
+      three short labels, or a uuid of one repeated hexadecimal digit, as the inert values define
+      it (`is_filler`), when it is the whole value of an assignment, under any name, or a token of
+      its own or a piece of one, tested without the punctuation a sentence puts after it and with
+      the `<` or `{` it opens with (`_fillers.filler_values`); no rule reports it there, so a model
+      finding on it is cut; it is freed from the value side of its own assignment, whatever the
+      name, and every other exclusion still cuts it, so it stays unmarked in a credential position
+      and where a rule reads it together with a closer glued to it; it stays unmarked too inside a
+      private key block, in angle brackets or braces, glued to the colon after a naming word, as an
+      unquoted assigned value with a sentence mark or a closer glued to it, and where its
+      assignment stands inside the value of another assignment; a run of 32, 40 or 64 hex digits
+      or a uuid with the extent of a `hex id` or `uuid` region keeps that kind alone, and so does
+      the value of a verification record;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
       the end of the text, as in `ghp_...` and `(ghp_...)`;
@@ -249,7 +268,8 @@ class Allowlist:
     Every marked region is cut down by the exclusions: the credential positions (URL userinfo
     passwords, credential-named query and fragment values, connection-string passwords, `curl -u`
     passwords, `/bot<id>:<token>` path segments and credential header values), every token-shape
-    match, the values read after a naming word or a pair word with the default reach and length of
+    match the token-shape stage keeps (`TokenShapes.matches`), which leaves out a match that stands
+    in for a token, the values read after a naming word or a pair word with the default reach and length of
     `Keywords` and without its stop at the end of a credential value, the value side of every
     assignment outside a URL, and every value `Entropy` reports with its default settings and the
     stage's naming words. Under a name that names no secret for
@@ -276,8 +296,10 @@ class Allowlist:
     is freed in the value of every assignment that holds it, under any name: under a name that names
     a secret, less every character `KeyValues` reports in the text, and not at all where a
     placeholder keeps `KeyValues` from reading the assignment, as in
-    `DB_PASSWORD: 52/714[redacted secret 1]`. Any other bare hex id or uuid
-    stays unmarked, because a secret has that shape too, and so does one that is only assigned,
+    `DB_PASSWORD: 52/714[redacted secret 1]`. A filler value is freed from the value side of its own
+    assignment under any name, a name that names a secret included, and stays unmarked where that
+    assignment stands inside the value of another one. Any other bare hex id or uuid that is no
+    filler stays unmarked, because a secret has that shape too, and so does one that is only assigned,
     once or more. A command substitution assigned whole, as in
     `TOKEN=$(curl -s https://auth.example.com/token)`, is no value of its own under any name: what
     stands inside it is judged part by part, so the host and path of such a URL are marked. The
@@ -348,7 +370,8 @@ class Allowlist:
         (`_shown_hex_ids`), it is read once more with those assigned ids marked too, each freed the
         same way. The ids that reading marks show no other id, and a record mark shows none, so no
         third reading is needed. The counts of the text (`_counts.counts`) are read once too, and
-        marked as `count` and freed in every assignment whose value holds them in both readings.
+        marked as `count` and freed in every assignment whose value holds them in both readings, and
+        so are the filler values of the text (`_fillers.filler_values`), marked as `filler`.
 
         Args:
             text: The text to search.
@@ -360,13 +383,14 @@ class Allowlist:
         separators = _list_separators(view)
         records = sorted(record.value for record in verification_records(view, self.naming_words))
         counts = read_counts(view, self._private_keys)
-        spans = self._spans(view, separators, frozenset(), records, counts)
+        fillers = filler_values(view, self._private_keys)
+        spans = self._spans(view, separators, frozenset(), records, counts, fillers)
         candidates = self._assigned_hex_ids(view, records)
         if candidates:
             marker_ids = [value for _, value in self._comment_markers(text)]
             shown = _shown_hex_ids(text, candidates, spans, marker_ids)
             if shown:
-                spans = self._spans(view, separators, shown, records, counts)
+                spans = self._spans(view, separators, shown, records, counts, fillers)
         return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
 
     def _spans(
@@ -376,17 +400,19 @@ class Allowlist:
         shown: frozenset[Interval],
         records: Sequence[Interval],
         counts: Sequence[Interval],
+        fillers: Sequence[Interval],
     ) -> list[Span]:
         """Return the marked regions of a text, with the assigned hex ids in `shown` marked as `hex id` too.
 
         The record values in `records` (sorted) are marked as `verification record` and freed as the
         shown hex ids are. The counts in `counts` (`_counts.counts`) are marked as `count` and freed
-        in every assigned value that holds them (`_assigned_value`).
+        in every assigned value that holds them (`_assigned_value`). The filler values in `fillers`
+        (`_fillers.filler_values`) are marked as `filler`.
         """
         excluded = self._excluded(view, shown, records, counts)
         spans = [
             Span(start, end, kind)
-            for region, kind in self._regions(view, separators, shown, records, counts)
+            for region, kind in self._regions(view, separators, shown, records, counts, fillers)
             for start, end in subtract(region, excluded)
         ]
         spans += (Span(start, end, URL_PART) for start, end in self._behind_password_placeholders(view))
@@ -397,8 +423,8 @@ class Allowlist:
 
         The value is tested without the punctuation a sentence puts after it
         (`strip_trailing_marks`), and the interval returned is the hex id alone. The name plays no
-        part here: under a name that names a secret, `_assigned_value` keeps a hex id in the value
-        unmarked whatever the text shows. An assignment whose value starts inside an HTML comment
+        part here: under a name that names a secret, `_assigned_value` keeps a hex id that is no
+        filler in the value unmarked whatever the text shows. An assignment whose value starts inside an HTML comment
         (`html_comments`) gives none, and neither does the value of a public verification record in
         `records`, which is marked as a record instead. Such a value is hex digits followed by at most a sentence
         mark and a closer, and none of them is the `<` that opens a comment, so a value that starts
@@ -499,7 +525,8 @@ class Allowlist:
     ) -> list[Interval]:
         """Return the parts of an assigned value that are never marked.
 
-        Under a name that names a secret for `KeyValues`, that is the whole value less the counts in
+        A value that is filler as a whole (`is_filler`) has no such part, under any name. Otherwise,
+        under a name that names a secret for `KeyValues`, that is the whole value less the counts in
         `secret_counts`, the counts of the text less every character `KeyValues` reports in it; the
         whole value stays when `closed`, the closed tokens of the text, holds the value or the
         token the name starts in (`ClosedTokens.reportable`), because a placeholder there keeps
@@ -510,7 +537,7 @@ class Allowlist:
         standing alone, its label and target marked or left as they are there, while what follows
         the link's `)` is never marked, a shown hex id and a count apart; a value that is a prefixed digest,
         such as `sha256:...` or `app@sha256:...`, is no secret; any other value, a bare hex id or
-        uuid included, is never marked, because a secret has that shape too. Each interval in
+        uuid that is no filler included, is never marked, because a secret has that shape too. Each interval in
         `shown` (sorted, no two overlapping) is freed in every such plain-named value that holds it:
         in the value it is itself, in the value of an assignment it stands inside, as in
         `Body: site-challenge=id`, and behind the URL or the link a value opens with. It is a bare
@@ -528,6 +555,8 @@ class Allowlist:
         text = view.text
         start, end = assignment.value
         if view.stand_in_end(start) is not None and view.hiding_stand_in(start) is None:
+            return []
+        if is_filler(text, start, end):
             return []
         if self._key_values.name_kind(text[assignment.name[0] : assignment.name[1]]) is not None:
             if (
@@ -556,6 +585,7 @@ class Allowlist:
         shown: frozenset[Interval] = frozenset(),
         records: Sequence[Interval] = (),
         counts: Sequence[Interval] = (),
+        fillers: Sequence[Interval] = (),
     ) -> Iterator[tuple[Interval, str]]:
         yield from ((placeholder, PLACEHOLDER) for placeholder in view.placeholders)
         for url in view.urls:
@@ -564,13 +594,17 @@ class Allowlist:
         yield from ((separator, URL_PART) for separator in separators)
         yield from ((target, LINK_TARGET) for target in _link_targets(view))
         taken = set(records)
-        yield from (whole for whole in _whole_values(view) if whole[0] not in taken)
+        wholes = [whole for whole in _whole_values(view) if whole[0] not in taken]
+        yield from wholes
         yield from ((value, RECORD) for value in records)
         yield from ((marker, COMMENT_MARKER_KIND) for marker, _ in self._comment_markers(view.text))
         yield from ((count, COUNT_KIND) for count in counts)
         yield from ((value, HEX) for value in sorted(shown))
         yield from ((name, HEADER_NAME_KIND) for name in _header_names(view.text))
         yield from ((run, BOX_DRAWING_KIND) for run in self._box_drawing_runs(view))
+        if fillers:
+            marked_as_id = {*taken, *shown, *(value for value, kind in wholes if kind in {HEX, UUID_KIND})}
+            yield from ((filler, FILLER_KIND) for filler in fillers if filler not in marked_as_id)
         for pattern in self._prefixes:
             yield from ((match.span(), PROVIDER_PREFIX) for match in pattern.finditer(view.text))
 
