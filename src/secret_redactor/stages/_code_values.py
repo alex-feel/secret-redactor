@@ -71,7 +71,7 @@ def is_query_clause(text: str, start: int, end: int) -> bool:
     close it, is an SQL or boolean keyword in capitals (`AND`, `NOT`, `WHERE`, `IS`, `NULL`, ...),
     a comparison or boolean operator written apart (`=`, `<>`, `>=`, `&&`, ...), a call (a name
     glued to `(`, with every character up to the next blank), a name of ASCII letters, digits, `_`
-    and `.` that does not open with a digit, a number such as `-1.5`, or a literal in single quotes
+    and `.` that opens with a letter or `_`, a number such as `-1.5`, or a literal in single quotes
     without blanks; at least one part is a keyword, an operator or a call. So `partition = 3`,
     `AND NOT enabled`, `expires_at < now()` and `status = 'active'` are query clauses, while a
     passphrase of plain words and numbers, such as `Blue Moon 5255 Rising`, a value holding any
