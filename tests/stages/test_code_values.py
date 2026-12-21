@@ -235,3 +235,6 @@ def test_each_function_reads_only_the_given_range() -> None:
     assert not is_query_clause(text, 0, 1)
     assert is_code_call('ab()cd', 0, 4)
     assert not is_code_call('ab()cd', 4, 6)
+    assert not is_code_call('review2024 get()', 0, 10)
+    assert not is_code_call('review2024 x::y', 0, 10)
+    assert not is_code_call('build_ref(1)', 0, 9)
