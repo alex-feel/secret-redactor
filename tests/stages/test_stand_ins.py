@@ -231,7 +231,7 @@ def test_the_data_names_the_forms_that_may_span_tokens_by_whether_their_inside_i
     data = tomllib.loads((files('secret_redactor') / 'data' / 'inert_values.toml').read_text(encoding='utf-8'))
     spaced = [*data['spaced_patterns'], *data['substitution_patterns']]
 
-    assert set(data) == {'words', 'patterns', 'spaced_patterns', 'substitution_patterns'}
+    assert set(data) == {'words', 'patterns', 'filler_patterns', 'spaced_patterns', 'substitution_patterns'}
     assert len(data['spaced_patterns']) == 3
     assert data['substitution_patterns'] == ['\\$\\(([^()\\n]*)\\)']
     assert all(isinstance(pattern, str) for pattern in spaced)
