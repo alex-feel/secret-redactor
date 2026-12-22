@@ -114,10 +114,19 @@ PACKAGE_FILE = re.compile(
 )
 """A wheel file name (`name-version(-build)-python-abi-platform.whl`) or a source archive name."""
 
-STACK_FRAME = re.compile(
+_FRAME_HEAD = (
     r'(?:[\w$.-]+/(?:[\w$.-]+(?:@[\w.+-]+)?)?/|[\w$.-]+(?:@[\w.+-]+)?/)?'
-    r'(?![\w$.]*\.\.)[\w$][\w$.]*\.(?:<init>|<clinit>|[\w$]+)'
-    r'\([\w$-]+\.[A-Za-z]+:[0-9]+\)'
+    r'(?![\w$.]*\.\.)[\w$][\w$.]*\.(?:<init>|<clinit>|[\w$-]*[\w$])'
+)
+
+STACK_FRAME = re.compile(
+    _FRAME_HEAD
+    + r'\((?:'
+    + r'[\w$-]+(?:\.[\w$-]+)?\.[A-Za-z]+:[0-9]+'
+    + r'|[\w$.-]+@[\w.+-]+/[\w$-]+\.[A-Za-z]+:[0-9]+'
+    + r'|SourceFile:[0-9]+'
+    + r'|r8-map-id-[0-9a-f]+:[0-9]+'
+    + r')\)'
 )
 """A stack frame as the JVM prints it with a source line, as in `org.example.queue.Sender.runOnce(Sender.java:243)`.
 
@@ -125,9 +134,19 @@ An optional prefix names a class loader, a module or both and ends in `/`: `modu
 `module@version/`, `loader/module/` or `loader/module@version/`, or `loader//` for the unnamed
 module of a named class loader. Then come the class name, its package parts joined by single dots
 (`$` allowed), a dot, the method name or `<init>` or `<clinit>`, and the file and the line number in
-parentheses. Names may hold letters of any alphabet, as Java names do. A frame without a line
-number, as in `(Sender.java)`, `(Unknown Source)` or `(Native Method)`, is not this shape.
+parentheses. Names may hold letters of any alphabet, as Java names do. The method name may hold `-`
+anywhere but at its end, as Kotlin writes `send-Q7xK2mP`. The file name may hold one more dot before
+its extension, as in `(Scopes.common.kt:28)`. The file may follow a module, `@`, a version and `/`,
+as in `(java.base@17.0.2/Thread.java:833)`, with one dot in its name. In place of a file the
+parentheses may hold one of the names a code shrinker writes, `SourceFile` or `r8-map-id-` and
+lowercase hexadecimal digits, as in `(SourceFile:12)` and `(r8-map-id-3fa9:3)`. Every form carries a
+source line: a frame without a line number, as in `(Sender.java)`, `(SourceFile)`, `(Unknown Source)`
+or `(Native Method)`, is not this shape.
 """
+
+_ESCAPED_LINE_ENDINGS = (r'\n\tat', r'\r\n\tat', r'\n', r'\r\n')
+"""The JSON-escaped line break, alone or with the escaped indent and `at` of the next frame, that a
+JSON string glues to a frame: `\\n`, `\\r\\n`, `\\n\\tat` or `\\r\\n\\tat`."""
 
 BOT_COMMAND = re.compile(r'/[A-Za-z0-9_]{1,32}@[A-Za-z][A-Za-z0-9_]{1,28}(?i:bot)', re.ASCII)
 """A chat command addressed to a bot, as in `/stop@ExampleHelperBot`.
@@ -144,7 +163,8 @@ _SHAPES = (DIGEST, UUID, PACKAGE_FILE, STACK_FRAME)
 
 
 def is_harmless(text: str, start: int, end: int) -> bool:
-    """Tell whether a value is a digest, a uuid, a package file name or a stack frame with a source line as a whole.
+    """Tell whether a value is a digest, a uuid, a package file name or a stack frame with a source line,
+    alone or before a JSON-escaped line break, as a whole.
 
     Args:
         text: The text holding the value.
@@ -152,6 +172,10 @@ def is_harmless(text: str, start: int, end: int) -> bool:
         end: The offset just past the value.
 
     Returns:
-        Whether one of the harmless shapes matches the whole value.
+        Whether one of the harmless shapes matches the whole value, or the stack frame matches it up to
+        such a line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`).
     """
-    return any(shape.fullmatch(text, start, end) is not None for shape in _SHAPES)
+    if any(shape.fullmatch(text, start, end) is not None for shape in _SHAPES):
+        return True
+    frame = STACK_FRAME.match(text, start, end)
+    return frame is not None and text[frame.end() : end] in _ESCAPED_LINE_ENDINGS
