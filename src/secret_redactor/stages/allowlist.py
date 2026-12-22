@@ -34,7 +34,8 @@ letter or digit repeated sixteen times or more, alone or after up to three short
 of one repeated hexadecimal digit, is marked `filler` under any name, because no rule reports it,
 outside the credential positions and every private key block. The port of a key-value connection
 string beside a documented parameter, the host list that opens a Redis connection string and the
-`jdbc:` prefix of a JDBC URL are marked too, because no rule reports them. The name of the
+`jdbc:` prefix of a JDBC URL are marked too, because no rule reports them, except inside the value
+of an assignment whose name names a secret. The name of the
 `key="NAME" value="VALUE"` attribute pair of an XML element is marked `setting name` when it names a
 secret, whatever its value, because no rule reports a name made of words, and it stays unmarked
 wherever an exclusion cuts it, as a name the keyword rule reads after `key=` does.
@@ -622,9 +623,10 @@ class Allowlist:
         `shown` (sorted, no two overlapping) is freed in every such plain-named value that holds it:
         in the value it is itself, in the value of an assignment it stands inside, as in
         `Body: site-challenge=id`, and behind the URL or the link a value opens with. It is a bare
-        hex id the text also shows where the stage marks it (`_shown_hex_ids`), or the value of a
-        public verification record (`verification_records`), which no assignment whose name names
-        a secret holds. Each count in `counts` (merged, sorted) is freed the same way in every
+        hex id the text also shows where the stage marks it (`_shown_hex_ids`), the value of a
+        public verification record (`verification_records`), a port value or an endpoint list
+        (`_connection_parts`), or a setting name a reading hands over (`_setting_names`); a value
+        whose name names a secret frees none of them. Each count in `counts` (merged, sorted) is freed the same way in every
         plain-named value that holds it. The digest and the hex id are tested
         without the punctuation a sentence puts after a value, one unbalanced closer and one
         sentence mark in either order before whitespace or the end of the text
