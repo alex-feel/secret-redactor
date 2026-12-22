@@ -24,6 +24,8 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor.stages import _connection
 from secret_redactor.stages._anchors import in_cut_token
+from secret_redactor.stages._code_values import is_code_call
+from secret_redactor.stages._code_values import is_query_clause
 from secret_redactor.stages._inert import find_stand_ins
 from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._key_blocks import find_blocks
@@ -680,10 +682,13 @@ class TextView:
         placeholder, is a CLI flag (`-` or `--`, then letters joined by `-`, with an optional
         `=value`), is a path (`is_path`: a POSIX path that starts with `/`, `./`, `../` or `~/`, or a
         Windows drive path), is an HTTP method word in capitals, one space and such a path, as in
-        `POST /api/v1/items`, is a URL, or is made only of letters joined by `-`, `_` or `.`. The
-        flag and path clauses test the whole value, never its first character alone, because a
-        generated password may start with `-` or `/`. Every clause reads only the given range and
-        stops at the first character that settles it.
+        `POST /api/v1/items`, is a query clause (`is_query_clause`), as `partition = 3 AND NOT enabled`,
+        is a code call (`is_code_call`), as `get_token()` or the piece `uuid_in(md5(random()::text` a
+        value end cuts, is a URL, or is made only of letters joined by `-`, `_` or `.`. The flag and
+        path clauses test the whole value, never its first character alone, because a generated
+        password may start with `-` or `/`. Every clause reads only the given range, and every
+        clause but the query clause and the code call, which read the range once, stops at the
+        first character that settles it.
 
         Args:
             start: The offset of the value's first character.
@@ -723,6 +728,8 @@ class TextView:
             or _FLAG.match(text, start, end) is not None
             or is_path(text, start, end)
             or _is_method_and_path(text, start, end)
+            or is_query_clause(text, start, end)
+            or is_code_call(text, start, end)
             or starts_url(text, start, end)
             or is_word(text, start, end)
         )

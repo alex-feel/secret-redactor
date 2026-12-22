@@ -21,6 +21,8 @@ from secret_redactor.stages._text import TextView
 from tests.stages import russian
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
+from tests.stages.code_values import TOK
+from tests.stages.code_values import WORD
 
 RNG = random.Random(31)
 VALUE = synth.make_password(RNG, 14, alphabet=synth.ALNUM + '!#$%&*+-=@^_~')
@@ -629,6 +631,49 @@ def test_the_stage_recognizes_its_own_placeholder_form() -> None:
 )
 def test_a_naming_word_that_names_a_connection_string_parameter_gives_its_value_alone(text: str, value: str) -> None:
     assert found(text) == [(value, Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'the owner of the token, `partition = 3 AND NOT enabled` (WS).',
+        'token: `partition = 3 AND NOT enabled`',
+        'Check the token. `partition = 3 AND NOT enabled` is the filter.',
+        'see the token). `revoked_at IS NULL` holds.',
+        'token `partition = 3 AND NOT enabled`',
+        'api_key = os.environ.get("API_KEY")',
+        'password = encrypt("' + WORD + '")',
+        'token gen_random_uuid()',
+        'creds admin:get_token()',
+    ],
+)
+def test_a_query_clause_or_a_code_call_is_no_value(text: str) -> None:
+    assert found(text) == []
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('password: `Blue Moon 5255 Rising`', 'Blue Moon 5255 Rising'),
+        ('token `status = "active"`', 'status = "active"'),
+        ('password = check("' + WORD + '")', WORD),
+        ('creds admin:' + WORD, WORD),
+    ],
+)
+def test_a_value_that_is_neither_a_query_clause_nor_a_code_call_is_still_reported(text: str, value: str) -> None:
+    assert [found_value for found_value, _ in found(text)] == [value]
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('the token get_token() returns "' + TOK + '"', TOK),
+        ('token created_at::timestamptz', ':timestamptz'),
+        ('the token now()::timestamptz is set', ':timestamptz'),
+    ],
+)
+def test_a_code_call_right_after_a_naming_word_is_no_candidate_and_the_search_goes_on(text: str, value: str) -> None:
+    assert [found_value for found_value, _ in found(text)] == [value]
 
 
 @settings(max_examples=200, deadline=None)

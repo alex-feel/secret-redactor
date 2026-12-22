@@ -15,6 +15,10 @@ from secret_redactor.stages._text import shannon_entropy
 from secret_redactor.stages._text import split_assignment
 from secret_redactor.stages._text import split_markdown
 from secret_redactor.stages._text import trailing_mark_end
+from tests.stages.code_values import CODE_CALLS
+from tests.stages.code_values import NO_CODE_CALLS
+from tests.stages.code_values import NO_QUERY_CLAUSES
+from tests.stages.code_values import QUERY_CLAUSES
 
 ADMINISTRATOR_RU = '\u0430\u0434\u043c\u0438\u043d\u0438\u0441\u0442\u0440\u0430\u0442\u043e\u0440\u0430'
 """The Russian word for 'of the administrator', written with escapes so the source holds only ASCII."""
@@ -366,6 +370,22 @@ def test_an_http_method_one_space_and_a_path_fail(method: str, path: str) -> Non
     view = TextView(value)
 
     assert not view.is_value_shaped(0, len(value), min_length=1)
+
+
+@pytest.mark.parametrize('value', QUERY_CLAUSES + CODE_CALLS)
+def test_a_query_clause_or_a_code_call_fails(value: str) -> None:
+    view = TextView(value)
+
+    assert not view.is_value_shaped(0, len(value), min_length=1)
+    assert not view.has_value_shape(0, len(value), min_length=1)
+
+
+@pytest.mark.parametrize('value', NO_QUERY_CLAUSES + NO_CODE_CALLS)
+def test_a_value_that_is_neither_a_query_clause_nor_a_code_call_keeps_its_shape(value: str) -> None:
+    view = TextView(value)
+
+    assert view.is_value_shaped(0, len(value), min_length=1)
+    assert view.has_value_shape(0, len(value), min_length=1)
 
 
 @pytest.mark.parametrize(
