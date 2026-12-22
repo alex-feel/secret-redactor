@@ -123,7 +123,6 @@ def test_a_naming_word_inside_a_freed_query_clause_reads_its_own_value(text: str
         ('password = ' + 'Summer' + '(2024)', 'password = [redacted password 1]'),
         ('api_token = ENV.fetch("API_TOKEN")', 'api_token = [redacted token 1]"API_TOKEN")'),
         ("password = $_POST['pwfield']", "password = [redacted password 1]'pwfield']"),
-        ('const apiToken = process.env.API_TOKEN;', 'const apiToken = [redacted token 1]'),
         ('token = -make_token()', 'token = [redacted token 1]'),
         ('token = make_token();;', 'token = [redacted token 1]'),
         ('token `SELECT * FROM tokens`', 'token `[redacted token 1]`'),

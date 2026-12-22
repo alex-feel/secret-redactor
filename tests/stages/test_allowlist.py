@@ -418,6 +418,31 @@ class TestProviderPrefixes:
 
         assert marked('acme_... and ghp_...', Allowlist(token_shapes=[shape])) == [('acme_...', 'provider prefix')]
 
+    @pytest.mark.parametrize(
+        'text',
+        [
+            'API tokens start with `acme_live_`, so search the logs for that prefix.',
+            'API tokens start with "acme_live_" here',
+            'API tokens start with acme_live_ here',
+        ],
+    )
+    def test_a_long_prefix_after_a_naming_word_is_a_name_and_is_marked(self, text: str) -> None:
+        shape = TokenShape(id='acme', pattern=r'acme_live_[a-z0-9]{20}', kind='api key', prefixes=('acme_live_',))
+
+        assert marked(text, Allowlist(token_shapes=[shape])) == [('acme_live_', 'provider prefix')]
+
+
+@pytest.mark.parametrize('text', ['SECRET_KEY = settings.SECRET_KEY,', 'token: process.env.TOKEN;'])
+def test_a_name_before_a_code_mark_under_a_secret_name_gets_no_mark(text: str) -> None:
+    assert marked(text) == []
+
+
+def test_a_url_user_that_is_an_underscored_name_stays_unmarked() -> None:
+    assert marked('clone https://_deploy_@db.example.com/app first') == [
+        ('https://', 'url part'),
+        ('@db.example.com/app', 'url part'),
+    ]
+
 
 def test_placeholders_are_marked_in_the_configured_form() -> None:
     assert marked('was [redacted token 1] here') == [('[redacted token 1]', 'placeholder')]
@@ -456,6 +481,32 @@ def test_a_count_inside_a_query_clause_after_a_naming_word_is_marked_and_cut_out
 
     assert marked(text) == [('37 of 90', 'count')]
     assert vetoed_backticked_value(text) == 'token: `[redacted token 1]37 of 90[redacted token 2]`'
+
+
+def test_a_count_inside_a_start_tag_after_a_naming_word_is_marked_and_cut_out_of_a_model_finding() -> None:
+    text = '| Token | <span title="used 37 of 90 today">x</span> |'
+    model = FakeStage('model', values={'used 37 of 90 today': Kind.TOKEN})
+
+    assert marked(text) == [('37 of 90', 'count')]
+    assert (
+        Redactor([veto(model, by=Allowlist())]).redact(text)
+        == '| Token | <span title="[redacted token 1]37 of 90[redacted token 2]">x</span> |'
+    )
+
+
+def test_a_count_inside_a_value_read_after_a_passed_start_tag_is_kept_unmarked() -> None:
+    text = 'token <div class="container"> see `used 37 of 90 today` </div>'
+
+    assert marked(text) == []
+    assert vetoed_backticked_value(text) == 'token <div class="container"> see `[redacted token 1]` </div>'
+
+
+def test_a_url_inside_a_style_value_after_a_naming_word_is_not_marked() -> None:
+    text = '| Token | <span style="background: url(https://example.com/a.png)">x</span> |'
+    model = FakeStage('model', values={'background: url(https://example.com/a.png)': Kind.TOKEN})
+
+    assert marked(text) == []
+    assert Redactor([veto(model, by=Allowlist())]).redact(text) == '| Token | <span style="[redacted token 1]">x</span> |'
 
 
 def test_a_uuid_or_a_hex_id_after_a_vendor_scheme_word_is_no_harmless_mark() -> None:

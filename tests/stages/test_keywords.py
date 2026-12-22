@@ -676,6 +676,26 @@ def test_a_code_call_right_after_a_naming_word_is_no_candidate_and_the_search_go
     assert [found_value for found_value, _ in found(text)] == [value]
 
 
+@pytest.mark.parametrize(
+    'text',
+    [
+        'the password self._token here',
+        'the password is self._token, then',
+        'api token - settings.API_TOKEN;',
+        'the password "self._token" is used',
+        'the token `settings.API_TOKEN,` is read',
+        'creds admin:self._token',
+        'token settings.SECRET_KEY, here',
+    ],
+)
+def test_a_name_after_a_naming_word_is_no_value_in_any_form(text: str) -> None:
+    assert found(text) == []
+
+
+def test_a_plain_word_before_a_code_mark_after_a_naming_word_is_still_reported() -> None:
+    assert [found_value for found_value, _ in found('password: sunflowers,')] == ['sunflowers,']
+
+
 @settings(max_examples=200, deadline=None)
 @given(chat_texts())
 def test_nothing_is_reported_beside_a_placeholder(text: str) -> None:

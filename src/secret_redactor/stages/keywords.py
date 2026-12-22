@@ -49,12 +49,17 @@ class Keywords:
     only when it passes the shared value-shape test, because the word after a
     naming word is usually the next word of the sentence; only its part before `](` is judged, and
     a word or a tracker key such as `OPS-1234` is no candidate, judged by its core without the
-    punctuation around it. The value-shape test reads the token with its leading openers, so a path
-    in brackets there, as in `the token (~/.config/gh/hosts.yml) expired`, is no path and is
-    reported. A token of the third form that is no candidate does not end the search.
+    punctuation around it. The value-shape test reads the token with its leading openers, but a
+    token in brackets whose inside is a path, as in `the token (~/.config/gh/hosts.yml) expired`,
+    is not reported, and neither is such a value after a separator. A token of the third form that
+    is no candidate does not end the search.
     The earliest candidate is the value slot: it is reported when it passes the value-shape test, and
     otherwise the occurrence yields nothing. Nothing is reported in a token that a placeholder
     borders, and a naming word or pair word in such a token anchors nothing.
+    A value slot that is the public-key hash a `kubeadm join` command pins after
+    `--discovery-token-ca-cert-hash` yields nothing, so `token` in that option name and a naming
+    word before the option report nothing there, while a longer slot that holds the hash, such as a
+    quoted command, is reported as before.
 
     After a pair word, such as `creds` or `login`, the password of `USER:PASSWORD` or
     `USER / PASSWORD` is reported when it passes the value-shape test. A pair word that a `-` and
@@ -66,7 +71,10 @@ class Keywords:
     colon of such a pair, so a path that stands later in the text, as in
     `the password file (C:\\Users\\me\\db.txt), see`, stays as written. A path that is itself the
     value, the token right after the naming word or its connector or the value after a separator,
-    is judged by the value-shape test as written, opening bracket and line reference included.
+    is judged by the value-shape test as written, line reference included, unless it stands in
+    brackets: a value in brackets whose inside is a path or a drive path that one line reference
+    ends (`is_bracketed_path`) is not reported, while a quoted or backticked value right after the
+    naming word or some words after it is judged as written, opening bracket included.
 
     Attributes:
         name: The stage name, `keywords`.

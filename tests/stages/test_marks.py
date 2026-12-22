@@ -2,6 +2,7 @@
 
 import pytest
 
+from secret_redactor.stages._marks import bracketed_core
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._marks import sentence_tail_start
 from secret_redactor.stages._marks import span_tail_start
@@ -256,3 +257,53 @@ def test_the_tail_before_backticks_stays_whole_when_the_value_without_it_is_shor
     end, inert_end, span_end, _ = ends(f'see {value}{BT}', value, min_length=len(VALUE) + 1)
 
     assert inert_end == span_end == end
+
+
+# The inside of a value written in brackets
+
+
+@pytest.mark.parametrize(
+    ('value', 'inside'),
+    [
+        ('(/a/b)', '/a/b'),
+        ('[~/x]', '~/x'),
+        ('(/a/b).', '/a/b'),
+        ('(/a/b):', '/a/b'),
+        ('[C:\\x\\y]!', 'C:\\x\\y'),
+    ],
+)
+@pytest.mark.parametrize(('before', 'after'), [('', ''), ('see ', ' next')])
+def test_the_inside_of_a_value_in_brackets_is_read_without_the_pair_and_one_mark(
+    value: str, inside: str, before: str, after: str
+) -> None:
+    text = before + value + after
+    start = len(before)
+
+    core = bracketed_core(text, start, start + len(value))
+
+    assert core is not None
+    assert text[slice(*core)] == inside
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        '{/a/b}',
+        '</a/b>',
+        '"/a/b"',
+        "'/a/b'",
+        '`/a/b`',
+        'a/b)',
+        '()',
+        '().',
+        '(/a/b):,',
+        '(/a/b)x',
+        '(/a/b',
+        '((/a/b))',
+        '(/a(b)/c)',
+        '[/a]b]',
+        '(/a/b]',
+    ],
+)
+def test_a_value_that_is_not_written_in_one_bracket_pair_has_no_inside(value: str) -> None:
+    assert bracketed_core(f'see {value} next', 4, 4 + len(value)) is None

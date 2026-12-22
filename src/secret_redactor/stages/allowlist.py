@@ -71,6 +71,7 @@ from secret_redactor.stages._html_comments import html_comments
 from secret_redactor.stages._html_comments import inside_any
 from secret_redactor.stages._inert import is_filler
 from secret_redactor.stages._marks import strip_trailing_marks
+from secret_redactor.stages._name_values import is_word
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
@@ -84,7 +85,6 @@ from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._positions import port_parameters
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import is_word
 from secret_redactor.stages._text import split_markdown
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import jdbc_prefixes
@@ -208,7 +208,10 @@ class Allowlist:
       name that names no secret, as in `site-challenge=id`, when the text also shows it (see the
       exclusions below);
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
-      the option and `=`, before it, set apart as a hex id is;
+      the option and `=`, before it, set apart as a hex id is, and the hash after
+      `--discovery-token-ca-cert-hash` and a blank, which no rule reads, is marked whole outside the
+      value side of an assignment, while after the option and `=` it is the value side of an
+      assignment whose name names a secret and stays unmarked;
     - `uuid`: a uuid as a token of its own, set apart as a hex id is;
     - `package file`: a wheel or source archive file name as a token of its own, set apart as a hex
       id is;

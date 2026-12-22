@@ -13,19 +13,26 @@ the mark stays out and the closer goes into the placeholder, as in `(see [redact
 except after the last piece of a route that `Entropy` reads, where both stay out (see below). A
 value after a separator or under a setting name keeps every mark and closer glued to it, except a
 sentence tail: a period, or a closing `»` whose opening `«` stands before the value on its line,
-or one of each. A quoted value ends at its quote.
+or one of each. The shared value-shape test still judges a name that holds `.`, `_` or `-`
+without a run of `,`, `;`, `)`, `]` and `}` at its end (`is_name`), while a value it passes keeps
+that run in its span. A quoted value ends at its quote.
 
-`named_value_ends` decides where such a value ends: the inert test reads it without its sentence
-tail, and its span ends before the tail only when one or more spaces or tabs and another character
-follow the tail on the same line (`span_tail_start`), so at the end of a line or of the text the
-tail stays in the span. The inert test also reads the value without its tail when a run of
-backticks and then whitespace or the end of the text follow it, as at the end of a code span or of
-a code block whose fence is glued to its last line, unless a backtick stands right before the
-value; the span keeps the tail there. Neither end leaves the tail out when the value is assigned
-with `=` or when the value without the tail would be shorter than `min_length`. `KeyValues` and
-the separator reading of `Keywords` call it; `token_components` ends a component before the same
-tail with `span_tail_start`, unless the character before the component is `=`, so a widened model
-finding stops there.
+`bracketed_core` reads the inside of a value written in brackets, `(` or `[` with its matching
+closer at the end of the value or right before one sentence mark that ends it, as in
+`(~/.ssh/id_ed25519):`; the readings after a naming word and under a setting name leave a value
+whose inside is a path (`is_bracketed_path`).
+
+`named_value_ends` decides where a value after a separator or under a setting name ends: the inert
+test reads it without its sentence tail, and its span ends before the tail only when one or more
+spaces or tabs and another character follow the tail on the same line (`span_tail_start`), so at
+the end of a line or of the text the tail stays in the span. The inert test also reads the value
+without its tail when a run of backticks and then whitespace or the end of the text follow it, as
+at the end of a code span or of a code block whose fence is glued to its last line, unless a
+backtick stands right before the value; the span keeps the tail there. Neither end leaves the tail
+out when the value is assigned with `=` or when the value without the tail would be shorter than
+`min_length`. `KeyValues` and the separator reading of `Keywords` call it; `token_components` ends
+a component before the same tail with `span_tail_start`, unless the character before the component
+is `=`, so a widened model finding stops there.
 
 `strip_trailing_mark` and `strip_trailing_marks` read the punctuation only at the end of a token
 that whitespace or the end of the text follows. A token that a closing quote or backtick ends
@@ -52,6 +59,7 @@ so the last piece of a route ends there and both characters of the tail stay out
 
 __all__ = [
     'SENTENCE_MARKS',
+    'bracketed_core',
     'named_value_ends',
     'sentence_tail_start',
     'span_tail_start',
@@ -264,3 +272,34 @@ def _unbalanced_closer(text: str, start: int, at: int) -> bool:
     """
     opener = _OPENERS.get(text[at])
     return opener is not None and text.count(opener, start, at + 1) < text.count(text[at], start, at + 1)
+
+
+_BRACKETS = {'(': ')', '[': ']'}
+"""The brackets a value written in brackets opens and closes with."""
+
+
+def bracketed_core(text: str, start: int, end: int) -> tuple[int, int] | None:
+    """Return the inside of a value written in brackets, without the bracket pair and one mark glued after it.
+
+    The value opens with `(` or `[`, and its matching closer ends it, or stands right before one
+    sentence mark that ends it, as in `(~/.ssh/id_ed25519):` or `[~/.ssh/id_rsa].`; the inside
+    holds neither bracket of the pair and at least one character.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        The inside as `(start, end)`, or `None` when the value is not written in brackets.
+    """
+    closer = _BRACKETS.get(text[start]) if end > start else None
+    if closer is None:
+        return None
+    stop = end - 1 if text[end - 1] in SENTENCE_MARKS else end
+    if stop - start < 3 or text[stop - 1] != closer:
+        return None
+    inside = text[start + 1 : stop - 1]
+    if text[start] in inside or closer in inside:
+        return None
+    return start + 1, stop - 1

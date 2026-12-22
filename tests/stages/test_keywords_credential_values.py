@@ -90,7 +90,13 @@ def test_a_naming_word_inside_a_credential_position_names_nothing_after_it(text:
 
 
 def test_a_header_value_with_a_comma_is_reported_alone() -> None:
-    assert found(f'- X-API-Key: {MY_SECRET}, Content-Type: application/json') == [f'{MY_SECRET},']
+    value = MY_SECRET + '-7'
+    assert found(f'- X-API-Key: {value}, Content-Type: application/json') == [f'{value},']
+
+
+def test_a_hyphenated_name_in_a_header_before_a_comma_is_no_value() -> None:
+    """`Keywords` reads a hyphenated name before a code mark as a name; `AuthHeaders` still reports such a header value."""
+    assert found(f'- X-API-Key: {MY_SECRET}, Content-Type: application/json') == []
 
 
 def test_a_longer_header_value_is_reported_alone() -> None:

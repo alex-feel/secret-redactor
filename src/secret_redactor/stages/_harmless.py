@@ -7,7 +7,9 @@ taken for one; the run is searched for anywhere in a text, and the allowlist dec
 runs it marks. `is_harmless` tests the digest, the uuid, the package file name and the stack frame,
 the long values the entropy rule leaves alone, and also takes a stack frame followed by one
 JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`) for harmless; the allowlist
-uses every shape but the stack frame.
+uses every shape but the stack frame. The hash a `kubeadm join` command pins after
+`--discovery-token-ca-cert-hash` is no secret either: `pinned_hash_values` searches a text for the
+option with that value, and the named-value readings drop a value that is that hash.
 """
 
 import re
@@ -15,6 +17,7 @@ import re
 __all__ = [
     'BOT_COMMAND',
     'BOX_DRAWING',
+    'CA_CERT_HASH',
     'DIGEST',
     'HEADER_NAME',
     'HEX_ID',
@@ -22,6 +25,7 @@ __all__ = [
     'STACK_FRAME',
     'UUID',
     'is_harmless',
+    'pinned_hash_values',
 ]
 
 _STANDARD_HEADERS = (
@@ -104,6 +108,40 @@ HEX_ID = re.compile(r'[0-9a-fA-F]{64}|[0-9a-fA-F]{40}|[0-9a-fA-F]{32}', re.ASCII
 DIGEST = re.compile(r'(?:[A-Za-z0-9._/:=-]*[@=])?sha(?:1|256|512):[0-9a-fA-F]+', re.ASCII)
 """A `sha1:`, `sha256:` or `sha512:` digest: alone, after an image name and `@`, as in `app@sha256:...`,
 or after an option and `=`, as in the hash pin `--hash=sha256:...`."""
+
+CA_CERT_HASH = re.compile(
+    r'(?<![^\s`"\'])--discovery-token-ca-cert-hash(?:=|[ \t]+)(?P<hash>sha256:[0-9a-fA-F]{64})'
+    r'(?P<marks>[.,;:!?)\]}"\'`]*)(?!\S)',
+    re.ASCII,
+)
+"""The `--discovery-token-ca-cert-hash` option of `kubeadm join` and its value, `sha256:` and 64 hex digits.
+
+The value is a hash of the public key of the cluster's root certificate authority, which a joining
+node pins; it is no secret. The option opens a token, and its value follows a `=` or blanks and ends
+its token: after the 64th digit only the sentence marks, closers and quotes of the `marks` group may
+stand before whitespace or the end of the text. The `hash` group is the hash, and the `marks` group
+what follows it in its token. Only this option and this shape are read: the bootstrap token and the
+`--certificate-key` of the same command are secrets and stay values."""
+
+
+def pinned_hash_values(text: str) -> list[tuple[int, int]]:
+    """Return the values of a text that pin a public key by its hash, so no rule reads them as a secret.
+
+    The one such value is the `sha256:` hash after the `--discovery-token-ca-cert-hash` option of
+    `kubeadm join` (`CA_CERT_HASH`), where it ends its token. A value a rule reads that lies wholly
+    inside one of these intervals is no value, whichever naming word or name it follows, while a
+    longer value that holds the hash, and every other value of the same command, the bootstrap token
+    and the certificate key included, is read as before.
+
+    Args:
+        text: The text to search.
+
+    Returns:
+        The intervals of the hashes, each with the sentence marks, closers and quotes after it, sorted
+        by start; they never overlap or touch, each standing behind its own option.
+    """
+    return [(match.start('hash'), match.end('marks')) for match in CA_CERT_HASH.finditer(text)]
+
 
 UUID = re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', re.ASCII)
 """A uuid in its usual 8-4-4-4-12 form."""
