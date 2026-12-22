@@ -733,16 +733,29 @@ def setting_pair(rng: random.Random) -> str:
     return f'<add key={quote}{name}{quote}{gap}value={quote}{value}{quote} />'
 
 
-def assert_no_rule_reports_what_the_allowlist_marks_in_a_setting_pair(seed: int) -> None:
+def assert_no_rule_reports_what_the_allowlist_marks_in_a_setting_pair(seed: int) -> set[str]:
+    """Check that no rule reports a character the allowlist marks in a drawn text of setting pairs.
+
+    Returns:
+        The kinds of the regions the allowlist marks in that text.
+    """
     rng = random.Random(seed)
     text = '\n'.join(setting_pair(rng) for _ in range(rng.randint(1, 3)))
     reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
-    marked = {offset for span in ALLOWLIST.detect(text) for offset in range(span.start, span.end)}
+    spans = ALLOWLIST.detect(text)
+    marked = {offset for span in spans for offset in range(span.start, span.end)}
 
     assert marked.isdisjoint(reported), text
+    return {span.kind for span in spans}
 
 
 @settings(max_examples=300, deadline=None)
 @given(seed=st.integers(0, 2**32))
 def test_no_rule_reports_what_the_allowlist_marks_in_an_xml_setting_pair(seed: int) -> None:
     assert_no_rule_reports_what_the_allowlist_marks_in_a_setting_pair(seed)
+
+
+def test_the_drawn_setting_pairs_hold_marked_setting_names() -> None:
+    kinds = set().union(*(assert_no_rule_reports_what_the_allowlist_marks_in_a_setting_pair(seed) for seed in range(100)))
+
+    assert 'setting name' in kinds
