@@ -60,7 +60,7 @@ def check_redaction(
     placeholder followed by the input characters between its end and the occurrence. Such a text leaves
     the left side free when it is empty, ends in a character that is no letter or digit, or ends in a
     one-letter option: a `-` and one ASCII letter, the `-` starting the text or following whitespace,
-    a quote, a backtick or an opening bracket. The right side is judged on the characters a run may
+    a quote, a backtick, `(`, `[` or `{`. The right side is judged on the characters a run may
     have read after the occurrence: the input character there and, in such a call, where another
     finding starts exactly at the occurrence's end, the first character of that finding's placeholder.
     A copy has at least one text that leaves its left side free, and on its right side, where it has

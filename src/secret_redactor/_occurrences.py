@@ -31,7 +31,7 @@ def glued(text: str, start: int, end: int) -> bool:
 
 
 def free_occurrences(text: str, values: Iterable[str]) -> dict[str, list[int]]:
-    """Find where each value occurs in a text with no letter or digit touching it.
+    """Find where each value occurs in a text with no letter or digit touching it but an option letter.
 
     A one-letter option right before an occurrence does not count as touching it: a `-` and one ASCII
     letter, the `-` at the start of the text or after whitespace or one of `"`, `'`, a backtick, `(`,
@@ -52,8 +52,8 @@ def free_occurrences(text: str, values: Iterable[str]) -> dict[str, list[int]]:
         values: Distinct non-empty values.
 
     Returns:
-        For each value, the starts of its occurrences that no letter or digit touches, in ascending
-        order; occurrences may overlap.
+        For each value, the starts of its occurrences that no letter or digit touches, but the
+        letter of such an option before it, in ascending order; occurrences may overlap.
     """
     found: dict[str, list[int]] = {value: [] for value in values}
     if not found:

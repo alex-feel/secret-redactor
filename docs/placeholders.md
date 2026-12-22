@@ -52,7 +52,7 @@ When a stage finds a value at one place, the other occurrences of that exact tex
 
 Two kinds of occurrence stay as plain text:
 
-- an occurrence glued to a letter or digit on either side, because it is part of a longer word or number, except a letter that, after a `-`, forms a one-letter command-line option: in `mysql -u app -p...` and `sshpass -p...` the password after `-p` is a copy, where the `-` starts the text or follows whitespace, a quote, a backtick or an opening bracket. So a one-letter option argument equal to a found value, as a user name equal to the password after `-u`, is replaced too;
+- an occurrence glued to a letter or digit on either side, because it is part of a longer word or number, except a letter that, after a `-`, forms a one-letter command-line option: in `mysql -u app -p...` and `sshpass -p...` the password after `-p` is a copy, where the `-` starts the text or follows whitespace, a quote, a backtick, `(`, `[` or `{`. So a one-letter option argument equal to a found value, as a user name equal to the password after `-u`, is replaced too;
 - any occurrence of a value shorter than `min_repeat_length` characters.
 
 In a further run within a call ([A second pass](#a-second-pass)) the test reads the redactor's own output, so beside a value an earlier run replaced, the end of that value's placeholder touches the occurrence or does not, as on a second call.
