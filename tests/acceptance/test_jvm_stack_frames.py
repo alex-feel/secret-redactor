@@ -89,3 +89,94 @@ def test_a_frame_without_a_line_number_is_still_replaced() -> None:
     text = f'at {frame}'
 
     assert findings(text) == [(frame, Kind.SECRET, ('entropy',))]
+
+
+HEAD = 'org.example.flowcontrol.internal.Scopes'
+"""A made-up class name with its package parts."""
+
+
+def further_forms_trace(*, with_shrinker_id: bool) -> str:
+    """Build a fenced trace that writes one frame of each further form.
+
+    Args:
+        with_shrinker_id: Whether the trace holds the frame whose file is a code shrinker's mapping id.
+
+    Returns:
+        The text of the trace, its fence closed with no line break after it.
+    """
+    mapping_id = synth.make_hex(random.Random(SEED), 64)
+    frames = [
+        f'{HEAD}.launch(Scopes.common.kt:28)',
+        f'{HEAD}.send-Q7xK2mP(Scopes.kt:88)',
+        f'{HEAD}.launch2(SourceFile:12)',
+        *([f'{HEAD}.launch2(r8-map-id-{mapping_id}:3)'] if with_shrinker_id else []),
+        'java.lang.Thread.run(java.base@17.0.2/Thread.java:833)',
+        f'app//{HEAD}.send-Q7xK2mP(Scopes.common.kt:28)',
+    ]
+    return (
+        'The worker stopped:\n'
+        '```\n'
+        'java.lang.IllegalStateException: queue closed\n' + ''.join(f'\tat {frame}\n' for frame in frames) + '```'
+    )
+
+
+def test_a_fenced_trace_of_frames_in_the_further_forms_stays_as_written() -> None:
+    text = further_forms_trace(with_shrinker_id=True)
+    redactor = Redactor(default_rules())
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert redaction.findings == ()
+    assert redaction.text == text
+    assert redactor.redact(redaction.text) == text
+
+
+def test_a_trace_in_a_json_string_stays_as_written() -> None:
+    text = (
+        r'{"stack": "java.lang.IllegalStateException: queue closed\n'
+        r'\tat org.example.queue.Sender.runOnce(Sender.java:243)\n'
+        r'\tat org.example.queue.Main.main(Main.java:12)\n"}'
+    )
+
+    assert Redactor(default_rules()).redact(text) == text
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        f'{HEAD}.launch2(SourceFile)',
+        f'{HEAD}.send-(Scopes.kt:88)',
+        f'{HEAD}.launch(Scopes.a.b.kt:3)',
+        f'{HEAD}.launch2(Scopes.java:28)' + r'\n\t',
+    ],
+)
+def test_a_value_just_outside_the_further_frame_forms_is_still_replaced(value: str) -> None:
+    assert findings(f'at {value}') == [(value, Kind.SECRET, ('entropy',))]
+
+
+def test_a_frame_shaped_value_under_a_secret_name_is_still_replaced() -> None:
+    value = synth.random_string(random.Random(SEED + 1), synth.ALNUM, 32)
+
+    assert Redactor(default_rules()).redact(f'PASSWORD=a.b.{value}(SourceFile:1)') == 'PASSWORD=[redacted password 1]'
+
+
+def test_a_generated_value_written_as_a_frame_of_a_further_form_stays_with_the_rules_alone() -> None:
+    rng = random.Random(SEED + 2)
+    texts = [
+        f'at a.b.{synth.random_string(rng, synth.ALNUM, 32)}(SourceFile:1)',
+        f'at a.b.c-{synth.random_string(rng, synth.ALNUM, 32)}(a.kt:1)',
+    ]
+
+    assert [findings(text) for text in texts] == [[], []]
+
+
+@pytest.mark.model
+def test_the_default_pipeline_leaves_a_trace_of_frames_in_the_further_forms_as_written(model_dir: Path) -> None:
+    """The model reads a frame by what stands around it, so the frames are given inside a trace."""
+    text = further_forms_trace(with_shrinker_id=False)
+
+    with Redactor.default(model_dir) as redactor:
+        redaction = redactor.redact_with_findings(text)
+
+    assert redaction.findings == ()
+    assert redaction.text == text
