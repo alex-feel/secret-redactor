@@ -198,7 +198,9 @@ def connection_value(view: TextView, start: int) -> Interval:
     """Return the value of a connection-string parameter that starts at an offset.
 
     The value follows the shared value end for parameters: a `;` or `&` ends it only where the next
-    `name=value` parameter starts, a name that may hold spaces after a `;`, and a `,` ends it where
+    `name=value` parameter starts, a name that may hold spaces after a `;`, a value that opens with a
+    brace right after its `=` runs to its closing brace and ends there, whatever stands in it or
+    follows it (`braced_values`), and a `,` ends it where
     the next parameter of the Redis client form starts (`parameter_boundaries`). A `;` that ends the
     token, before whitespace, a quote, a backtick or the end of the text, closes the last parameter
     and is no part of the value (`closing_semicolon_end`). A quoted value runs to its closing quote,
