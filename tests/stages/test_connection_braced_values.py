@@ -3,6 +3,8 @@
 Every secret-like value is made up and built from parts at run time.
 """
 
+from typing import SupportsIndex
+
 import pytest
 
 from secret_redactor import Kind
@@ -23,6 +25,20 @@ RANDOM = 'Kp9xQ2mZ' + 'Lw4Rt8'
 STORE = 'x9Kq' + '2mZw'
 
 
+class CountedText(str):
+    """A text that counts the characters its searches for a closing brace read."""
+
+    read = 0
+
+    def find(self, sub: str, start: SupportsIndex | None = None, end: SupportsIndex | None = None, /) -> int:
+        found = super().find(sub, start, end)
+        if sub == '}':
+            first = 0 if start is None else int(start)
+            last = len(self) if end is None else int(end)
+            self.read += (last if found < 0 else found + 1) - first
+        return found
+
+
 @pytest.mark.parametrize(
     ('text', 'expected'),
     [
@@ -38,6 +54,24 @@ STORE = 'x9Kq' + '2mZw'
 )
 def test_a_braced_value_runs_to_its_first_closing_brace_that_is_not_doubled(text: str, expected: dict[int, int]) -> None:
     assert braced_values(text) == expected
+
+
+@pytest.mark.parametrize(
+    'unit',
+    [
+        pytest.param('a={', id='unclosed brace'),
+        pytest.param('k={}}', id='doubled closers only'),
+        pytest.param('k={a;b=c};', id='closed value'),
+        pytest.param('k={a;b=c}x', id='closer before another character'),
+        pytest.param('k={a={b;', id='brace inside an unclosed value'),
+    ],
+)
+def test_the_closing_brace_search_reads_each_character_at_most_twice(unit: str) -> None:
+    text = CountedText(unit * (20_000 // len(unit)))
+
+    braced_values(text)
+
+    assert 0 < text.read <= 2 * len(text)
 
 
 @pytest.mark.parametrize(
