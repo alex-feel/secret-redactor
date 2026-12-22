@@ -120,6 +120,10 @@ class Entropy:
     line, as a whole value (an optional class loader and module prefix ending in `/`, a class name
     with its package parts joined by dots and `$` allowed, a method name or `<init>` / `<clinit>`,
     and the file and line in parentheses, as in `org.example.queue.Sender.runOnce(Sender.java:243)`;
+    a method name may hold `-` but not at its end, a file name one more dot before its extension, the
+    file may be `SourceFile` or `r8-map-id-` and lowercase hexadecimal digits before the line, a file
+    name with one dot and its line may follow a module, `@`, a version and `/`, and one JSON-escaped
+    line break, `\\n` or `\\r\\n`, alone or followed by `\\tat`, may follow the frame;
     a generated value of exactly that shape is left too), identifier-like (at least three parts joined by
     one or more of `_`, `-`, `.`, `/`, `\\`, `:` and `@`, each made of letters, digits, or letters
     followed by digits, as a POSIX or Windows path of plain parts is), a file path that holds `/` or
