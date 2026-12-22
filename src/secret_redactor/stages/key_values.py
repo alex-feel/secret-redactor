@@ -7,6 +7,7 @@ from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._paths import is_bracketed_path
 from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
@@ -38,7 +39,8 @@ class KeyValues:
     connection-string one for a connection-string parameter, and must pass the shared value-shape
     test, whose inert clause reads it without its sentence tail, and the span ends before that tail
     when the line goes on after it; a value assigned with `=` or `:=` keeps its tail for both
-    (`named_value_ends`). The
+    (`named_value_ends`). A value in brackets whose inside is a path (`is_bracketed_path`), bare or
+    quoted, as in `TOKEN_FILE=(/etc/app/token.txt)`, is no value. The
     kind is the kind of the last naming word in the name, the longer match first: an identifier
     word names the kind it is listed under, a two-component form the kind of the form, a
     component ending in `password` the kind of the identifier word `password`, and `key` on its own
@@ -106,6 +108,8 @@ class KeyValues:
         for assignment in assignments(view):
             name_start, name_end = assignment.name
             start, end = assignment.value
+            if is_bracketed_path(text, start, end):
+                continue
             if not closed.reportable(start, end, [name_start]):
                 continue
             kind = self.name_kind(text[name_start:name_end])

@@ -21,6 +21,7 @@ from secret_redactor.stages._credential_values import CredentialValues
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._paths import is_bracketed_path
 from secret_redactor.stages._paths import is_drive_path_before_line_reference
 from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._positions import assigned_value
@@ -228,9 +229,11 @@ class NamingValues:
     has the shape of a secret (`TextView.has_value_shape`), because the word after a naming word is
     usually the next word of the sentence; only its part before `](` is judged, and a word or a
     tracker key such as `OPS-1234` is no candidate, judged by its core without the punctuation
-    around it. The shape test reads the token with its leading openers, so a path in brackets there,
-    as in `(~/.config/gh/hosts.yml)`, is no path and is read. A token of the third form that is no
-    candidate does not end the search. The earliest candidate is the value slot: it is read when it
+    around it. The shape test reads the token with its leading openers, but a token in brackets
+    whose inside is a path (`is_bracketed_path`), as in `(~/.config/gh/hosts.yml)`, is never read:
+    it is the value slot with nothing to read where the token as written would have been the value,
+    and otherwise no candidate. A token of the third form that is no candidate does not end the
+    search. The earliest candidate is the value slot: it is read when it
     has the shape of a secret, and otherwise the occurrence gives nothing. After a pair word, such
     as `creds` or `login`, the password of `USER:PASSWORD` or `USER / PASSWORD` is read when it has
     the shape of a secret; a pair word that a `-` and a character other than a blank follow, as in
@@ -314,7 +317,9 @@ class NamingValues:
         if bound is not None:
             limit = min(limit, bound)
         direct = self._direct_value(view, position, limit)
-        return direct if direct is not None else self._delimited_value(view, position, limit)
+        if direct is not None:
+            return direct if direct[0] < direct[1] else None
+        return self._delimited_value(view, position, limit)
 
     def _direct_value(self, view: TextView, position: int, limit: int) -> Interval | None:
         """Return the unquoted token right after a naming word or its connector, when it is a candidate.
@@ -323,8 +328,12 @@ class NamingValues:
         a parameter name of several words starts. A token holding Markdown link syntax `](` is the
         end of a link label glued to its target, so only the part before `](` is judged. That part is
         no candidate when its core is a word or a tracker key (`_is_no_value`), and otherwise when it
-        has no shape of a secret, judged with its leading openers, so `(~/.ssh/id_ed25519.pub)` is
-        no path and is a candidate.
+        has no shape of a secret, judged with its leading openers. A token in brackets whose inside
+        is a path (`is_bracketed_path`), as in the prompt
+        `save the key (/home/me/.ssh/id_rsa): my_key`, is never a value: where the token as written
+        would have been the value, the empty interval at its start marks the value slot with
+        nothing to read, and otherwise, as for `(/tmp)` in `password (/tmp): ...`, it is no
+        candidate and the search goes on.
         """
         text = view.text
         start = _skip_blanks(text, position)
@@ -345,6 +354,8 @@ class NamingValues:
         if _is_no_value(text, start, value_end):
             return None
         end = trailing_mark_end(text, start, value_end, min_length=self.min_length)
+        if is_bracketed_path(text, start, value_end):
+            return (start, start) if self._checked(view, start, end) is not None else None
         return self._checked(view, start, end)
 
     def _delimited_value(self, view: TextView, position: int, limit: int) -> Interval | None:
@@ -360,12 +371,13 @@ class NamingValues:
         `access token`, that word is `token`, never the naming phrase as a whole, and after
         `--password` it is `password`, the name of an option, whose value takes the shared value
         end, as no connection-string parameter's does. The shape test reads a value after a
-        separator as written, an opening bracket included, so the path of
-        `token: (/etc/app/token.txt).` is no path and is read; only its inert clause reads the
-        value without its sentence tail, and the value ends before that tail when the line goes on
-        after it, except a value assigned with `=` or `:=`, which keeps its tail for both
-        (`named_value_ends`). An HTML start tag that stands after the naming word (`_START_TAG`) is
-        passed over whole, its quotes and its `=` included, so the `style` value of
+        separator as written, an opening bracket included, but a value of at least `min_length`
+        characters in brackets whose inside is a path (`is_bracketed_path`), bare or quoted, as in
+        `token: (/etc/app/token.txt).`, is the value slot with nothing to read; only its inert
+        clause reads the value without its sentence tail, and the value ends before that tail when
+        the line goes on after it, except a value assigned with `=` or `:=`, which keeps its tail for
+        both (`named_value_ends`). An HTML start tag that stands after the naming word (`_START_TAG`)
+        is passed over whole, its quotes and its `=` included, so the `style` value of
         `| Token | <span style="color: #1a7f37">` is no value of `Token`; a naming word inside a tag,
         as in `<input name="password" value="...">`, still names the value after it there.
         """
@@ -409,6 +421,8 @@ class NamingValues:
                 name = glued_name(view, at)
                 start, end = assigned_value(view, name, _skip_blanks(text, at + length))
                 if end - start >= self.min_length:
+                    if is_bracketed_path(text, start, end):
+                        return None
                     inert_end, span_end = named_value_ends(text, start, end, min_length=self.min_length)
                     if not view.has_value_shape(start, end, min_length=self.min_length, inert_end=inert_end):
                         return None
