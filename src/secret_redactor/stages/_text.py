@@ -32,6 +32,7 @@ from secret_redactor.stages._key_blocks import find_blocks
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._name_values import is_name
 from secret_redactor.stages._paths import is_path
+from secret_redactor.stages._scopes import is_scope
 from secret_redactor.stages._technical_values import is_column_definition
 from secret_redactor.stages._technical_values import is_http_status
 from secret_redactor.stages._urls import Url
@@ -699,16 +700,16 @@ class TextView:
         is a code call (`is_code_call`), as `get_token()` or the piece `uuid_in(md5(random()::text` a
         value end cuts, is an HTTP status code and the reason phrase registered for it or an earlier
         phrase of the HTTP specifications (`is_http_status`), as `401 Unauthorized`, is an SQL column definition
-        (`is_column_definition`), as `api_key VARCHAR(255) NOT NULL`, is a URL, or is a name
-        (`is_name`): a value made only of letters joined by `-`, `_` or `.`; the same with a run of
-        `,`, `;`, `)`, `]` and `}` glued after it, when the name holds `-`, `_` or `.`, as
-        `settings.SECRET_KEY,`; or a value whose parts between dots open or end with `_` or join
-        letters with `__`, with or without such a run, as `self._token`, `__API_KEY__` or
-        `self._password;`. The flag and path clauses test the whole value, never its first character
-        alone, because a generated password may start with `-` or `/`. Every clause reads only the
-        given range, and every clause but the query clause, the code call, the status line, the
-        column definition and the name clause, which read the range once, stops at the first
-        character that settles it.
+        (`is_column_definition`), as `api_key VARCHAR(255) NOT NULL`, is a URL, is a permission scope
+        with an access word (`is_scope`), as `read:org` or `chat:write`, or is a name (`is_name`): a
+        value made only of letters joined by `-`, `_` or `.`; the same with a run of `,`, `;`, `)`,
+        `]` and `}` glued after it, when the name holds `-`, `_` or `.`, as `settings.SECRET_KEY,`;
+        or a value whose parts between dots open or end with `_` or join letters with `__`, with or
+        without such a run, as `self._token`, `__API_KEY__` or `self._password;`. The flag and path
+        clauses test the whole value, never its first character alone, because a generated password
+        may start with `-` or `/`. Every clause reads only the given range, and every clause but the
+        query clause, the code call, the status line, the column definition, the scope and the name
+        clause, which read the range once, stops at the first character that settles it.
 
         Args:
             start: The offset of the value's first character.
@@ -754,6 +755,7 @@ class TextView:
             or is_column_definition(text, start, end)
             or starts_url(text, start, end)
             or is_name(text, start, end)
+            or is_scope(text, start, end)
         )
 
     def url_containing(self, offset: int) -> Url | None:

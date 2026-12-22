@@ -30,6 +30,8 @@ VALUE = synth.make_password(RNG, 14, alphabet=synth.ALNUM + '!#$%&*+-=@^_~')
 TAILED = ''.join(['Kq7', 'vR2', 'mZ9', 'xW4', 'tL'])
 """A made-up password with no period, comma, semicolon or guillemet in it."""
 OTHER = synth.make_password(RNG, 12, alphabet=synth.ALNUM + '!#$%&*+-=@^_~')
+MIXED = 'Nq4$' + 'wSx9'
+"""A made-up password of eight mixed characters."""
 
 
 def found(text: str, stage: Keywords | None = None) -> list[tuple[str, str]]:
@@ -694,6 +696,31 @@ def test_a_name_after_a_naming_word_is_no_value_in_any_form(text: str) -> None:
 
 def test_a_plain_word_before_a_code_mark_after_a_naming_word_is_still_reported() -> None:
     assert [found_value for found_value, _ in found('password: sunflowers,')] == ['sunflowers,']
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'The token needs the `read:user` scope.',
+        'token read:packages is enough',
+        'token scopes: read:org, write:org',
+        'creds bot:read:org',
+        'the bot token needs `chat:write`',
+    ],
+)
+def test_a_permission_scope_after_a_naming_word_is_not_reported(text: str) -> None:
+    assert found(text) == []
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'), [('token scopes: repo:status, read:org', 'repo:status,'), ('token: read:org.', 'read:org.')]
+)
+def test_a_scope_outside_the_bounds_or_with_the_sentence_period_is_still_reported(text: str, value: str) -> None:
+    assert [found_value for found_value, _ in found(text)] == [value]
+
+
+def test_a_scope_right_after_a_naming_word_is_no_candidate_and_the_search_goes_on() -> None:
+    assert [found_value for found_value, _ in found('the token read:org is "' + MIXED + '"')] == [MIXED]
 
 
 @settings(max_examples=200, deadline=None)

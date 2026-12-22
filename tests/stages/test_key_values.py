@@ -203,6 +203,18 @@ def test_values_failing_the_value_shape_test_are_not_reported(value: str) -> Non
     assert found(f'DB_PASSWORD={value}') == []
 
 
+@pytest.mark.parametrize('text', ['TOKEN_SCOPES=read:org', 'token_scopes = read:packages', 'token_scopes: write:packages'])
+def test_a_permission_scope_under_a_secret_name_is_not_reported(text: str) -> None:
+    assert found(text) == []
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'), [('TOKEN_SCOPES=repo:status', 'repo:status'), ('TOKEN_SCOPES=read:org2', 'read:org2')]
+)
+def test_a_scope_outside_the_bounds_under_a_secret_name_is_still_reported(text: str, value: str) -> None:
+    assert [found_value for found_value, _ in found(text)] == [value]
+
+
 @pytest.mark.parametrize(
     'text',
     [
