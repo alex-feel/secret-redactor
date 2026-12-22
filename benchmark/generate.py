@@ -113,7 +113,10 @@ _SPACED_VALUES = (
     'secret_name = "prod/db/main"',
     'secret_name = "staging/billing/reader"',
 )
-"""Harmless settings and code lines under a secret-naming name that the rules read as assignments and replace."""
+"""Harmless settings and code lines under a secret-naming name that the rules read as assignments.
+
+They replace the plain values and the quoted prompt of the `input` line, and leave the calls.
+"""
 _PATH_PARTS = ('srv', 'app', 'releases', 'config', 'shared', 'logs', 'current', 'workers', 'archive')
 _DRIVE_FOLDERS = ('keys', '.ssh', '.aws', 'AppData', 'Downloads', 'secrets')
 _DRIVE_FILES = ('sa.json', 'service-account.json', 'credentials', 'id_rsa', 'db_password.txt', 'client.key')
