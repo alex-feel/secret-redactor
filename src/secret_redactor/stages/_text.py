@@ -696,23 +696,23 @@ class TextView:
         A value is rejected when it is shorter than `min_length`, is inert (`is_inert`), touches a
         placeholder, is a CLI flag (`-` or `--`, then letters joined by `-`, with an optional
         `=value`), is a path (`is_path`: a POSIX path that starts with `/`, `./`, `../` or `~/`, or a
-        Windows drive path), is a relative path to a file whose parts are written as words
-        (`is_relative_file_path`), as `config/keys/server.pem`, is an HTTP method word in capitals, one
-        space and such a path, as in `POST /api/v1/items`, is a query clause (`is_query_clause`), as
-        `partition = 3 AND NOT enabled`, is a code call (`is_code_call`), as `get_token()` or the piece
-        `uuid_in(md5(random()::text` a value end cuts, is an HTTP status code and the reason phrase
-        registered for it or an earlier phrase of the HTTP specifications (`is_http_status`), as `401
-        Unauthorized`, is an SQL column definition (`is_column_definition`), as `api_key VARCHAR(255)
-        NOT NULL`, is a URL, is a permission scope with an access word (`is_scope`), as `read:org` or
-        `chat:write`, or is a name (`is_name`): a value made only of letters joined by `-`, `_` or `.`;
-        the same with a run of `,`, `;`, `)`, `]` and `}` glued after it, when the name holds `-`, `_`
-        or `.`, as `settings.SECRET_KEY,`; or a value whose parts between dots open or end with `_` or
-        join letters with `__`, with or without such a run, as `self._token`, `__API_KEY__` or
-        `self._password;`. The flag and path clauses test the whole value, never its first character
-        alone, because a generated password may start with `-` or `/`. Every clause reads only the
-        given range, and every clause but the relative-path clause, the query clause, the code call,
-        the status line, the column definition, the scope and the name clause, which read the whole
-        range, stops at the first character that settles it.
+        Windows drive path), is an HTTP method word in capitals, one space and such a path, as in `POST
+        /api/v1/items`, is a relative path to a file whose parts are written as words
+        (`is_relative_file_path`), as `config/keys/server.pem`, is a query clause (`is_query_clause`),
+        as `partition = 3 AND NOT enabled`, is a code call (`is_code_call`), as `get_token()` or the
+        piece `uuid_in(md5(random()::text` a value end cuts, is an HTTP status code and the reason
+        phrase registered for it or an earlier phrase of the HTTP specifications (`is_http_status`), as
+        `401 Unauthorized`, is an SQL column definition (`is_column_definition`), as `api_key
+        VARCHAR(255) NOT NULL`, is a URL, or is a name (`is_name`): a value made only of letters joined
+        by `-`, `_` or `.`; the same with a run of `,`, `;`, `)`, `]` and `}` glued after it, when the
+        name holds `-`, `_` or `.`, as `settings.SECRET_KEY,`; or a value whose parts between dots open
+        or end with `_` or join letters with `__`, with or without such a run, as `self._token`,
+        `__API_KEY__` or `self._password;`. A permission scope with an access word (`is_scope`), as
+        `read:org` or `chat:write`, is rejected as well. The flag and path clauses test the whole
+        value, never its first character alone, because a generated password may start with `-` or `/`.
+        Every clause reads only the given range, and every clause but the relative-path clause, the
+        query clause, the code call, the status line, the column definition, the name clause and the
+        scope, which read the whole range, stops at the first character that settles it.
 
         Args:
             start: The offset of the value's first character.
