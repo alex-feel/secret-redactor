@@ -74,6 +74,8 @@ def test_a_named_value_with_a_digit_glued_to_the_bar_after_the_logger_is_replace
         f'14:03:22|{rand(24)}',
         f'ledger-svc|{rand(20)}|14:03:22',
         '2026-12-22 08:15:02.0141|DEBUG|Auth|password=kettlebell',
+        '2026-12-22 08:15:02.0141|DEBUG|Auth|password=blue-' + 'sky-ocean',
+        '2026-12-22 08:15:02.0141|DEBUG|Auth|password:' + 'maple' + '42',
     ],
 )
 def test_a_short_value_glued_to_a_time_between_bars_is_left_by_the_rules(line: str) -> None:
