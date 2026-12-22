@@ -90,6 +90,7 @@ def test_the_generated_values_give_what_these_tests_rely_on_when_they_stand_alon
         'To get a token, call `HEAD /api/v1/widgetsets` first.',
         'To get a token, call `PUT /api/v1/widgetsets` first.',
         'To get a token, call `OPTIONS /api/v1/widgetsets` first.',
+        'To get a token, call `GET /api/v1/widgets/{id}` first.',
     ],
 )
 def test_a_method_and_a_route_after_a_naming_word_come_back_as_written(text: str) -> None:
@@ -111,10 +112,6 @@ def test_a_method_and_a_route_after_a_naming_word_come_back_as_written(text: str
         (
             'To get a token, call `GET /api/v1/widgets?limit=10` first.',
             keywords_finding('To get a token, call `GET /api/v1/widgets?limit=10` first.'),
-        ),
-        (
-            'To get a token, call `GET /api/v1/widgets/{id}` first.',
-            keywords_finding('To get a token, call `GET /api/v1/widgets/{id}` first.'),
         ),
         (
             'The token goes with `GET /api/v1/stats/daily-report?limit=1&pageIndex=A1&sortBy=A2` here.',
@@ -146,7 +143,6 @@ def test_a_method_and_a_route_after_a_naming_word_come_back_as_written(text: str
         'method and URL',
         'method and URL in a table row',
         'path with a query',
-        'path with braces',
         'path with a longer query',
         'lowercase method',
         'two spaces',

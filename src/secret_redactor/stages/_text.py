@@ -33,6 +33,7 @@ from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._name_values import is_name
 from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._paths import is_relative_file_path
+from secret_redactor.stages._paths import is_template_path
 from secret_redactor.stages._scopes import is_scope
 from secret_redactor.stages._technical_values import is_column_definition
 from secret_redactor.stages._technical_values import is_http_status
@@ -89,9 +90,11 @@ def _is_method_and_path(text: str, start: int, end: int) -> bool:
     """Tell whether a value is an HTTP method word, one space and a path, as API documentation names an endpoint.
 
     The method is `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` or `OPTIONS` in capitals, and the
-    rest after its one space is a path by `is_path`, so `POST /api/v1/items` is such a value, while
-    a lowercase method, a second space, a URL after the method and a path with a query or braces,
-    which `is_path` rejects, are not.
+    rest after its one space is a path by `is_path` or a path whose segments may also be template
+    parameters in braces by `is_template_path`, so `POST /api/v1/items` and
+    `GET /api/{tenantId}/tokens` are such values, while a lowercase method, a second space, a URL
+    after the method, a path with a query, a template glued to other characters, such as
+    `v{version}`, and braces that hold another mark, such as `{id:int}`, are not.
 
     Args:
         text: The text holding the value.
@@ -102,7 +105,7 @@ def _is_method_and_path(text: str, start: int, end: int) -> bool:
         Whether the whole value is a method word, one space and a path.
     """
     method = _METHOD.match(text, start, end)
-    return method is not None and is_path(text, method.end(), end)
+    return method is not None and (is_path(text, method.end(), end) or is_template_path(text, method.end(), end))
 
 
 def shannon_entropy(value: str) -> float:
@@ -696,8 +699,9 @@ class TextView:
         A value is rejected when it is shorter than `min_length`, is inert (`is_inert`), touches a
         placeholder, is a CLI flag (`-` or `--`, then letters joined by `-`, with an optional
         `=value`), is a path (`is_path`: a POSIX path that starts with `/`, `./`, `../` or `~/`, or a
-        Windows drive path), is an HTTP method word in capitals, one space and such a path, as in `POST
-        /api/v1/items`, is a relative path to a file whose parts are written as words
+        Windows drive path), is an HTTP method word in capitals, one space and such a path or a path
+        whose segments may be template parameters in braces, as in `POST /api/v1/items` or
+        `GET /api/{tenantId}/tokens`, is a relative path to a file whose parts are written as words
         (`is_relative_file_path`), as `config/keys/server.pem`, is a query clause (`is_query_clause`),
         as `partition = 3 AND NOT enabled`, is a code call (`is_code_call`), as `get_token()` or the
         piece `uuid_in(md5(random()::text` a value end cuts, is an HTTP status code and the reason
@@ -710,9 +714,10 @@ class TextView:
         `__API_KEY__` or `self._password;`. A permission scope with an access word (`is_scope`), as
         `read:org` or `chat:write`, is rejected as well. The flag and path clauses test the whole
         value, never its first character alone, because a generated password may start with `-` or `/`.
-        Every clause reads only the given range, and every clause but the relative-path clause, the
-        query clause, the code call, the status line, the column definition, the name clause and the
-        scope, which read the whole range, stops at the first character that settles it.
+        Every clause reads only the given range, and every clause but the method clause before a path
+        with braces, the relative-path clause, the query clause, the code call, the status line, the
+        column definition, the name clause and the scope, which read the whole range, stops at the
+        first character that settles it.
 
         Args:
             start: The offset of the value's first character.
