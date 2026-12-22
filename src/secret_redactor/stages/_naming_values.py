@@ -194,10 +194,11 @@ class NamingValues:
     `Authorization: Bearer {{token}}`, where the position already names the value the word is part
     of; and it is every other occurrence in the same text of the exact text of such a value that the
     redactor replaces as a copy of that value with the given `min_repeat_length` once a rule reports
-    the value alone: no stand-in, at least that long, no letter or digit touching it, overlapping no
-    placeholder, as `secret` in `{"value": "ab12-secret-9x"}` after `X-API-Key: ab12-secret-9x`
-    (`CredentialValues`); it counts also where the value is replaced only as part of a longer
-    finding, which leaves the occurrence as written. Such an
+    the value alone: no stand-in, at least that long, no letter or digit touching it but the letter
+    of a one-letter option, as in `-pVALUE`, overlapping no placeholder, as `secret` in
+    `{"value": "ab12-secret-9x"}` after `X-API-Key: ab12-secret-9x` (`CredentialValues`); it counts
+    also where the value is replaced only as part of a longer finding, which leaves the occurrence as
+    written. Such an
     occurrence counts only for a value that, read alone, holds a naming word beside another
     character, and it holds a naming word only with another character beside the word, so after
     `X-API-Key: passphrase` the word `passphrase` elsewhere in the text keeps its reading. Where
