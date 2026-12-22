@@ -18,17 +18,20 @@ or one of each. A quoted value ends at its quote.
 `named_value_ends` decides where such a value ends: the inert test reads it without its sentence
 tail, and its span ends before the tail only when one or more spaces or tabs and another character
 follow the tail on the same line (`span_tail_start`), so at the end of a line or of the text the
-tail stays in the span. Neither end leaves the tail out when the value is assigned with `=` or
-when the value without the tail would be shorter than `min_length`. `KeyValues` and the separator
-reading of `Keywords` call it; `token_components` ends a component before the same tail with
-`span_tail_start`, unless the character before the component is `=`, so a widened model finding
-stops there.
+tail stays in the span. The inert test also reads the value without its tail when a run of
+backticks and then whitespace or the end of the text follow it, as at the end of a code span or of
+a code block whose fence is glued to its last line, unless a backtick stands right before the
+value; the span keeps the tail there. Neither end leaves the tail out when the value is assigned
+with `=` or when the value without the tail would be shorter than `min_length`. `KeyValues` and
+the separator reading of `Keywords` call it; `token_components` ends a component before the same
+tail with `span_tail_start`, unless the character before the component is `=`, so a widened model
+finding stops there.
 
-Both helpers read the punctuation only at the end of a token that whitespace or the end of the text
-follows. A token that a closing quote or backtick ends keeps it, because a value in quotes or
-backticks is the quoted text whole: a mark typed inside the closing quote, as in `"VALUE."`, is
-part of the value, so a harmless shape is judged with it and a padded encoding with a mark inside
-its quotes is not read as one.
+`strip_trailing_mark` and `strip_trailing_marks` read the punctuation only at the end of a token
+that whitespace or the end of the text follows. A token that a closing quote or backtick ends
+keeps it, because a value in quotes or backticks is the quoted text whole: a mark typed inside the
+closing quote, as in `"VALUE."`, is part of the value, so a harmless shape is judged with it and a
+padded encoding with a mark inside its quotes is not read as one.
 
 `strip_trailing_marks` recognizes the two-character tail, and all but one of the readings that call
 it decide no reported span with it: when `Entropy` judges the shape of a candidate, or the shape
@@ -65,7 +68,8 @@ def named_value_ends(text: str, start: int, end: int, *, min_length: int) -> tup
     """Return where a value read after a separator or under a setting name ends for the inert test and for its span.
 
     The inert test reads the value without its sentence tail (`span_tail_start` describes the
-    tail), and the span ends before the tail when the line goes on after it. Either end leaves the
+    tail), and the span ends before the tail when spaces or tabs and more text follow the tail
+    directly on its line, so the span keeps a tail before closing backticks. Either end leaves the
     tail out only whole, and only when the value without it keeps at least `min_length` characters.
     A value assigned with `=`, glued to the sign or with spaces or tabs around it, keeps its tail
     for both.
@@ -94,10 +98,12 @@ def span_tail_start(text: str, start: int, end: int) -> int:
 
     The tail is one period, or one closing `»` whose opening `«` stands before `start` on the same
     line with no `»` between that `«` and `start`, or one of each in either order. It is read only
-    when whitespace or the end of the text follows the value, and never so that nothing of the
-    value is left. The span ends before it only when one or more spaces or tabs and then another
-    character that is no whitespace follow it on the same line; at the end of a line or of the
-    text the tail stays in the span.
+    when whitespace or the end of the text follows the value, directly or after a run of backticks
+    that closes a code span or a code block whose fence is glued to its last line (unless a
+    backtick also stands right before the value, which then is the quoted text whole), and never
+    so that nothing of the value is left. The span ends before it only when one or more spaces or
+    tabs and then another character that is no whitespace follow it on the same line; at the end
+    of a line or of the text the tail stays in the span.
 
     Args:
         text: The text holding the value.
@@ -119,7 +125,7 @@ def span_tail_start(text: str, start: int, end: int) -> int:
 
 def _value_tail_start(text: str, start: int, end: int) -> int:
     """Return where the sentence tail after a value starts, or `end` when it has none (`span_tail_start`)."""
-    if end <= start or not _ends_before_space(text, end):
+    if end <= start or not _ends_before_space(text, _past_closing_backticks(text, start, end)):
         return end
     tail = end
     if text[tail - 1] == '.':
@@ -131,6 +137,15 @@ def _value_tail_start(text: str, start: int, end: int) -> int:
         if tail > start and text[tail - 1] == '.':
             tail -= 1
     return tail if tail > start else end
+
+
+def _past_closing_backticks(text: str, start: int, end: int) -> int:
+    """Return the offset past a run of backticks at `end`, or `end` when a backtick stands right before `start`."""
+    if start > 0 and text[start - 1] == '`':
+        return end
+    while end < len(text) and text[end] == '`':
+        end += 1
+    return end
 
 
 def _open_guillemet_closer(text: str, start: int, at: int) -> bool:

@@ -207,8 +207,8 @@ class NamingValues:
     read. Inside a command substitution a naming word or a pair word is read as in any other text.
     Within `max_gap` characters after it, on the same line and before the next placeholder, the
     search looks for a value in three forms: a quoted or backticked value; a value after `:`, `=`,
-    `—` or ` - `, optionally quoted, which ends before a sentence tail when the line goes on after
-    it, unless it is assigned with `=` or `:=` (`named_value_ends`); and the unquoted
+    `—` or ` - `, optionally quoted, which ends before a sentence tail when spaces or tabs and more
+    text follow the tail directly on its line, unless it is assigned with `=` or `:=` (`named_value_ends`); and the unquoted
     token right after the naming word, or right after a connector word that follows it, with one
     trailing sentence mark or unbalanced closer stripped before whitespace or the end of the text,
     unless the token without it is shorter than `min_length`: then the character stays, so a value
@@ -352,8 +352,8 @@ class NamingValues:
         end, as no connection-string parameter's does. The shape test reads a value after a
         separator as written, an opening bracket included, so the path of
         `token: (/etc/app/token.txt).` is no path and is read; only its inert clause reads the
-        value without its sentence tail, and the value ends before that tail when the line goes on
-        after it, except a value assigned with `=` or `:=`, which keeps its tail for both
+        value without its sentence tail, and the value ends before that tail when spaces or tabs
+        and more text follow it directly on its line, except a value assigned with `=` or `:=`, which keeps its tail for both
         (`named_value_ends`).
         """
         text = view.text

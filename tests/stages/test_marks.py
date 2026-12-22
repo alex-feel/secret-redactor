@@ -201,3 +201,58 @@ def test_a_value_assigned_with_equals_keeps_its_tail(assignment: str) -> None:
 
     assert inert_end == span_end == end
     assert tail_start == end - 1
+
+
+BT = '`'
+FENCE = BT * 3
+
+
+@pytest.mark.parametrize(('before', 'tail'), [('', '.'), ('«', '.'), ('«', '»'), ('«', '».'), ('«', '.»')])
+@pytest.mark.parametrize('after', ['', '\nnext', '\r\nnext', ' next', '\tnext', ' ', '\u00a0next'])
+@pytest.mark.parametrize('run', [BT, BT * 2, FENCE])
+def test_a_tail_before_closing_backticks_is_set_aside_for_the_inert_end_only(
+    run: str, after: str, before: str, tail: str
+) -> None:
+    value = VALUE + tail
+    end, inert_end, span_end, tail_start = ends(f'{before}see {value}{run}{after}', value)
+
+    assert inert_end == end - len(tail)
+    assert span_end == tail_start == end
+
+
+@pytest.mark.parametrize('after', [BT + 'x', BT + '.', BT + ',', BT + ')', BT + '|', FENCE + 'x'])
+def test_a_tail_before_backticks_and_another_character_is_no_tail(after: str) -> None:
+    value = VALUE + '.'
+    end, inert_end, span_end, tail_start = ends(f'see {value}{after}', value)
+
+    assert inert_end == span_end == tail_start == end
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        (f'see {BT}{VALUE}.{BT}', VALUE + '.'),
+        (f'see {BT}{VALUE}.{BT} next', VALUE + '.'),
+        (f'see {BT}{VALUE}.{BT * 3}', VALUE + '.'),
+        (f'« see {BT}{VALUE}».{BT}', VALUE + '».'),
+    ],
+)
+def test_a_backticked_value_keeps_its_tail_before_its_closing_backtick(text: str, value: str) -> None:
+    end, inert_end, span_end, _ = ends(text, value)
+
+    assert inert_end == span_end == end
+
+
+@pytest.mark.parametrize('assignment', ['NAME=', 'NAME = ', 'NAME:='])
+def test_a_value_assigned_with_equals_keeps_its_tail_before_backticks(assignment: str) -> None:
+    value = VALUE + '.'
+    end, inert_end, span_end, _ = ends(f'{assignment}{value}{BT}', value)
+
+    assert inert_end == span_end == end
+
+
+def test_the_tail_before_backticks_stays_whole_when_the_value_without_it_is_shorter_than_min_length() -> None:
+    value = VALUE + '.'
+    end, inert_end, span_end, _ = ends(f'see {value}{BT}', value, min_length=len(VALUE) + 1)
+
+    assert inert_end == span_end == end

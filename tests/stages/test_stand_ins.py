@@ -233,7 +233,7 @@ def test_the_data_names_the_forms_that_may_span_tokens_by_whether_their_inside_i
 
     assert set(data) == {'words', 'patterns', 'filler_patterns', 'spaced_patterns', 'substitution_patterns'}
     assert len(data['spaced_patterns']) == 3
-    assert data['substitution_patterns'] == ['\\$\\(([^()\\n]*)\\)']
+    assert data['substitution_patterns'] == ['\\$\\$?\\(((?:[^()\\n]|\\$\\([A-Za-z_][A-Za-z0-9_]{0,63}\\))*)\\)']
     assert all(isinstance(pattern, str) for pattern in spaced)
     assert all(re.compile(pattern).groups == 1 for pattern in spaced)
 
@@ -318,7 +318,9 @@ def test_the_spaced_forms_are_inert(value: str) -> None:
 
 
 @pytest.mark.parametrize('value', ['$(cat a\nb)', '$(echo $(cat f))', '$((1+2))', '$(cat f', '`cat key.txt`'])
-def test_a_command_substitution_that_holds_a_line_break_or_a_parenthesis_is_no_inert_value(value: str) -> None:
+def test_a_command_substitution_that_holds_a_line_break_a_nested_command_or_another_parenthesis_is_no_inert_value(
+    value: str,
+) -> None:
     assert not is_inert(value)
 
 

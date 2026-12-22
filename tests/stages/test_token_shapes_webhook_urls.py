@@ -114,7 +114,15 @@ def test_a_url_off_the_discord_webhook_form_holds_no_token_span(url: str) -> Non
 
 @pytest.mark.parametrize(
     'token',
-    ['A' * 68, 'x' * 68, 'xX' * 34, '0' * 68, 'webhook_token_' + 'x' * 54, 'your_webhook_token_' + '0' * 49],
+    [
+        'A' * 68,
+        'x' * 68,
+        'xX' * 34,
+        '0' * 68,
+        'webhook_token_' + 'x' * 54,
+        'your_webhook_token_' + '0' * 49,
+        'your_own_webhook_token_' + '0' * 45,
+    ],
 )
 def test_a_discord_webhook_url_whose_token_stands_in_is_not_reported(token: str) -> None:
     text = f'post to {discord_url(token)} please'
@@ -123,7 +131,7 @@ def test_a_discord_webhook_url_whose_token_stands_in_is_not_reported(token: str)
     assert spans(text) == []
 
 
-@pytest.mark.parametrize('token', ['your_own_webhook_token_' + '0' * 45, '-' * 68, '_' * 68, 'ab' * 34])
+@pytest.mark.parametrize('token', ['my_own_webhook_token_' + '0' * 47, '-' * 68, '_' * 68, 'ab' * 34])
 def test_a_discord_webhook_url_whose_token_is_no_stand_in_is_reported(token: str) -> None:
     url = discord_url(token)
     text = f'post to {url} please'
