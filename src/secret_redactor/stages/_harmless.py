@@ -5,7 +5,9 @@ a bot, header names and runs of box-drawing characters. Every shape but the run 
 characters is written to match a whole value, so a secret that merely contains such a shape is not
 taken for one; the run is searched for anywhere in a text, and the allowlist decides itself which
 runs it marks. `is_harmless` tests the digest, the uuid, the package file name and the stack frame,
-the long values the entropy rule leaves alone; the allowlist uses every shape but the stack frame.
+the long values the entropy rule leaves alone, and also takes a stack frame followed by one
+JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`) for harmless; the allowlist
+uses every shape but the stack frame.
 """
 
 import re
