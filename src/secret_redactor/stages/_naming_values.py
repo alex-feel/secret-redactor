@@ -28,6 +28,7 @@ from secret_redactor.stages._paths import is_drive_path_before_line_reference
 from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._positions import assigned_value
 from secret_redactor.stages._positions import glued_name
+from secret_redactor.stages._positions import option_inner_name
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import trailing_mark_end
 
@@ -398,7 +399,12 @@ class NamingValues:
         separator (`glued_name`), is a connection-string parameter (`assigned_value`): after
         `access token`, that word is `token`, never the naming phrase as a whole, and after
         `--password` it is `password`, the name of an option, whose value takes the shared value
-        end, as no connection-string parameter's does. The shape test reads a value after a
+        end, as no connection-string parameter's does.
+        When the separator is the `=` of a command-line option whose value opens with an inner name
+        that names a secret (`option_inner_name`), as in `--from-literal=password=...`, the name of
+        the assignment is that inner name and the value starts after its `=`; an inner name that
+        names no secret leaves the value after the option's `=` as it is.
+        The shape test reads a value after a
         separator as written, an opening bracket included, but a value of at least `min_length`
         characters in brackets whose inside is a path (`is_bracketed_path`), bare, quoted or
         backticked, as in `token: (/etc/app/token.txt).`, is the value slot with nothing to read;
@@ -454,7 +460,11 @@ class NamingValues:
                 continue
             if length:
                 name = glued_name(view, at)
-                start, end = assigned_value(view, name, _skip_blanks(text, at + length))
+                value_from = _skip_blanks(text, at + length)
+                inner = option_inner_name(text, at)
+                if inner is not None:
+                    name, value_from = inner, inner[1] + 1
+                start, end = assigned_value(view, name, value_from)
                 if end - start >= self.min_length:
                     if is_bracketed_path(text, start, end):
                         return None

@@ -93,7 +93,11 @@ class Entropy:
     with the assignment of the name after the dashes, so the value of an option is scored without
     the option; dashes after a leading bracket open no option, so `(--opt=VALUE)` is scored as
     `--opt=VALUE`, option included, and the `+` of an added line of a unified diff opens no name, so
-    `+NAME=VALUE` is scored whole. When
+    `+NAME=VALUE` is scored whole.
+    An option whose value opens with an inner name that names a secret, as `--from-literal=password=`
+    does, is scored from that inner name, so the option and the inner name stay outside the finding
+    (`option_inner_name`).
+    When
     the name names a secret for `KeyValues` with the stage's naming words, as `DB_PASSWORD` does,
     the finding of a passing whole piece is its value alone, so the setting name stays visible. The
     whole piece is not scored when the value, without the punctuation a sentence puts after it (see

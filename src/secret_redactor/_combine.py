@@ -282,8 +282,11 @@ def widen(step: Step) -> Combined:
     covers part of and never swallows the name the value belongs to. A command-line option at the
     start of a token, as `--password=VALUE` or `-Dpassword=VALUE`, splits into its name and value at
     the `=`, its dashes in neither, so a finding on the value never grows over the option. A token
-    splits at the first `=` of an assignment only, so in `--from-literal=password=VALUE` the value is
-    `password=VALUE`. A value that is a token of its own, as in `NAME: VALUE`, splits again when it
+    splits at the first `=` of an assignment only, so in `a=b=c` the value is `b=c`, except that an
+    option value that opens with an inner name that names a secret, as in
+    `--from-literal=password=VALUE`, splits into the inner name and its value, so a finding on the
+    value never grows over `password=`.
+    A value that is a token of its own, as in `NAME: VALUE`, splits again when it
     opens with a name and `=`, so a finding after that inner `=` grows to the part after it only. A
     finding that starts inside a shell command substitution that spans tokens and opens where a
     value can never takes its closing parenthesis, also when the step reported it, so a second pass
