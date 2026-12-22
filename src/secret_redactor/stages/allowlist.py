@@ -8,7 +8,10 @@ after a naming word, read without the stop of `Keywords` at the end of a credent
 value side of every assignment are cut out of every region it marks, computed by the same
 recognizers and the same value end the rule stages use, also in a token that a placeholder borders,
 where the rules report nothing, and so is every value the entropy rule reports with its default
-settings. Under a name that names no secret, a URL value is judged part by part,
+settings. A hex id of 32, 40 or 64 digits passed as a quoted argument of a call assigned to a
+name that names a secret is never marked either when it stands on the line of the call, is no
+filler and is no assignment of its own, so a model finding on such a key stands. Under a name that
+names no secret, a URL value is judged part by part,
 a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
 digest is marked, because no rule reports any of them. So is the whole marker a tool leaves in an
 HTML comment that holds nothing else, `<!-- label:id -->`, its label, its colon and a hex id of 32
@@ -29,7 +32,13 @@ whitespace or an end of the text stands on at least one side of it and no exclus
 every private key block and outside the parts of a URL the stage never marks. A dummy value of one
 letter or digit repeated sixteen times or more, alone or after up to three short labels, or a uuid
 of one repeated hexadecimal digit, is marked `filler` under any name, because no rule reports it,
-outside the credential positions and every private key block.
+outside the credential positions and every private key block. The port of a key-value connection
+string beside a documented parameter, the host list that opens a Redis connection string and the
+`jdbc:` prefix of a JDBC URL are marked too, because no rule reports them, except inside the value
+of an assignment whose name names a secret. The name of the
+`key="NAME" value="VALUE"` attribute pair of an XML element is marked `setting name` when it names a
+secret, whatever its value, because no rule reports a name made of words, and it stays unmarked
+wherever an exclusion cuts it, as a name the keyword rule reads after `key=` does.
 """
 
 import re
@@ -48,6 +57,7 @@ from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.stages._candidates import link_targets
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._connection import endpoint_lists
 from secret_redactor.stages._counts import counts as read_counts
 from secret_redactor.stages._fillers import filler_values
 from secret_redactor.stages._harmless import BOT_COMMAND
@@ -67,13 +77,17 @@ from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._positions import Assignment
 from secret_redactor.stages._positions import assignments
+from secret_redactor.stages._positions import attribute_names
+from secret_redactor.stages._positions import call_arguments
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
+from secret_redactor.stages._positions import port_parameters
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import is_word
 from secret_redactor.stages._text import split_markdown
 from secret_redactor.stages._urls import Url
+from secret_redactor.stages._urls import jdbc_prefixes
 from secret_redactor.stages._urls import placeholders_between_colon_and_at
 from secret_redactor.stages._urls import starts_url
 from secret_redactor.stages._urls import write_as_passwords
@@ -100,6 +114,9 @@ PROVIDER_PREFIX = 'provider prefix'
 RECORD = 'verification record'
 COUNT_KIND = 'count'
 FILLER_KIND = 'filler'
+PORT_KIND = 'port'
+ENDPOINTS_KIND = 'endpoints'
+SETTING_NAME_KIND = 'setting name'
 PLACEHOLDER = 'placeholder'
 
 _WHOLE_VALUES = (
@@ -174,7 +191,8 @@ class Allowlist:
       connection parameters such as `;user=app` and the values of credential-named parameters are
       never marked; a URL whose userinfo password is a placeholder, as a first pass leaves it, is
       read as the raw URL is, so its host, port, path and parameters behind the placeholder are
-      marked the same way;
+      marked the same way; and the `jdbc:` prefix, with at most one subprotocol word, right before
+      a URL's scheme (`_urls.jdbc_prefixes`);
     - `hex id`: a token of 32, 40 or 64 hexadecimal digits, such as a commit id, set apart only by
       an opening bracket before it and by one closer and one sentence mark after it, in either
       order, whether or not the closer has its opener in the token, as in `(id).`, `(see id).` and
@@ -183,7 +201,10 @@ class Allowlist:
       `"(id)."`, keeps that punctuation and holds no hex id; a token is split at each `](`
       first, link or not, into the text before it, the text after it up to its closing `)` and the
       rest, and each piece is judged as a token, so any of them can be a hex id, and so can each
-      shape below; a hex id inside a token is marked in one case: a bare hex id assigned to a
+      shape below; a hex id passed as a quoted argument of a call assigned to a name that names a
+      secret is not marked when it stands on the line of the call, is no filler and is no
+      assignment of its own (see the exclusions below); a hex id inside a token is marked in one
+      case: a bare hex id assigned to a
       name that names no secret, as in `site-challenge=id`, when the text also shows it (see the
       exclusions below);
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
@@ -260,6 +281,30 @@ class Allowlist:
       assignment stands inside the value of another assignment; a run of 32, 40 or 64 hex digits
       or a uuid with the extent of a `hex id` or `uuid` region keeps that kind alone, and so does
       the value of a verification record;
+    - `port`: the value of an assignment named `port` in any case, one to five digits and at most
+      65535, tested without the punctuation a sentence puts after it, when another assignment on
+      the same line has a name that a client library documents for connection strings, written
+      with its `=` right after it, as `host=` or `Database=` (`_positions.port_parameters`); a port
+      alone, in an environment variable such as `PGPORT=`, in a JSON or YAML field, on a line of its
+      own, as a `;port=` parameter inside a URL or as a list of ports stays unmarked, and a name
+      whose value is a placeholder counts as no parameter, so where the only other parameter of
+      the line is a password, as in `port=5432 password=...`, the port is marked on a first pass
+      and unmarked once the password is replaced;
+    - `endpoints`: the host list that opens a Redis connection string, one or more `host:port`
+      endpoints joined by `,`, each port of one to five digits and at most 65535, at the start of a
+      token or after `=`, when a `,` and an option that StackExchange.Redis documents follow it
+      with its `=` (`_connection.endpoint_lists`); a host without a port, a list with a blank after
+      a comma, a list inside a URL and a list before any other name stay unmarked;
+    - `setting name`: the name of the `key="NAME" value="..."` attribute pair of an XML element, as
+      `KeyValues` reads it, when the name names a secret for `KeyValues`, such as
+      `ClearTextPassword`, whatever its value: empty, a placeholder, a word or the secret itself;
+      a model sometimes flags such a name, and no rule reports a name made of words; it is freed
+      from the value side of the assignment `key`, whose value it is, and of every assignment
+      whose name names no secret and whose value holds it, and every other exclusion still cuts
+      it, so a name a rule reports, such as `Password1`, which the keyword rule reads after
+      `key=`, stays unmarked, in a token that a placeholder borders too; a name that names no
+      secret, and a name in any other form, as in `NAME=...`, the reversed order or `name="..."`,
+      are not marked;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
       the end of the text, as in `ghp_...` and `(ghp_...)`;
@@ -272,8 +317,11 @@ class Allowlist:
     in for a token, the values read after a naming word or a pair word with the default reach and length of
     `Keywords` and without its stop at the end of a credential value, the value side of every
     assignment outside a URL, and every value `Entropy` reports with its default settings and the
-    stage's naming words. Under a name that names no secret for
-    `KeyValues`, five values are the exception: a URL value is judged part by part, as a URL
+    stage's naming words. A quoted argument of a call assigned to a name that names a secret for
+    `KeyValues`, on the line of the call, is cut out too when it is a hex id of 32, 40 or 64
+    digits, no filler and not itself the value of an assignment (`call_arguments`), so a model
+    finding on such a key stands. Under a name that names no secret for `KeyValues`, five values
+    are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
     alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,
     40 or 64 digits that the text also shows where the stage marks it, provided the assignment
@@ -298,15 +346,19 @@ class Allowlist:
     placeholder keeps `KeyValues` from reading the assignment, as in
     `DB_PASSWORD: 52/714[redacted secret 1]`. A filler value is freed from the value side of its own
     assignment under any name, a name that names a secret included, and stays unmarked where that
-    assignment stands inside the value of another one. Any other bare hex id or uuid that is no
-    filler stays unmarked, because a secret has that shape too, and so does one that is only assigned,
-    once or more. A command substitution assigned whole, as in
+    assignment stands inside the value of another one. A port value and an endpoint list are freed
+    in the value of every assignment that holds them, unless that assignment's name names a secret.
+    A setting name is freed as a shown hex id is, from the value side of the assignment `key` it is
+    the value of and of every assignment whose name names no secret and whose value holds it, and
+    every other exclusion still cuts it. Any other bare hex id or uuid that is no filler stays
+    unmarked, because a secret has that shape too, and so does one that is only assigned, once or
+    more. A command substitution assigned whole, as in
     `TOKEN=$(curl -s https://auth.example.com/token)`, is no value of its own under any name: what
     stands inside it is judged part by part, so the host and path of such a URL are marked. The
     first four exclusions come from the same recognizers and the same value end the rule stages
     use, and they hold in a token that a placeholder borders too, where the rule stages report
-    nothing, an assignment value apart from what the exceptions above free in it; the last is what
-    `Entropy` itself reports. So no
+    nothing, an assignment value apart from what the exceptions above free in it; the fifth is what
+    `Entropy` itself reports, and the last is read by `call_arguments`, which no rule stage uses. So no
     part of a value the rule stages report with their default settings is ever marked. A `Keywords`
     or `Entropy` step set to report more than its defaults keeps its own findings, because a veto
     cuts only the step it wraps.
@@ -371,7 +423,8 @@ class Allowlist:
         same way. The ids that reading marks show no other id, and a record mark shows none, so no
         third reading is needed. The counts of the text (`_counts.counts`) are read once too, and
         marked as `count` and freed in every assignment whose value holds them in both readings, and
-        so are the filler values of the text (`_fillers.filler_values`), marked as `filler`.
+        so are the filler values of the text (`_fillers.filler_values`), marked as `filler`, and the
+        setting names of the text (`_setting_names`), marked as `setting name` in both readings.
 
         Args:
             text: The text to search.
@@ -384,13 +437,14 @@ class Allowlist:
         records = sorted(record.value for record in verification_records(view, self.naming_words))
         counts = read_counts(view, self._private_keys)
         fillers = filler_values(view, self._private_keys)
-        spans = self._spans(view, separators, frozenset(), records, counts, fillers)
+        names = self._setting_names(view)
+        spans = self._spans(view, separators, frozenset(), records, counts, fillers, names)
         candidates = self._assigned_hex_ids(view, records)
         if candidates:
             marker_ids = [value for _, value in self._comment_markers(text)]
             shown = _shown_hex_ids(text, candidates, spans, marker_ids)
             if shown:
-                spans = self._spans(view, separators, shown, records, counts, fillers)
+                spans = self._spans(view, separators, shown, records, counts, fillers, names)
         return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
 
     def _spans(
@@ -401,13 +455,16 @@ class Allowlist:
         records: Sequence[Interval],
         counts: Sequence[Interval],
         fillers: Sequence[Interval],
+        names: Sequence[Interval] = (),
     ) -> list[Span]:
         """Return the marked regions of a text, with the assigned hex ids in `shown` marked as `hex id` too.
 
         The record values in `records` (sorted) are marked as `verification record` and freed as the
         shown hex ids are. The counts in `counts` (`_counts.counts`) are marked as `count` and freed
         in every assigned value that holds them (`_assigned_value`). The filler values in `fillers`
-        (`_fillers.filler_values`) are marked as `filler`.
+        (`_fillers.filler_values`) are marked as `filler`. The setting names in `names`
+        (`_setting_names`) are marked as `setting name`, freed as the shown hex ids are and cut by
+        every other exclusion.
         """
         excluded = self._excluded(view, shown, records, counts)
         spans = [
@@ -415,6 +472,9 @@ class Allowlist:
             for region, kind in self._regions(view, separators, shown, records, counts, fillers)
             for start, end in subtract(region, excluded)
         ]
+        if names:
+            kept = self._excluded(view, shown | frozenset(names), records, counts)
+            spans += (Span(start, end, SETTING_NAME_KIND) for name in names for start, end in subtract(name, kept))
         spans += (Span(start, end, URL_PART) for start, end in self._behind_password_placeholders(view))
         return spans
 
@@ -457,12 +517,25 @@ class Allowlist:
 
         The assigned hex ids in `shown` and the record values in `records` are freed in every
         assignment whose value holds them, unless that assignment's name names a secret
-        (`_assigned_value`). The counts in `counts` are freed in every assignment whose value holds
-        them, under a name that names a secret less every character `KeyValues` reports in the text.
+        (`_assigned_value`), and so are the setting names a reading hands it in `shown`. The counts
+        in `counts` are freed in every assignment whose value holds them, under a name that names a
+        secret less every character `KeyValues` reports in the text.
+        The port values and endpoint lists of the text (`_connection_parts`) are freed as the shown
+        hex ids are. The `jdbc:` prefixes before the URLs of the text are left to the URL reading
+        with the URLs, so an assigned value that opens with a JDBC URL leaves its prefix as it
+        leaves its URL. A quoted argument of a call assigned to a name that names a secret for
+        `KeyValues` (`call_arguments`) is never marked when it is a hex id of 32, 40 or 64 digits as
+        a whole, no filler and not itself the value of an assignment.
         """
-        urls = union([*((url.start, url.end) for url in view.urls), *_list_separators(view)])
+        urls = union(
+            [
+                *((url.start, url.end) for url in view.urls),
+                *_list_separators(view),
+                *jdbc_prefixes(view.text, view.urls),
+            ]
+        )
         links = link_targets(view)
-        freed = union([*shown, *records])
+        freed = union([*shown, *records, *(part for part, _ in _connection_parts(view))])
         plain_counts: list[Interval] = []
         secret_counts: list[Interval] = []
         closed = None
@@ -471,13 +544,23 @@ class Allowlist:
             reported = union([(span.start, span.end) for span in self._key_values.detect(view.text)])
             secret_counts = _subtract_all(plain_counts, reported)
             closed = ClosedTokens(view)
+        found = assignments(view)
+        assigned = {item.value for item in found}
+        secret_values = [item.value for item in found if self._key_values.name_kind(view.text[slice(*item.name)]) is not None]
         return union(
             [
                 *((position.start, position.end) for position in credential_positions(view)),
                 *(
                     part
-                    for assignment in assignments(view)
+                    for assignment in found
                     for part in self._assigned_value(view, assignment, urls, links, freed, plain_counts, secret_counts, closed)
+                ),
+                *(
+                    argument
+                    for argument in call_arguments(view, secret_values)
+                    if argument not in assigned
+                    and HEX_ID.fullmatch(view.text, *argument) is not None
+                    and not is_filler(view.text, *argument)
                 ),
                 *((span.start, span.end) for span in self._token_shape_stage.matches(view.text)),
                 *((value.start, value.end) for value in self._naming_values.find(view)),
@@ -541,9 +624,10 @@ class Allowlist:
         `shown` (sorted, no two overlapping) is freed in every such plain-named value that holds it:
         in the value it is itself, in the value of an assignment it stands inside, as in
         `Body: site-challenge=id`, and behind the URL or the link a value opens with. It is a bare
-        hex id the text also shows where the stage marks it (`_shown_hex_ids`), or the value of a
-        public verification record (`verification_records`), which no assignment whose name names
-        a secret holds. Each count in `counts` (merged, sorted) is freed the same way in every
+        hex id the text also shows where the stage marks it (`_shown_hex_ids`), the value of a
+        public verification record (`verification_records`), a port value or an endpoint list
+        (`_connection_parts`), or a setting name a reading hands over (`_setting_names`); a value
+        whose name names a secret frees none of them. Each count in `counts` (merged, sorted) is freed the same way in every
         plain-named value that holds it. The digest and the hex id are tested
         without the punctuation a sentence puts after a value, one unbalanced closer and one
         sentence mark in either order before whitespace or the end of the text
@@ -599,6 +683,8 @@ class Allowlist:
         yield from ((value, RECORD) for value in records)
         yield from ((marker, COMMENT_MARKER_KIND) for marker, _ in self._comment_markers(view.text))
         yield from ((count, COUNT_KIND) for count in counts)
+        yield from _connection_parts(view)
+        yield from ((prefix, URL_PART) for prefix in jdbc_prefixes(view.text, view.urls))
         yield from ((value, HEX) for value in sorted(shown))
         yield from ((name, HEADER_NAME_KIND) for name in _header_names(view.text))
         yield from ((run, BOX_DRAWING_KIND) for run in self._box_drawing_runs(view))
@@ -660,8 +746,32 @@ class Allowlist:
             if match is not None and self._key_values.name_kind(match['label']) is None:
                 yield (match.start('label'), match.end('value')), match.span('value')
 
+    def _setting_names(self, view: TextView) -> list[Interval]:
+        """Return the names of the XML `key`/`value` attribute pairs whose name names a secret for `KeyValues`.
+
+        The value plays no part: a name is kept beside an empty value and beside a placeholder, as a
+        first pass leaves it, as well as beside any other value (`attribute_names`).
+        """
+        text = view.text
+        return [name for name in attribute_names(view) if self._key_values.name_kind(text[name[0] : name[1]]) is not None]
+
     def _names_credential(self, name: str) -> bool:
         return credential_parameter_kind(name) is not None or self._key_values.name_kind(name) is not None
+
+
+def _connection_parts(view: TextView) -> list[tuple[Interval, str]]:
+    """Return the port values and Redis endpoint lists of a text, each with its kind.
+
+    A port value (`port_parameters`) is marked as `port`, and an endpoint list (`endpoint_lists`)
+    whose first character lies in no URL as `endpoints`. Both are freed in the value of every
+    assignment that holds them unless that assignment's name names a secret. An endpoint list
+    inside a URL is left to the URL reading, which marks it as a `url part` or leaves it unmarked
+    as the value of a connection parameter.
+    """
+    return [
+        *((port, PORT_KIND) for port in port_parameters(view.text, assignments(view))),
+        *(((start, end), ENDPOINTS_KIND) for start, end in endpoint_lists(view.text) if view.url_containing(start) is None),
+    ]
 
 
 def _enclosed(text: str, start: int, end: int) -> bool:

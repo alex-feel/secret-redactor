@@ -2,6 +2,7 @@
 
 import random
 import string
+import time
 import unicodedata
 import uuid
 from itertools import pairwise
@@ -21,8 +22,10 @@ from secret_redactor.stages._positions import Assignment
 from secret_redactor.stages._positions import CredentialPosition
 from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import assignments
+from secret_redactor.stages._positions import attribute_names
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
+from secret_redactor.stages._positions import port_parameters
 from secret_redactor.stages._positions import token_components
 from secret_redactor.stages._text import TextView
 from tests.stages import russian
@@ -680,6 +683,11 @@ MEGABYTE = 1 << 20
         's://a:b/@h?x=1;s://h&a=b,',
         'n=s://a/,s://b/;k=v;',
         ';a:/',
+        'key="a" value="b" ',
+        'key="a" ',
+        'key="a"\n',
+        'key="',
+        'key="key="',
         PLACEHOLDER,
     ],
 )
@@ -692,6 +700,7 @@ def test_every_recognizer_finishes_on_a_megabyte_of_repetition(unit: str) -> Non
     shaped = sum(view.is_value_shaped(*item.value, min_length=1) for item in found_assignments)
 
     assert all(item.value[1] <= len(text) for item in found_assignments)
+    assert all(end <= len(text) for _, end in attribute_names(view))
     assert shaped <= len(found_assignments)
     assert all(end <= len(text) for _, end in token_components(view))
 
@@ -774,3 +783,81 @@ def test_components_are_sorted_disjoint_and_inside_tokens(text: str) -> None:
     assert all(start < end for start, end in parts)
     assert all(left_end <= right_start for (_, left_end), (right_start, _) in pairwise(parts))
     assert covered(parts) <= covered(view.tokens)
+
+
+# port parameters of key-value connection strings
+
+CONNECTION_PASSWORD = synth.random_string(random.Random(20261222), synth.ALNUM, 20)
+CONNECTION_PLACEHOLDER = '[redacted password 1]'
+ARABIC_INDIC_PORT = '٥٤٣٢'
+"""The digits 5432 written in Arabic-Indic digits, which are no ASCII digits."""
+
+
+def port_values(text: str) -> list[str]:
+    return [text[start:end] for start, end in port_parameters(text, assignments(TextView(text)))]
+
+
+@pytest.mark.parametrize(
+    ('text', 'port'),
+    [
+        ('host=db.example.com port=5432 dbname=app connect_timeout=10', '5432'),
+        (f'Host=db.example.com;Port=5432;Database=app;Username=app;Password={CONNECTION_PASSWORD}', '5432'),
+        ('Server=db.example.com;Port=1433;Database=app', '1433'),
+        ('pg_dump --host=db.example.com --port=5432 --dbname=app', '5432'),
+        ('HOST=db.example.com PORT=5432', '5432'),
+        ('host=db.example.com port="5432"', '5432'),
+        ('connect to host=db.example.com port=5432.', '5432'),
+        ('host=db.example.com port=05432', '05432'),
+        ('host=db.example.com port=65535', '65535'),
+        ('port: 5432 host=db.example.com', '5432'),
+        (f'port=5432 password={CONNECTION_PASSWORD}', '5432'),
+        (f'Port=5432;Password={CONNECTION_PASSWORD}', '5432'),
+        ('host=db.example.com port=5432\r\nuser=app', '5432'),
+    ],
+)
+def test_a_port_beside_a_documented_parameter_is_a_port_parameter(text: str, port: str) -> None:
+    assert port_values(text) == [port]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'host=db.example.com port=65536',
+        'host=db.example.com port=70000',
+        'host=db.example.com port=543210',
+        f'host=db.example.com port={CONNECTION_PASSWORD}',
+        'PGHOST=db.example.com PGPORT=5432',
+        'host=db.example.com db_port=5432',
+        '{"host": "db.example.com", "port": 5432}',
+        'Port = 5432; Host = db.example.com',
+        'host=db.example.com\nport=5432',
+        'host=db.example.com\r\nport=5432',
+        f'port=5432 password={CONNECTION_PLACEHOLDER}',
+        f'Port=5432;Password={CONNECTION_PLACEHOLDER}',
+        'host=db.example.com port=5432,5433 dbname=app',
+        'set port=5432 and retry',
+        'Data Source=db.example.com;Port=1433',
+        f'host=db.example.com port={ARABIC_INDIC_PORT}',
+        'jdbc:sqlserver://db.example.com;port=1433;user=app',
+    ],
+)
+def test_a_port_alone_out_of_range_or_not_beside_a_documented_parameter_is_none(text: str) -> None:
+    assert port_values(text) == []
+
+
+def test_many_port_lines_are_read_in_linear_time() -> None:
+    text = '\n'.join('host=db.example.com port=5432 dbname=app user=app' for _ in range(20_000))
+    found = assignments(TextView(text))
+    started = time.perf_counter()
+    ports = port_parameters(text, found)
+    assert time.perf_counter() - started < 5
+    assert len(ports) == 20_000
+
+
+def test_one_line_of_many_ports_is_read_in_linear_time() -> None:
+    text = '[' + '{"host": "db.example.com", "port": 5432}, ' * 2_000 + ']'
+    found = assignments(TextView(text))
+    started = time.perf_counter()
+    ports = port_parameters(text, found)
+    assert time.perf_counter() - started < 5
+    assert ports == []

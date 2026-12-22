@@ -1,11 +1,14 @@
 """Tests of the URL reading: where a URL starts, the items of a list of URLs in one token and the components of one URL."""
 
+import time
+
 import pytest
 
 from secret_redactor._intervals import Interval
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._urls import Parameter
 from secret_redactor.stages._urls import find_url
+from secret_redactor.stages._urls import jdbc_prefixes
 from secret_redactor.stages._urls import parse_url
 from secret_redactor.stages._urls import starts_url
 
@@ -616,3 +619,64 @@ def test_a_semicolon_and_a_parameter_name_after_a_list_in_a_query_continue_no_qu
     text: str, expected: list[tuple[str | None, ...]]
 ) -> None:
     assert url_parts(text) == expected
+
+
+# jdbc: prefixes before a URL's scheme
+
+
+def prefixes(text: str) -> list[str]:
+    return texts(text, jdbc_prefixes(text, TextView(text).urls))
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('jdbc:mysql://db.example.com:3306/app?user=app', ['jdbc:']),
+        ('JDBC:postgresql://db.example.com/app', ['JDBC:']),
+        ('jdbc:jtds:sqlserver://db.example.com:1433/app', ['jdbc:jtds:']),
+        ('jdbc:sqlserver://db.example.com:1433;user=app', ['jdbc:']),
+        ('url=jdbc:postgresql://db.example.com/app', ['jdbc:']),
+        ('(jdbc:mysql://db.example.com/app)', ['jdbc:']),
+        (f'jdbc:mysql://app:{PLACEHOLDER}@db.example.com/app', ['jdbc:']),
+        ('jdbc:' + 'a' * 34 + ':mysql://db.example.com/app', ['jdbc:' + 'a' * 34 + ':']),
+        ('jdbc:h2:mem:test jdbc:mysql://db.example.com/app', ['jdbc:']),
+    ],
+)
+def test_a_jdbc_prefix_right_before_a_scheme_is_found(text: str, expected: list[str]) -> None:
+    assert prefixes(text) == expected
+
+
+def test_the_last_jdbc_prefix_before_a_scheme_is_found() -> None:
+    text = 'jdbc:h2:mem:test jdbc:mysql://db.example.com/app'
+
+    assert jdbc_prefixes(text, TextView(text).urls) == [(text.rindex('jdbc:'), text.index('mysql'))]
+
+
+def test_a_jdbc_prefix_is_found_at_its_offsets_after_a_letter_whose_lowercase_form_is_longer() -> None:
+    text = 'İyi günler jdbc:mysql://db.example.com:3306/app'
+
+    assert jdbc_prefixes(text, TextView(text).urls) == [(text.index('jdbc:'), text.index('mysql'))]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'xjdbc:mysql://db.example.com/app',
+        'a.jdbc:mysql://db.example.com/app',
+        'jdbc: mysql://db.example.com/app',
+        'jdbc:a:b:mysql://db.example.com/app',
+        'jdbc:oracle:thin:@db.example.com:1521:orcl',
+        'jdbc:' + 'a' * 35 + ':mysql://db.example.com/app',
+    ],
+)
+def test_a_glued_spaced_doubled_or_distant_jdbc_prefix_is_none(text: str) -> None:
+    assert prefixes(text) == []
+
+
+def test_many_jdbc_urls_are_read_in_linear_time() -> None:
+    text = '\n'.join('see jdbc:mysql://db.example.com:3306/app' for _ in range(40_000))
+    urls = TextView(text).urls
+    started = time.perf_counter()
+    found = jdbc_prefixes(text, urls)
+    assert time.perf_counter() - started < 5
+    assert len(found) == 40_000

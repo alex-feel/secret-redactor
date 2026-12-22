@@ -3,7 +3,9 @@
 Source: the rules of the file `config/gitleaks.toml` of gitleaks (https://github.com/gitleaks/gitleaks)
 at tag v8.30.1, Copyright (c) 2019 Zachary Rice, distributed under the MIT License, whose text
 `THIRD_PARTY_NOTICES.md` carries. Every shape below keeps the id of the gitleaks rule it adapts, with one
-exception: `telegram-bot-token` rewrites the rule `telegram-bot-api-token` and carries a new id.
+exception: `telegram-bot-token` rewrites the rule `telegram-bot-api-token` and carries a new id. One shape
+is no gitleaks rule: `discord-webhook-url` is written from the URL form the provider publishes for its
+webhooks, and the conversion rules below do not concern it.
 
 Two shapes are rewritten to stand without a nearby naming word, which the gitleaks rules require and
 which tokens pasted in URLs and sentences lack: `telegram-bot-token` is `telegram-bot-api-token` without
@@ -30,6 +32,11 @@ mechanically to every adapted pattern:
 6. The per-rule entropy threshold is not carried over: the shape itself is the evidence.
 7. Every pattern compiles under `re.ASCII` with warnings turned into errors.
 
+One addition is made to an adapted pattern: `slack-webhook-url` names the last part of its URL path
+`body`, when that part has 16 or more characters and no part before it has 16 or more, through two
+lookaheads that consume nothing, so every match keeps the span its gitleaks rule gives it, and one whose
+`body` is an inert value is not reported.
+
 One bound differs from the gitleaks source: a vault service token of the `hvs.` form takes a body of 90 to
 120 letters, digits, `_` and `-` as its rule does, and also a shorter body of 24 to 89 that holds a digit,
 because the vendor documents 24 or more characters after the prefix.
@@ -51,8 +58,11 @@ class TokenShape:
     """The shape of one kind of provider token.
 
     Attributes:
-        id: The gitleaks rule id the shape adapts, or a new id for a rewritten shape.
-        pattern: The pattern in Python `re` syntax, compiled with `re.ASCII`.
+        id: The gitleaks rule id the shape adapts, or a new id for a rewritten shape or one written from a
+            provider's published form.
+        pattern: The pattern in Python `re` syntax, compiled with `re.ASCII`. A group named `body` marks
+            the generated part of a match, such as the token after an id in a URL path; a match whose
+            `body` holds at least one character and is an inert value is no token.
         kind: The kind of the secret, such as `token` or `api key`.
         group: The capture group holding the secret; 0 for the whole match.
         prefixes: The literal strings a match can begin with, each at least two characters long; letter
@@ -136,8 +146,28 @@ _BUILTIN_TOKEN_SHAPES = (
     _shape('slack-app-token', r'(?i)xapp-\d-[A-Z0-9]+-\d+-[a-z0-9]+', prefixes=('xapp-',)),
     _shape(
         'slack-webhook-url',
-        r'(?:https?://)?hooks.slack.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{43,56}',
+        r'(?:https?://)?hooks.slack.com/(?:services|workflows|triggers)/'
+        r'(?:(?=[A-Za-z0-9+/]{43,56}(?![A-Za-z0-9+/]))'
+        r'(?=(?:[A-Za-z0-9+]{0,15}/)*(?P<body>[A-Za-z0-9+]{16,})(?![A-Za-z0-9+/])))?'
+        r'[A-Za-z0-9+/]{43,56}',
         prefixes=('https://hooks.slack.com/', 'http://hooks.slack.com/', 'hooks.slack.com/'),
+    ),
+    _shape(
+        'discord-webhook-url',
+        r'https?://(?:(?:canary|ptb)\.)?discord(?:app)?\.com/api(?:/v[0-9]{1,2})?/webhooks/[0-9]{17,20}/'
+        r'(?P<body>[A-Za-z0-9_-]{68})(?![A-Za-z0-9_-])',
+        prefixes=tuple(
+            f'{scheme}{host}/api/'
+            for scheme in ('https://', 'http://')
+            for host in (
+                'discord.com',
+                'discordapp.com',
+                'canary.discord.com',
+                'canary.discordapp.com',
+                'ptb.discord.com',
+                'ptb.discordapp.com',
+            )
+        ),
     ),
     _shape(
         'stripe-access-token',
