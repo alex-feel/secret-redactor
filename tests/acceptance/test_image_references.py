@@ -54,7 +54,44 @@ def test_a_version_shaped_password_after_such_a_name_comes_back_as_written() -> 
     assert redact('stage/db-password:2024.06.15') == 'stage/db-password:2024.06.15'
 
 
+@pytest.mark.parametrize(
+    'text',
+    [
+        'helm install my-secret example-repo/app-chart',
+        'helm upgrade --install my-token example-repo/app-chart --namespace ops',
+    ],
+)
+def test_a_chart_reference_in_a_helm_command_comes_back_as_written(text: str) -> None:
+    assert redact(text) == text
+
+
+def test_a_chart_shaped_value_outside_a_helm_command_keeps_its_placeholder() -> None:
+    assert redact('the secret example-repo/app-chart') == 'the secret [redacted secret 1]'
+
+
 @pytest.mark.model
-@pytest.mark.parametrize('text', ['image: example/token-service:1.0.3-alpine'])
+@pytest.mark.parametrize(
+    'text',
+    [
+        'image: example/token-service:1.0.3-alpine',
+        'helm install my-secret example-repo/app-chart',
+    ],
+)
 def test_with_the_model_harmless_references_come_back_as_written(model_dir: Path, text: str) -> None:
     assert redact(text, Redactor.default(model_dir)) == text
+
+
+@pytest.mark.model
+@pytest.mark.parametrize(
+    'text',
+    [
+        'helm install app example/chart --password abc/def123',
+        'helm install app example/chart --api-key m4x/k9q2zr',
+        'helm install app example/chart --token gh/ab12cd34ef',
+    ],
+)
+def test_with_the_model_a_credential_option_value_in_a_helm_command_gets_a_placeholder(model_dir: Path, text: str) -> None:
+    prefix, value = text.rsplit(' ', 1)
+    redacted = redact(text, Redactor.default(model_dir))
+    assert redacted.startswith(f'{prefix} [redacted ')
+    assert value not in redacted
