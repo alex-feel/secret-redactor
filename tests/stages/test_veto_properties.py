@@ -2,6 +2,7 @@
 
 import random
 import re
+import string
 from collections.abc import Callable
 from typing import NamedTuple
 
@@ -633,3 +634,72 @@ def assert_filler_is_marked_where_no_rule_reads_it(seed: int) -> None:
 @given(seed=st.integers(0, 2**32))
 def test_filler_is_marked_where_no_rule_reads_it_and_never_where_one_does(seed: int) -> None:
     assert_filler_is_marked_where_no_rule_reads_it(seed)
+
+
+CONNECTION_HOSTS = ('db.example.com', 'cache.example.net', 'h1', 'deploy.bot')
+CONNECTION_LEADS = ('', 'connect with ', 'the string: ', '`', '"')
+CONNECTION_TAILS = ('', '.', '`', '"', ' now')
+CONNECTION_NAMES = ('CONNECTION', 'DATABASE_URL', 'DB_PASSWORD', 'REDIS_SECRET')
+"""Two names that name no secret and two that name one, to assign a whole connection string to."""
+CONNECTION_DRAWS = 600
+
+
+def connection_value(rng: random.Random) -> str:
+    """Make a password of one of four shapes: digits, letters and digits, with punctuation, or a placeholder.
+
+    Returns:
+        The value.
+    """
+    shape = rng.randrange(4)
+    if shape == 0:
+        return synth.random_string(rng, synth.DIGITS, rng.randint(1, 8))
+    if shape == 1:
+        return synth.random_string(rng, synth.ALNUM, rng.randint(8, 40))
+    if shape == 2:
+        return synth.random_string(rng, synth.ALNUM + '!#%*+-_.', rng.randint(8, 24))
+    return '[redacted password 1]'
+
+
+def connection_line(seed: int) -> str:
+    """Make a connection string of a form whose port, endpoint list or `jdbc:` prefix the allowlist may mark.
+
+    Returns:
+        The line, under a plain or a secret name in some draws, with a lead and a tail.
+    """
+    rng = random.Random(seed)
+    port = str(rng.randint(0, 99_999))
+    password = connection_value(rng)
+    word = synth.random_string(rng, string.ascii_lowercase, rng.randint(3, 10))
+    host = rng.choice([*CONNECTION_HOSTS, rng.choice(string.ascii_lowercase) + connection_value(rng)[:6]])
+    form = rng.choice(
+        [
+            f'host={host} port={port} dbname=app password={password}',
+            f'Host={host};Port={port};Database=app;Username=app;Password={password}',
+            f'Server={host};Port={port};Uid=app;Pwd={password};',
+            f'{host}:{port},password={password},ssl=True',
+            f'Redis={host}:{port},{host}:{port},password={password}',
+            f'jdbc:mysql://{host}:{port}/app?user=app&password={password}',
+            f'jdbc:sqlserver://{host}:{port};user=app;password={password}',
+            f'token={host}:{port},password={password}',
+            f'port={password} host={host}',
+            f'jdbc:{word}:mysql://{host}/app',
+        ]
+    )
+    if rng.random() < 0.3:
+        form = f'{rng.choice(CONNECTION_NAMES)}="{form}"'
+    return rng.choice(CONNECTION_LEADS) + form + rng.choice(CONNECTION_TAILS)
+
+
+def test_no_rule_reports_a_port_an_endpoint_list_or_a_jdbc_prefix_the_allowlist_marks() -> None:
+    kinds: set[str] = set()
+    for seed in range(CONNECTION_DRAWS):
+        text = connection_line(seed)
+        reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
+        for span in ALLOWLIST.detect(text):
+            assert reported.isdisjoint(range(span.start, span.end)), (text, span)
+            if span.kind in {'port', 'endpoints'}:
+                kinds.add(span.kind)
+            elif span.kind == 'url part' and text[span.start : span.end].lower().startswith('jdbc:'):
+                kinds.add('jdbc')
+
+    assert kinds == {'port', 'endpoints', 'jdbc'}
