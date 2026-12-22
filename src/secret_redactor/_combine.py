@@ -295,8 +295,12 @@ def widen(step: Step) -> Combined:
     a period or a paired closing `»`, when spaces or tabs and more text follow the tail directly on
     its line, unless the character right
     before the component is `=` (`token_components`), so a finding grows to the value without that
-    tail, while a finding the step reported with its tail keeps it. A placeholder ends every token,
-    so a finding never grows into one.
+    tail, while a finding the step reported with its tail keeps it. A component that holds a letter
+    of a script written without blanks between words, as Chinese, Japanese or Thai, splits where
+    ASCII and other characters meet, so a finding on a value glued to such a sentence grows to the
+    value and not over the sentence, and a finding on part of a value that itself mixes such letters
+    with ASCII characters grows to that part only. A placeholder ends every token, so a finding
+    never grows into one.
 
     Args:
         step: The step whose findings grow.

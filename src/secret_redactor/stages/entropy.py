@@ -10,6 +10,7 @@ from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._candidates import Candidate
+from secret_redactor.stages._candidates import read_candidate
 from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
 from secret_redactor.stages._harmless import is_harmless
@@ -22,6 +23,7 @@ from secret_redactor.stages._records import one_piece
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._text import holds_unspaced_letter
 from secret_redactor.stages._text import shannon_entropy
 from secret_redactor.stages._text import split_assignment
 
@@ -97,6 +99,16 @@ class Entropy:
     signs, as `NAME=` or a padded encoding is, not counting that punctuation, is scored without its
     separator and those signs, and reported whole when that passes. A connection string is scored
     one parameter value at a time, never across a parameter boundary (`token_candidates`).
+
+    A candidate that holds a letter of a script written without blanks between words
+    (`holds_unspaced_letter`), as a Chinese, Japanese or Thai sentence written against a value is,
+    is not scored whole: each run of printable ASCII characters inside it is a candidate of its own,
+    scored as any candidate and judged by the shapes below, and the other characters are never
+    scored (`_ascii_runs`). This reading comes before the route reading, and a run is read as
+    written, with every bracket and mark glued to it. So the sentence stays as written, a value of
+    `min_length` or more characters glued to it is reported alone, and a shorter value or one of
+    hexadecimal digits glued to it is not reported. A token that holds `](` with no link is still
+    scored whole when none of its pieces passes.
 
     A candidate that starts with `/`, a word of lowercase ASCII letters or a version (`v` and ASCII
     digits, as in `/v1/`) and at least two more segments, none of them empty, with or without a
@@ -253,11 +265,20 @@ class Entropy:
         return spans
 
     def _candidate_findings(self, view: TextView, token: Interval, candidate: Candidate) -> list[Interval]:
-        """Return the findings of one candidate: each passing piece of a route, or what `_scored` gives otherwise.
+        """Return the findings of one candidate: each passing run or route piece, or what `_scored` gives otherwise.
+
+        A candidate that holds a letter of a script written without blanks is read run by run before
+        any other reading, each run of printable ASCII characters read as a candidate of its own, with
+        every bracket and mark glued to it, and scored with the run as its token (`_ascii_runs`). The
+        other characters of such a candidate are never scored, so a sentence stays as written and a
+        value glued to it passes or fails alone at the stage's floors and shape exclusions.
 
         Returns:
             The findings of the candidate, left to right.
         """
+        runs = _ascii_runs(view.text, *candidate.piece)
+        if runs is not None:
+            return [found for run in runs for found in self._candidate_findings(view, run, read_candidate(view.text, *run))]
         pieces = _route_reading(view.text, candidate)
         if pieces is None:
             scored = self._scored(view, token, candidate)
@@ -337,6 +358,26 @@ def _excluded(text: str, start: int, end: int) -> bool:
         or _identifier_like(value)
         or _file_path_like(value)
     )
+
+
+_ASCII_RUN = re.compile(r'[!-~]+')
+"""A run of printable ASCII characters other than the blank: letters, digits and marks."""
+
+
+def _ascii_runs(text: str, start: int, end: int) -> list[Interval] | None:
+    """Return the runs of printable ASCII characters of a candidate that holds a letter of a script written without blanks.
+
+    Text in a script written without blanks between words, such as Chinese, Japanese or Thai, is one
+    token from blank to blank, so a sentence and a value written straight against it are one
+    candidate. Each run of ASCII letters, digits and marks inside such a candidate is a candidate of
+    its own, and the letters outside ASCII are never scored.
+
+    Returns:
+        The runs left to right, or `None` when the candidate holds no such letter (`holds_unspaced_letter`).
+    """
+    if not holds_unspaced_letter(text, start, end):
+        return None
+    return [match.span() for match in _ASCII_RUN.finditer(text, start, end)]
 
 
 _ROUTE_FIRST_SEGMENT = re.compile(r'[a-z]+|v[0-9]+', re.ASCII)

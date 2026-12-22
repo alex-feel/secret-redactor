@@ -63,6 +63,26 @@ _STAND_IN_OPENERS = frozenset('=:`"\'')
 """The characters a value may follow besides whitespace: quotes, a backtick and the separators `=` and `:`."""
 
 
+_UNSPACED_SCRIPTS = re.compile(
+    '[\u0e00-\u0eff\u0f00-\u0fff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf'
+    '\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003134f]'
+)
+"""The characters of the scripts that write no blank between words or glue a particle to the word before it:
+Thai, Lao, Tibetan, Myanmar, Khmer, Japanese kana, Chinese characters and Korean syllables."""
+
+
+def holds_unspaced_letter(text: str, start: int, end: int) -> bool:
+    """Tell whether a stretch of text holds a letter of a script written without blanks between words.
+
+    The scripts are those of `_UNSPACED_SCRIPTS`; a character in their ranges counts only when it is a
+    letter, so a digit or a mark of such a script, such as the Japanese middle dot, does not.
+
+    Returns:
+        Whether the stretch holds such a letter.
+    """
+    return any(character.isalpha() for character in _UNSPACED_SCRIPTS.findall(text, start, end))
+
+
 def _is_method_and_path(text: str, start: int, end: int) -> bool:
     """Tell whether a value is an HTTP method word, one space and a path, as API documentation names an endpoint.
 

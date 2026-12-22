@@ -8,7 +8,8 @@ password of a `curl -u` argument, the token segment of a
 value in one of the forms people write configuration in. The rule stages report what these
 recognizers find, and the allowlist never vetoes a character of them, so both sides see the same
 positions. `token_components` splits every token into the components a widened finding may grow
-to, so a grown finding never swallows the name its value belongs to.
+to, so a grown finding never swallows the name its value belongs to, nor a sentence written
+without blanks around a value.
 
 Every recognizer treats placeholders as hard delimiters: it never anchors inside one, and no value
 it reports reaches into one. A credential position names the offsets it anchored at, so the rule
@@ -39,6 +40,7 @@ from secret_redactor.stages._paths import password_name_before_path
 from secret_redactor.stages._text import OPTION_DASHES
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import follows_option_dashes
+from secret_redactor.stages._text import holds_unspaced_letter
 from secret_redactor.stages._text import option_name_start
 from secret_redactor.stages._text import split_assignment
 from secret_redactor.stages._text import split_markdown
@@ -691,7 +693,11 @@ def token_components(view: TextView) -> list[Interval]:
     before a sentence tail when the line goes on after it (`span_tail_start`): a period, or a
     closing `»` whose opening `«` stands before the component on its line, or one of each, followed
     by one or more spaces or tabs and another character, unless the character right before the
-    component is `=`, so in `see VALUE. next` the component is `VALUE`.
+    component is `=`, so in `see VALUE. next` the component is `VALUE`. A component that holds a
+    letter of a script written without blanks between words (`holds_unspaced_letter`) splits into
+    its runs of ASCII and of other characters, so a value written straight against a Chinese,
+    Japanese or Thai sentence is a component of its own, and a value that itself holds such a letter
+    beside ASCII characters is several (`_script_pieces`).
 
     Args:
         view: The scanned text.
@@ -714,7 +720,28 @@ def token_components(view: TextView) -> list[Interval]:
                 position = url.end + 1
                 url_start = find_url(text, url.end, piece_end)
             _plain_components(view, curl_passwords, position, piece_end, parts)
-    return [_without_tail(text, start, end) for start, end in parts if start < end]
+    return [piece for start, end in parts if start < end for piece in _script_pieces(text, *_without_tail(text, start, end))]
+
+
+def _script_pieces(text: str, start: int, end: int) -> list[Interval]:
+    """Split a component that holds a letter of a script written without blanks into its runs of ASCII and of other characters.
+
+    Text in such a script, as Chinese, Japanese or Thai is, is one token from blank to blank, so a value
+    written straight against it would otherwise share a component with the sentence around it, and a
+    finding on the value would grow over the sentence (`holds_unspaced_letter`).
+
+    Returns:
+        The runs left to right, or the component alone when it holds no such letter.
+    """
+    if not holds_unspaced_letter(text, start, end):
+        return [(start, end)]
+    pieces: list[Interval] = []
+    run_start = start
+    for offset in range(start + 1, end + 1):
+        if offset == end or text[offset].isascii() != text[run_start].isascii():
+            pieces.append((run_start, offset))
+            run_start = offset
+    return pieces
 
 
 def _without_tail(text: str, start: int, end: int) -> Interval:

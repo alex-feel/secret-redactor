@@ -74,7 +74,7 @@ from secret_redactor.stages._text import split_assignment
 from secret_redactor.stages._text import trailing_mark_end
 from secret_redactor.stages._urls import find_url
 
-__all__ = ['Candidate', 'TokenCandidates', 'link_targets', 'scored_form', 'token_candidates']
+__all__ = ['Candidate', 'TokenCandidates', 'link_targets', 'read_candidate', 'scored_form', 'token_candidates']
 
 _CLOSERS = {'[': ']', '(': ')'}
 """The brackets a candidate sets aside when a token starts with one, with the closer of each."""
@@ -235,7 +235,7 @@ def _pieces(text: str, start: int, end: int, links: dict[int, int]) -> tuple[lis
     return [(piece_start, piece_end) for piece_start, piece_end in pieces if piece_start < piece_end], linked
 
 
-def _candidate(text: str, start: int, end: int) -> Candidate:
+def read_candidate(text: str, start: int, end: int) -> Candidate:
     """Read a piece as a candidate, with its value when it opens with an assignment.
 
     A piece that opens a token with the dashes of a command-line option, as `--password=` and
@@ -329,7 +329,7 @@ def _piece_candidates(
         spaced_name = view.spaced_name_start(start, end)
         parts = [(start, end)] if spaced_name is None else [(start, spaced_name), (spaced_name + 1, end)]
         return tuple(
-            _candidate(text, part_start, part_end)
+            read_candidate(text, part_start, part_end)
             for part_start, part_end in parts
             if part_start < part_end and find_url(text, part_start, part_end) is None
         )
@@ -359,7 +359,7 @@ def _whole(view: TextView, start: int, end: int, naming_words: NamingWords, *, c
     if _connection_boundaries(view, start, end, naming_words, continued=continued) is not None:
         return None
     spaced_name = view.spaced_name_start(start, end)
-    return _candidate(view.text, start, end if spaced_name is None else spaced_name)
+    return read_candidate(view.text, start, end if spaced_name is None else spaced_name)
 
 
 def _continues_a_name(view: TextView, start: int, end: int, *, continued: bool) -> bool:
