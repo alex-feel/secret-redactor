@@ -80,6 +80,7 @@ def test_keywords_reports_a_quoted_bracketed_path_after_the_naming_word(text: st
         'token: (/tmp) "' + VALUE + '"',
         '"token": "(/etc/app/token.txt)"',
         'TOKEN="(/etc/app/token.txt)"',
+        'TOKEN=`(/etc/app/token.txt)`',
     ],
 )
 def test_key_values_reports_no_path_in_brackets_under_a_secret_name(text: str) -> None:
