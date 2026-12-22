@@ -727,3 +727,34 @@ def test_a_scope_right_after_a_naming_word_is_no_candidate_and_the_search_goes_o
 @given(chat_texts())
 def test_nothing_is_reported_beside_a_placeholder(text: str) -> None:
     assert_nothing_reported_beside_a_placeholder(Keywords(), text)
+
+
+# relative file paths
+
+PATH_PASSWORD = '7/K_x3m8' + 'qrtvw.Q'
+"""A generated password of path shape whose pieces mix cases and digits."""
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'the private key keys/deploy.pem',
+        'api_key: config/keys/server.pem',
+        'the token is in `secrets/token.txt`',
+        'creds admin:conf/app.ini',
+    ],
+)
+def test_a_relative_file_path_written_as_words_is_no_value(text: str) -> None:
+    assert found(text) == []
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('Prod DB Password - `' + PATH_PASSWORD + '`', PATH_PASSWORD),
+        ('creds: admin / ' + PATH_PASSWORD, PATH_PASSWORD),
+        ('token: dir/.env', 'dir/.env'),
+    ],
+)
+def test_a_relative_path_not_written_as_words_is_still_a_value(text: str, value: str) -> None:
+    assert [found_value for found_value, _ in found(text)] == [value]

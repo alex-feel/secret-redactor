@@ -348,3 +348,17 @@ def test_a_short_password_and_a_passphrase_in_an_xml_pair_are_reported(value: st
 )
 def test_nothing_is_reported_in_an_xml_pair_whose_value_or_form_holds_no_secret(text: str) -> None:
     assert found(text) == []
+
+
+PATH_PASSWORD = '7/K_x3m8' + 'qrtvw.Q'
+"""A generated password of path shape whose pieces mix cases and digits."""
+
+
+@pytest.mark.parametrize('text', ['TOKEN_FILE=keys/sa.json', 'DB_PASSWORD=conf/app.ini', 'password = conf/app.ini'])
+def test_a_relative_file_path_written_as_words_is_no_value(text: str) -> None:
+    assert found(text) == []
+
+
+@pytest.mark.parametrize(('text', 'value'), [('DB_PASSWORD=' + PATH_PASSWORD, PATH_PASSWORD), ('token: dir/.env', 'dir/.env')])
+def test_a_relative_path_not_written_as_words_is_still_a_value(text: str, value: str) -> None:
+    assert [found_value for found_value, _ in found(text)] == [value]

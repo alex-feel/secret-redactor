@@ -323,13 +323,27 @@ def test_path_fails(path: str) -> None:
         '/etc/ssl?Xy7',
         'C:\\Keys\\sa!x7',
         '\\\\fileserver\\keys\\sa.json',
-        'keys/sa.json',
-        'config\\token.txt',
         'CD:\\x',
         'C:x7',
     ],
 )
 def test_value_starting_like_a_path_with_other_characters_passes(value: str) -> None:
+    view = TextView(value)
+
+    assert view.is_value_shaped(0, len(value), min_length=1)
+
+
+@pytest.mark.parametrize('value', ['keys/sa.json', 'config\\token.txt', 'config/keys/server.pem', 'src/.../app.ts'])
+def test_relative_file_path_fails(value: str) -> None:
+    view = TextView(value)
+
+    assert not view.is_value_shaped(0, len(value), min_length=1)
+
+
+@pytest.mark.parametrize(
+    'value', ['7/K_x3m8' + 'qrtvw.Q', '7/K_x3m8' + 'qrtvw.q', 'dir/.env', 'lib/Secrets.R', 'iOS/keys.json']
+)
+def test_relative_path_that_is_not_written_as_words_passes(value: str) -> None:
     view = TextView(value)
 
     assert view.is_value_shaped(0, len(value), min_length=1)

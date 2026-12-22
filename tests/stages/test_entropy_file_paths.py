@@ -91,7 +91,7 @@ def test_a_path_under_a_plain_name_is_left_with_its_name(text: str) -> None:
 
 
 def test_a_path_under_a_name_that_names_a_secret_is_still_replaced_by_the_rules() -> None:
-    text = 'token=alpha/delta/q7z-overrides/settings.json'
+    text = 'token=alpha/delta/q7z-overrides/Settings.R'
 
     assert Redactor(default_rules()).redact(text) == 'token=[redacted token 1]'
 
