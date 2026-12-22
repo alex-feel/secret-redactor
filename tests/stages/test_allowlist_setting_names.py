@@ -67,6 +67,14 @@ def test_a_filler_value_and_a_count_beside_a_marked_name_keep_their_regions() ->
     assert kinds_of(count, 'count') == ['3/5']
 
 
+def test_a_name_in_a_plain_named_value_is_marked_and_one_in_a_secret_named_value_is_not() -> None:
+    plain_named = f'$xml = \'<add key="{NAME}" value="" />\''
+    secret_named = f'DB_PASSWORD=\'<add key="{NAME}" value="" />\''
+
+    assert kinds_of(plain_named, SETTING_NAME) == [NAME]
+    assert kinds_of(secret_named, SETTING_NAME) == []
+
+
 @pytest.mark.parametrize(
     'text',
     [
