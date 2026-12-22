@@ -6,7 +6,8 @@
 # Whole values compared without regard to case.
 words = ['', '...', '%s', 'changeme', 'example', 'null', 'none', 'true', 'false']
 
-# Regular expressions that must match the whole value, compared without regard to case.
+# Regular expressions that must match the whole value, compared without regard to case unless a
+# pattern says that it compares the letter case.
 patterns = [
   # runs of x or of asterisks, such as xxxxxxxx and ********
   'x+',
@@ -33,6 +34,10 @@ patterns = [
   # The cost: a real password in braces that opens with a dot and holds only those characters, as
   # {.Pa55w0rdx9}, is not reported.
   '\{\.[a-z0-9_.\\\[\]*-]*\}',
+  # a symbol that test steps and protocol notes write for a password, one capital letter and one
+  # or two digits or the letter x, such as P2, P12 or Px; it is compared in its letter case. The
+  # cost: a real password of exactly that shape, as A1, is not reported.
+  '(?-i:[A-Z](?:[0-9]{1,2}|x))',
   # one word in square brackets, such as [REDACTED], [MASKED], [hidden] or [пароль]: letters of any
   # alphabet in any case, joined by single -, _ or . as a word is; a digit, a blank or any other mark
   # inside makes it a value. The cost: a password of letters alone written in square brackets is

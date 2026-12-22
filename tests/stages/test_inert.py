@@ -549,3 +549,58 @@ def test_the_filler_test_reads_only_the_given_range() -> None:
     assert not is_filler(text, 2, 19)
     assert not is_filler(text)
     assert is_filler(run)
+
+
+STEP_SYMBOLS = ('P2', 'P12', 'Px', 'A0', 'A1', 'A99', 'Z9', 'Z00', 'Zx', 'Q7', 'Mx', 'Ix', 'P0', 'P00', 'K12', 'L2')
+
+
+@pytest.mark.parametrize('value', STEP_SYMBOLS)
+def test_step_symbols_are_inert(value: str) -> None:
+    assert is_inert(value)
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        'p2',
+        'pX',
+        'PX',
+        'ix',
+        'P',
+        'PA',
+        'Pw1',
+        'P123',
+        'P2x9',
+        'Px1',
+        'PxX',
+        'Pxx',
+        'P1x',
+        '1A',
+        '\u00c42',
+        '\u00c912',
+        '\u212a2',
+        '\u01302',
+        '\u212ax',
+        '\u04202',
+        '\u041f2',
+        'P\u00b2',
+        'P\u0662',
+        '\uff302',
+        'P 2',
+        'P-2',
+        'P_2',
+        'P2,',
+        'P2.',
+        'P2;',
+    ],
+)
+def test_values_near_the_step_symbols_are_not_inert(value: str) -> None:
+    assert not is_inert(value)
+
+
+def test_a_step_symbol_is_judged_only_in_the_given_range() -> None:
+    text = 'k=P2;more'
+
+    assert is_inert(text, 2, 4)
+    assert not is_inert(text, 2, 5)
+    assert not is_inert(text)
