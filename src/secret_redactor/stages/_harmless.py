@@ -11,10 +11,15 @@ stack frame followed by one JSON-escaped line break (`\\n` or `\\r\\n`, alone or
 for harmless; the allowlist uses every shape but the file named by a uuid, the stack frame, the test name
 and the .NET member path. The hash a `kubeadm join` command pins after `--discovery-token-ca-cert-hash` is
 no secret either: `pinned_hash_values` searches a text for the option with that value, and the
-named-value readings drop a value that is that hash.
+named-value readings drop a value that is that hash. `image_reference` reads a container image reference with
+a `/` in its name and a tag, a digest or both into its registry host, path components, tag and digest, for the
+readings that judge its parts rather than the whole reference.
 """
 
 import re
+from dataclasses import dataclass
+
+from secret_redactor._intervals import Interval
 
 __all__ = [
     'BOT_COMMAND',
@@ -26,6 +31,8 @@ __all__ = [
     'PACKAGE_FILE',
     'STACK_FRAME',
     'UUID',
+    'ImageReference',
+    'image_reference',
     'is_harmless',
     'pinned_hash_values',
 ]
@@ -392,3 +399,68 @@ def is_harmless(text: str, start: int, end: int) -> bool:
         return True
     frame = STACK_FRAME.match(text, start, end)
     return frame is not None and text[frame.end() : end] in _ESCAPED_LINE_ENDINGS
+
+
+_HOST = re.compile(r'[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?', re.ASCII)
+"""A registry host: ASCII letters, digits, `.` and `-`, neither at its ends, with an optional port of 1 to 5 digits."""
+_COMPONENT = re.compile(r'[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?', re.ASCII)
+"""A path component: lowercase ASCII letters and digits, with `.`, `_` and `-` between them, never at its ends."""
+_TAG = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}', re.ASCII)
+"""A tag: 1 to 128 ASCII letters, digits, `_`, `.` and `-` that do not start with `.` or `-`."""
+_DIGEST = re.compile(r'[a-z0-9][a-z0-9+._-]*:[0-9a-fA-F]{32,}', re.ASCII)
+"""A digest: an algorithm of lowercase letters, digits, `+`, `.`, `_` and `-`, a `:` and 32 or more hex digits."""
+
+
+@dataclass(frozen=True, slots=True)
+class ImageReference:
+    """The parts of a container image reference, as intervals of the text read.
+
+    Attributes:
+        parts: The registry host, when there is one, then the path components, left to right.
+        tag: The tag after the `:`, or `None`.
+        digest: The digest after the `@`, or `None`.
+    """
+
+    parts: tuple[Interval, ...]
+    tag: Interval | None
+    digest: Interval | None
+
+
+def image_reference(text: str, start: int, end: int) -> ImageReference | None:
+    """Read a range of a text as a container image reference, as `registry.example.com:5000/team/app:v1.2.3` is one.
+
+    Everything after the first `@` is a digest, and the tag is what follows the first `:` after the
+    last `/`; a reference has a tag, a digest or both. Its name holds two or more parts joined by
+    `/`: the first is a registry host when it holds a `.` or a `:` or is `localhost`, and every
+    other part is a lowercase path component.
+
+    Returns:
+        The reference's parts, or `None` when the range is no such reference.
+    """
+    digest: Interval | None = None
+    at = text.find('@', start, end)
+    if at >= 0:
+        if _DIGEST.fullmatch(text, at + 1, end) is None:
+            return None
+        digest, end = (at + 1, end), at
+    slash = text.rfind('/', start, end)
+    if slash < 0:
+        return None
+    tag: Interval | None = None
+    colon = text.find(':', slash, end)
+    if colon >= 0:
+        if _TAG.fullmatch(text, colon + 1, end) is None:
+            return None
+        tag, end = (colon + 1, end), colon
+    if tag is None and digest is None:
+        return None
+    parts: list[Interval] = []
+    position = start
+    for index, part in enumerate(text[start:end].split('/')):
+        part_end = position + len(part)
+        host = index == 0 and ('.' in part or ':' in part or part == 'localhost')
+        if (_HOST if host else _COMPONENT).fullmatch(text, position, part_end) is None:
+            return None
+        parts.append((position, part_end))
+        position = part_end + 1
+    return ImageReference(tuple(parts), tag, digest)
