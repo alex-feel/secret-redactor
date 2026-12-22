@@ -49,8 +49,9 @@ class TokenShapes:
     token that such a placeholder borders is not reported: it is the rest of a token whose other part
     a placeholder replaced. A match that is an inert value, or one after the longest prefix its shape
     declares, as a prefix followed by sixteen of one character, is no token: it stands in for one. A
-    match whose pattern names a `body` group is no token either when that part is an inert value, as in
-    a webhook URL whose token is sixteen or more of one letter or digit.
+    match whose pattern names a `body` group is no token either when that part holds at least one
+    character and is an inert value, as in a webhook URL whose token is sixteen or more of one letter or
+    digit.
 
     Attributes:
         name: The stage name, `token-shapes`.
