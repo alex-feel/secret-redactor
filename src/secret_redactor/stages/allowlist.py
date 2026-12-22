@@ -9,8 +9,9 @@ value side of every assignment are cut out of every region it marks, computed by
 recognizers and the same value end the rule stages use, also in a token that a placeholder borders,
 where the rules report nothing, and so is every value the entropy rule reports with its default
 settings. A hex id of 32, 40 or 64 digits passed as a quoted argument of a call assigned to a
-name that names a secret is never marked either, unless the argument is an assignment of its own,
-so a model finding on such a key stands. Under a name that names no secret, a URL value is judged part by part,
+name that names a secret is never marked either when it stands on the line of the call, is no
+filler and is no assignment of its own, so a model finding on such a key stands. Under a name that
+names no secret, a URL value is judged part by part,
 a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
 digest is marked, because no rule reports any of them. So is the whole marker a tool leaves in an
 HTML comment that holds nothing else, `<!-- label:id -->`, its label, its colon and a hex id of 32
@@ -200,7 +201,9 @@ class Allowlist:
       first, link or not, into the text before it, the text after it up to its closing `)` and the
       rest, and each piece is judged as a token, so any of them can be a hex id, and so can each
       shape below; a hex id passed as a quoted argument of a call assigned to a name that names a
-      secret is not marked; a hex id inside a token is marked in one case: a bare hex id assigned to a
+      secret is not marked when it stands on the line of the call, is no filler and is no
+      assignment of its own (see the exclusions below); a hex id inside a token is marked in one
+      case: a bare hex id assigned to a
       name that names no secret, as in `site-challenge=id`, when the text also shows it (see the
       exclusions below);
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
@@ -313,10 +316,10 @@ class Allowlist:
     `Keywords` and without its stop at the end of a credential value, the value side of every
     assignment outside a URL, and every value `Entropy` reports with its default settings and the
     stage's naming words. A quoted argument of a call assigned to a name that names a secret for
-    `KeyValues` is cut out too when it is a hex id of 32, 40 or 64 digits, no filler and not itself
-    the value of an assignment (`call_arguments`), so a model finding on such a key stands. Under a
-    name that names no secret for
-    `KeyValues`, five values are the exception: a URL value is judged part by part, as a URL
+    `KeyValues`, on the line of the call, is cut out too when it is a hex id of 32, 40 or 64
+    digits, no filler and not itself the value of an assignment (`call_arguments`), so a model
+    finding on such a key stands. Under a name that names no secret for `KeyValues`, five values
+    are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
     alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,
     40 or 64 digits that the text also shows where the stage marks it, provided the assignment
