@@ -398,7 +398,7 @@ class TextView:
         self._stops = [match.start() for match in re.finditer(r'[\s`"\']', text)]
         self._newlines = _positions_of(text, '\n')
         self._quotes = {quote: _positions_of(text, quote) for quote in _QUOTES}
-        self._braced = _connection.braced_values(text)
+        self._braced = _connection.braced_values(text, self.placeholders)
         self._boundaries = _connection.parameter_boundaries(text, self._braced)
         self._spaced_names = [offset for offset in self._boundaries if _connection.starts_spaced_name(text, offset)]
         self.tokens: tuple[Interval, ...] = tuple(self._scan_tokens())
@@ -653,10 +653,10 @@ class TextView:
         string or a URL query, a `;` or `&` also ends the value, but only where it starts the next
         `name=value` parameter, so a password holding `&` or `;` comes back whole, and a value that
         opens with a brace runs to its closing brace, as the JDBC and ODBC drivers read it
-        (`braced_values`), blanks and `;` included, or to a placeholder before that brace. An
-        unquoted value that opens with a stand-in that spans tokens, as `<your api key>` does, runs
-        to its closing bracket on the same line (`stand_in_end`), whatever stands in it. Any other
-        value never runs into a placeholder.
+        (`braced_values`), blanks and `;` included; a `{` whose closing brace stands behind a
+        placeholder opens no such value. An unquoted value that opens with a stand-in that spans
+        tokens, as `<your api key>` does, runs to its closing bracket on the same line
+        (`stand_in_end`), whatever stands in it. Any other value never runs into a placeholder.
 
         Args:
             start: The offset where the value starts.
@@ -677,7 +677,7 @@ class TextView:
         if parameters and self.stand_in_end(start) is None:
             braced = self._braced.get(start)
             if braced is not None:
-                return start, min(braced, self._next_placeholder_start(start))
+                return start, braced
         end = self.value_end(start)
         if parameters and self.stand_in_end(start) is None:
             index = bisect_left(self._boundaries, start)

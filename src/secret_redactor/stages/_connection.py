@@ -18,6 +18,7 @@ import tomllib
 from bisect import bisect_left
 from collections.abc import Iterable
 from collections.abc import Mapping
+from collections.abc import Sequence
 from importlib.resources import files
 
 from secret_redactor.stages._marks import sentence_tail_start
@@ -167,7 +168,7 @@ _BRACED_VALUE_START = re.compile(r'(?<=[A-Za-z0-9_.-]=)(?=\{(?!\{))', re.ASCII)
 _BRACED_VALUE_STOP = re.compile(r'[;&\s`"\']|$', re.ASCII)
 
 
-def braced_values(text: str) -> dict[int, int]:
+def braced_values(text: str, placeholders: Sequence[tuple[int, int]] = ()) -> dict[int, int]:
     """Find every value of a text that opens with a brace right after a name and its `=`, and where it ends.
 
     The JDBC and ODBC drivers document a value enclosed in braces for a value that holds a `;`, as in
@@ -175,18 +176,23 @@ def braced_values(text: str) -> dict[int, int]:
     value runs from its `{` to the first `}` on the same line that is not doubled, when what follows
     that `}` ends a parameter: a `;`, an `&`, whitespace, a quote, a backtick or the end of the text.
     A value that opens with `{{`, as a template stand-in such as `{{ db_password }}` does, opens no
-    braced value, and neither does a `{` inside an earlier braced value. Each character is read at
-    most twice.
+    braced value, and neither does a `{` inside an earlier braced value. A `{` whose closing brace
+    stands behind a placeholder opens no braced value either, because the redacted text cannot tell
+    whether that brace closed the value or the replaced text held its closer; the text behind such a
+    `{` is read as on a text without it. Each character is read at most twice.
 
     Args:
         text: The text.
+        placeholders: The placeholders of the text, sorted.
 
     Returns:
         The offset of each such value's `{`, with the offset just past its closing brace.
     """
+    starts = [start for start, _ in placeholders]
     found: dict[int, int] = {}
     scanned = 0
     line_end = -1
+    skipped_close = -1
     for match in _BRACED_VALUE_START.finditer(text):
         start = match.end()
         if start < scanned:
@@ -194,9 +200,13 @@ def braced_values(text: str) -> dict[int, int]:
         if start > line_end:
             line_end = text.find('\n', start)
             line_end = len(text) if line_end < 0 else line_end
-        close = _closing_brace(text, start, line_end)
+        close = skipped_close if start < skipped_close else _closing_brace(text, start, line_end)
         if close < 0:
             scanned = line_end
+            continue
+        index = bisect_left(starts, start)
+        if index < len(starts) and starts[index] < close:
+            skipped_close = close
             continue
         scanned = close + 1
         if _BRACED_VALUE_STOP.match(text, scanned) is not None:
@@ -228,6 +238,9 @@ def parameter_boundaries(text: str, braced: Mapping[int, int] | None = None) -> 
     Args:
         text: The text.
         braced: The braced values of the text, as `braced_values` gives them, when the caller holds them already.
+            A caller that holds the placeholders of the text hands in the braced values read with them
+            (`braced_values(text, placeholders)`): without `braced`, the text is read as one that holds no
+            placeholder, so a `{` whose closer stands behind a placeholder hides the boundaries between the two.
 
     Returns:
         The offsets of the boundaries, sorted.

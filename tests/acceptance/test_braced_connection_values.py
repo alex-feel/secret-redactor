@@ -10,6 +10,12 @@ from pathlib import Path
 import pytest
 
 from secret_redactor import Redactor
+from secret_redactor import Step
+from secret_redactor.stages import Entropy
+from secret_redactor.stages import KeyValues
+from secret_redactor.stages import Keywords
+from secret_redactor.stages import PasswordShapes
+from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import default_rules
 from tests.helpers import check_redaction
 
@@ -216,3 +222,105 @@ def test_the_default_pipeline_replaces_a_braced_password_whole(text: str, expect
 
     assert redaction.text == expected
     assert again == expected
+
+
+ADO = 'Data Source=db.example.com,1433;Initial Catalog=app;User ID=app;Password=' + BODY + ';TrustServerCertificate=True'
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        pytest.param(
+            'Driver={ODBC Driver 18 for SQL ' + 'Xq7$Lm2}' + 'pR9#vK4wZ8;Server}; then ' + ADO + ' and ' + DRIVER,
+            id='closer replaced',
+        ),
+        pytest.param('Pwd={' + PH + ' Password=' + STORE + KQ + ' ' + ADO + '} done', id='arriving placeholder'),
+        pytest.param(
+            'Pwd={ab ' + PH + ' Authorization: Bearer ' + BODY + STORE + '} next',
+            id='closer inside a later finding',
+        ),
+    ],
+)
+def test_a_second_pass_changes_nothing_where_a_placeholder_stands_between_a_brace_and_its_closer(text: str) -> None:
+    redactor = Redactor([*default_rules(), PasswordShapes()])
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert redactor.redact(redaction.text) == redaction.text
+    check_redaction(text, redaction)
+
+
+def test_a_new_password_behind_a_placeholder_inside_braces_is_replaced_alone() -> None:
+    text = 'Pwd={' + PH + ';Data Source=db.example.com;User ID=app;Password=' + BODY + ';Encrypt=True} done'
+
+    redacts_to(
+        text, 'Pwd={' + PH + ';Data Source=db.example.com;User ID=app;Password=[redacted password 2];Encrypt=True} done'
+    )
+
+
+@pytest.mark.parametrize(
+    ('text', 'stages'),
+    [
+        pytest.param(
+            'Options={mode=r;secret=' + 'Zk4#wQ8' + 'vLm3' + ' ' + 'Xq7$Lm2}' + 'pR9#vK4wZ8' + ';Server=db} tail',
+            [PasswordShapes()],
+            id='assignment inside braces',
+        ),
+        pytest.param(
+            'Description={a;Pwd=' + 'Gt5#nQ8' + 'wK2$vL' + ' ' + 'Rk7$Wm2}' + 'xP9#qL4vZ8' + '};Server=db;Driver={SQL Server}',
+            [Entropy()],
+            id='password inside braces',
+        ),
+    ],
+)
+def test_a_second_pass_changes_nothing_on_braces_that_held_no_placeholder_before_the_first(
+    text: str, stages: list[Step]
+) -> None:
+    redactor = Redactor(stages)
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert redactor.redact(redaction.text) == redaction.text
+    check_redaction(text, redaction)
+
+
+ADDED_PASSWORD = 'Vb6Nq2Wx8' + 'Kz4Lm7Rt3Hy9'
+ADDED = (
+    'Driver={ODBC Driver 18 for SQL '
+    + PH
+    + ';Data Source=db.example.com,1433;Initial Catalog=orders;User ID=app;Password='
+    + ADDED_PASSWORD
+    + ';Encrypt=True and Driver={SQL Server}'
+)
+
+
+@pytest.mark.parametrize(
+    ('stages', 'kept'),
+    [
+        pytest.param([Entropy()], True, id='entropy'),
+        pytest.param([PasswordShapes()], True, id='password-shapes'),
+        pytest.param(default_rules(), False, id='default-rules'),
+        pytest.param([UrlCredentials()], False, id='url-credentials'),
+        pytest.param([KeyValues()], False, id='key-values'),
+        pytest.param([Keywords()], False, id='keywords'),
+    ],
+)
+def test_a_password_added_behind_a_placeholder_inside_braces_is_read_as_without_the_brace(
+    stages: list[Step], kept: bool
+) -> None:
+    redactor = Redactor(stages)
+    twin = ADDED.replace('={ODBC', '=(ODBC', 1)
+
+    redacted = redactor.redact(ADDED)
+
+    assert redacted == redactor.redact(twin).replace('=(ODBC', '={ODBC', 1)
+    assert redactor.redact(redacted) == redacted
+    assert (ADDED_PASSWORD in redacted) is kept
+
+
+def test_the_characters_between_such_a_brace_and_the_placeholder_are_a_value_of_their_own() -> None:
+    redacts_to('Pwd={ab ' + PH + ' cd}', 'Pwd=[redacted password 2] ' + PH + ' cd}')
+
+
+def test_a_password_inside_braces_before_a_placeholder_is_replaced() -> None:
+    redacts_to('Pwd={' + 'Lq2#vT8' + 'mK5$wZ' + ' ' + PH + '}', 'Pwd=[redacted password 2] ' + PH + '}')
