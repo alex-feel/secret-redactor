@@ -15,6 +15,7 @@ Every function reads plain text and returns offsets into it; none depends on the
 
 import re
 import tomllib
+from bisect import bisect_left
 from collections.abc import Iterable
 from collections.abc import Mapping
 from importlib.resources import files
@@ -26,6 +27,7 @@ __all__ = [
     'PARAMETER_BOUNDARY',
     'PASSWORD_PARAMETER',
     'QUERY_PARAMETER',
+    'braced_values',
     'closing_semicolon_end',
     'could_start_parameter_name',
     'endpoint_lists',
@@ -150,10 +152,63 @@ def _token_end(text: str, start: int) -> int:
     return len(text) if stop is None else stop.start()
 
 
-def parameter_boundaries(text: str) -> list[int]:
+_BRACED_VALUE_START = re.compile(r'(?<=[A-Za-z0-9_.-]=)(?=\{(?!\{))', re.ASCII)
+"""The offset of a `{` that opens a value right after a name and its `=`, unless a second `{` follows it."""
+_BRACED_VALUE_STOP = re.compile(r'[;&\s`"\']|$', re.ASCII)
+
+
+def braced_values(text: str) -> dict[int, int]:
+    """Find every value of a text that opens with a brace right after a name and its `=`, and where it ends.
+
+    The JDBC and ODBC drivers document a value enclosed in braces for a value that holds a `;`, as in
+    `password={ab;cd}` or `Pwd={ab;Name=cd}`, and write a `}` inside it doubled, as `}}`. So such a
+    value runs from its `{` to the first `}` on the same line that is not doubled, when what follows
+    that `}` ends a parameter: a `;`, an `&`, whitespace, a quote, a backtick or the end of the text.
+    A value that opens with `{{`, as a template stand-in such as `{{ db_password }}` does, opens no
+    braced value, and neither does a `{` inside an earlier braced value. Each character is read at
+    most twice.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The offset of each such value's `{`, with the offset just past its closing brace.
+    """
+    found: dict[int, int] = {}
+    scanned = 0
+    line_end = -1
+    for match in _BRACED_VALUE_START.finditer(text):
+        start = match.end()
+        if start < scanned:
+            continue
+        if start > line_end:
+            line_end = text.find('\n', start)
+            line_end = len(text) if line_end < 0 else line_end
+        close = _closing_brace(text, start, line_end)
+        if close < 0:
+            scanned = line_end
+            continue
+        scanned = close + 1
+        if _BRACED_VALUE_STOP.match(text, scanned) is not None:
+            found[start] = scanned
+    return found
+
+
+def _closing_brace(text: str, start: int, line_end: int) -> int:
+    """Return the offset of the first `}` after an offset and before the line's end that is not doubled, or -1."""
+    position = start + 1
+    while (close := text.find('}', position, line_end)) >= 0:
+        if not text.startswith('}}', close):
+            return close
+        position = close + 2
+    return -1
+
+
+def parameter_boundaries(text: str, braced: Mapping[int, int] | None = None) -> list[int]:
     """Find every `;`, `&` or `,` of a text that starts the next parameter.
 
-    A `;` or `&` is a boundary where `PARAMETER_BOUNDARY` matches. A `,` is one only in the Redis
+    A `;` or `&` is a boundary where `PARAMETER_BOUNDARY` matches, unless it stands inside a value
+    enclosed in braces after a name and its `=` (`braced_values`). A `,` is one only in the Redis
     client form: after the host list that opens it (`_HOST_LIST`), a `host:port` list as in
     `cache.example.net:6380,password=...,ssl=True` or a dotted host or `localhost` before an option
     StackExchange.Redis documents as in `cache.example.net,ssl=true,password=...`, each `,` before a
@@ -162,11 +217,19 @@ def parameter_boundaries(text: str) -> list[int]:
 
     Args:
         text: The text.
+        braced: The braced values of the text, as `braced_values` gives them, when the caller holds them already.
 
     Returns:
         The offsets of the boundaries, sorted.
     """
-    found = [match.start() for match in PARAMETER_BOUNDARY.finditer(text)]
+    if braced is None:
+        braced = braced_values(text)
+    braced_starts = list(braced)
+    found = []
+    for match in PARAMETER_BOUNDARY.finditer(text):
+        index = bisect_left(braced_starts, match.start()) - 1
+        if index < 0 or match.start() >= braced[braced_starts[index]]:
+            found.append(match.start())
     position = 0
     while (hosts := _HOST_LIST.search(text, position)) is not None:
         end = _token_end(text, hosts.end())

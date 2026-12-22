@@ -16,12 +16,14 @@ class AuthHeaders:
     """Finds the values of HTTP headers that carry credentials.
 
     `Authorization: Bearer ...` and `Authorization: Token ...` give a token, `Authorization: Basic ...`
-    a password, and the headers `X-Api-Key`, `Api-Key`, `X-Auth-Token`, `Private-Token` and
-    `X-Access-Token` an API key or a token. A header matches bare, inside `-H "..."` and in JSON-like
-    `"Authorization": "Bearer ..."`, with any case, and its value runs to a quote, a backtick or
-    whitespace. A value that stands in for a secret, such as `$TOKEN` or `<token>`, is not reported,
-    nothing is reported in a token that a placeholder borders, and a header name in such a token, or
-    right after a placeholder, anchors nothing.
+    a password, the vendor scheme words `Splunk`, `SSWS`, `Bot` and `Zoho-oauthtoken` a token and
+    `GenieKey`, `DeepL-Auth-Key`, `Klaviyo-API-Key` and `ApiKey` an API key, for a value of 8
+    characters or more that holds a digit and has the shape of a secret, and the headers `X-Api-Key`,
+    `Api-Key`, `X-Auth-Token`, `Private-Token` and `X-Access-Token` an API key or a token. A header
+    matches bare, inside `-H "..."` and in JSON-like `"Authorization": "Bearer ..."`, with any case,
+    and its value runs to a quote, a backtick or whitespace. A value that stands in for a secret, such
+    as `$TOKEN` or `<token>`, is not reported, nothing is reported in a token that a placeholder
+    borders, and a header name in such a token, or right after a placeholder, anchors nothing.
 
     Attributes:
         name: The stage name, `auth-headers`.

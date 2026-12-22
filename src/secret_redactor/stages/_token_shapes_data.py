@@ -37,6 +37,10 @@ One addition is made to an adapted pattern: `slack-webhook-url` names the last p
 lookaheads that consume nothing, so every match keeps the span its gitleaks rule gives it, and one whose
 `body` is an inert value is not reported.
 
+One bound differs from the gitleaks source: a vault service token of the `hvs.` form takes a body of 90 to
+120 letters, digits, `_` and `-` as its rule does, and also a shorter body of 24 to 89 that holds a digit,
+because the vendor documents 24 or more characters after the prefix.
+
 The vault service token keeps only its `hvs.` branch, because the legacy `s.` branch is 24 letters and
 digits with no distinctive prefix.
 
@@ -281,7 +285,7 @@ _BUILTIN_TOKEN_SHAPES = (
     ),
     _shape(
         'vault-service-token',
-        r'(?<![A-Za-z0-9_])((?:hvs\.[\w-]{90,120}))(?![A-Za-z0-9_+/=-])',
+        r'(?<![A-Za-z0-9_])((?:hvs\.[\w-]{90,120}|hvs\.(?=[\w-]{0,88}[0-9])[\w-]{24,89}))(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('hvs.',),
     ),

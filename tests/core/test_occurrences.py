@@ -1,4 +1,4 @@
-"""Tests of the search for the occurrences of values that no letter or digit touches."""
+"""Tests of the search for the occurrences of values that no letter or digit touches but the letter of a one-letter option."""
 
 import pytest
 
@@ -24,6 +24,51 @@ def test_a_letter_or_digit_of_any_alphabet_touching_leaves_the_occurrence_out(te
 @pytest.mark.parametrize('text', ['ab-1', '_ab-1_', '-ab-1.', 'ab-1\n'])
 def test_the_start_and_end_of_the_text_and_marks_touch_nothing(text: str) -> None:
     assert free_occurrences(text, ['ab-1']) == {'ab-1': [text.index('ab-1')]}
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        '-pab-1',
+        'x -pab-1',
+        'x\t-Pab-1',
+        'x\xa0-pab-1',
+        'x\n-pab-1',
+        '"-pab-1"',
+        "'-pab-1'",
+        '`-pab-1`',
+        '(-pab-1)',
+        '[-pab-1]',
+        '{-pab-1}',
+        'x -pab-1.',
+    ],
+)
+def test_an_occurrence_right_after_a_one_letter_option_at_a_token_start_is_found(text: str) -> None:
+    assert free_occurrences(text, ['ab-1']) == {'ab-1': [text.index('ab-1')]}
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'x -xpab-1',
+        'x --pab-1',
+        'x -1ab-1',
+        'x -жab-1',
+        'x a-pab-1',
+        'x =-pab-1',
+        'x ,-pab-1',
+        'x <-pab-1',
+        'x »-pab-1',
+        'x -pab-1x',
+        'x -pab-17',
+    ],
+)
+def test_an_occurrence_after_anything_but_a_one_letter_option_at_a_token_start_is_left_out(text: str) -> None:
+    assert free_occurrences(text, ['ab-1']) == {'ab-1': []}
+
+
+def test_the_occurrence_after_an_option_is_found_where_the_option_letter_opens_a_value_of_its_own() -> None:
+    assert free_occurrences('ab1b -aab1b', ['ab1b']) == {'ab1b': [0, 7]}
 
 
 def test_no_values_find_nothing() -> None:

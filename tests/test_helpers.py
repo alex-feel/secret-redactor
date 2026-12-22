@@ -75,6 +75,40 @@ def test_in_a_call_of_one_run_a_copy_a_letter_touches_beside_a_finding_fails() -
         check_redaction(text, redaction)
 
 
+def after_an_option(option: str, *, copied: bool) -> tuple[str, Redaction]:
+    """Build a redaction of a found value and its occurrence right after an option, the occurrence copied or not.
+
+    Returns:
+        The text and its redaction.
+    """
+    text = V + ' ' + option + V
+    findings = [Finding(0, 8, 'password', ('rule',), password(1))]
+    if copied:
+        at = len(text) - len(V)
+        findings.append(Finding(at, len(text), 'password', (), password(1)))
+    return text, redaction_of(text, findings)
+
+
+def test_a_copy_right_after_a_one_letter_option_at_a_token_start_passes() -> None:
+    check_redaction(*after_an_option('-p', copied=True))
+
+
+def test_an_occurrence_right_after_a_one_letter_option_at_a_token_start_left_uncovered_fails() -> None:
+    with pytest.raises(AssertionError):
+        check_redaction(*after_an_option('-p', copied=False))
+
+
+@pytest.mark.parametrize('option', ['-xp', '--p', '=-p', '-1'])
+def test_a_copy_after_anything_but_a_one_letter_option_at_a_token_start_fails(option: str) -> None:
+    with pytest.raises(AssertionError):
+        check_redaction(*after_an_option(option, copied=True))
+
+
+@pytest.mark.parametrize('option', ['-xp', '--p', '=-p', '-1'])
+def test_an_occurrence_after_anything_but_a_one_letter_option_at_a_token_start_may_stay_uncovered(option: str) -> None:
+    check_redaction(*after_an_option(option, copied=False))
+
+
 def test_a_copy_beside_a_value_an_earlier_run_replaced_is_judged_by_the_end_of_that_value_placeholder() -> None:
     findings = [
         Finding(4, 15, 'password', (), password(2)),
