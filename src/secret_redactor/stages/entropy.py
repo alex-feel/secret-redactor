@@ -135,7 +135,13 @@ class Entropy:
     at least three more words, each opened by a capital or a run of digits, no digit right before a
     lowercase letter, no three capitals in a row and at least three in four of its letters lowercase,
     optionally followed by `()`, as in `p3_aParcelScannedAtTheDoorIsMarkedDelivered`; a generated
-    value of exactly that shape is left too), or an inert value. The shape
+    value of exactly that shape is left too), a .NET member path with a compiler-generated name, as a
+    whole value (two or more names joined by single dots, at least one of them `<`, a source name,
+    `.ctor`, `.cctor` or nothing, `>`, a kind character and an optional `__` part with a suffix and
+    ordinals, as in `Library.Catalog.ShelfSync.<PushShelf>b__12_0`, optionally followed by `(` and the
+    type of the first parameter in Pascal case; a source name holds no digit right before a lowercase
+    letter and at least half its letters and digits are lowercase, and a generated value of exactly
+    that shape is left too), or an inert value. The shape
     is judged on the candidate as given, which leaves out the token's leading bracket, without the
     punctuation a sentence puts after a value: one unbalanced closer and one sentence mark, in
     either order, at the end of a token that whitespace or the end of the text follows
