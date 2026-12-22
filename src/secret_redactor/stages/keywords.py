@@ -53,6 +53,10 @@ class Keywords:
     The earliest candidate is the value slot: it is reported when it passes the value-shape test, and
     otherwise the occurrence yields nothing. Nothing is reported in a token that a placeholder
     borders, and a naming word or pair word in such a token anchors nothing.
+    A value slot that is the public-key hash a `kubeadm join` command pins after
+    `--discovery-token-ca-cert-hash` yields nothing, so `token` in that option name and a naming
+    word before the option report nothing there, while a longer slot that holds the hash, such as a
+    quoted command, is reported as before.
 
     After a pair word, such as `creds` or `login`, the password of `USER:PASSWORD` or
     `USER / PASSWORD` is reported when it passes the value-shape test. A pair word that a `-` and

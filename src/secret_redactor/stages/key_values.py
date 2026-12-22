@@ -1,10 +1,12 @@
 """The stage that finds values assigned to names that name a secret, such as `DB_PASSWORD=...`."""
 
+from secret_redactor._intervals import intersect
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._harmless import pinned_hash_values
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._positions import assignments
@@ -45,6 +47,9 @@ class KeyValues:
     the kind `secret`. So `SECRET_ACCESS_KEY` is an API key, `DB_PASS` and `PGPASSWORD` passwords
     and `SECRET_KEY` a secret. Nothing is reported in a token that a placeholder borders, and a name
     in such a token anchors nothing.
+    The value `sha256:` and 64 hex digits of `--discovery-token-ca-cert-hash`, the public-key hash a
+    `kubeadm join` command pins, is no secret and is not reported (`pinned_hash_values`); a longer
+    value that holds it, such as a quoted command with the option and its hash, is read as before.
 
     Attributes:
         name: The stage name, `key-values`.
@@ -103,10 +108,13 @@ class KeyValues:
         view = TextView(text, self.placeholder)
         closed = ClosedTokens(view)
         spans: list[Span] = []
+        pinned = pinned_hash_values(text)
         for assignment in assignments(view):
             name_start, name_end = assignment.name
             start, end = assignment.value
             if not closed.reportable(start, end, [name_start]):
+                continue
+            if intersect((start, end), pinned) == [(start, end)]:
                 continue
             kind = self.name_kind(text[name_start:name_end])
             inert_end, span_end = named_value_ends(text, start, end, min_length=self.min_length)
