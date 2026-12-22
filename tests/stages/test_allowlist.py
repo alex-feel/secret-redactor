@@ -478,6 +478,6 @@ def test_a_uuid_outside_a_vendor_scheme_position_is_still_marked(text: str) -> N
 
 
 def test_a_model_finding_after_a_vendor_scheme_word_stands_under_the_veto() -> None:
-    redactor = Redactor([*default_rules(), veto(FakeStage('model', values={UUID: Kind.TOKEN}), by=Allowlist())])
+    redactor = Redactor([veto(FakeStage('model', values={UUID: Kind.TOKEN}), by=Allowlist())])
 
     assert redactor.redact(f'Authorization: Splunk {UUID}') == 'Authorization: Splunk [redacted token 1]'
