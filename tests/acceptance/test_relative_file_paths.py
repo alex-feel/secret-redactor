@@ -65,6 +65,12 @@ def test_a_generated_value_of_path_shape_stays_a_value(text: str, expected: str)
     [
         ('password=conf/app.ini', 'password=[redacted password 1]', ('url-credentials',)),
         ('pwd=conf/app.ini', 'pwd=[redacted password 1]', ('url-credentials',)),
+        ('tool --password=conf/app.ini run', 'tool --password=[redacted password 1] run', ('url-credentials',)),
+        (
+            'Server=db.example.com;Password=conf/app.ini;',
+            'Server=db.example.com;Password=[redacted password 1];',
+            ('url-credentials',),
+        ),
         ('X-API-Key: conf/app.ini', 'X-API-Key: [redacted api key 1]', ('auth-headers',)),
     ],
 )
@@ -89,6 +95,7 @@ def test_a_credential_position_keeps_a_relative_path_replaced_by_its_own_stage(
         ('token: (keys/deploy.pem)', 'token: [redacted token 1]'),
         ('copy the key (keys/deploy.pem) here', 'copy the key [redacted secret 1] here'),
         ('token: [keys/sa.json](keys/sa.json)', 'token: [redacted token 1]'),
+        ('token: **keys/sa.json**', 'token: [redacted token 1]'),
         ('api_token=lib/Secrets.R', 'api_token=[redacted token 1]'),
         ('token: dir/.env', 'token: [redacted token 1]'),
         ('token: iOS/GoogleService-Info.plist', 'token: [redacted token 1]'),

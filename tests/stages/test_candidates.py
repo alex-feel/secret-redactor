@@ -464,6 +464,10 @@ def test_a_word_that_is_no_level_name_with_its_bar_stays_in_the_piece(word: str,
     assert pieces(f'08:15:02.0141|{word}|x1') == [(f'{word}|x1', value)]
 
 
+def test_only_one_level_name_is_cut_after_a_leading_time() -> None:
+    assert pieces('08:15:02.0141|INFO|INFO|x1') == [('INFO|x1', None)]
+
+
 def test_a_level_after_a_time_that_does_not_open_the_piece_stays() -> None:
     assert pieces('ledger|08:15:02.014|ERROR|x1') == [('ledger', None), ('ERROR|x1', None)]
 

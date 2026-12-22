@@ -101,6 +101,11 @@ def test_a_scope_in_a_header_value_is_replaced_by_the_header_rule_alone() -> Non
             'password=[redacted password 1] and the copy [redacted password 1]',
         ),
         ('--password=view:' + MASTER, '--password=[redacted password 1]'),
+        (
+            'Server=db.example.com;User Id=app;Password=read:org;',
+            'Server=db.example.com;User Id=app;Password=[redacted password 1];',
+        ),
+        ('https://example.com/api?token=read:org&page=2', 'https://example.com/api?token=[redacted token 1]&page=2'),
     ],
 )
 def test_a_credential_position_still_replaces_a_scope_shaped_value(text: str, expected: str) -> None:

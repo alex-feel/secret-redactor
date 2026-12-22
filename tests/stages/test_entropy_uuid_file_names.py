@@ -92,6 +92,7 @@ def test_a_file_named_by_a_uuid_is_harmless_as_a_whole(value: str) -> None:
         f'{U}.{russian.KEY}',
         f'uploads/{U}.json',
         f'{U}.mp4',
+        f'{U}.json\\n',
     ],
 )
 def test_a_name_beyond_the_shape_is_reported_whole(value: str) -> None:
