@@ -5,13 +5,16 @@ or a Windows drive path from a value that only starts like one. `password_name_b
 to read a token such as `PWD=/home/runner/work/app` as the shell's working directory rather than as
 a connection-string password. `is_drive_path_before_line_reference` tells a drive path that a line
 reference ends, as in `C:\\src\\App\\Auth.cs:line 57`, which the reading after a naming word keeps
-whole while `is_path` rejects it for its second `:`.
+whole while `is_path` rejects it for its second `:`. `is_bracketed_path` tells a value in
+brackets whose inside is such a path, which the readings after a naming word and under a setting
+name leave.
 """
 
 import re
 import unicodedata
 
 from secret_redactor._intervals import Interval
+from secret_redactor.stages._marks import bracketed_core
 
 _PATH_START = re.compile(r'\.{0,2}/|~/|[A-Za-z]:[\\/]', re.ASCII)
 """The start of a path: `/`, `./`, `../` or `~/`, or an ASCII drive letter, `:` and `\\` or `/`, as in `C:\\`."""
@@ -119,3 +122,25 @@ def password_name_before_path(text: str, name: Interval, value: Interval) -> boo
         Whether the name is `pwd=` or `password=` and the whole value is a path.
     """
     return _PATH_PASSWORD_NAME.fullmatch(text, *name) is not None and is_path(text, *value)
+
+
+def is_bracketed_path(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is written in brackets around a path.
+
+    The value opens with `(` or `[` and ends with the matching closer, or with that closer and one
+    sentence mark after it, and the inside holds neither bracket of the pair and at least one
+    character (`bracketed_core`). The inside is a path by `is_path` or a Windows drive path that one
+    line reference ends (`is_drive_path_before_line_reference`), so `(/home/me/.ssh/id_ed25519):`
+    and `[C:\\src\\app\\auth.js:57:12]` are such values, while a relative path in brackets, as in
+    `(keys/dev.pem)`, and a path in two pairs of brackets, as in `((/etc/app/token.txt))`, are not.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        Whether the value is a path written in one pair of brackets.
+    """
+    core = bracketed_core(text, start, end)
+    return core is not None and (is_path(text, *core) or is_drive_path_before_line_reference(text, *core))

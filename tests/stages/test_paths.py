@@ -5,6 +5,7 @@ from typing import Literal
 
 import pytest
 
+from secret_redactor.stages._paths import is_bracketed_path
 from secret_redactor.stages._paths import is_drive_path_before_line_reference
 from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._text import TextView
@@ -12,6 +13,10 @@ from tests.stages import russian
 
 NGUYEN = 'nguy\u1ec5n'
 """A Vietnamese family name whose letter U+1EC5 decomposes into a base letter and two combining marks, written with escapes."""
+SLASHED = '/aB3dE5' + 'fG7hJ9kL1mN'
+"""A made-up value made only of path characters after `/`, built from parts."""
+RANDOM_VALUE = 'Xk3vQ9' + 'pL2mZr8w'
+"""A made-up value of letters and digits that is no path, built from parts."""
 
 
 @pytest.mark.parametrize(
@@ -106,3 +111,39 @@ def test_the_test_reads_only_the_value_between_its_offsets() -> None:
 )
 def test_a_value_that_is_no_drive_path_before_one_line_reference_is_none(value: str) -> None:
     assert not is_drive_path_before_line_reference(value, 0, len(value))
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        '(/home/me/.ssh/id_ed25519):',
+        '[~/.ssh/id_rsa].',
+        '(C:\\Users\\me\\token.txt)',
+        '(C:\\src\\app\\auth.js:57)',
+        '[C:\\src\\app\\auth.js:57:12]',
+        f'(/home/{russian.IVAN.lower()}/.ssh/id_rsa)',
+        '(' + SLASHED + ')',
+    ],
+)
+def test_a_value_in_brackets_whose_inside_is_a_path_is_a_bracketed_path(value: str) -> None:
+    text = f'the key {value} is read'
+
+    assert is_bracketed_path(text, 8, 8 + len(value))
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        '(keys/dev.pem)',
+        '(\\\\server\\share\\key.txt)',
+        '(letmein)',
+        '(' + RANDOM_VALUE + ')',
+        '(/u/x9K2mQ+7pL4)',
+        '(/etc/app/token.txt',
+        '((/etc/app/token.txt))',
+        '{/etc/app/token.txt}',
+        '(C:\\src\\App\\Auth.cs:line',
+    ],
+)
+def test_a_value_that_is_no_path_in_one_bracket_pair_is_no_bracketed_path(value: str) -> None:
+    assert not is_bracketed_path(value, 0, len(value))
