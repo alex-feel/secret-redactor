@@ -43,6 +43,17 @@ _PAIR_USER = re.compile(r'[^\s`"\':/]+(?::(?!//)(?=\S)|[ \t]+/[ \t]+)')
 A `:` followed by `//` ends a URL scheme, not a user name.
 """
 
+_START_TAG = re.compile(
+    r'<[A-Za-z][A-Za-z0-9-]*'
+    r'(?:[ \t]{1,8}[A-Za-z_:][-A-Za-z0-9_:.]{0,60}'
+    r'(?:[ \t]{0,8}=[ \t]{0,8}(?:"[^"\n]{0,500}"|\'[^\'\n]{0,500}\'|[^\s"\'=<>`]{1,500}))?)*'
+    r'[ \t]*/?>'
+)
+"""An HTML start tag on one line: `<`, a tag name, attributes with quoted, unquoted or no values, and `>` or `/>`.
+
+An attribute value is read up to 500 characters, a name up to 61, and up to 8 blanks around each part.
+"""
+
 _OPENING_MARKS = '([{<*_~'
 """The openers and Markdown emphasis marks set aside at the start of a token before its core is judged."""
 _CLOSING_MARKS = '.,;:!?)]}>*_~'
@@ -353,7 +364,10 @@ class NamingValues:
         `token: (/etc/app/token.txt).` is no path and is read; only its inert clause reads the
         value without its sentence tail, and the value ends before that tail when the line goes on
         after it, except a value assigned with `=` or `:=`, which keeps its tail for both
-        (`named_value_ends`).
+        (`named_value_ends`). An HTML start tag that stands after the naming word (`_START_TAG`) is
+        passed over whole, its quotes and its `=` included, so the `style` value of
+        `| Token | <span style="color: #1a7f37">` is no value of `Token`; a naming word inside a tag,
+        as in `<input name="password" value="...">`, still names the value after it there.
         """
         text = view.text
         at = position
@@ -371,6 +385,10 @@ class NamingValues:
                 stand_in = view.stand_in_at(at)
             if stand_in is not None:
                 at = stand_in[1]
+                continue
+            tag = _START_TAG.match(text, at) if text[at] == '<' else None
+            if tag is not None:
+                at = tag.end()
                 continue
             character = text[at]
             if character in _QUOTES:

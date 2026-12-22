@@ -34,6 +34,7 @@ from secret_redactor.stages import _paths
 from secret_redactor.stages import _positions
 from secret_redactor.stages import _records
 from secret_redactor.stages import _setting_names
+from secret_redactor.stages import _technical_values
 from secret_redactor.stages import _text
 from secret_redactor.stages import _token_shapes_data
 from secret_redactor.stages import _urls
@@ -72,6 +73,7 @@ STAGE_MODULES = (
     _positions,
     _records,
     _setting_names,
+    _technical_values,
     _text,
     _token_shapes_data,
     _urls,
@@ -224,6 +226,9 @@ def test_the_rule_module_patterns_are_seen_by_the_lint() -> None:
     assert lint_violations('(?:a+)+') != []
     assert _paths._OUTSIDE_POSIX_PATH.pattern in linted_patterns(_paths)
     assert _naming_values._PAIR_USER.pattern in linted_patterns(_naming_values)
+    assert _naming_values._START_TAG.pattern in linted_patterns(_naming_values)
+    technical = {_technical_values._HTTP_STATUS.pattern, _technical_values._SQL_COLUMN.pattern}
+    assert technical <= linted_patterns(_technical_values)
     assert _setting_names._COMPONENT.pattern in linted_patterns(_setting_names)
     assert {_counts._PAIR.pattern, _counts._PERCENTAGE.pattern} <= linted_patterns(_counts)
 

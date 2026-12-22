@@ -134,6 +134,19 @@ def test_a_value_that_is_no_code_call_under_a_secret_name_is_still_reported(text
     assert [found_value for found_value, _ in found(text)] == [value]
 
 
+@pytest.mark.parametrize('text', ['password = "404 Not Found"', 'DB_PASSWORD="409 Conflict"', 'password = "Summer2024 DATE"'])
+def test_a_status_line_or_a_column_definition_under_a_secret_name_is_not_reported(text: str) -> None:
+    assert found(text) == []
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [('password = "401 Token Expired"', '401 Token Expired'), ("token: `api_key TEXT DEFAULT ''`", "api_key TEXT DEFAULT ''")],
+)
+def test_an_unregistered_status_line_or_a_definition_with_a_default_is_still_reported(text: str, value: str) -> None:
+    assert [found_value for found_value, _ in found(text)] == [value]
+
+
 @pytest.mark.parametrize(
     'text',
     [
