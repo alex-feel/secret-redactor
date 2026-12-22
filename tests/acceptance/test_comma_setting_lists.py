@@ -67,6 +67,32 @@ def test_only_the_password_of_a_comma_setting_list_is_replaced(text: str, expect
     redacts_to(text, expected)
 
 
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        pytest.param('redis,password=' + RANDOM + ', region=eu1', 'redis,password=' + PH + ', region=eu1', id='random'),
+        pytest.param('redis,password=' + WORD + ', region=eu1', 'redis,password=' + PH + ', region=eu1', id='word'),
+        pytest.param(
+            'user=admin,password=' + WORD + ', region=eu1',
+            'user=admin,password=' + PH + ', region=eu1',
+            id='user name before a word password',
+        ),
+        pytest.param(
+            'Redis=redis,password=' + RANDOM + ', abortConnect=false',
+            'Redis=redis,password=' + PH + ', abortConnect=false',
+            id='assigned service name',
+        ),
+        pytest.param(
+            '-o username=svc,password=' + WORD + ', vers=3.0',
+            '-o username=svc,password=' + PH + ', vers=3.0',
+            id='mount options',
+        ),
+    ],
+)
+def test_a_comma_before_a_blank_and_the_next_assignment_ends_the_password_of_a_setting_list(text: str, expected: str) -> None:
+    redacts_to(text, expected)
+
+
 def test_a_password_after_the_first_item_of_a_token_is_a_credential_position() -> None:
     text = 'retry=3,password=' + RANDOM
 

@@ -80,5 +80,11 @@ def test_a_real_password_of_exactly_the_form_is_left_by_the_rules(line: str) -> 
     assert redacted(line) == line
 
 
-def test_a_listed_step_keeps_its_comma_in_the_value() -> None:
-    assert redacted('login=L2, password=P2, region=eu1') == 'login=L2, password=[redacted password 1] region=eu1'
+def test_a_step_symbol_before_the_comma_of_a_list_is_left_as_written() -> None:
+    line = 'login=L2, password=P2, region=eu1'
+
+    assert redacted(line) == line
+
+
+def test_a_step_symbol_with_the_next_name_glued_to_its_comma_is_replaced_with_that_name() -> None:
+    assert redacted('login=L2, password=P2,region=eu1') == 'login=L2, password=[redacted password 1]'
