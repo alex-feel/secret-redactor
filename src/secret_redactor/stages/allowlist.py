@@ -8,7 +8,9 @@ after a naming word, read without the stop of `Keywords` at the end of a credent
 value side of every assignment are cut out of every region it marks, computed by the same
 recognizers and the same value end the rule stages use, also in a token that a placeholder borders,
 where the rules report nothing, and so is every value the entropy rule reports with its default
-settings. Under a name that names no secret, a URL value is judged part by part,
+settings. A hex id of 32, 40 or 64 digits passed as a quoted argument of a call assigned to a
+name that names a secret is never marked either, unless the argument is an assignment of its own,
+so a model finding on such a key stands. Under a name that names no secret, a URL value is judged part by part,
 a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
 digest is marked, because no rule reports any of them. So is the whole marker a tool leaves in an
 HTML comment that holds nothing else, `<!-- label:id -->`, its label, its colon and a hex id of 32
@@ -67,6 +69,7 @@ from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._positions import Assignment
 from secret_redactor.stages._positions import assignments
+from secret_redactor.stages._positions import call_arguments
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._records import verification_records
@@ -183,7 +186,8 @@ class Allowlist:
       `"(id)."`, keeps that punctuation and holds no hex id; a token is split at each `](`
       first, link or not, into the text before it, the text after it up to its closing `)` and the
       rest, and each piece is judged as a token, so any of them can be a hex id, and so can each
-      shape below; a hex id inside a token is marked in one case: a bare hex id assigned to a
+      shape below; a hex id passed as a quoted argument of a call assigned to a name that names a
+      secret is not marked; a hex id inside a token is marked in one case: a bare hex id assigned to a
       name that names no secret, as in `site-challenge=id`, when the text also shows it (see the
       exclusions below);
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
@@ -272,7 +276,10 @@ class Allowlist:
     in for a token, the values read after a naming word or a pair word with the default reach and length of
     `Keywords` and without its stop at the end of a credential value, the value side of every
     assignment outside a URL, and every value `Entropy` reports with its default settings and the
-    stage's naming words. Under a name that names no secret for
+    stage's naming words. A quoted argument of a call assigned to a name that names a secret for
+    `KeyValues` is cut out too when it is a hex id of 32, 40 or 64 digits, no filler and not itself
+    the value of an assignment (`call_arguments`), so a model finding on such a key stands. Under a
+    name that names no secret for
     `KeyValues`, five values are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
     alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,
@@ -305,8 +312,8 @@ class Allowlist:
     stands inside it is judged part by part, so the host and path of such a URL are marked. The
     first four exclusions come from the same recognizers and the same value end the rule stages
     use, and they hold in a token that a placeholder borders too, where the rule stages report
-    nothing, an assignment value apart from what the exceptions above free in it; the last is what
-    `Entropy` itself reports. So no
+    nothing, an assignment value apart from what the exceptions above free in it; the fifth is what
+    `Entropy` itself reports, and the last is read by `call_arguments`, which no rule stage uses. So no
     part of a value the rule stages report with their default settings is ever marked. A `Keywords`
     or `Entropy` step set to report more than its defaults keeps its own findings, because a veto
     cuts only the step it wraps.
@@ -459,6 +466,9 @@ class Allowlist:
         assignment whose value holds them, unless that assignment's name names a secret
         (`_assigned_value`). The counts in `counts` are freed in every assignment whose value holds
         them, under a name that names a secret less every character `KeyValues` reports in the text.
+        A quoted argument of a call assigned to a name that names a secret for `KeyValues`
+        (`call_arguments`) is never marked when it is a hex id of 32, 40 or 64 digits as a whole, no
+        filler and not itself the value of an assignment.
         """
         urls = union([*((url.start, url.end) for url in view.urls), *_list_separators(view)])
         links = link_targets(view)
@@ -471,13 +481,23 @@ class Allowlist:
             reported = union([(span.start, span.end) for span in self._key_values.detect(view.text)])
             secret_counts = _subtract_all(plain_counts, reported)
             closed = ClosedTokens(view)
+        found = assignments(view)
+        assigned = {item.value for item in found}
+        secret_values = [item.value for item in found if self._key_values.name_kind(view.text[slice(*item.name)]) is not None]
         return union(
             [
                 *((position.start, position.end) for position in credential_positions(view)),
                 *(
                     part
-                    for assignment in assignments(view)
+                    for assignment in found
                     for part in self._assigned_value(view, assignment, urls, links, freed, plain_counts, secret_counts, closed)
+                ),
+                *(
+                    argument
+                    for argument in call_arguments(view, secret_values)
+                    if argument not in assigned
+                    and HEX_ID.fullmatch(view.text, *argument) is not None
+                    and not is_filler(view.text, *argument)
                 ),
                 *((span.start, span.end) for span in self._token_shape_stage.matches(view.text)),
                 *((value.start, value.end) for value in self._naming_values.find(view)),

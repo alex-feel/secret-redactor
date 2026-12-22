@@ -20,6 +20,7 @@ from bisect import bisect_left
 from bisect import bisect_right
 from collections.abc import Iterator
 from collections.abc import Mapping
+from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field
 from dataclasses import replace
@@ -476,6 +477,110 @@ def assigned_value(view: TextView, name: Interval, start: int) -> Interval:
     ):
         return connection_value(view, start)
     return value
+
+
+_CALL_START = re.compile(r'[A-Za-z_$][A-Za-z0-9_$.]*\(', re.ASCII)
+"""A call: a name of ASCII letters, digits, `_`, `$` and `.` that does not open with a digit, glued to its `(`."""
+
+_KEYWORD_ARGUMENT = re.compile(r'[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*', re.ASCII)
+"""The name and `=` of a keyword argument, with or without blanks around the `=`, as in `default=` and `key = `."""
+
+_BARE_ARGUMENT = re.compile(r'[A-Za-z0-9_$.]+', re.ASCII)
+"""An unquoted argument: a variable, an attribute, a number, or the string prefix glued to the quote after it."""
+
+_QUOTES = '"\'`'
+
+
+def call_arguments(view: TextView, values: Sequence[Interval]) -> list[Interval]:
+    """Return the quoted arguments of the calls that assigned values are.
+
+    A value is a call when `_CALL_START` matches at its start inside the value: a name that does
+    not open with a digit, glued to its `(`, as in `encrypt(`, `os.environ.get(` and `f(g(`. A name
+    made only of `$`, as the shell command substitution `$(` is, makes no call, and neither does a
+    name with `::`, a value that opens with a word and a blank, or one that opens with a bracket.
+    A value is not read when it stands inside a quoted span of its line: an odd number of one of
+    `"`, `'` or a backtick, each counted on its own, between the start of its line and the value.
+    A line ends at `\\n` alone, so a lone `\\r` is a character like any other.
+
+    The argument list is read from the end of the call's `(` to the end of its line, while the
+    call is open and the character is not inside a placeholder. At each position the first of these
+    that applies decides: a blank, a tab or a comma is passed over; a `)` closes the innermost open
+    call, and the reading ends when the outer call closes; a quote opens an argument; a keyword
+    `name=` (`_KEYWORD_ARGUMENT`) is passed over; a nested call (`_CALL_START`) opens a call; an
+    unquoted argument (`_BARE_ARGUMENT`), a string prefix such as `b` or `rb` among them, is
+    passed over; any other character ends the reading, as does a placeholder or the end of the line.
+
+    The argument a quote opens is the interval `TextView.value_at` returns for that quote. When the
+    quote closes on the line, that is the text between the quotes, and the reading goes on after
+    the closing quote; when it does not, it is the text after the quote, read as an unquoted value
+    is read, and the reading ends. An argument with no character is passed over. An argument whose
+    end a placeholder cuts short is no whole argument, and the reading ends there without it.
+
+    A value that starts before the offset where the reading of an earlier value ended is not read:
+    that reading passed over it, as a nested call whose arguments it returned itself. The end of a
+    line is looked up once per line and the quote counts run on from value to value, so each
+    character of the text is read once.
+
+    Args:
+        view: The scanned text.
+        values: Assigned values, sorted by start, as the values of `assignments` come.
+
+    Returns:
+        The quoted arguments without their quotes, sorted by start, each of at least one character and each once.
+    """
+    text = view.text
+    found: list[Interval] = []
+    read_to = 0
+    line_end = -1
+    counted_to = 0
+    counts = dict.fromkeys(_QUOTES, 0)
+    for start, end in values:
+        if start < read_to:
+            continue
+        call = _CALL_START.match(text, start, end)
+        if call is None or not call[0].strip('$('):
+            continue
+        if start > line_end:
+            line_start = text.rfind('\n', counted_to, start) + 1
+            if line_start > 0:
+                counted_to = line_start
+                counts = dict.fromkeys(_QUOTES, 0)
+            line_end = text.find('\n', start)
+            line_end = len(text) if line_end < 0 else line_end
+        for quote in _QUOTES:
+            counts[quote] += text.count(quote, counted_to, start)
+        counted_to = start
+        if any(count % 2 for count in counts.values()):
+            continue
+        depth = 1
+        at = call.end()
+        while at < line_end and depth and not view.overlaps_placeholder(at, at + 1):
+            character = text[at]
+            if character in ' \t,':
+                at += 1
+            elif character == ')':
+                depth -= 1
+                at += 1
+            elif character in _QUOTES:
+                argument_start, argument_end = view.value_at(at)
+                if view.overlaps_placeholder(argument_end, argument_end + 1):
+                    break
+                if argument_start < argument_end:
+                    found.append((argument_start, argument_end))
+                if argument_end >= line_end or text[argument_end] != character:
+                    break
+                at = argument_end + 1
+            elif (match := _KEYWORD_ARGUMENT.match(text, at, line_end)) is not None:
+                at = match.end()
+            elif (match := _CALL_START.match(text, at, line_end)) is not None:
+                depth += 1
+                at = match.end()
+            elif (match := _BARE_ARGUMENT.match(text, at, line_end)) is not None:
+                at = match.end()
+            else:
+                break
+        read_to = at
+    return found
 
 
 def token_components(view: TextView) -> list[Interval]:
