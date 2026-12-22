@@ -1,6 +1,7 @@
 """Configurable stand-ins for stages, so pipeline tests need no rule or model, and the invariants every redaction keeps."""
 
 import re
+import string
 import threading
 from collections.abc import Callable
 from collections.abc import Iterable
@@ -16,6 +17,27 @@ from secret_redactor.stages._closed_tokens import skip_semicolons
 _TOKEN_STOP = re.compile(r'[\s`"\']')
 """A character that ends a token: whitespace, a backtick or a quote."""
 
+_OPTION_OPENERS = '"\'`([{'
+"""The characters besides whitespace that may stand right before the `-` of a one-letter option."""
+
+
+def _leaves_left_side_free(read: str) -> bool:
+    """Tell whether a text a run may have read before an occurrence leaves the occurrence's left side free.
+
+    Args:
+        read: The text read before the occurrence.
+
+    Returns:
+        Whether the text is empty, ends in a character that is no letter or digit, or ends in a `-` and
+        one ASCII letter, a one-letter option, whose `-` starts the text or follows whitespace or one
+        of the openers.
+    """
+    if not read or not read[-1].isalnum():
+        return True
+    if len(read) < 2 or read[-2] != '-' or read[-1] not in string.ascii_letters:
+        return False
+    return len(read) == 2 or read[-3].isspace() or read[-3] in _OPTION_OPENERS
+
 
 def check_redaction(
     text: str, redaction: Redaction, *, min_repeat_length: int = 4, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER
@@ -26,18 +48,25 @@ def check_redaction(
     placeholder gives the redacted text. No finding overlaps a placeholder already in the text. Each
     kind's new numbers run from one past the highest existing number, in order of first occurrence.
     Two findings share a placeholder exactly when they replace the same text. Every occurrence of a
-    found value of at least `min_repeat_length` characters that no letter or digit touches overlaps a
-    finding or an existing placeholder, and a copy, a finding no stage made, is such an occurrence of
-    a value some stage found.
+    found value of at least `min_repeat_length` characters that no letter or digit touches, but the
+    letter of a one-letter option such as the `-p` of `-pVALUE`, overlaps a finding or an existing
+    placeholder, and a copy, a finding no stage made, is such an occurrence of a value some stage found.
 
     A copy is judged on the text of the run that made it, and a further run within a call reads the
     redactor's own output. A call made a further run exactly when a finding holds a `;` of the input
-    that `skip_semicolons` finds, since its first run then replaced one. In such a call, the characters
-    a run may have read beside an occurrence are the input character on that side and, where another
-    finding ends exactly at the occurrence's start or starts exactly at its end, the adjoining end
-    character of that finding's placeholder. A copy has, on each side that has such a character, at
-    least one that is no letter or digit; an occurrence that no finding and no placeholder covers has,
-    on some side, at least one that is a letter or digit. In a call of one run, and for an occurrence
+    that `skip_semicolons` finds, since its first run then replaced one. The left side of an occurrence
+    is judged on each text a run may have read before it: the input before it and, in such a call, for
+    each finding that ends at the occurrence's start or one or two characters before it, that finding's
+    placeholder followed by the input characters between its end and the occurrence. Such a text leaves
+    the left side free when it is empty, ends in a character that is no letter or digit, or ends in a
+    one-letter option: a `-` and one ASCII letter, the `-` starting the text or following whitespace,
+    a quote, a backtick or an opening bracket. The right side is judged on the characters a run may
+    have read after the occurrence: the input character there and, in such a call, where another
+    finding starts exactly at the occurrence's end, the first character of that finding's placeholder.
+    A copy has at least one text that leaves its left side free, and on its right side, where it has
+    such a character, at least one that is no letter or digit; an occurrence that no finding and no
+    placeholder covers has at least one text that does not leave its left side free, or on its right
+    side at least one character that is a letter or digit. In a call of one run, and for an occurrence
     no finding adjoins, both read as the input alone.
 
     Args:
@@ -77,12 +106,12 @@ def check_redaction(
         assert run == list(range(first, first + len(run)))
     semicolons = skip_semicolons(text, [(start, end) for start, end, _, _ in existing])
     further = any(f.start <= offset < f.end for f in findings for offset in semicolons)
-    ending = {finding.end: finding.placeholder[-1] for finding in findings} if further else {}
+    ending = {finding.end: finding.placeholder for finding in findings} if further else {}
     starting = {finding.start: finding.placeholder[0] for finding in findings} if further else {}
 
     def before(at: int) -> list[str]:
-        seen = [text[at - 1]] if at > 0 else []
-        return [*seen, ending[at]] if at in ending else seen
+        nearby = range(max(at - 2, 0), at + 1)
+        return [text[:at], *(ending[end] + text[end:at] for end in nearby if end in ending)]
 
     def after(end: int) -> list[str]:
         seen = [text[end]] if end < len(text) else []
@@ -94,15 +123,17 @@ def check_redaction(
         at = text.find(value)
         while at >= 0:
             end = at + len(value)
-            glued = any(character.isalnum() for character in (*before(at), *after(end)))
+            left_glued = not all(_leaves_left_side_free(read) for read in before(at))
+            glued = left_glued or any(character.isalnum() for character in after(end))
             assert glued or any(start < end and at < stop for start, stop in taken)
             at = text.find(value, at + 1)
     found_values = {text[f.start : f.end] for f in findings if f.stages}
     for copy in (f for f in findings if not f.stages):
         assert text[copy.start : copy.end] in found_values
         assert copy.end - copy.start >= min_repeat_length
-        for side in (before(copy.start), after(copy.end)):
-            assert not side or not all(character.isalnum() for character in side)
+        assert any(_leaves_left_side_free(read) for read in before(copy.start))
+        side = after(copy.end)
+        assert not side or not all(character.isalnum() for character in side)
 
 
 class FakeStage:
