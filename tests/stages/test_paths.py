@@ -129,6 +129,10 @@ def test_a_value_that_is_no_drive_path_before_one_line_reference_is_none(value: 
         '[C:\\src\\app\\auth.js:57:12]',
         f'(/home/{russian.IVAN.lower()}/.ssh/id_rsa)',
         '(' + SLASHED + ')',
+        '(keys/dev.pem)',
+        '[keys/sa.json]',
+        '(config\\token.txt).',
+        '[k8s/secrets/db-password.yaml]:',
     ],
 )
 def test_a_value_in_brackets_whose_inside_is_a_path_is_a_bracketed_path(value: str) -> None:
@@ -140,8 +144,12 @@ def test_a_value_in_brackets_whose_inside_is_a_path_is_a_bracketed_path(value: s
 @pytest.mark.parametrize(
     'value',
     [
-        '(keys/dev.pem)',
         '(\\\\server\\share\\key.txt)',
+        '(dir/.env)',
+        '[iOS/keys.json]',
+        '(' + GEN + ')',
+        '((keys/dev.pem))',
+        '(keys/dev.pem)x',
         '(letmein)',
         '(' + RANDOM_VALUE + ')',
         '(/u/x9K2mQ+7pL4)',

@@ -272,7 +272,8 @@ class NamingValues:
     usually the next word of the sentence; only its part before `](` is judged, and a word or a
     tracker key such as `OPS-1234` is no candidate, judged by its core without the punctuation
     around it. The shape test reads the token with its leading openers, but a token in brackets
-    whose inside is a path (`is_bracketed_path`), as in `(~/.config/gh/hosts.yml)`, is never read:
+    whose inside is a path or a relative path to a file written as words (`is_bracketed_path`), as
+    in `(~/.config/gh/hosts.yml)` or `(keys/deploy.pem)`, is never read:
     it is the value slot with nothing to read where the token as written would have been the value,
     and otherwise no candidate. A token of the third form that is no candidate does not end the
     search. The earliest candidate is the value slot: it is read when it
@@ -384,7 +385,7 @@ class NamingValues:
         end of a link label glued to its target, so only the part before `](` is judged. That part is
         no candidate when its core is a word or a tracker key (`_is_no_value`), and otherwise when it
         has no shape of a secret, judged with its leading openers. A token in brackets whose inside
-        is a path (`is_bracketed_path`), as in the prompt
+        is a path or a relative path to a file written as words (`is_bracketed_path`), as in the prompt
         `save the key (/home/me/.ssh/id_rsa): my_key`, is never a value: where the token as written
         would have been the value, the empty interval at its start marks the value slot with
         nothing to read, and otherwise, as for `(/tmp)` in `password (/tmp): ...`, it is no
@@ -432,8 +433,9 @@ class NamingValues:
         names no secret leaves the value after the option's `=` as it is.
         The shape test reads a value after a
         separator as written, an opening bracket included, but a value of at least `min_length`
-        characters in brackets whose inside is a path (`is_bracketed_path`), bare, quoted or
-        backticked, as in `token: (/etc/app/token.txt).`, is the value slot with nothing to read;
+        characters in brackets whose inside is a path or a relative path to a file written as words
+        (`is_bracketed_path`), bare, quoted or backticked, as in `token: (/etc/app/token.txt).` or
+        `token: (keys/deploy.pem)`, is the value slot with nothing to read;
         only its inert clause reads the value without its sentence tail, and the value ends before
         that tail when spaces or tabs and more text follow it directly on its line, except a value
         assigned with `=` or `:=`, which keeps its tail for both (`named_value_ends`). An HTML

@@ -42,9 +42,9 @@ class KeyValues:
     connection-string one for a connection-string parameter, and must pass the shared value-shape
     test, whose inert clause reads it without its sentence tail, and the span ends before that tail
     when spaces or tabs and more text follow it directly on its line; a value assigned with `=` or
-    `:=` keeps its tail for both (`named_value_ends`). A value in brackets whose inside is a path
-    (`is_bracketed_path`), bare, quoted or backticked, as in `TOKEN_FILE=(/etc/app/token.txt)`, is
-    no value. The
+    `:=` keeps its tail for both (`named_value_ends`). A value in brackets whose inside is a path or
+    a relative path to a file written as words (`is_bracketed_path`), bare, quoted or backticked, as
+    in `TOKEN_FILE=(/etc/app/token.txt)` or `TOKEN_FILE=(keys/deploy.pem)`, is no value. The
     kind is the kind of the last naming word in the name, the longer match first: an identifier
     word names the kind it is listed under, a two-component form the kind of the form, a
     component ending in `password` the kind of the identifier word `password`, and `key` on its own

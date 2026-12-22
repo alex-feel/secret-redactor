@@ -8,10 +8,11 @@ file name are written as words, as people name them, from a generated value of t
 the shell's working directory rather than as a connection-string password.
 `is_drive_path_before_line_reference` tells a drive path that a line reference ends, as in
 `C:\\src\\App\\Auth.cs:line 57`, which the reading after a naming word keeps whole while `is_path`
-rejects it for its second `:`. `is_bracketed_path` tells a value in
-brackets whose inside is such a path, which the readings after a naming word and under a setting
-name leave. `is_template_path` tells a POSIX path whose segments may also be template parameters
-in braces, which the method clause of the value-shape test takes after an HTTP method word.
+rejects it for its second `:`. `is_bracketed_path` tells a value in one pair of brackets whose
+inside is a path, such a drive path or such a relative path to a file, which the readings after a
+naming word and under a setting name leave. `is_template_path` tells a POSIX path whose segments
+may also be template parameters in braces, which the method clause of the value-shape test takes
+after an HTTP method word.
 """
 
 import re
@@ -262,10 +263,12 @@ def is_bracketed_path(text: str, start: int, end: int) -> bool:
 
     The value opens with `(` or `[` and ends with the matching closer, or with that closer and one
     sentence mark after it, and the inside holds neither bracket of the pair and at least one
-    character (`bracketed_core`). The inside is a path by `is_path` or a Windows drive path that one
-    line reference ends (`is_drive_path_before_line_reference`), so `(/home/me/.ssh/id_ed25519):`
-    and `[C:\\src\\app\\auth.js:57:12]` are such values, while a relative path in brackets, as in
-    `(keys/dev.pem)`, and a path in two pairs of brackets, as in `((/etc/app/token.txt))`, are not.
+    character (`bracketed_core`). The inside is a path by `is_path`, a Windows drive path that one
+    line reference ends (`is_drive_path_before_line_reference`) or a relative path to a file whose
+    parts are written as words (`is_relative_file_path`), so `(/home/me/.ssh/id_ed25519):`,
+    `[C:\\src\\app\\auth.js:57:12]` and `(keys/dev.pem)` are such values, while a relative path whose
+    parts are not written as words, as in `(dir/.env)`, and a path in two pairs of brackets, as in
+    `((/etc/app/token.txt))`, are not.
 
     Args:
         text: The text holding the value.
@@ -276,4 +279,6 @@ def is_bracketed_path(text: str, start: int, end: int) -> bool:
         Whether the value is a path written in one pair of brackets.
     """
     core = bracketed_core(text, start, end)
-    return core is not None and (is_path(text, *core) or is_drive_path_before_line_reference(text, *core))
+    return core is not None and (
+        is_path(text, *core) or is_drive_path_before_line_reference(text, *core) or is_relative_file_path(text, *core)
+    )

@@ -82,9 +82,11 @@ class Keywords:
     `the password file (C:\\Users\\me\\db.txt), see`, stays as written. A path that is itself the
     value, the token right after the naming word or its connector or the value after a separator,
     is judged by the value-shape test as written, line reference included, unless it stands in
-    brackets: a value in brackets whose inside is a path or a drive path that one line reference
-    ends (`is_bracketed_path`) is not reported, while a quoted or backticked value right after the
-    naming word or some words after it is judged as written, opening bracket included.
+    brackets: a value in one pair of brackets whose inside is a path, a drive path that one line
+    reference ends or a relative path to a file whose parts are written as words, as in
+    `token: (keys/deploy.pem)` (`is_bracketed_path`), is not reported, while a quoted or
+    backticked value right after the naming word or some words after it is judged as written,
+    opening bracket included.
 
     Attributes:
         name: The stage name, `keywords`.
