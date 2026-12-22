@@ -76,8 +76,8 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
     shell reference and command substitution also with make's `$$` in front, as in `$$NAME`,
     `$${NAME}` and `$$(...)`, a reference `$(NAME)`, `${NAME}` or `$NAME` followed by a path under
     it, also with make's `$$` in front, as in `$(CONFIG_DIR)/keys/app.pem`, a Windows reference
-    `%NAME%`, one word in square brackets, such as `[REDACTED]` or `[MASKED]`, letters of any
-    alphabet joined by single `-`, `_` or `.`, a name built on a placeholder word with a digit, as
+    `%NAME%`, one word in square brackets, letters of any alphabet joined by single `-`, `_` or
+    `.`, such as `[REDACTED]` or `[MASKED]`, a name built on a placeholder word with a digit, as
     `your_api_key_123` or `example123`, where `your` is followed by `_`, `-` or `.` and `example`,
     `sample`, `dummy`, `fake` and `placeholder` end the value or meet a digit, `_`, `-` or `.`, and
     the words `changeme`, `example`, `null`, `none`, `true` and `false`, all without regard to case. A name in angle
