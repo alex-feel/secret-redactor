@@ -48,7 +48,9 @@ class TokenShapes:
     that shares a character with a placeholder of the configured form is no token, and a match in a
     token that such a placeholder borders is not reported: it is the rest of a token whose other part
     a placeholder replaced. A match that is an inert value, or one after the longest prefix its shape
-    declares, as a prefix followed by sixteen of one character, is no token: it stands in for one.
+    declares, as a prefix followed by sixteen of one character, is no token: it stands in for one. A
+    match whose pattern names a `body` group is no token either when that part is an inert value, as in
+    a webhook URL whose token is sixteen or more of one letter or digit.
 
     Attributes:
         name: The stage name, `token-shapes`.
@@ -103,7 +105,7 @@ class TokenShapes:
 
         Returns:
             One span per match of each shape that shares no character with a placeholder and does
-            not stand in for a token (`_stands_in`), in no particular order; matches of different
+            not stand in for a token (`_stands_in`, `_body_stands_in`), in no particular order; matches of different
             shapes may overlap.
         """
         placeholders = union((start, end) for start, end, _, _ in self.placeholder.finditer(text))
@@ -111,9 +113,30 @@ class TokenShapes:
         for shape, pattern in self._shapes:
             for match in pattern.finditer(text):
                 start, end = match.span(shape.group)
-                if start < end and not intersect((start, end), placeholders) and not _stands_in(text, start, end, shape):
+                if (
+                    start < end
+                    and not intersect((start, end), placeholders)
+                    and not _stands_in(text, start, end, shape)
+                    and not _body_stands_in(text, match, pattern)
+                ):
                     spans.append(Span(start, end, shape.kind))
         return spans
+
+
+def _body_stands_in(text: str, match: re.Match[str], pattern: re.Pattern[str]) -> bool:
+    """Tell whether the part of a match that a pattern names `body` stands in for a generated value.
+
+    It does when the pattern has a group named `body`, that group took part in the match with at
+    least one character, and the characters it matched are inert (`is_inert`). A group that took no
+    part in the match, or matched no character, leaves the match a token.
+
+    Returns:
+        Whether the match's `body` stands in for a generated value.
+    """
+    if 'body' not in pattern.groupindex:
+        return False
+    start, end = match.span('body')
+    return start < end and is_inert(text, start, end)
 
 
 def _stands_in(text: str, start: int, end: int, shape: TokenShape) -> bool:
