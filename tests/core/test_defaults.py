@@ -26,7 +26,16 @@ from tests.helpers import FakeStage
 
 FORM = PlaceholderFormat('<<{kind}:{n}>>')
 GERMAN = NamingWords(kinds={'password': ['kennwort']}, connectors=['lautet'], identifiers={'password': ['kennwort']})
-RULE_NAMES = ('private-keys', 'token-shapes', 'url-credentials', 'auth-headers', 'key-values', 'keywords', 'entropy')
+RULE_NAMES = (
+    'private-keys',
+    'token-shapes',
+    'url-credentials',
+    'auth-headers',
+    'key-values',
+    'keywords',
+    'entropy',
+    'lone-passwords',
+)
 
 
 def model_reporting(*values: str) -> FakeStage:
@@ -164,6 +173,7 @@ def test_naming_words_given_to_the_steps_reach_the_allowlist_and_every_rule_that
         'key-values',
         'keywords',
         'entropy',
+        'lone-passwords',
     ]
 
 

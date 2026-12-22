@@ -7,6 +7,7 @@ from secret_redactor.stages.auth_headers import AuthHeaders as AuthHeaders
 from secret_redactor.stages.entropy import Entropy as Entropy
 from secret_redactor.stages.key_values import KeyValues as KeyValues
 from secret_redactor.stages.keywords import Keywords as Keywords
+from secret_redactor.stages.lone_passwords import LonePasswords as LonePasswords
 from secret_redactor.stages.newmean import NewmeanStage as NewmeanStage
 from secret_redactor.stages.password_shapes import PasswordShapes as PasswordShapes
 from secret_redactor.stages.private_keys import PrivateKeys as PrivateKeys

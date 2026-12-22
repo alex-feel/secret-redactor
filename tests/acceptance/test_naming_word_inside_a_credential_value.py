@@ -119,7 +119,6 @@ def test_the_default_rules_keep_the_value_after_a_naming_word_inside_a_credentia
 COST = {
     'assigned password': (f'password={OLD_TOKEN} {RANDOM[1]}', RANDOM[1]),
     'bearer value': (f'Authorization: Bearer {OPS_TOKEN} {RANDOM[2]}', RANDOM[2]),
-    'password option': (f'`--password={OLD_SECRET}` `{RANDOM[3]}`', RANDOM[3]),
     'other assigned password': (f'password={MY_TOKEN} {RANDOM[4]}', RANDOM[4]),
     'later occurrence': (
         f'Use `Authorization: Bearer {OPS_TOKEN}` today.\nThe old `{OPS_TOKEN}` `{RANDOM[5]}` pair is gone.',
@@ -131,6 +130,15 @@ COST = {
 @pytest.mark.parametrize(('text', 'value'), COST.values(), ids=COST.keys())
 def test_a_secret_right_after_such_a_credential_value_is_no_longer_found_by_the_rules(text: str, value: str) -> None:
     assert value in Redactor(default_rules()).redact(text)
+
+
+def test_a_password_alone_in_a_code_span_after_such_an_option_is_found_by_the_lone_password_rule() -> None:
+    """The option names a password before the second span, whose whole content has the password shape."""
+    text = f'`--password={OLD_SECRET}` `{RANDOM[3]}`'
+
+    findings = Redactor(default_rules()).redact_with_findings(text).findings
+
+    assert [finding.stages for finding in findings if text[finding.start : finding.end] == RANDOM[3]] == [('lone-passwords',)]
 
 
 def test_a_secret_after_a_value_that_holds_its_naming_word_alone_stays_found_by_another_rule() -> None:
