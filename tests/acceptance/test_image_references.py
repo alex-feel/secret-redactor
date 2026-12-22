@@ -1,16 +1,23 @@
 """Acceptance tests of container image references after a word that names a secret, through the public API.
 
 A version tag after an image name whose part holds such a word comes back as written, while a part
-equal to the word, a tag that is no version and a reference without a `/` keep their reading. Every
-case asserts that a second call changes nothing.
+equal to the word, a tag that is no version and a reference without a `/` keep their reading. A
+chart reference inside a Helm command comes back as written, and a long image reference whose tag
+reads as a release name is read part by part. Every case asserts that a second call changes nothing.
 """
 
+import random
 from pathlib import Path
 
 import pytest
 
+from benchmark import synth
 from secret_redactor import Redactor
 from secret_redactor.stages import default_rules
+
+_RNG = random.Random(6043)
+MIXED_24 = synth.random_string(_RNG, synth.ALNUM, 24)
+LOWER_15 = synth.random_string(_RNG, synth.LOWER_ALNUM, 14) + '7'
 
 COMPOSE_BLOCK = """services:
   rotator:
@@ -69,12 +76,33 @@ def test_a_chart_shaped_value_outside_a_helm_command_keeps_its_placeholder() -> 
     assert redact('the secret example-repo/app-chart') == 'the secret [redacted secret 1]'
 
 
+@pytest.mark.parametrize(
+    'text',
+    [
+        'docker pull registry.example.com/team/iam-login-service:v1.8.2p2',
+        'image: "registry.example.com/library/node-runtime:20.11.1-alpine3b19"',
+    ],
+)
+def test_a_long_image_reference_with_a_release_tag_comes_back_as_written(text: str) -> None:
+    assert redact(text) == text
+
+
+def test_a_long_image_reference_with_a_random_tag_keeps_one_placeholder() -> None:
+    assert redact(f'docker pull registry.example.com/team/worker-api:{MIXED_24}') == 'docker pull [redacted secret 1]'
+
+
+def test_a_random_lowercase_tag_under_sixteen_characters_comes_back_as_written() -> None:
+    text = f'docker pull registry.example.com/team/worker-api:{LOWER_15}'
+    assert redact(text) == text
+
+
 @pytest.mark.model
 @pytest.mark.parametrize(
     'text',
     [
         'image: example/token-service:1.0.3-alpine',
         'helm install my-secret example-repo/app-chart',
+        'registry.example.com/team/iam-login-service:v1.8.2p2',
     ],
 )
 def test_with_the_model_harmless_references_come_back_as_written(model_dir: Path, text: str) -> None:

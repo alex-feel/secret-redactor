@@ -13,6 +13,7 @@ from secret_redactor.stages._candidates import Candidate
 from secret_redactor.stages._candidates import read_candidate
 from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
+from secret_redactor.stages._harmless import image_reference
 from secret_redactor.stages._harmless import is_harmless
 from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._marks import strip_trailing_mark
@@ -127,6 +128,13 @@ class Entropy:
     name, so its value is never read as a route. The route is read without one unbalanced closer and
     one sentence mark after it (`strip_trailing_marks`), so its last piece ends before both.
 
+    A candidate, or else its value, that is a container image reference with a `/` in its name and
+    a tag, a digest or both, read without that punctuation, is read part by part when no shape
+    excludes it whole and its tag, if any, reads as a release name: no capital letter, and a `.` or
+    `-` or fewer than `random_tag_length` characters (`_image_reading`). Each part, the registry host
+    with its port, each path component, the tag and the digest, is scored alone as a route piece is,
+    and a part that passes is a finding of its own. A reference with any other tag is scored whole.
+
     A form is scored without one trailing sentence mark or unbalanced closer before whitespace or
     the end of the text, unless that leaves it shorter than `min_length`, and with the token's
     leading `[` or `(` when that bracket is part of the value or leaving it out would make the form
@@ -191,6 +199,7 @@ class Entropy:
         placeholder: The placeholder form whose placeholders are hard delimiters.
         min_length: The shortest value scored.
         min_bits_per_char: The lowest entropy, in bits per character, of a value reported.
+        random_tag_length: The length from which a plain lowercase image tag may be a random value.
         naming_words: The naming words that tell a setting or parameter name that names a secret, and
             whose record endings tell the name of a public verification record.
     """
@@ -203,6 +212,7 @@ class Entropy:
         naming_words: NamingWords | None = None,
         min_length: int = 32,
         min_bits_per_char: float = 4.0,
+        random_tag_length: int = 16,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -218,17 +228,25 @@ class Entropy:
             min_bits_per_char: The lowest entropy reported, in bits per character. A random string of
                 32 or more characters drawn from letters, digits and punctuation scores well above 4,
                 while text, identifiers and hexadecimal ids score below it.
+            random_tag_length: The length from which an image tag of lowercase letters and digits
+                with no `.` or `-` may be a random value, so the whole reference is scored as one
+                value; a shorter tag, or one with a `.` or `-`, reads as a release name and the
+                reference is scored part by part.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
-            ConfigurationError: When `min_length` is below 1 or `min_bits_per_char` is below 0.
+            ConfigurationError: When `min_length` or `random_tag_length` is below 1 or
+                `min_bits_per_char` is below 0.
         """
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')
         if min_bits_per_char < 0:
             raise ConfigurationError('min_bits_per_char must be at least 0')
+        if random_tag_length < 1:
+            raise ConfigurationError('random_tag_length must be at least 1')
         self.min_length = min_length
         self.min_bits_per_char = min_bits_per_char
+        self.random_tag_length = random_tag_length
         self.placeholder = placeholder
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
@@ -273,7 +291,7 @@ class Entropy:
         return spans
 
     def _candidate_findings(self, view: TextView, token: Interval, candidate: Candidate) -> list[Interval]:
-        """Return the findings of one candidate: each passing run or route piece, or what `_scored` gives otherwise.
+        """Return a candidate's findings: each passing run, piece of a route or image reference, else what `_scored` gives.
 
         A candidate that holds a letter of a script written without blanks is read run by run before
         any other reading, each run of printable ASCII characters read as a candidate of its own, with
@@ -288,6 +306,8 @@ class Entropy:
         if runs is not None:
             return [found for run in runs for found in self._candidate_findings(view, run, read_candidate(view.text, *run))]
         pieces = _route_reading(view.text, candidate)
+        if pieces is None:
+            pieces = _image_reading(view.text, candidate, self.random_tag_length)
         if pieces is None:
             scored = self._scored(view, token, candidate)
             return [] if scored is None else [scored]
@@ -366,6 +386,45 @@ def _excluded(text: str, start: int, end: int) -> bool:
         or _identifier_like(value)
         or _file_path_like(value)
     )
+
+
+def _release_tag(tag: str, random_tag_length: int) -> bool:
+    """Tell whether an image tag reads as a release name rather than a random value.
+
+    The tag holds no capital letter, and holds a `.` or `-` or is shorter than `random_tag_length`,
+    as `v1.8.2p2`, `20.11.1-alpine3b19` and `stable` are.
+
+    Returns:
+        Whether the tag reads as a release name.
+    """
+    return not any(character.isupper() for character in tag) and (len(tag) < random_tag_length or '.' in tag or '-' in tag)
+
+
+def _image_reading(text: str, candidate: Candidate, random_tag_length: int) -> list[Interval] | None:
+    """Return the parts of a candidate, or of its value, that reads as an image reference with a release tag.
+
+    The candidate's piece is tried first, then its value, each without the punctuation a sentence
+    puts after it (`strip_trailing_marks`); the first that is an image reference (`image_reference`)
+    decides. A reference excluded whole by its shape (`_excluded`), or one whose tag does not read as
+    a release name (`_release_tag`), is scored whole, as `registry.example.com/team/app:` and a tag of
+    16 random letters and digits is. Otherwise its parts are the registry host, each path component,
+    the tag and the digest, those present, left to right.
+
+    Returns:
+        The parts left to right, or `None` when the candidate is to be scored whole.
+    """
+    spans = [candidate.piece] if candidate.value is None else [candidate.piece, candidate.value]
+    for start, span_end in spans:
+        end = strip_trailing_marks(text, start, span_end)
+        reference = image_reference(text, start, end)
+        if reference is None:
+            continue
+        if _excluded(text, start, end) or (
+            reference.tag is not None and not _release_tag(text[slice(*reference.tag)], random_tag_length)
+        ):
+            return None
+        return [*reference.parts, *(part for part in (reference.tag, reference.digest) if part is not None)]
+    return None
 
 
 _ASCII_RUN = re.compile(r'[!-~]+')
