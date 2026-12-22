@@ -642,9 +642,10 @@ class TextView:
         string or a URL query, a `;` or `&` also ends the value, but only where it starts the next
         `name=value` parameter, so a password holding `&` or `;` comes back whole, and a value that
         opens with a brace runs to its closing brace, as the JDBC and ODBC drivers read it
-        (`braced_values`), whatever stands in it. An unquoted value that opens with a stand-in that
-        spans tokens, as `<your api key>` does, runs to its closing bracket on the same line
-        (`stand_in_end`), whatever stands in it. Any other value never runs into a placeholder.
+        (`braced_values`), blanks and `;` included, or to a placeholder before that brace. An
+        unquoted value that opens with a stand-in that spans tokens, as `<your api key>` does, runs
+        to its closing bracket on the same line (`stand_in_end`), whatever stands in it. Any other
+        value never runs into a placeholder.
 
         Args:
             start: The offset where the value starts.
