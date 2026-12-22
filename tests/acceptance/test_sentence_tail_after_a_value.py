@@ -7,6 +7,9 @@ line goes on after the tail, the finding ends before it and the sentence keeps i
 end of a line or of the text the tail stays in the finding. A value assigned with `=` keeps its
 tail and is judged with it, and the readings of running text keep their own one-character strip.
 The widening of a model finding stops at the same tail and never cuts what the model reported.
+The same tail is set aside for the inert test when closing backticks follow it, as at the end of a
+code span or of a code block whose fence is glued to its last line, unless the value itself opens
+after a backtick.
 """
 
 from pathlib import Path
@@ -36,6 +39,10 @@ EN = 'Reply with exactly this: '
 RU = 'Ответь дословно: '
 FORWARD = f'Перешли {russian.IT} коллеге.'
 """A Russian sentence that follows a password on the same line."""
+BT = '`'
+FENCE = BT * 3
+LONG = ''.join(['Kq7vR2mZ', '9xW4tLpQ', '8sN3bV6y', 'H1jD5cF0'])
+"""32 made-up random letters and digits that `Entropy` reports."""
 
 RULES = Redactor(default_rules())
 
@@ -249,6 +256,133 @@ def test_the_widening_of_a_model_finding_stops_at_a_sentence_tail_before_more_wo
     assert [text[finding.start : finding.end] for finding in redaction.findings] == [found]
 
 
+@pytest.mark.parametrize(
+    'text',
+    [
+        EN + '«New password: <password>».' + BT,
+        EN + '«New password: <password>».' + BT * 2,
+        EN + '«New password: <password>».' + FENCE,
+        RU + '«Пароль: <пароль>».' + BT,
+        RU + '«Пароль: <пароль>».' + FENCE,
+        BT + EN + '«New password: <password>».' + BT,
+        FENCE + '\n' + RU + '«Пароль: <пароль>».' + FENCE,
+        FENCE + 'text\n' + RU + '«Пароль: <пароль>».' + FENCE + '\nnext',
+        RU + '«Пароль: <пароль>».' + BT + ' next',
+        RU + '«Пароль: <пароль>».' + BT + '\tnext',
+        RU + '«Пароль: <пароль>».' + FENCE + '\n',
+        RU + '«Пароль: <пароль>»' + BT,
+        'Reply briefly: New password: <password>.' + BT,
+        'password: <password>.' + FENCE,
+        'DB_PASSWORD: <password>.' + BT,
+        'password: changeme.' + BT,
+        'db_password: changeme.' + BT,
+        'password: $DB_PASSWORD.' + BT,
+        f'password: {DOLLAR}.' + BT,
+        'password: ${DB_PASSWORD}.' + FENCE,
+    ],
+)
+def test_an_inert_value_with_a_sentence_tail_before_closing_backticks_stays_as_written(text: str) -> None:
+    """A stand-in closing a code span or a code block with a glued fence reads as it does before whitespace.
+
+    The line with `DOLLAR` is the documented cost: a secret written in the shape of an inert value
+    is left as written before closing backticks, as it is before whitespace.
+    """
+    assert redact(text) == (text, [])
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (RU + '«Пароль: <пароль>».' + BT + 'x', RU + f'«Пароль: {PH}' + BT + 'x'),
+        ('password: <password>.' + BT + ',', f'password: {PH}' + BT + ','),
+        ('| password: <password>.' + BT + '|', f'| password: {PH}' + BT + '|'),
+    ],
+)
+def test_a_tail_before_backticks_and_more_text_is_read_as_today(text: str, expected: str) -> None:
+    assert redact(text)[0] == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('password: ' + BT + '<password>.' + BT, 'password: ' + BT + PH + BT),
+        ('пароль: ' + BT + '<пароль>.' + BT + ' next', 'пароль: ' + BT + PH + BT + ' next'),
+    ],
+)
+def test_a_backticked_value_is_judged_with_its_tail(text: str, expected: str) -> None:
+    """A value in backticks is the quoted text whole, so the backtick that closes it sets no tail aside."""
+    assert redact(text)[0] == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected', 'found'),
+    [
+        (RU + f'«Пароль: {P}».' + BT, RU + f'«Пароль: {PH}' + BT, [P + '».']),
+        (RU + f'«Пароль: {P}».' + FENCE, RU + f'«Пароль: {PH}' + FENCE, [P + '».']),
+        (f'password: {P}.' + BT + ' next', f'password: {PH}' + BT + ' next', [P + '.']),
+    ],
+)
+def test_a_value_before_a_tail_and_closing_backticks_keeps_the_tail_in_its_finding(
+    text: str, expected: str, found: list[str]
+) -> None:
+    assert redact(text) == (expected, found)
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('password = <password>.' + BT, f'password = {PH}' + BT),
+        ('password=<password>.' + BT, f'password={PH}' + BT),
+        ('Пароль <пароль>».' + BT, f'Пароль {PH}' + BT),
+        ('creds admin:<password>.' + BT, f'creds admin:{PH}' + BT),
+        ('password: <password>».' + BT, f'password: {PH}' + BT),
+    ],
+)
+def test_readings_without_named_value_ends_keep_their_finding_before_backticks(text: str, expected: str) -> None:
+    assert redact(text)[0] == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected', 'found'),
+    [
+        ('X-Api-Key: <password>.' + BT, f'X-Api-Key: {AK}' + BT, [('<password>.', ('auth-headers',))]),
+        (f'password: <{LONG}>.' + BT, 'password: [redacted secret 1]' + BT, [(f'<{LONG}>.', ('entropy',))]),
+        (f'password: <{LONG}>. next', f'password: <{LONG}>. next', []),
+    ],
+)
+def test_a_value_another_stage_reports_keeps_its_finding_before_backticks(
+    text: str, expected: str, found: list[tuple[str, tuple[str, ...]]]
+) -> None:
+    """The rule takes away only what `key-values` and `keywords` report.
+
+    A value another stage reports stays replaced, under that stage's kind.
+    """
+    redaction = RULES.redact_with_findings(text)
+
+    assert RULES.redact(redaction.text) == redaction.text
+    assert redaction.text == expected
+    assert [(text[finding.start : finding.end], finding.stages) for finding in redaction.findings] == found
+
+
+def test_the_allowlist_marks_a_stand_in_before_closing_backticks_as_before_whitespace() -> None:
+    def regions(text: str) -> list[tuple[str, str]]:
+        return [(text[region.start : region.end], region.kind) for region in Allowlist().detect(text)]
+
+    assert regions('Токен: <ghp_...>.' + BT) == [('ghp_...', 'provider prefix')]
+    assert regions('Токен: <ghp_...>. next') == [('ghp_...', 'provider prefix')]
+    assert regions('Токен: <токен>.' + BT) == []
+
+
+def test_a_veto_keeps_a_model_finding_on_a_stand_in_before_backticks() -> None:
+    text = RU + '«Пароль: <пароль>».' + BT
+    model = FakeStage('model', values={'<пароль>».': Kind.PASSWORD})
+
+    redacted = Redactor([veto(model, by=Allowlist())]).redact(text)
+
+    assert redacted == RU + f'«Пароль: {PH}' + BT
+    assert list(Allowlist().detect(text)) == []
+
+
 @pytest.mark.model
 @pytest.mark.parametrize(
     ('text', 'expected'),
@@ -293,6 +427,9 @@ def test_the_default_pipeline_keeps_a_sentence_tail_before_more_words_outside_th
         RU + 'Пароль: <пароль>. Спасибо',
         'password: changeme.',
         'password: $DB_PASSWORD.',
+        EN + '«New password: <password>».' + BT,
+        RU + '«Пароль: <пароль>».' + FENCE,
+        FENCE + '\n' + RU + '«Пароль: <пароль>».' + FENCE,
     ],
 )
 def test_the_default_pipeline_leaves_a_stand_in_with_a_sentence_tail_as_written(model_dir: Path, text: str) -> None:
@@ -309,6 +446,7 @@ def test_the_default_pipeline_leaves_a_stand_in_with_a_sentence_tail_as_written(
     [
         (f'The new mail password: {P}. Please rotate it.', P),
         (f'New password: {ANGLE}.', BARE),
+        (RU + f'«Пароль: {P}».' + BT, P),
     ],
 )
 def test_the_default_pipeline_still_replaces_a_value_before_a_sentence_tail(model_dir: Path, text: str, value: str) -> None:
