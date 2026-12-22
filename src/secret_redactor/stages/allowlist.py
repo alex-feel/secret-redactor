@@ -187,7 +187,10 @@ class Allowlist:
       name that names no secret, as in `site-challenge=id`, when the text also shows it (see the
       exclusions below);
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
-      the option and `=`, before it, set apart as a hex id is;
+      the option and `=`, before it, set apart as a hex id is, and the hash after
+      `--discovery-token-ca-cert-hash` and a blank, which no rule reads, is marked whole outside the
+      value side of an assignment, while after the option and `=` it is the value side of an
+      assignment whose name names a secret and stays unmarked;
     - `uuid`: a uuid as a token of its own, set apart as a hex id is;
     - `package file`: a wheel or source archive file name as a token of its own, set apart as a hex
       id is;

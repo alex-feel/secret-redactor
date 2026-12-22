@@ -16,8 +16,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from secret_redactor._intervals import Interval
+from secret_redactor._intervals import intersect
 from secret_redactor._types import Kind
 from secret_redactor.stages._credential_values import CredentialValues
+from secret_redactor.stages._harmless import pinned_hash_values
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
@@ -274,6 +276,11 @@ class NamingValues:
     def find(self, view: TextView, *, min_repeat_length: int | None = None) -> list[NamingValue]:
         """Read the values after the naming words and pair words of a scanned text.
 
+        A value slot after a naming word that is the hash a `kubeadm join` command pins after
+        `--discovery-token-ca-cert-hash`, with any sentence marks after it (`pinned_hash_values`),
+        is left out, after whichever naming word; a longer slot that holds the hash is read as
+        before, and a pair word keeps its reading.
+
         Args:
             view: The scanned text.
             min_repeat_length: The shortest other occurrence of a credential value that counts; when
@@ -286,6 +293,7 @@ class NamingValues:
         text = view.text
         values: list[NamingValue] = []
         credentials: CredentialValues | None = None
+        pinned = pinned_hash_values(text)
         for match in self._naming.finditer(text) if self._naming else ():
             if view.overlaps_placeholder(*match.span()) or view.hiding_stand_in(match.start()) is not None:
                 continue
@@ -295,7 +303,7 @@ class NamingValues:
                     credentials = CredentialValues(view, match.re, min_repeat_length=min_repeat_length)
                 bound = credentials.bound(*match.span())
             slot = self._value_slot(view, match.end(), bound)
-            if slot is not None:
+            if slot is not None and intersect(slot, pinned) != [slot]:
                 values.append(NamingValue(*slot, self._naming_kinds[(match.lastindex or 1) - 1], match.span()))
         for match in self._pairs.finditer(text) if self._pairs else ():
             if view.overlaps_placeholder(*match.span()) or view.hiding_stand_in(match.start()) is not None:
