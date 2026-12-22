@@ -1,16 +1,17 @@
 """Recognizers of values that look like a secret but are none.
 
-The shapes are digests, uuids, package file names, stack frames, test names with a short prefix, .NET
-member paths with a compiler-generated name, hex ids, chat commands addressed to a bot, header names and
-runs of box-drawing characters. Every shape but the run of box-drawing characters is written to match a
-whole value, so a secret that merely contains such a shape is not taken for one; the run is searched for
-anywhere in a text, and the allowlist decides itself which runs it marks. `is_harmless` tests the digest,
-the uuid, the package file name, the test name, the .NET member path and the stack frame, the long values
-the entropy rule leaves alone, and also takes a stack frame followed by one JSON-escaped line break (`\\n`
-or `\\r\\n`, alone or followed by `\\tat`) for harmless; the allowlist uses every shape but the stack
-frame, the test name and the .NET member path. The hash a `kubeadm join` command pins after
-`--discovery-token-ca-cert-hash` is no secret either: `pinned_hash_values` searches a text for the option
-with that value, and the named-value readings drop a value that is that hash.
+The shapes are digests, uuids, files named by a uuid, package file names, stack frames, test names with a
+short prefix, .NET member paths with a compiler-generated name, hex ids, chat commands addressed to a bot,
+header names and runs of box-drawing characters. Every shape but the run of box-drawing characters is
+written to match a whole value, so a secret that merely contains such a shape is not taken for one; the
+run is searched for anywhere in a text, and the allowlist decides itself which runs it marks.
+`is_harmless` tests the digest, the uuid, the file named by a uuid, the package file name, the test name,
+the .NET member path and the stack frame, the long values the entropy rule leaves alone, and also takes a
+stack frame followed by one JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`)
+for harmless; the allowlist uses every shape but the file named by a uuid, the stack frame, the test name
+and the .NET member path. The hash a `kubeadm join` command pins after `--discovery-token-ca-cert-hash` is
+no secret either: `pinned_hash_values` searches a text for the option with that value, and the
+named-value readings drop a value that is that hash.
 """
 
 import re
@@ -146,6 +147,10 @@ def pinned_hash_values(text: str) -> list[tuple[int, int]]:
 
 UUID = re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', re.ASCII)
 """A uuid in its usual 8-4-4-4-12 form."""
+
+_UUID_FILE = re.compile(UUID.pattern + r'\.[A-Za-z]{1,5}', re.ASCII)
+"""A file named by a uuid: a uuid, a dot and an extension of one to five ASCII letters, as upload and export services
+name a stored file."""
 
 PACKAGE_FILE = re.compile(
     r'[A-Za-z0-9_.]+-[0-9][A-Za-z0-9_.+!]*'
@@ -362,13 +367,13 @@ def _dotnet_member(text: str, start: int, end: int) -> bool:
     return rest is not None and (rest['type'] is None or _class_name(rest['type']))
 
 
-_SHAPES = (DIGEST, UUID, PACKAGE_FILE, STACK_FRAME)
+_SHAPES = (DIGEST, UUID, _UUID_FILE, PACKAGE_FILE, STACK_FRAME)
 
 
 def is_harmless(text: str, start: int, end: int) -> bool:
-    """Tell whether a value is a digest, a uuid, a package file name, a test name with a short prefix, a .NET
-    member path with a compiler-generated name, or a stack frame with a source line, alone or before a JSON-escaped line
-    break, as a whole.
+    """Tell whether a value is a digest, a uuid, a file named by a uuid, a package file name, a test name with a
+    short prefix, a .NET member path with a compiler-generated name, or a stack frame with a source line, alone
+    or before a JSON-escaped line break, as a whole.
 
     Args:
         text: The text holding the value.

@@ -128,7 +128,8 @@ class Entropy:
     shorter than `min_length` (`scored_form`). A form passes when it has at least `min_length`
     characters, holds both a letter and a digit, and its Shannon entropy is at least
     `min_bits_per_char` bits per character, unless its shape excludes it: made only of hexadecimal
-    digits, a digest, uuid or package file name, a stack frame as the JVM prints it with a source
+    digits, a digest, a uuid, a file named by a uuid (a uuid, a dot and one to five ASCII letters, as
+    in `<uuid>.json`), a package file name, a stack frame as the JVM prints it with a source
     line, as a whole value (an optional class loader and module prefix ending in `/`, a class name
     with its package parts joined by dots and `$` allowed, a method name or `<init>` / `<clinit>`,
     and the file and line in parentheses, as in `org.example.queue.Sender.runOnce(Sender.java:243)`;
