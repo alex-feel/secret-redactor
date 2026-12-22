@@ -18,6 +18,7 @@ from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._candidates import Candidate
 from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
+from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._text import TextView
@@ -102,9 +103,20 @@ class PasswordShapes:
         Returns:
             One `password` span per candidate that has the shape, left to right.
         """
-        view = TextView(text, self.placeholder)
+        return self._spans(TextView(text, self.placeholder))
+
+    def _spans(self, view: TextView, closed: ClosedTokens | None = None) -> list[Span]:
+        """Find the passwords in a scanned text, for `detect` and for a stage that scanned it already.
+
+        Args:
+            view: The text, scanned with this stage's placeholder form.
+            closed: The closed regions of the same view, when the caller has found them already.
+
+        Returns:
+            One `password` span per candidate that has the shape, left to right.
+        """
         spans: list[Span] = []
-        for token in token_candidates(view, self.naming_words):
+        for token in token_candidates(view, self.naming_words, closed=closed):
             found = [found for candidate in token.pieces if (found := self._tested(view, token.token, candidate))]
             if not found and token.whole is not None:
                 whole = self._tested(view, token.token, token.whole)

@@ -2,6 +2,7 @@
 
 import random
 import re
+from typing import SupportsIndex
 
 import pytest
 
@@ -16,6 +17,7 @@ from secret_redactor.stages import NamingWords
 from secret_redactor.stages import PrivateKeys
 from secret_redactor.stages import default_rules
 from secret_redactor.stages import lone_passwords
+from secret_redactor.stages._text import TextView
 from tests.stages.pattern_lint import lint_violations
 
 LOWER = 'abcdefghijkmnpqrstuvwxyz'
@@ -352,6 +354,13 @@ def test_the_patterns_of_the_stage_pass_the_shape_lint() -> None:
         assert lint_violations(pattern.pattern) == [], pattern.pattern
 
 
+def test_the_pattern_of_the_line_gate_passes_the_shape_lint() -> None:
+    pattern = LonePasswords()._account_word_start
+
+    assert isinstance(pattern, re.Pattern)
+    assert lint_violations(pattern.pattern) == []
+
+
 MEGABYTE = 1_000_000
 UNITS = {
     'hand-over block': f'Here are the credentials:\n`{EMAIL}`\n`{V}`\n',
@@ -370,6 +379,49 @@ def test_the_stage_finishes_on_a_megabyte_of_repetition(unit: str) -> None:
     spans = LonePasswords().detect(text)
 
     assert len(spans) <= text.count('\n') + 1
+
+
+class CountedText(str):
+    """A text that counts the characters its searches for a line break read."""
+
+    read = 0
+
+    def find(self, sub: str, start: SupportsIndex | None = None, end: SupportsIndex | None = None, /) -> int:
+        found = super().find(sub, start, end)
+        if sub == '\n':
+            first = 0 if start is None else int(start)
+            last = len(self) if end is None else int(end)
+            self.read += (last if found < 0 else found + 1) - first
+        return found
+
+
+NO_LINE_CAN_HOLD_ONE = {
+    'prose with no account': UNITS['prose'],
+    'account lines and no value of the shape': f'Account:\n`{EMAIL}`\nThe build finished today.\n`anna_lee`\n',
+    'values of the shape and no account': f'{V}\nThe build finished today.\n`{QUARTZ}`\n\n',
+}
+
+
+@pytest.mark.parametrize('unit', NO_LINE_CAN_HOLD_ONE.values(), ids=NO_LINE_CAN_HOLD_ONE.keys())
+def test_a_megabyte_where_no_line_can_hold_a_lone_password_is_never_scanned_for_candidates(unit: str) -> None:
+    text = CountedText(unit * (MEGABYTE // len(unit)))
+
+    assert LonePasswords().detect(text) == []
+    assert text.read == 0
+
+
+def test_a_span_on_a_line_that_holds_letters_of_another_script_is_read() -> None:
+    assert found(f'учётная запись `{V}`') == [V]
+
+
+def test_a_megabyte_of_hand_over_blocks_is_scanned_once() -> None:
+    unit = UNITS['hand-over block']
+    text = CountedText(unit * (MEGABYTE // len(unit)))
+    one_scan = CountedText(text)
+    TextView(one_scan)
+
+    assert len(LonePasswords().detect(text)) == text.count(V)
+    assert 0 < text.read <= one_scan.read
 
 
 OPENERS = (
@@ -464,3 +516,27 @@ def test_a_second_pass_over_generated_hand_over_texts_changes_nothing(name: str,
         assert redactor.redact(once) == once, seed
 
     assert changed > 0
+
+
+COMPARED = [
+    *REPORTED.values(),
+    *LEFT.values(),
+    *MAIL.values(),
+    *(f'`{EMAIL}`\n{value}' for value in NO_ADDRESS.values()),
+    *PLACEHOLDERS.values(),
+    *(hand_over_text(seed) for seed in range(300)),
+]
+
+
+@pytest.mark.parametrize('reach', [1, 3])
+def test_the_line_gate_changes_no_finding_of_the_full_reading(monkeypatch: pytest.MonkeyPatch, reach: int) -> None:
+    gated = LonePasswords(reach=reach)
+    full = LonePasswords(reach=reach)
+    monkeypatch.setattr(full, '_may_hold_a_finding', lambda _text, _lines: True)
+    reported = 0
+    for text in COMPARED:
+        expected = full.detect(text)
+        assert gated.detect(text) == expected, text
+        reported += bool(expected)
+
+    assert 0 < reported < len(COMPARED)

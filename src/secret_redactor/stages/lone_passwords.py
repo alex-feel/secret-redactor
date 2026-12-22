@@ -112,14 +112,16 @@ class LonePasswords:
         self.naming_words = words = NamingWords.builtin() if naming_words is None else naming_words
         self._min_length = min_length
         forms = [*words.pairs, *(form for form, kind in words.kinds.items() if kind == 'password'), *_ACCOUNT_WORDS]
-        self._account_word = re.compile(
-            r'(?<!\w)(?:' + '|'.join(re.escape(form) for form in sorted(forms, key=len, reverse=True)) + r')(?!\w)',
-            re.IGNORECASE,
-        )
+        alternatives = '|'.join(re.escape(form) for form in sorted(forms, key=len, reverse=True))
+        self._account_word = re.compile(r'(?<!\w)(?:' + alternatives + r')(?!\w)', re.IGNORECASE)
+        self._account_word_start = re.compile(r'(?<!\w)(?:' + alternatives + ')', re.IGNORECASE)
         self._shapes = PasswordShapes(naming_words=words, min_length=min_length, placeholder=placeholder)
 
     def detect(self, text: str, /) -> list[Span]:
         """Find the lone passwords in a text.
+
+        The lines are read first, and the text is scanned for candidates only when one of them may
+        hold a lone password (`_may_hold_a_finding`).
 
         Args:
             text: The text to search.
@@ -128,9 +130,11 @@ class LonePasswords:
             One `password` span per lone password, left to right.
         """
         lines = _Lines(text)
+        if not self._may_hold_a_finding(text, lines):
+            return []
         view = TextView(text, self.placeholder)
         closed = ClosedTokens(view)
-        found = {(span.start, span.end) for span in self._shapes.detect(text)}
+        found = {(span.start, span.end) for span in self._shapes._spans(view, closed)}
         found |= self._whole_line_values(lines, closed)
         return [
             Span(start, end, Kind.PASSWORD)
@@ -139,6 +143,31 @@ class LonePasswords:
             and not _is_mail_address(text, start, end)
             and self._lone(view, closed, lines, start, end)
         ]
+
+    def _may_hold_a_finding(self, text: str, lines: '_Lines') -> bool:
+        """Tell whether a line of the text meets what the line of every lone password meets.
+
+        A lone password has the shape and holds no backtick, so it is the stripped text of its line or
+        the stripped text between two backticks of it, and that text passes `_may_have_shape`. Its
+        account is read here without the placeholders, which only take one away: the nearest
+        non-blank line above or below is an account line, or an account word starts on one of the
+        `reach` lines above or on the line itself. A text with no such line holds no lone password.
+
+        Returns:
+            Whether some line meets both, the shape tested first.
+        """
+        for index in range(lines.count):
+            line = lines.text(index)
+            parts = (line, *line.split('`')[1:-1])
+            if not any(self._may_have_shape(part.strip()) for part in parts):
+                continue
+            neighbors = (lines.nearest_nonblank(index, -1), lines.nearest_nonblank(index, 1))
+            if any(neighbor is not None and _account_line(lines.text(neighbor)) for neighbor in neighbors):
+                return True
+            floor = lines.start(max(0, index - self.reach))
+            if self._account_word_start.search(text, floor, lines.end(index)) is not None:
+                return True
+        return False
 
     def _whole_line_values(self, lines: '_Lines', closed: ClosedTokens) -> set[tuple[int, int]]:
         """Return the bare values that fill a line, read as a code span reads them.
@@ -174,10 +203,10 @@ class LonePasswords:
         return (
             len(value) >= self._min_length
             and value.isascii()
+            and not _COUNTED_PUNCTUATION.isdisjoint(value)
+            and any(character.isdigit() for character in value)
             and any(character.islower() for character in value)
             and any(character.isupper() for character in value)
-            and any(character.isdigit() for character in value)
-            and not _COUNTED_PUNCTUATION.isdisjoint(value)
         )
 
     def _lone(self, view: TextView, closed: ClosedTokens, lines: '_Lines', start: int, end: int) -> bool:
