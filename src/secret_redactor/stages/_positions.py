@@ -128,6 +128,16 @@ _QUOTED_ASSIGNMENT = re.compile(
 )
 """JSON-like `"name": value` and `'name': value`."""
 
+_KEY_VALUE_ATTRIBUTES = re.compile(
+    r'(?<![A-Za-z0-9_:-])key[ \t]*=[ \t]*(?P<quote>["\'])(?P<name>[A-Za-z_][A-Za-z0-9_.-]*)(?P=quote)'
+    r'[ \t\r\n]+value[ \t]*=[ \t]*(?=["\'])',
+    re.ASCII,
+)
+"""The `key="NAME" value="VALUE"` attribute pair of an XML element.
+
+.NET `appSettings` sections and NuGet configuration files write their settings this way.
+"""
+
 
 class CredentialSource(StrEnum):
     """The recognizer that found a credential position."""
@@ -374,11 +384,13 @@ def assignments(view: TextView) -> list[Assignment]:
 
     The forms are `NAME=VALUE` (which covers `export NAME=VALUE` and `.env` lines), `NAME = VALUE`
     with spaces or tabs on both sides of the `=`, `NAME: VALUE` with a space or tab after the colon,
-    `NAME := VALUE` with or without spaces, and JSON-like `"name": value` or `'name': value`. The
-    name matches `[A-Za-z_][A-Za-z0-9_.-]*` and is not glued to a preceding name character; in
-    `NAME = VALUE` it is the word the blanks and the `=` follow. A command-line option written
-    `--NAME=VALUE`, `-NAME=VALUE` or `-DNAME=VALUE` at the start of a token is the assignment of the
-    name after its dashes (`OPTION_DASHES`), so `--password=VALUE` reads as `password=VALUE` and
+    `NAME := VALUE` with or without spaces, JSON-like `"name": value` or `'name': value`, and the
+    attribute pair of an XML element, `key="NAME" value="VALUE"`, with the name quoted, one or more
+    blanks or line breaks before `value` and a quoted value, in that order. The name matches
+    `[A-Za-z_][A-Za-z0-9_.-]*` and is not glued to a preceding name character; in `NAME = VALUE` it is
+    the word the blanks and the `=` follow. A command-line option written `--NAME=VALUE`,
+    `-NAME=VALUE` or `-DNAME=VALUE` at the start of a token is the assignment of the name after its
+    dashes (`OPTION_DASHES`), so `--password=VALUE` reads as `password=VALUE` and
     `-Dpassword=VALUE` as `Dpassword=VALUE`; a dashed name with any other separator, three dashes,
     and dashes after `=` or an opening bracket make no assignment. The value follows the shared value end and may itself be
     a URL; a parameter of a connection string takes the connection-string value end
@@ -395,7 +407,7 @@ def assignments(view: TextView) -> list[Assignment]:
     """
     text = view.text
     found: list[Assignment] = []
-    for pattern in (_ASSIGNMENT, _QUOTED_ASSIGNMENT):
+    for pattern in (_ASSIGNMENT, _QUOTED_ASSIGNMENT, _KEY_VALUE_ATTRIBUTES):
         for match in pattern.finditer(text):
             name = match.span('name')
             if view.overlaps_placeholder(match.start(), match.end()) or view.url_containing(name[0]) is not None:
@@ -404,6 +416,26 @@ def assignments(view: TextView) -> list[Assignment]:
             if value[0] < value[1]:
                 found.append(Assignment(name, value))
     return sorted(found, key=lambda item: item.name)
+
+
+def attribute_names(view: TextView) -> list[Interval]:
+    """Return the names of the `key="NAME" value="VALUE"` attribute pairs of a text, whatever value follows them.
+
+    A name is read as `assignments` reads it, a pair that a placeholder touches giving none; the name
+    of a pair never lies inside a URL, because a quote ends a token. Unlike `assignments`, it keeps a
+    name whose value is empty or a placeholder, as a first pass leaves it.
+
+    Args:
+        view: The scanned text.
+
+    Returns:
+        The names, sorted.
+    """
+    return sorted(
+        match.span('name')
+        for match in _KEY_VALUE_ATTRIBUTES.finditer(view.text)
+        if not view.overlaps_placeholder(match.start(), match.end())
+    )
 
 
 def glued_name(view: TextView, separator: int) -> Interval:

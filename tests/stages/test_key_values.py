@@ -18,6 +18,8 @@ from tests.stages.code_values import GEN
 
 VALUE = synth.make_password(random.Random(21), 14)
 P = ''.join(['Kq7', 'vR2', 'mZ9', 'xW4', 'tL'])
+XML_NAME = 'ClearText' + 'Password'
+XML_VALUE = synth.random_string(random.Random(1222), synth.ALNUM, 20)
 
 
 def found(text: str, stage: KeyValues | None = None) -> list[tuple[str, str]]:
@@ -254,3 +256,34 @@ def test_a_sentence_tail_leaves_the_span_only_before_more_words_and_never_after_
 
 def test_a_stand_in_with_a_sentence_tail_is_inert() -> None:
     assert KeyValues().detect('token: ${NAME}.') == []
+
+
+@pytest.mark.parametrize(
+    ('name', 'kind'),
+    [(XML_NAME, Kind.PASSWORD), ('Api' + 'Key', Kind.API_KEY), ('TokenLifetime', Kind.TOKEN)],
+)
+def test_the_value_of_an_xml_key_value_pair_is_reported_with_the_kind_its_name_names(name: str, kind: Kind) -> None:
+    assert found(f'<add key="{name}" value="{XML_VALUE}" />') == [(XML_VALUE, kind)]
+
+
+@pytest.mark.parametrize('value', ['hunter2', 'correct horse battery staple'])
+def test_a_short_password_and_a_passphrase_in_an_xml_pair_are_reported(value: str) -> None:
+    assert found(f'<add key="{XML_NAME}" value="{value}" />') == [(value, Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'<add key="{XML_NAME}" value="" />',
+        f'<add key="{XML_NAME}" value="[redacted password 1]" />',
+        f'<add key="{XML_NAME}" value="changeme" />',
+        f'<add key="{XML_NAME}" value="true" />',
+        f'<add key="{XML_NAME}" value="ab1cd" />',
+        '<add key="TokenEndpoint" value="https://login.example.com/oauth2/token" />',
+        f'<add key="Username" value="{XML_VALUE}" />',
+        f'<add value="{XML_VALUE}" key="{XML_NAME}" />',
+        f'<add name="{XML_NAME}" value="{XML_VALUE}" />',
+    ],
+)
+def test_nothing_is_reported_in_an_xml_pair_whose_value_or_form_holds_no_secret(text: str) -> None:
+    assert found(text) == []
