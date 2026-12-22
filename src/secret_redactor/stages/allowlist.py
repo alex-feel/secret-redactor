@@ -299,9 +299,10 @@ class Allowlist:
       `KeyValues` reads it, when the name names a secret for `KeyValues`, such as
       `ClearTextPassword`, whatever its value: empty, a placeholder, a word or the secret itself;
       a model sometimes flags such a name, and no rule reports a name made of words; it is freed
-      from the value side of the assignment `key`, whose value it is, and every other exclusion
-      still cuts it, so a name a rule reports, such as `Password1`, which the keyword rule reads
-      after `key=`, stays unmarked, in a token that a placeholder borders too; a name that names no
+      from the value side of the assignment `key`, whose value it is, and of every assignment
+      whose name names no secret and whose value holds it, and every other exclusion still cuts
+      it, so a name a rule reports, such as `Password1`, which the keyword rule reads after
+      `key=`, stays unmarked, in a token that a placeholder borders too; a name that names no
       secret, and a name in any other form, as in `NAME=...`, the reversed order or `name="..."`,
       are not marked;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
@@ -347,11 +348,11 @@ class Allowlist:
     assignment under any name, a name that names a secret included, and stays unmarked where that
     assignment stands inside the value of another one. A port value and an endpoint list are freed
     in the value of every assignment that holds them, unless that assignment's name names a secret.
-    A setting name is freed from the value side of the assignment `key` it is the value of, as a
-    shown hex id is freed, and every other exclusion still cuts it. Any other bare hex id or uuid
-    that is no
-    filler stays unmarked, because a secret has that shape too, and so does one that is only assigned,
-    once or more. A command substitution assigned whole, as in
+    A setting name is freed as a shown hex id is, from the value side of the assignment `key` it is
+    the value of and of every assignment whose name names no secret and whose value holds it, and
+    every other exclusion still cuts it. Any other bare hex id or uuid that is no filler stays
+    unmarked, because a secret has that shape too, and so does one that is only assigned, once or
+    more. A command substitution assigned whole, as in
     `TOKEN=$(curl -s https://auth.example.com/token)`, is no value of its own under any name: what
     stands inside it is judged part by part, so the host and path of such a URL are marked. The
     first four exclusions come from the same recognizers and the same value end the rule stages
