@@ -105,7 +105,8 @@ class Candidate:
     """A piece of a token that a whole-value rule scores, with its value when it reads as an assignment.
 
     Attributes:
-        piece: The piece: a token, the end of a link label, or text around link syntax.
+        piece: The piece: a token, the end of a link label, text around link syntax, or a part of one of
+            these that is left once its time fields between bars are cut out (`_after_log_time`).
         value: The part after the first `=`, `:` or `:=` when an identifier-like name stands
             before it and that part is not empty, otherwise `None`.
         name_end: Where the name ends, the offset of its separator, when the piece is such a name and

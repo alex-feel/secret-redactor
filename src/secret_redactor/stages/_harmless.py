@@ -260,7 +260,7 @@ def _class_name(value: str) -> bool:
     """Tell whether a value is a class name in Pascal case.
 
     It opens with a capital and holds ASCII letters and digits; no digit stands right before a lowercase letter
-    but inside a version, as in `Cartv1ItemAdd`, while `Shelf2Reader` holds a digit after a word; and at least
+    but inside a version, as in `Cartv1beta2Item`, while `Shelf2Reader` holds a digit after a word; and at least
     half its characters are lowercase letters.
 
     Args:

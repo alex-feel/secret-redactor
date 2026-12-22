@@ -110,8 +110,9 @@ class Entropy:
     scored as any candidate and judged by the shapes below, and the other characters are never
     scored (`_ascii_runs`). This reading comes before the route reading, and a run is read as
     written, with every bracket and mark glued to it. So the sentence stays as written, a value of
-    `min_length` or more characters glued to it is reported alone, and a shorter value or one of
-    hexadecimal digits glued to it is not reported. A token that holds `](` with no link is still
+    `min_length` or more characters glued to it is reported alone, and a shorter value that reaches
+    `min_length` only together with the sentence, or a value of hexadecimal digits written straight
+    against it, is not reported. A token that holds `](` with no link is still
     scored whole when none of its pieces passes.
 
     A candidate that starts with `/`, a word of lowercase ASCII letters or a version (`v` and ASCII
@@ -154,11 +155,13 @@ class Entropy:
     optionally followed by `()`, as in `p3_aParcelScannedAtTheDoorIsMarkedDelivered`; a generated
     value of exactly that shape is left too), a .NET member path with a compiler-generated name, as a
     whole value (two or more names joined by single dots, at least one of them `<`, a source name,
-    `.ctor`, `.cctor` or nothing, `>`, a kind character and an optional `__` part with a suffix and
-    ordinals, as in `Library.Catalog.ShelfSync.<PushShelf>b__12_0`, optionally followed by `(` and the
-    type of the first parameter in Pascal case; a source name holds no digit right before a lowercase
-    letter and at least half its letters and digits are lowercase, and a generated value of exactly
-    that shape is left too), or an inert value. The shape
+    `.ctor`, `.cctor`, `<Main>$` or nothing, `>`, a kind character and an optional `__` part with a
+    local function's name and `|`, a suffix and ordinals, as in
+    `Library.Catalog.ShelfSync.<PushShelf>b__12_0` or `Program.<<Main>$>g__Run|0_0`, optionally
+    followed by `(` and the type of the first parameter in Pascal case; a source name and a local
+    function's name hold no `.` or `-` at their end or next to another, no digit right before a
+    lowercase letter, and at least half their letters and digits are lowercase, and a generated
+    value of exactly that shape is left too), or an inert value. The shape
     is judged on the candidate as given, which leaves out the token's leading bracket, without the
     punctuation a sentence puts after a value: one unbalanced closer and one sentence mark, in
     either order, at the end of a token that whitespace or the end of the text follows
