@@ -9,6 +9,7 @@ from secret_redactor import Redactor
 from secret_redactor._types import Kind
 from secret_redactor.stages import default_rules
 from secret_redactor.stages._connection import closing_semicolon_end
+from secret_redactor.stages._connection import endpoint_lists
 from secret_redactor.stages._connection import parameter_boundaries
 from secret_redactor.stages._connection import starts_documented_parameter
 from secret_redactor.stages._connection import url_value_end
@@ -348,3 +349,56 @@ def test_a_value_before_a_lowercase_documented_name_ends_at_its_semicolon() -> N
         ('name', 'x'),
     ]
     assert positions(text) == [(PASSWORD, Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
+
+
+# endpoint lists of the Redis client form
+
+
+def endpoints(text: str) -> list[str]:
+    return [text[start:end] for start, end in endpoint_lists(text)]
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (f'cache.example.net:6380,password={PASSWORD},ssl=True,abortConnect=False', ['cache.example.net:6380']),
+        (
+            'redis0.example.net:6380,redis1.example.net:6380,allowAdmin=true',
+            ['redis0.example.net:6380,redis1.example.net:6380'],
+        ),
+        (f'Redis=cache.example.net:6380,password={PASSWORD}', ['cache.example.net:6380']),
+        ('`cache.example.net:6380,ssl=true`', ['cache.example.net:6380']),
+        ('"cache.example.net:6380,ssl=true"', ['cache.example.net:6380']),
+        ('cache.example.net:6380,password=48213907', ['cache.example.net:6380']),
+        (f'cache.example.net:6380,PASSWORD={PASSWORD}', ['cache.example.net:6380']),
+        (f'[::1]:6379,password={PASSWORD}', ['[::1]:6379']),
+        ('cache.example.net:65535,ssl=true', ['cache.example.net:65535']),
+        ('a.example.net:6380, b.example.net:6380,ssl=true', ['b.example.net:6380']),
+        ('https://app.example.com/cb?redis=cache.example.net:6380,ssl=true', ['cache.example.net:6380']),
+        ('jdbc:sqlserver://db.example.com:1433;hosts=cache.example.net:6380,ssl=true', ['cache.example.net:6380']),
+    ],
+)
+def test_an_endpoint_list_before_a_redis_option_is_read_whole(text: str, expected: list[str]) -> None:
+    assert endpoints(text) == expected
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'cache.example.net,ssl=true,password={PASSWORD}',
+        'db1.example.net:27017,db2.example.net:27017',
+        f'cache.example.net:6380, password={PASSWORD}',
+        'deploy.bot:48213,role=admin',
+        'ftp login is deploy.bot:48213 for the staging box',
+        'cache.example.net:65536,ssl=true',
+        'cache.example.net:638000,ssl=true',
+        'a.example.net:70000,b.example.net:6380,ssl=true',
+        'a.example.net:6380,b.example.net:70000,ssl=true',
+        'db_primary:6380,ssl=true',
+        '(cache.example.net:6380,ssl=true)',
+        'redis:cache.example.net:6380,ssl=true',
+        'use\u00a0cache.example.net:6380,ssl=true',
+    ],
+)
+def test_a_list_without_ports_options_or_a_token_start_is_no_endpoint_list(text: str) -> None:
+    assert endpoint_lists(text) == []

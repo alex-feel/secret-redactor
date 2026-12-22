@@ -367,3 +367,41 @@ def urls_in_piece(text: str, start: int, end: int) -> Iterator[Url]:
         )
         yield parse_url(text, url_start, url_end)
         url_start = find_url(text, url_end, end)
+
+
+_JDBC = re.compile('jdbc:', re.ASCII | re.IGNORECASE)
+_JDBC_PREFIX = re.compile(r'jdbc:(?:[A-Za-z][A-Za-z0-9+.-]*:)?', re.ASCII | re.IGNORECASE)
+_LONGEST_JDBC_PREFIX = 40
+"""How far before a URL's scheme a `jdbc:` prefix is looked for; the prefix and one subprotocol word fit."""
+
+
+def jdbc_prefixes(text: str, urls: Sequence[Url]) -> list[Interval]:
+    """Return the `jdbc:` prefixes right in front of the URLs of a text.
+
+    A prefix is `jdbc:`, the ASCII letters of `jdbc` in any case, optionally followed by one
+    subprotocol word, an ASCII letter and then ASCII letters, digits, `+`, `.` and `-`, and its `:`,
+    as in `jdbc:jtds:sqlserver://`, that ends where a URL's scheme starts (`Url.start`). The `jdbc:`
+    taken is the last one that starts within the 40 characters before the scheme, so in
+    `jdbc:h2:mem:test jdbc:mysql://...` only the second is a prefix, and the character before it is
+    no letter or digit of any alphabet, `_`, `.` or `-`, or the prefix starts the text. Every offset
+    is one of the text itself, whatever letters stand earlier in it. `find_url` starts a URL at the
+    scheme right before `://`, so in `jdbc:mysql://host/db` the prefix is no part of the URL. The
+    Oracle thin form `jdbc:oracle:thin:@host:1521:sid` holds no `://`, so no URL and no prefix.
+
+    Args:
+        text: The text.
+        urls: The URLs of the text.
+
+    Returns:
+        The prefixes, sorted by start.
+    """
+    found: set[Interval] = set()
+    for url in urls:
+        start = -1
+        for match in _JDBC.finditer(text, max(0, url.start - _LONGEST_JDBC_PREFIX), url.start):
+            start = match.start()
+        if start == -1 or _JDBC_PREFIX.fullmatch(text, start, url.start) is None:
+            continue
+        if start == 0 or not (text[start - 1].isalnum() or text[start - 1] in '_.-'):
+            found.add((start, url.start))
+    return sorted(found)

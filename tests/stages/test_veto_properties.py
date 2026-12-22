@@ -2,6 +2,7 @@
 
 import random
 import re
+import string
 from collections.abc import Callable
 from typing import NamedTuple
 
@@ -633,3 +634,128 @@ def assert_filler_is_marked_where_no_rule_reads_it(seed: int) -> None:
 @given(seed=st.integers(0, 2**32))
 def test_filler_is_marked_where_no_rule_reads_it_and_never_where_one_does(seed: int) -> None:
     assert_filler_is_marked_where_no_rule_reads_it(seed)
+
+
+CONNECTION_HOSTS = ('db.example.com', 'cache.example.net', 'h1', 'deploy.bot')
+CONNECTION_LEADS = ('', 'connect with ', 'the string: ', '`', '"')
+CONNECTION_TAILS = ('', '.', '`', '"', ' now')
+CONNECTION_NAMES = ('CONNECTION', 'DATABASE_URL', 'DB_PASSWORD', 'REDIS_SECRET')
+"""Two names that name no secret and two that name one, to assign a whole connection string to."""
+CONNECTION_DRAWS = 600
+
+
+def connection_value(rng: random.Random) -> str:
+    """Make a password of one of four shapes: digits, letters and digits, with punctuation, or a placeholder.
+
+    Returns:
+        The value.
+    """
+    shape = rng.randrange(4)
+    if shape == 0:
+        return synth.random_string(rng, synth.DIGITS, rng.randint(1, 8))
+    if shape == 1:
+        return synth.random_string(rng, synth.ALNUM, rng.randint(8, 40))
+    if shape == 2:
+        return synth.random_string(rng, synth.ALNUM + '!#%*+-_.', rng.randint(8, 24))
+    return '[redacted password 1]'
+
+
+def connection_line(seed: int) -> str:
+    """Make a connection string of a form whose port, endpoint list or `jdbc:` prefix the allowlist may mark.
+
+    Returns:
+        The line, under a plain or a secret name in some draws, with a lead and a tail.
+    """
+    rng = random.Random(seed)
+    port = str(rng.randint(0, 99_999))
+    password = connection_value(rng)
+    word = synth.random_string(rng, string.ascii_lowercase, rng.randint(3, 10))
+    host = rng.choice([*CONNECTION_HOSTS, rng.choice(string.ascii_lowercase) + connection_value(rng)[:6]])
+    form = rng.choice(
+        [
+            f'host={host} port={port} dbname=app password={password}',
+            f'Host={host};Port={port};Database=app;Username=app;Password={password}',
+            f'Server={host};Port={port};Uid=app;Pwd={password};',
+            f'{host}:{port},password={password},ssl=True',
+            f'Redis={host}:{port},{host}:{port},password={password}',
+            f'jdbc:mysql://{host}:{port}/app?user=app&password={password}',
+            f'jdbc:sqlserver://{host}:{port};user=app;password={password}',
+            f'token={host}:{port},password={password}',
+            f'port={password} host={host}',
+            f'jdbc:{word}:mysql://{host}/app',
+        ]
+    )
+    if rng.random() < 0.3:
+        form = f'{rng.choice(CONNECTION_NAMES)}="{form}"'
+    return rng.choice(CONNECTION_LEADS) + form + rng.choice(CONNECTION_TAILS)
+
+
+def test_no_rule_reports_a_port_an_endpoint_list_or_a_jdbc_prefix_the_allowlist_marks() -> None:
+    kinds: set[str] = set()
+    for seed in range(CONNECTION_DRAWS):
+        text = connection_line(seed)
+        reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
+        for span in ALLOWLIST.detect(text):
+            assert reported.isdisjoint(range(span.start, span.end)), (text, span)
+            if span.kind in {'port', 'endpoints'}:
+                kinds.add(span.kind)
+            elif span.kind == 'url part' and text[span.start : span.end].lower().startswith('jdbc:'):
+                kinds.add('jdbc')
+
+    assert kinds == {'port', 'endpoints', 'jdbc'}
+
+
+SECRET_SETTING_NAMES = ('ClearText' + 'Password', 'Api' + 'Key', 'TokenLifetime', 'http_proxy.password', 'DbSecret')
+PLAIN_SETTING_NAMES = ('Username', 'ApplicationName', 'BuildId', 'ApiKeyHeaderName')
+
+
+def setting_pair(rng: random.Random) -> str:
+    """Make an XML `key`/`value` attribute pair whose name may name a secret, with a value of a drawn kind.
+
+    Returns:
+        The pair as an `add` element.
+    """
+    name = rng.choice(SECRET_SETTING_NAMES + PLAIN_SETTING_NAMES)
+    if rng.random() < 0.3:
+        name = rng.choice(['token_', 'secret_', 'Password']) + synth.random_string(rng, synth.ALNUM, rng.randint(4, 12))
+    value = rng.choice(
+        [
+            '',
+            '[redacted password 1]',
+            rng.choice(WORDS),
+            '${' + rng.choice(['FEED', 'Feed']) + '_PASSWORD}',
+            synth.random_string(rng, VALUE_ALPHABET, rng.randint(6, 40)),
+            filler_run(rng, rng.randint(16, 24)),
+        ]
+    )
+    quote = rng.choice(['"', "'"])
+    gap = rng.choice([' ', '\n    '])
+    return f'<add key={quote}{name}{quote}{gap}value={quote}{value}{quote} />'
+
+
+def assert_no_rule_reports_what_the_allowlist_marks_in_a_setting_pair(seed: int) -> set[str]:
+    """Check that no rule reports a character the allowlist marks in a drawn text of setting pairs.
+
+    Returns:
+        The kinds of the regions the allowlist marks in that text.
+    """
+    rng = random.Random(seed)
+    text = '\n'.join(setting_pair(rng) for _ in range(rng.randint(1, 3)))
+    reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
+    spans = ALLOWLIST.detect(text)
+    marked = {offset for span in spans for offset in range(span.start, span.end)}
+
+    assert marked.isdisjoint(reported), text
+    return {span.kind for span in spans}
+
+
+@settings(max_examples=300, deadline=None)
+@given(seed=st.integers(0, 2**32))
+def test_no_rule_reports_what_the_allowlist_marks_in_an_xml_setting_pair(seed: int) -> None:
+    assert_no_rule_reports_what_the_allowlist_marks_in_a_setting_pair(seed)
+
+
+def test_the_drawn_setting_pairs_hold_marked_setting_names() -> None:
+    kinds = set().union(*(assert_no_rule_reports_what_the_allowlist_marks_in_a_setting_pair(seed) for seed in range(100)))
+
+    assert 'setting name' in kinds

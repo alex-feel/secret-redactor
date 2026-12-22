@@ -182,7 +182,7 @@ class TestUrlParts:
     def test_connection_parameters_of_a_url_leave_their_values_unmarked(self) -> None:
         secret = hex_value(5, 64)
 
-        assert unmarked_runs(f'jdbc:sqlserver://db.example.com:1433;user=app;accountKey={secret}') == ['jdbc:', 'app', secret]
+        assert unmarked_runs(f'jdbc:sqlserver://db.example.com:1433;user=app;accountKey={secret}') == ['app', secret]
 
     def test_a_package_url_is_marked_whole_with_its_digest_fragment(self) -> None:
         assert unmarked_runs(synth.make_package_url(random.Random(6))) == []
