@@ -14,6 +14,7 @@ from secret_redactor.stages import KeyValues
 from secret_redactor.stages import NamingWords
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
+from tests.stages.code_values import GEN
 
 VALUE = synth.make_password(random.Random(21), 14)
 P = ''.join(['Kq7', 'vR2', 'mZ9', 'xW4', 'tL'])
@@ -100,15 +101,37 @@ def test_a_blank_on_one_side_of_the_equals_sign_makes_no_assignment(text: str) -
     assert found(text) == []
 
 
+@pytest.mark.parametrize(('text', 'value'), [('secret_name = "prod/db/main"', 'prod/db/main')])
+def test_a_plain_value_under_a_secret_name_is_reported(text: str, value: str) -> None:
+    assert [found_value for found_value, _ in found(text)] == [value]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'auth_token = get_token()',
+        'password = input("Password: ")',
+        'access_token = secrets.token_hex(32)',
+        'UPDATE account SET access_token = gen_random_uuid() WHERE owner_id = 5;',
+        'UPDATE account SET access_token = uuid_in(md5(random()::text || clock_timestamp()::text))::uuid WHERE owner_id = 5;',
+        'token: `partition = 3 AND NOT enabled`',
+    ],
+)
+def test_a_call_under_a_secret_name_is_not_reported(text: str) -> None:
+    assert found(text) == []
+
+
 @pytest.mark.parametrize(
     ('text', 'value'),
     [
-        ('auth_token = get_token()', 'get_token()'),
-        ('password = input("Password: ")', 'input('),
-        ('secret_name = "prod/db/main"', 'prod/db/main'),
+        ('password = ' + GEN, GEN),
+        ('password = Summer(2024)', 'Summer(2024)'),
+        ('api_token = ENV.fetch("API_TOKEN")', 'ENV.fetch('),
+        ("password = $_POST['pwfield']", '$_POST['),
+        ('const apiToken = process.env.API_TOKEN;', 'process.env.API_TOKEN;'),
     ],
 )
-def test_a_call_or_a_plain_value_under_a_secret_name_is_reported(text: str, value: str) -> None:
+def test_a_value_that_is_no_code_call_under_a_secret_name_is_still_reported(text: str, value: str) -> None:
     assert [found_value for found_value, _ in found(text)] == [value]
 
 

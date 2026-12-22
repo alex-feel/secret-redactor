@@ -167,18 +167,21 @@ def test_an_ordinary_setting_with_blanks_around_the_equals_sign_stays(text: str)
     assert Redactor(default_rules()).redact(text) == text
 
 
+@pytest.mark.parametrize(('text', 'redacted'), [('secret_name = "prod/db/main"', 'secret_name = "[redacted secret 1]"')])
+def test_a_plain_value_under_a_secret_name_with_blanks_around_the_equals_sign_is_replaced(text: str, redacted: str) -> None:
+    """The rules page states this cost of the spaced assignment."""
+    assert Redactor(default_rules()).redact(text) == redacted
+
+
 @pytest.mark.parametrize(
     ('text', 'redacted'),
     [
-        ('auth_token = get_token()', 'auth_token = [redacted token 1]'),
-        ('password = input("Password: ")', 'password = [redacted password 1]"[redacted password 2]")'),
-        ('secret_name = "prod/db/main"', 'secret_name = "[redacted secret 1]"'),
+        ('auth_token = get_token()', 'auth_token = get_token()'),
+        ('password = input("Password: ")', 'password = input("[redacted password 1]")'),
     ],
 )
-def test_a_call_or_a_plain_value_under_a_secret_name_with_blanks_around_the_equals_sign_is_replaced(
-    text: str, redacted: str
-) -> None:
-    """The rules page states these costs of the spaced assignment, the prompt that `Keywords` reports included."""
+def test_a_call_under_a_secret_name_with_blanks_around_the_equals_sign_keeps_the_call(text: str, redacted: str) -> None:
+    """The rules page states that a call stays and that `Keywords` still reports the quoted prompt."""
     assert Redactor(default_rules()).redact(text) == redacted
 
 

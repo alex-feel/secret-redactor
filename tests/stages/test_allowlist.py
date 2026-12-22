@@ -6,17 +6,23 @@ import re
 import pytest
 
 from benchmark import synth
+from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
+from secret_redactor import Redactor
+from secret_redactor import veto
 from secret_redactor.stages import Allowlist
 from secret_redactor.stages import Entropy
 from secret_redactor.stages import TokenShape
 from secret_redactor.stages import allowlist
 from secret_redactor.stages import default_rules
+from tests.helpers import FakeStage
 from tests.stages.allowlist_marks import ALLOWLIST
 from tests.stages.allowlist_marks import hex_value
 from tests.stages.allowlist_marks import marked
 from tests.stages.allowlist_marks import token
 from tests.stages.allowlist_marks import unmarked_runs
+from tests.stages.code_values import HEX_40
+from tests.stages.code_values import UUID
 from tests.stages.pattern_lint import lint_violations
 
 CLOSER_AND_MARK_FRAMES = (
@@ -418,3 +424,35 @@ def test_placeholders_are_marked_in_the_configured_form() -> None:
     form = PlaceholderFormat('<<{kind}:{n}>>')
 
     assert marked('was <<token:1>> here', Allowlist(placeholder=form)) == [('<<token:1>>', 'placeholder')]
+
+
+def vetoed_backticked_value(text: str) -> str:
+    """Return the text after a model that reports the backticked value as a token goes through a veto."""
+    start = text.index('`') + 1
+    inner = text[start : text.index('`', start)]
+    return Redactor([veto(FakeStage('model', values={inner: Kind.TOKEN}), by=Allowlist())]).redact(text)
+
+
+@pytest.mark.parametrize(
+    'text',
+    ['the owner of the token, `partition = 3 AND NOT enabled` (WS).', 'token `lookup(' + HEX_40 + ')`'],
+)
+def test_a_model_finding_on_a_query_clause_or_a_code_call_without_a_harmless_shape_stands_whole(text: str) -> None:
+    start = text.index('`')
+
+    assert marked(text) == []
+    assert vetoed_backticked_value(text) == text[: start + 1] + '[redacted token 1]' + text[text.index('`', start + 1) :]
+
+
+def test_a_uuid_inside_a_query_clause_after_a_naming_word_is_marked_and_cut_out_of_a_model_finding() -> None:
+    text = "token `WHERE id IN ('" + UUID + "')`"
+
+    assert marked(text) == [(UUID, 'uuid')]
+    assert vetoed_backticked_value(text) == 'token `[redacted token 1]' + UUID + "')`"
+
+
+def test_a_count_inside_a_query_clause_after_a_naming_word_is_marked_and_cut_out_of_a_model_finding() -> None:
+    text = 'token: `used = 37 of 90 AND ok`'
+
+    assert marked(text) == [('37 of 90', 'count')]
+    assert vetoed_backticked_value(text) == 'token: `[redacted token 1]37 of 90[redacted token 2]`'
