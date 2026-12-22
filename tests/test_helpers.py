@@ -109,6 +109,35 @@ def test_an_occurrence_after_anything_but_a_one_letter_option_at_a_token_start_m
     check_redaction(*after_an_option(option, copied=False))
 
 
+def copy_of(found: str, copied: str) -> tuple[str, Redaction]:
+    """Build a redaction of a quoted assignment of a found value and a copy of another text after it.
+
+    Returns:
+        The text and its redaction.
+    """
+    head = 'K="' + found + '"'
+    text = head + ' then ' + copied
+    findings = [
+        Finding(0, len(head), 'token', ('rule',), '[redacted token 1]'),
+        Finding(len(text) - len(copied), len(text), 'token', (), '[redacted token 2]'),
+    ]
+    return text, redaction_of(text, findings)
+
+
+def test_a_copy_of_a_part_of_a_found_value_that_starts_and_ends_with_a_letter_or_digit_passes() -> None:
+    check_redaction(*copy_of(V, V))
+
+
+def test_a_copy_of_a_part_of_a_found_value_with_a_mark_at_its_edge_fails() -> None:
+    with pytest.raises(AssertionError):
+        check_redaction(*copy_of('-' + V, '-' + V))
+
+
+def test_a_copy_of_a_text_that_occurs_in_no_found_value_fails() -> None:
+    with pytest.raises(AssertionError):
+        check_redaction(*copy_of(V, 'Zq9w' + 'Xy7u'))
+
+
 def test_a_copy_beside_a_value_an_earlier_run_replaced_is_judged_by_the_end_of_that_value_placeholder() -> None:
     findings = [
         Finding(4, 15, 'password', (), password(2)),

@@ -27,7 +27,9 @@ class Keywords:
     `min_repeat_length` characters long, no letter or digit touching it but the letter of a
     one-letter option, as in `-pVALUE`, with another character
     beside the word (`NamingValues`); where the value is replaced only as part of a longer finding,
-    the occurrence still stops the word and stays as written. So the
+    the occurrence still stops the word, and it stays as written unless a stage of the pipeline
+    reports the value alone inside that finding and the value starts and ends with a letter or
+    digit. So the
     next backticked value in `` `X-API-Key: my-secret`, `Content-Type: application/json` `` is not
     reported, and neither is a secret written right after such a value. Within `max_gap` characters after
     it, on the same line and before the next placeholder, the stage looks for a value in three forms:

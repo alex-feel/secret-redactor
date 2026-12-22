@@ -226,12 +226,13 @@ class NamingValues:
     the value alone: no stand-in, at least that long, no letter or digit touching it but the letter
     of a one-letter option, as in `-pVALUE`, overlapping no placeholder, as `secret` in
     `{"value": "ab12-secret-9x"}` after `X-API-Key: ab12-secret-9x` (`CredentialValues`); it counts
-    also where the value is replaced only as part of a longer finding, which leaves the occurrence as
-    written. Such an
-    occurrence counts only for a value that, read alone, holds a naming word beside another
-    character, and it holds a naming word only with another character beside the word, so after
-    `X-API-Key: passphrase` the word `passphrase` elsewhere in the text keeps its reading. Where
-    several credential values hold the word, the search ends at the one that ends last. So the next
+    also where the value is replaced only as part of a longer finding, where the redactor replaces the
+    occurrence too when a stage reports the value alone inside that finding and its first and last
+    characters are letters or digits, and otherwise leaves it as written. Such an occurrence counts
+    only for a value that, read alone, holds a naming word beside another character, and it holds a
+    naming word only with another character beside the word, so after `X-API-Key: passphrase` the
+    word `passphrase` elsewhere in the text keeps its reading. Where several credential values hold
+    the word, the search ends at the one that ends last. So the next
     backticked value in `` `X-API-Key: my-secret`, `Content-Type: application/json` `` is not
     read. Inside a command substitution a naming word or a pair word is read as in any other text.
     Within `max_gap` characters after it, on the same line and before the next placeholder, the
