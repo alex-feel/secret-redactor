@@ -120,14 +120,18 @@ class Entropy:
     scored whole when none of its pieces passes.
 
     A candidate that starts with `/`, a word of lowercase ASCII letters or a version (`v` and ASCII
-    digits, as in `/v1/`) and at least two more segments, none of them empty, with or without a
-    query after `?`, and holds no `#`, is a route, as an API route or an absolute path is
+    digits, as in `/v1/`) and at least two more segments, or one more when a query after `?`
+    follows, none of them empty, and holds no `#`, is a route, as an API route or an absolute path is
     (`_route_reading`). A route is never scored whole: each
     segment is a piece, except that a run of neighboring segments that are not identifier-like is
     one piece with the `/` between them (`_identifier_like_segment`), and each query value, the text
     after the first `=` of an item between `&`, or the whole item when it holds no `=`, is a piece
-    (`_route_pieces`). A piece that passes is a finding of its own, scored as written and never read
-    as an assignment. A candidate with a name and `=`, `:` or `:=` before its value opens with that
+    (`_route_pieces`). A query value whose name, the text after the `?` or the last `&` before its
+    `=`, is `code` or `sig` in any letter case or names a secret for `KeyValues`, is reported by a
+    lower floor: at least `code_value_min_length` characters without one trailing sentence mark or
+    unbalanced closer, a letter and a digit, `code_value_min_bits_per_char` bits per character and
+    no shape that excludes it (`_passing_piece`). A piece that passes is a finding of its own, scored
+    as written and never read as an assignment. A candidate with a name and `=`, `:` or `:=` before its value opens with that
     name, so its value is never read as a route. The route is read without one unbalanced closer and
     one sentence mark after it (`strip_trailing_marks`), so its last piece ends before both.
 
@@ -193,8 +197,13 @@ class Entropy:
     Attributes:
         name: The stage name, `entropy`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
-        min_length: The shortest value scored.
-        min_bits_per_char: The lowest entropy, in bits per character, of a value reported.
+        min_length: The shortest value scored. A query value under a code name in a route is
+            bounded by `code_value_min_length` instead.
+        min_bits_per_char: The lowest entropy, in bits per character, of a value reported. A query
+            value under a code name in a route is bounded by `code_value_min_bits_per_char` instead.
+        code_value_min_length: The shortest query value under a code name, `code`, `sig` or a name
+            that names a secret, that a route piece reports.
+        code_value_min_bits_per_char: The lowest entropy, in bits per character, of such a value.
         naming_words: The naming words that tell a setting or parameter name that names a secret, and
             whose record endings tell the name of a public verification record.
     """
@@ -207,6 +216,8 @@ class Entropy:
         naming_words: NamingWords | None = None,
         min_length: int = 32,
         min_bits_per_char: float = 4.0,
+        code_value_min_length: int = 16,
+        code_value_min_bits_per_char: float = 3.5,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -218,21 +229,37 @@ class Entropy:
                 Their record endings decide which names are the names of public verification records.
             min_length: The shortest value scored. Thirty-two characters is the length of the
                 shortest common generated keys and tokens, and below it ordinary long words,
-                identifiers and file names reach high entropy too often.
+                identifiers and file names reach high entropy too often. A query value under a
+                code name in a route is bounded by `code_value_min_length` instead.
             min_bits_per_char: The lowest entropy reported, in bits per character. A random string of
                 32 or more characters drawn from letters, digits and punctuation scores well above 4,
-                while text, identifiers and hexadecimal ids score below it.
+                while text, identifiers and hexadecimal ids score below it. A query value under a
+                code name in a route is bounded by `code_value_min_bits_per_char` instead.
+            code_value_min_length: The shortest query value under a code name, `code`, `sig` or a
+                name that names a secret, that a route piece reports. Sixteen characters keeps short
+                query values such as page numbers, sort keys and short ids out of the findings,
+                while a random code of that length is reported.
+            code_value_min_bits_per_char: The lowest entropy, in bits per character, of such a
+                value. A random value of 16 letters and digits scores near 4, while a value that
+                repeats a few characters scores below 3.5.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
-            ConfigurationError: When `min_length` is below 1 or `min_bits_per_char` is below 0.
+            ConfigurationError: When `min_length` or `code_value_min_length` is below 1, or
+                `min_bits_per_char` or `code_value_min_bits_per_char` is below 0.
         """
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')
         if min_bits_per_char < 0:
             raise ConfigurationError('min_bits_per_char must be at least 0')
+        if code_value_min_length < 1:
+            raise ConfigurationError('code_value_min_length must be at least 1')
+        if code_value_min_bits_per_char < 0:
+            raise ConfigurationError('code_value_min_bits_per_char must be at least 0')
         self.min_length = min_length
         self.min_bits_per_char = min_bits_per_char
+        self.code_value_min_length = code_value_min_length
+        self.code_value_min_bits_per_char = code_value_min_bits_per_char
         self.placeholder = placeholder
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
@@ -285,6 +312,9 @@ class Entropy:
         other characters of such a candidate are never scored, so a sentence stays as written and a
         value glued to it passes or fails alone at the stage's floors and shape exclusions.
 
+        A piece of a route that is a query value under a code name passes by its own floor
+        (`_passing_piece`).
+
         Returns:
             The findings of the candidate, left to right.
         """
@@ -295,7 +325,7 @@ class Entropy:
         if pieces is None:
             scored = self._scored(view, token, candidate)
             return [] if scored is None else [scored]
-        return [passing for piece in pieces if (passing := self._passing(view, token, *piece))]
+        return [passing for piece in pieces if (passing := self._passing_piece(view, token, *piece))]
 
     def _scored(self, view: TextView, token: Interval, candidate: Candidate) -> Interval | None:
         """Return the finding a candidate gives: its value when that passes, else the whole piece when it passes.
@@ -331,6 +361,33 @@ class Entropy:
         """
         split = split_assignment(text, *candidate.piece)
         return split is not None and secret_name_kind(self.naming_words, text[slice(*split[0])]) is not None
+
+    def _passing_piece(self, view: TextView, token: Interval, start: int, end: int) -> Interval | None:
+        """Return the form of a piece of a route that passes, with the lower floor of a query value under a code name.
+
+        A query value whose parameter name, the text after the last `?` or `&` before its `=`, names
+        a secret for `KeyValues` or is `code` or `sig` in any letter case, passes, without one
+        trailing sentence mark or unbalanced closer, at `code_value_min_length` characters with a
+        letter and a digit and `code_value_min_bits_per_char` bits per character, with the same
+        shapes excluded; every other piece, and such a value that fails that floor, passes as
+        `_passing` says.
+        """
+        text = view.text
+        if start > 0 and text[start - 1] == '=':
+            name_start = max(text.rfind('&', 0, start - 1), text.rfind('?', 0, start - 1)) + 1
+            name = text[name_start : start - 1]
+            if name.lower() in _CODE_NAMES or secret_name_kind(self.naming_words, name) is not None:
+                shape_end = strip_trailing_marks(text, start, end)
+                value = text[start:shape_end]
+                if (
+                    len(value) >= self.code_value_min_length
+                    and not _excluded(text, start, shape_end)
+                    and any(character.isalpha() for character in value)
+                    and any(character.isdigit() for character in value)
+                    and shannon_entropy(value) >= self.code_value_min_bits_per_char
+                ):
+                    return start, shape_end
+        return self._passing(view, token, start, end)
 
     def _passing(self, view: TextView, token: Interval, start: int, end: int) -> Interval | None:
         """Return the form of a candidate that the score is taken on, when it passes.
@@ -392,6 +449,9 @@ def _ascii_runs(text: str, start: int, end: int) -> list[Interval] | None:
     return [match.span() for match in _ASCII_RUN.finditer(text, start, end)]
 
 
+_CODE_NAMES = frozenset({'code', 'sig'})
+"""The query parameter names, lowercased, whose value the lower floor of a code value reads."""
+
 _ROUTE_FIRST_SEGMENT = re.compile(r'[a-z]+|v[0-9]+', re.ASCII)
 """The first segment of a route: a word of lowercase ASCII letters, or a version, `v` and ASCII digits."""
 
@@ -423,8 +483,8 @@ def _route_pieces(text: str, start: int, end: int) -> list[Interval] | None:
     """Return the pieces of a route: its segments, joined in runs, and then its query values.
 
     A route starts with `/`, holds no `#`, and has at least three segments before the first `?`,
-    none of them empty, the first a word of lowercase ASCII letters or a version, `v` and ASCII
-    digits.
+    or two when a query follows, none of them empty, the first a word of lowercase ASCII letters
+    or a version, `v` and ASCII digits.
 
     Returns:
         The pieces left to right, or `None` when the value is no route.
@@ -434,23 +494,23 @@ def _route_pieces(text: str, start: int, end: int) -> list[Interval] | None:
         return None
     query_at = value.find('?')
     path_end = end if query_at < 0 else start + query_at
-    segments = _segment_pieces(text, start, path_end)
+    segments = _segment_pieces(text, start, path_end, least=2 if query_at >= 0 else 3)
     if segments is None or query_at < 0:
         return segments
     return segments + _query_pieces(text, path_end + 1, end)
 
 
-def _segment_pieces(text: str, start: int, end: int) -> list[Interval] | None:
+def _segment_pieces(text: str, start: int, end: int, *, least: int) -> list[Interval] | None:
     """Return the segments of the path of a route, each run of neighboring segments that are not identifier-like as one piece.
 
     A run spans the `/` between its segments.
 
     Returns:
-        The pieces left to right, or `None` when the path has fewer than three segments, an empty
+        The pieces left to right, or `None` when the path has fewer than `least` segments, an empty
         one, or a first segment that is neither a word of lowercase ASCII letters nor a version.
     """
     segments = text[start + 1 : end].split('/')
-    if len(segments) < 3 or not all(segments) or _ROUTE_FIRST_SEGMENT.fullmatch(segments[0]) is None:
+    if len(segments) < least or not all(segments) or _ROUTE_FIRST_SEGMENT.fullmatch(segments[0]) is None:
         return None
     pieces: list[Interval] = []
     offset = start + 1
