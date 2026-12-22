@@ -129,7 +129,13 @@ class Entropy:
     followed by digits, as a POSIX or Windows path of plain parts is), a file path that holds `/` or
     `\\`, splits so into at least three parts, all so made but for one of one to eight lowercase
     ASCII letters and digits, and ends in a dot and one to five ASCII letters (`_file_path_like`, as
-    `deploy/e2e-suites/smoke-run.yaml` is), or an inert value. The shape
+    `deploy/e2e-suites/smoke-run.yaml` is), a test name with a short prefix, as a whole value (one to
+    eight ASCII letters, one to four digits and `_`, then a sentence of ASCII letters and digits in
+    camel case that opens with a lowercase letter or with a capital and a lowercase letter and holds
+    at least three more words, each opened by a capital or a run of digits, no digit right before a
+    lowercase letter, no three capitals in a row and at least three in four of its letters lowercase,
+    optionally followed by `()`, as in `p3_aParcelScannedAtTheDoorIsMarkedDelivered`; a generated
+    value of exactly that shape is left too), or an inert value. The shape
     is judged on the candidate as given, which leaves out the token's leading bracket, without the
     punctuation a sentence puts after a value: one unbalanced closer and one sentence mark, in
     either order, at the end of a token that whitespace or the end of the text follows

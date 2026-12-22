@@ -1,15 +1,16 @@
 """Recognizers of values that look like a secret but are none.
 
-The shapes are digests, uuids, package file names, stack frames, hex ids, chat commands addressed to
-a bot, header names and runs of box-drawing characters. Every shape but the run of box-drawing
-characters is written to match a whole value, so a secret that merely contains such a shape is not
-taken for one; the run is searched for anywhere in a text, and the allowlist decides itself which
-runs it marks. `is_harmless` tests the digest, the uuid, the package file name and the stack frame,
-the long values the entropy rule leaves alone, and also takes a stack frame followed by one
-JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`) for harmless; the allowlist
-uses every shape but the stack frame. The hash a `kubeadm join` command pins after
-`--discovery-token-ca-cert-hash` is no secret either: `pinned_hash_values` searches a text for the
-option with that value, and the named-value readings drop a value that is that hash.
+The shapes are digests, uuids, package file names, stack frames, test names with a short prefix, hex
+ids, chat commands addressed to a bot, header names and runs of box-drawing characters. Every shape but
+the run of box-drawing characters is written to match a whole value, so a secret that merely contains
+such a shape is not taken for one; the run is searched for anywhere in a text, and the allowlist
+decides itself which runs it marks. `is_harmless` tests the digest, the uuid, the package file name,
+the test name and the stack frame, the long values the entropy rule leaves alone, and also takes a
+stack frame followed by one JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`)
+for harmless; the allowlist uses every shape but the stack frame and the test name. The hash a
+`kubeadm join` command pins after `--discovery-token-ca-cert-hash` is no secret either:
+`pinned_hash_values` searches a text for the option with that value, and the named-value readings drop
+a value that is that hash.
 """
 
 import re
@@ -199,12 +200,27 @@ BOX_DRAWING = re.compile('[\u2500-\u257f]+')
 """A run of characters of the Unicode block Box Drawing, U+2500 to U+257F, such as the bars and corners of
 a table drawn in a terminal."""
 
-_SHAPES = (DIGEST, UUID, PACKAGE_FILE, STACK_FRAME)
+_TEST_NAME = re.compile(r'[A-Za-z]{1,8}[0-9]{1,4}_(?P<sentence>[a-z][A-Za-z0-9]*|[A-Z][a-z][A-Za-z0-9]*)(?:\(\))?', re.ASCII)
+"""A test name with a short prefix, as in `p3_aParcelScannedAtTheDoorIsMarkedDelivered`: one to eight ASCII
+letters, one to four digits and `_`, a sentence of ASCII letters and digits that opens with a lowercase letter
+or with a capital and a lowercase letter, and optionally `()`."""
+
+_WORD_START = re.compile('[A-Z]|[0-9]+', re.ASCII)
+"""The start of a word inside a sentence in camel case: one capital or one run of digits."""
+
+_THREE_CAPITALS = re.compile('[A-Z]{3}', re.ASCII)
+"""Three capitals in a row, as an acronym is written."""
+
+_DIGIT_BEFORE_LOWER = re.compile('[0-9][a-z]', re.ASCII)
+"""A digit right before a lowercase letter."""
 
 
-def is_harmless(text: str, start: int, end: int) -> bool:
-    """Tell whether a value is a digest, a uuid, a package file name or a stack frame with a source line,
-    alone or before a JSON-escaped line break, as a whole.
+def _test_name(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is a test name with a short prefix whose sentence reads as words in camel case.
+
+    After its first character the sentence holds at least three word starts, each one capital or one run of
+    digits; no digit stands right before a lowercase letter; no three capitals stand in a row; and at least
+    three in four of its letters are lowercase.
 
     Args:
         text: The text holding the value.
@@ -212,10 +228,41 @@ def is_harmless(text: str, start: int, end: int) -> bool:
         end: The offset just past the value.
 
     Returns:
-        Whether one of the harmless shapes matches the whole value, or the stack frame matches it up to
-        such a line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`).
+        Whether the whole value reads as such a test name.
+    """
+    match = _TEST_NAME.fullmatch(text, start, end)
+    if match is None:
+        return False
+    sentence = match['sentence']
+    lower = sum(character.islower() for character in sentence)
+    letters = sum(character.isalpha() for character in sentence)
+    return (
+        len(_WORD_START.findall(sentence, 1)) >= 3
+        and _DIGIT_BEFORE_LOWER.search(sentence) is None
+        and _THREE_CAPITALS.search(sentence) is None
+        and lower * 4 >= letters * 3
+    )
+
+
+_SHAPES = (DIGEST, UUID, PACKAGE_FILE, STACK_FRAME)
+
+
+def is_harmless(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is a digest, a uuid, a package file name, a test name with a short prefix, or a
+    stack frame with a source line, alone or before a JSON-escaped line break, as a whole.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        Whether one of the harmless shapes or the test name matches the whole value, or the stack frame
+        matches it up to such a line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`).
     """
     if any(shape.fullmatch(text, start, end) is not None for shape in _SHAPES):
+        return True
+    if _test_name(text, start, end):
         return True
     frame = STACK_FRAME.match(text, start, end)
     return frame is not None and text[frame.end() : end] in _ESCAPED_LINE_ENDINGS
