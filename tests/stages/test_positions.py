@@ -3,6 +3,7 @@
 import random
 import string
 import unicodedata
+import uuid
 from itertools import pairwise
 
 import pytest
@@ -15,6 +16,7 @@ from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Kind
 from secret_redactor.stages._positions import CREDENTIAL_HEADERS
 from secret_redactor.stages._positions import CREDENTIAL_PARAMETERS
+from secret_redactor.stages._positions import VENDOR_SCHEMES
 from secret_redactor.stages._positions import Assignment
 from secret_redactor.stages._positions import CredentialPosition
 from secret_redactor.stages._positions import CredentialSource
@@ -365,6 +367,26 @@ def test_credential_header_names_are_the_documented_list() -> None:
     }
 
 
+def test_a_vendor_scheme_value_is_a_header_position_when_it_has_the_shape_of_a_credential() -> None:
+    uuid_value = str(uuid.UUID(int=random.Random(5).getrandbits(128), version=4))
+
+    assert found(f'Authorization: GenieKey {uuid_value}') == [(uuid_value, Kind.API_KEY, CredentialSource.HEADER)]
+    assert found('Authorization: GenieKey a1b2c3d') == []
+
+
+def test_vendor_scheme_words_are_the_documented_list() -> None:
+    assert VENDOR_SCHEMES == {
+        'splunk': Kind.TOKEN,
+        'geniekey': Kind.API_KEY,
+        'ssws': Kind.TOKEN,
+        'deepl-auth-key': Kind.API_KEY,
+        'klaviyo-api-key': Kind.API_KEY,
+        'bot': Kind.TOKEN,
+        'apikey': Kind.API_KEY,
+        'zoho-oauthtoken': Kind.TOKEN,
+    }
+
+
 @pytest.mark.parametrize(
     'text',
     [
@@ -637,6 +659,7 @@ MEGABYTE = 1 << 20
         '\\\n-u a:b ',
         '-u ',
         'Authorization: Bearer a ',
+        'Authorization: Splunk a1b2c3d4 ',
         'k="a ',
         '[](',
         '@:',

@@ -30,6 +30,10 @@ mechanically to every adapted pattern:
 6. The per-rule entropy threshold is not carried over: the shape itself is the evidence.
 7. Every pattern compiles under `re.ASCII` with warnings turned into errors.
 
+One bound differs from the gitleaks source: a vault service token of the `hvs.` form takes a body of 90 to
+120 letters, digits, `_` and `-` as its rule does, and also a shorter body of 24 to 89 that holds a digit,
+because the vendor documents 24 or more characters after the prefix.
+
 The vault service token keeps only its `hvs.` branch, because the legacy `s.` branch is 24 letters and
 digits with no distinctive prefix.
 
@@ -251,7 +255,7 @@ _BUILTIN_TOKEN_SHAPES = (
     ),
     _shape(
         'vault-service-token',
-        r'(?<![A-Za-z0-9_])((?:hvs\.[\w-]{90,120}))(?![A-Za-z0-9_+/=-])',
+        r'(?<![A-Za-z0-9_])((?:hvs\.[\w-]{90,120}|hvs\.(?=[\w-]{0,88}[0-9])[\w-]{24,89}))(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('hvs.',),
     ),

@@ -331,3 +331,15 @@ def test_no_reported_span_overlaps_a_placeholder(pieces: list[str], seed: int) -
 def test_an_empty_shape_list_finds_nothing() -> None:
     token = token_for(shape_named('github-pat'))
     assert TokenShapes([]).detect(f'value {token}') == []
+
+
+@pytest.mark.parametrize('body', ['0' * 24, 'A' * 24, '[REDACTED]'])
+def test_a_stand_in_after_the_vault_service_prefix_is_left(body: str) -> None:
+    assert spans_of(TokenShapes(), f'vault login {"hvs." + body}') == []
+
+
+@pytest.mark.parametrize('body', ['this_is_not_a_token_v2_at_all', '1234567890' + 'abcdefghijklmn'])
+def test_a_made_up_vault_service_body_with_a_digit_is_reported(body: str) -> None:
+    token = 'hvs.' + body
+
+    assert spans_of(TokenShapes(), f'vault login {token}') == [(token, Kind.TOKEN)]

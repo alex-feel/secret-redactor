@@ -93,6 +93,36 @@ _AUTHORIZATION = re.compile(
     _HEADER_START + r'authorization' + _HEADER_SEPARATOR + r'(?P<scheme>bearer|token|basic)[ \t]+',
     re.ASCII | re.IGNORECASE,
 )
+VENDOR_SCHEMES: Mapping[str, Kind] = MappingProxyType(
+    {
+        'splunk': Kind.TOKEN,
+        'geniekey': Kind.API_KEY,
+        'ssws': Kind.TOKEN,
+        'deepl-auth-key': Kind.API_KEY,
+        'klaviyo-api-key': Kind.API_KEY,
+        'bot': Kind.TOKEN,
+        'apikey': Kind.API_KEY,
+        'zoho-oauthtoken': Kind.TOKEN,
+    }
+)
+"""The `Authorization` scheme words, besides `Bearer`, `Token` and `Basic`, that vendors document before a credential.
+
+Each word is lowercased and names the kind of the value after it.
+"""
+
+_VENDOR_SCHEME_MIN_LENGTH = 8
+"""The shortest value read after a vendor scheme word, by the shared value-shape test."""
+
+_VENDOR_AUTHORIZATION = re.compile(
+    _HEADER_START
+    + r'authorization'
+    + _HEADER_SEPARATOR
+    + '(?P<scheme>'
+    + '|'.join(re.escape(scheme) for scheme in VENDOR_SCHEMES)
+    + r')[ \t]+',
+    re.ASCII | re.IGNORECASE,
+)
+_DIGITS = frozenset('0123456789')
 _NAMED_HEADER = re.compile(
     _HEADER_START + '(?P<name>' + '|'.join(re.escape(name) for name in CREDENTIAL_HEADERS) + ')' + _HEADER_SEPARATOR,
     re.ASCII | re.IGNORECASE,
@@ -250,8 +280,23 @@ def _header_positions(view: TextView) -> Iterator[CredentialPosition]:
     for match in _AUTHORIZATION.finditer(text):
         kind = Kind.PASSWORD if match['scheme'].lower() == 'basic' else Kind.TOKEN
         yield from _header_value(view, match, kind)
+    for match in _VENDOR_AUTHORIZATION.finditer(text):
+        for position in _header_value(view, match, VENDOR_SCHEMES[match['scheme'].lower()]):
+            if _holds_digit(text, position.start, position.end) and view.has_value_shape(
+                position.start, position.end, min_length=_VENDOR_SCHEME_MIN_LENGTH
+            ):
+                yield position
     for match in _NAMED_HEADER.finditer(text):
         yield from _header_value(view, match, CREDENTIAL_HEADERS[match['name'].lower()])
+
+
+def _holds_digit(text: str, start: int, end: int) -> bool:
+    """Tell whether a value holds an ASCII digit, as a generated credential does and a stand-in such as `{token}` does not.
+
+    Returns:
+        Whether one of the characters `0` to `9` stands in the value.
+    """
+    return any(character in _DIGITS for character in text[start:end])
 
 
 def _header_value(view: TextView, match: re.Match[str], kind: Kind) -> Iterator[CredentialPosition]:
@@ -341,8 +386,10 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     the password after the first
     `:` of the argument of `curl -u` or `curl --user`, with `curl` earlier in the same command,
     which continues onto the next line after a line ending in `\\`; the `<id>:<token>` part of a
-    `/bot<id>:<token>` URL path segment; and the values of `Authorization: Bearer|Token|Basic` and
-    of the headers in `CREDENTIAL_HEADERS`, bare, inside `-H "..."` or JSON-like, each running to a
+    `/bot<id>:<token>` URL path segment; and the values of `Authorization: Bearer|Token|Basic`, of
+    `Authorization:` after a scheme word of `VENDOR_SCHEMES` (a value of 8 characters or more that
+    holds an ASCII digit and passes the shared value-shape test) and of the headers in
+    `CREDENTIAL_HEADERS`, bare, inside `-H "..."` or JSON-like, each running to a
     quote, backtick or whitespace, or to a `;` before it at which a parameter name of several words
     starts (`TextView.value_end`). A value of any of these positions but the userinfo and the path
     segment that opens with a stand-in that spans tokens runs to its closing bracket
