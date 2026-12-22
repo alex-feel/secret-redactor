@@ -418,6 +418,31 @@ class TestProviderPrefixes:
 
         assert marked('acme_... and ghp_...', Allowlist(token_shapes=[shape])) == [('acme_...', 'provider prefix')]
 
+    @pytest.mark.parametrize(
+        'text',
+        [
+            'API tokens start with `acme_live_`, so search the logs for that prefix.',
+            'API tokens start with "acme_live_" here',
+            'API tokens start with acme_live_ here',
+        ],
+    )
+    def test_a_long_prefix_after_a_naming_word_is_a_name_and_is_marked(self, text: str) -> None:
+        shape = TokenShape(id='acme', pattern=r'acme_live_[a-z0-9]{20}', kind='api key', prefixes=('acme_live_',))
+
+        assert marked(text, Allowlist(token_shapes=[shape])) == [('acme_live_', 'provider prefix')]
+
+
+@pytest.mark.parametrize('text', ['SECRET_KEY = settings.SECRET_KEY,', 'token: process.env.TOKEN;'])
+def test_a_name_before_a_code_mark_under_a_secret_name_gets_no_mark(text: str) -> None:
+    assert marked(text) == []
+
+
+def test_a_url_user_that_is_an_underscored_name_stays_unmarked() -> None:
+    assert marked('clone https://_deploy_@db.example.com/app first') == [
+        ('https://', 'url part'),
+        ('@db.example.com/app', 'url part'),
+    ]
+
 
 def test_placeholders_are_marked_in_the_configured_form() -> None:
     assert marked('was [redacted token 1] here') == [('[redacted token 1]', 'placeholder')]

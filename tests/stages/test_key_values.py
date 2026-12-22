@@ -128,10 +128,46 @@ def test_a_call_under_a_secret_name_is_not_reported(text: str) -> None:
         ('password = Summer(2024)', 'Summer(2024)'),
         ('api_token = ENV.fetch("API_TOKEN")', 'ENV.fetch('),
         ("password = $_POST['pwfield']", '$_POST['),
-        ('const apiToken = process.env.API_TOKEN;', 'process.env.API_TOKEN;'),
     ],
 )
 def test_a_value_that_is_no_code_call_under_a_secret_name_is_still_reported(text: str, value: str) -> None:
+    assert [found_value for found_value, _ in found(text)] == [value]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'SECRET_KEY = settings.SECRET_KEY,',
+        'token: process.env.TOKEN;',
+        'password = os.environ.TOKEN)',
+        'const apiToken = process.env.API_TOKEN;',
+        'token = self._token',
+        'password = self._password;',
+        'self.password = self.__password,',
+        'secret = __API_KEY__',
+        'api_key = self.__api_key',
+    ],
+)
+def test_a_name_before_a_code_mark_under_a_secret_name_is_not_reported(text: str) -> None:
+    assert found(text) == []
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('password: string;', 'string;'),
+        ('password: admin,', 'admin,'),
+        ('password: sunflowers,', 'sunflowers,'),
+        ('token: user_token_1,', 'user_token_1,'),
+        ('token = self._token_1,', 'self._token_1,'),
+        ('SECRET_KEY = settings.SECRET_KEY.', 'settings.SECRET_KEY.'),
+        ('password = settings.SECRET_KEY,foo', 'settings.SECRET_KEY,foo'),
+        ('password = (settings.SECRET_KEY)', '(settings.SECRET_KEY)'),
+        ('password = self._;', 'self._;'),
+        ('password = a.._b;', 'a.._b;'),
+    ],
+)
+def test_a_plain_word_or_a_name_with_a_digit_before_a_code_mark_is_still_reported(text: str, value: str) -> None:
     assert [found_value for found_value, _ in found(text)] == [value]
 
 

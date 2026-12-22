@@ -13,7 +13,9 @@ the mark stays out and the closer goes into the placeholder, as in `(see [redact
 except after the last piece of a route that `Entropy` reads, where both stay out (see below). A
 value after a separator or under a setting name keeps every mark and closer glued to it, except a
 sentence tail: a period, or a closing `»` whose opening `«` stands before the value on its line,
-or one of each. A quoted value ends at its quote.
+or one of each. The shared value-shape test still judges a name that holds `.`, `_` or `-`
+without a run of `,`, `;`, `)`, `]` and `}` at its end (`is_name`), while a value it passes keeps
+that run in its span. A quoted value ends at its quote.
 
 `named_value_ends` decides where such a value ends: the inert test reads it without its sentence
 tail, and its span ends before the tail only when one or more spaces or tabs and another character

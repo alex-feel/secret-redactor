@@ -61,6 +61,7 @@ from secret_redactor.stages._html_comments import html_comments
 from secret_redactor.stages._html_comments import inside_any
 from secret_redactor.stages._inert import is_filler
 from secret_redactor.stages._marks import strip_trailing_marks
+from secret_redactor.stages._name_values import is_word
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
@@ -71,7 +72,6 @@ from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import is_word
 from secret_redactor.stages._text import split_markdown
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import placeholders_between_colon_and_at

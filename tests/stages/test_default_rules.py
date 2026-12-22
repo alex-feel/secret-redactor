@@ -27,6 +27,7 @@ from secret_redactor.stages import _html_comments
 from secret_redactor.stages import _inert
 from secret_redactor.stages import _key_blocks
 from secret_redactor.stages import _marks
+from secret_redactor.stages import _name_values
 from secret_redactor.stages import _naming_values
 from secret_redactor.stages import _naming_words
 from secret_redactor.stages import _paths
@@ -64,6 +65,7 @@ STAGE_MODULES = (
     _inert,
     _key_blocks,
     _marks,
+    _name_values,
     _naming_values,
     _naming_words,
     _paths,
