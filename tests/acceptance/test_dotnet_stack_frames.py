@@ -3,7 +3,7 @@
 A lambda, an iterator, an async method or a local function appears in a trace under a generated name such as
 `<PushShelf>b__12_0`, whose ordinals bring digits. Such a member path, as a whole value, is no random value. A path
 written with `+` between nested types, a random value inside the angle brackets and a path under a secret name are
-replaced as before. Every namespace, type and method here is made up.
+replaced. Every namespace, type and method here is made up.
 """
 
 import random

@@ -103,7 +103,7 @@ ASCII, and no prefix."""
 
 
 @pytest.mark.parametrize('value', REPORTED)
-def test_a_value_outside_the_shape_is_reported_as_before(value: str) -> None:
+def test_a_value_outside_the_shape_is_reported(value: str) -> None:
     assert found(f'- {value}: green') == [value]
     assert not harmless(value)
 

@@ -32,7 +32,7 @@ def found(text: str) -> list[str]:
     return [text[span.start : span.end] for span in Entropy().detect(text)]
 
 
-def assert_reported_whole_before(token: str) -> None:
+def assert_reported_when_read_whole(token: str) -> None:
     """Assert the conditions under which a scorer that reads the token whole reports it.
 
     The token has at least 32 characters, a letter and a digit, and at least 4 bits per character,
@@ -120,7 +120,7 @@ def fullwidth_sentence() -> str:
     ids=['zh', 'ja', 'th', 'lo', 'ko', 'zh-fullwidth'],
 )
 def test_a_sentence_written_without_blanks_is_left(sentence: str) -> None:
-    assert_reported_whole_before(sentence)
+    assert_reported_when_read_whole(sentence)
 
     assert found(f'see {sentence} now') == []
 
@@ -145,7 +145,7 @@ def test_a_value_glued_to_such_prose_is_reported_alone() -> None:
     between = value(4, 40)
     first, second = value(5, 32), value(6, 32)
 
-    assert_reported_whole_before(f'{u.KEY_IS}{key}{u.DO_NOT_LEAK}')
+    assert_reported_when_read_whole(f'{u.KEY_IS}{key}{u.DO_NOT_LEAK}')
     assert found(f'{u.KEY_IS}{key}{u.DO_NOT_LEAK}') == [key]
     assert found(f'{u.THAI_PASSWORD_IS}{thai}{u.THAI_POLITE_END}') == [thai]
     assert found(f'{u.PLEASE_SET}{between}{u.SET_AS_NEW_KEY_AND_RESTART}') == [between]
@@ -205,7 +205,7 @@ HARMLESS_GLUED = {
 
 @pytest.mark.parametrize('token', HARMLESS_GLUED.values(), ids=HARMLESS_GLUED.keys())
 def test_a_harmless_shape_glued_to_such_prose_is_left(token: str) -> None:
-    assert_reported_whole_before(token)
+    assert_reported_when_read_whole(token)
 
     assert found(f'see {token} now') == []
 
@@ -219,8 +219,8 @@ STATED_COSTS = {
 
 @pytest.mark.parametrize('line', STATED_COSTS.values(), ids=STATED_COSTS.keys())
 def test_a_short_or_hex_key_glued_to_such_prose_is_left_to_the_model(line: str) -> None:
-    """These are the stated costs: with the rules alone, such a key is no longer reported."""
-    assert_reported_whole_before(line)
+    """These are the stated costs: with the rules alone, such a key is not reported."""
+    assert_reported_when_read_whole(line)
 
     assert found(line) == []
 

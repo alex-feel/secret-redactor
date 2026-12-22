@@ -3,8 +3,8 @@
 A value that ends in one `,` before blanks and the next `NAME=` or `NAME :=` ends before that comma: the
 comma that separates two assignments stays outside the placeholder, and a word, a stand-in or a value
 below a stage's `min_length` written before such a comma reads as it does before a blank. A comma glued
-to the next name, one before a line break or a dashed name, and a value that is the comma alone read as
-before. Every secret-like value is made up and built from parts at run time.
+to the next name, one before a line break or a dashed name, and a value that is the comma alone stay in
+the value. Every secret-like value is made up and built from parts at run time.
 """
 
 from pathlib import Path
@@ -195,7 +195,7 @@ def test_a_value_before_a_list_comma_reads_as_it_does_before_a_blank(text: str) 
         pytest.param(PASSWORD + ', region=eu1', PASSWORD + ', region=eu1', id='placeholder'),
     ],
 )
-def test_other_commas_read_as_before(text: str, expected: str) -> None:
+def test_other_commas_stay_in_the_value(text: str, expected: str) -> None:
     assert redact(text) == expected
 
 
@@ -244,7 +244,7 @@ def test_a_word_under_a_secret_name_outside_a_credential_position_is_left() -> N
 
 
 def test_a_value_short_of_the_key_values_length_is_left_before_a_list_comma() -> None:
-    """A value one character short of the `min_length` of `KeyValues` was read only together with its comma."""
+    """A value one character short of the `min_length` of `KeyValues` is left before a list comma, as before a blank."""
     assert redact('token=' + FIVE + ', retries=3') == 'token=' + FIVE + ', retries=3'
     assert redact('token=' + FIVE + ' retries=3') == 'token=' + FIVE + ' retries=3'
 
@@ -260,7 +260,7 @@ def test_a_value_short_of_the_keywords_length_is_left_before_a_list_comma() -> N
 def test_copies_of_a_listed_word_value_in_a_credential_position_are_replaced() -> None:
     """In a credential position the word value `password` is reported and its copies are replaced.
 
-    The base already does this for `password=password` before a blank.
+    The same holds for `password=password` before a blank.
     """
     text = 'db = connect(host=host, user=user, password=password, port=port)\nIf the password is wrong, check it.'
     expected = (

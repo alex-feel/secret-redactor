@@ -1,7 +1,7 @@
 """A test name with a short prefix, as verification lists and test plans cite it, stays as written.
 
 The name is a prefix of letters and digits with `_`, then a sentence in camel case, optionally followed by `()`.
-A value of that shape under a secret name, after a naming word or in a credential position is replaced as before,
+A value of that shape under a secret name, after a naming word or in a credential position is replaced,
 and a name outside the shape, a camel-case route segment without a prefix and a random value after a short prefix
 are still reported. The cost: a generated value of exactly that shape stays as written with the rules alone.
 Every name here is made up.

@@ -85,11 +85,11 @@ def test_a_value_after_no_label_word_or_after_more_than_blanks_keeps_its_reading
         f'password for login"{LOGIN}"',
     ],
 )
-def test_an_unclosed_value_and_a_quote_glued_to_the_label_word_give_nothing_as_before(text: str) -> None:
+def test_an_unclosed_value_and_a_quote_glued_to_the_label_word_give_nothing(text: str) -> None:
     assert found(text) == []
 
 
-def test_an_unclosed_value_after_a_label_word_is_read_as_before() -> None:
+def test_an_unclosed_value_after_a_label_word_is_read_by_the_pair_reading() -> None:
     text = f'password for login `deploy:{SECRET}'
 
     assert found(text) == [(SECRET, 'password')]
@@ -120,7 +120,7 @@ def test_the_value_after_a_label_value_is_read_with_the_kind_of_the_naming_word(
     assert found(text) == [(value, kind)]
 
 
-def test_an_empty_label_value_is_passed_over_as_before() -> None:
+def test_an_empty_label_value_is_passed_over() -> None:
     assert found(f'password for login "" is "{SECRET}"') == [(SECRET, 'password')]
 
 
@@ -147,7 +147,7 @@ def test_a_label_before_the_naming_word_changes_nothing() -> None:
     ],
 )
 def test_a_secret_written_right_after_a_label_word_is_left(text: str) -> None:
-    """The documented cost: a secret written as the quoted value right after a label word is no longer read."""
+    """The documented cost: a secret written as the quoted value right after a label word is not read."""
     assert found(text) == []
 
 

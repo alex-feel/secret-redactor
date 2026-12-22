@@ -148,7 +148,7 @@ def test_the_option_password_ends_before_the_comma() -> None:
     assert positions('--password=' + SECRET + ', region=eu1') == [(SECRET, CredentialSource.CONNECTION_STRING)]
 
 
-def test_a_quoted_password_before_a_comma_reads_as_today() -> None:
+def test_a_quoted_password_ends_at_its_closing_quote() -> None:
     assert positions('password="' + SECRET + '", region=eu1') == [(SECRET, CredentialSource.CONNECTION_STRING)]
 
 

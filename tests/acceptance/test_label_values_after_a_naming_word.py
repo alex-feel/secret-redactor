@@ -78,12 +78,12 @@ def test_a_value_after_no_label_word_or_after_a_separator_stays_replaced(text: s
         (f'Enter "Password login" then "{SECRET}"', 'Enter "Password login" then "[redacted password 1]"'),
     ],
 )
-def test_a_quote_glued_to_a_label_word_reads_as_before(text: str, expected: str) -> None:
+def test_a_quote_glued_to_a_label_word_opens_no_label_value(text: str, expected: str) -> None:
     assert redact(text) == expected
 
 
 def test_a_secret_written_right_after_a_label_word_comes_back_as_written() -> None:
-    """The documented cost: a secret written as the quoted value right after a label word is no longer read by the rules."""
+    """The documented cost: a secret written as the quoted value right after a label word is not read by the rules."""
     text = f'password, login `{SECRET}`'
 
     assert redact(text) == text

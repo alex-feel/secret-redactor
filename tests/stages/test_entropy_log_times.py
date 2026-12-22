@@ -1,7 +1,7 @@
 """Tests of a time field between bars, as the head of a log line writes it, in the candidates of the entropy rule.
 
 The time of day, with a level name after a leading time, is cut out of a piece together with its bars, so the digits
-of the time no longer carry the logger or a short value glued to it over the score. Random values come from the
+of the time do not carry the logger or a short value glued to it over the score. Random values come from the
 seeded maker at run time; the logger names are made up.
 """
 
@@ -41,7 +41,7 @@ def shaped(text: str) -> list[str]:
 
 
 def reaches_the_floors(token: str) -> bool:
-    """Tell whether a whole token passes the entropy rule's default floors, as the token with its time did.
+    """Tell whether a whole token passes the entropy rule's default floors, its time included.
 
     Returns:
         Whether the token has 32 characters or more, a letter, a digit and 4 bits per character or more.
@@ -152,16 +152,16 @@ def test_a_value_that_mixes_no_punctuation_once_the_time_is_cut_is_no_password_s
         '{24}|14:03:22',
     ],
 )
-def test_a_short_value_that_passed_only_with_the_time_in_its_token_is_no_longer_reported(form: str) -> None:
+def test_a_short_value_that_passes_only_with_the_time_in_its_token_is_not_reported(form: str) -> None:
     rng = random.Random(form)
     token = form.replace('{24}', synth.random_string(rng, synth.ALNUM, 24))
     token = token.replace('{20}', synth.random_string(rng, synth.ALNUM, 20))
 
-    assert reaches_the_floors(token), 'the drawn value must carry the whole token over the floors, as on the base'
+    assert reaches_the_floors(token), 'the token with its time must reach the floors, so only the cut keeps it unreported'
     assert found(token) == []
 
 
-def test_a_token_without_a_head_and_a_lone_time_are_read_as_before() -> None:
+def test_a_token_without_a_head_and_a_lone_time_are_read_as_written() -> None:
     value = rand(40)
 
     assert found(f'see {value} here') == [value]
