@@ -23,6 +23,8 @@ PLACEHOLDER = '[redacted password 1]'
         ('Server=db.example.com;Port=1433;Database=app', [('1433', 'port')]),
         ('pg_dump --host=db.example.com --port=5432 --dbname=app', [('5432', 'port')]),
         ('host=db.example.com port=5432 progress 12/57', [('5432', 'port'), ('12/57', 'count')]),
+        ('CONNECTION="host=db.example.com port=5432"', [('5432', 'port')]),
+        ('"DefaultConnection": "Host=db.example.com;Port=5432;Database=app"', [('5432', 'port')]),
     ],
 )
 def test_a_port_beside_a_documented_parameter_is_marked(text: str, expected: list[tuple[str, str]]) -> None:
@@ -43,6 +45,11 @@ def test_a_port_beside_a_documented_parameter_is_marked(text: str, expected: lis
         (
             'redis0.example.net:6380,redis1.example.net:6380,allowAdmin=true',
             [('redis0.example.net:6380,redis1.example.net:6380', 'endpoints')],
+        ),
+        (f'Redis=cache.example.net:6380,password={PASSWORD}', [('cache.example.net:6380', 'endpoints')]),
+        (
+            f'"Redis": "cache.example.net:6380,password={PASSWORD},ssl=True"',
+            [('cache.example.net:6380', 'endpoints')],
         ),
     ],
 )
