@@ -668,8 +668,8 @@ class TextView:
         Windows drive path), is an HTTP method word in capitals, one space and such a path, as in
         `POST /api/v1/items`, is a query clause (`is_query_clause`), as `partition = 3 AND NOT enabled`,
         is a code call (`is_code_call`), as `get_token()` or the piece `uuid_in(md5(random()::text` a
-        value end cuts, is an HTTP status code and the reason phrase registered for it
-        (`is_http_status`), as `401 Unauthorized`, is an SQL column definition
+        value end cuts, is an HTTP status code and the reason phrase registered for it or an earlier
+        phrase of the HTTP specifications (`is_http_status`), as `401 Unauthorized`, is an SQL column definition
         (`is_column_definition`), as `api_key VARCHAR(255) NOT NULL`, is a URL, or is a name
         (`is_name`): a value made only of letters joined by `-`, `_` or `.`; the same with a run of
         `,`, `;`, `)`, `]` and `}` glued after it, when the name holds `-`, `_` or `.`, as

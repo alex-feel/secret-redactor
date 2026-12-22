@@ -380,7 +380,8 @@ class NamingValues:
         `--password` it is `password`, the name of an option, whose value takes the shared value
         end, as no connection-string parameter's does. The shape test reads a value after a
         separator as written, an opening bracket included, but a value of at least `min_length`
-        characters in brackets whose inside is a path (`is_bracketed_path`), bare or quoted, as in
+        characters in brackets whose inside is a path (`is_bracketed_path`), bare, quoted or
+        backticked, as in
         `token: (/etc/app/token.txt).`, is the value slot with nothing to read; only its inert
         clause reads the value without its sentence tail, and the value ends before that tail when
         the line goes on after it, except a value assigned with `=` or `:=`, which keeps its tail for

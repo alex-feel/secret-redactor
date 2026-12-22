@@ -1,4 +1,4 @@
-"""Shape tests for technical values written with a blank: an HTTP status line and an SQL column definition.
+"""Shape tests for technical values: an HTTP status line and an SQL column definition.
 
 The shared value-shape test (`TextView.has_value_shape`) rejects a value one of these accepts.
 """

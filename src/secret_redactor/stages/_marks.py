@@ -22,14 +22,14 @@ closer at the end of the value or right before one sentence mark that ends it, a
 `(~/.ssh/id_ed25519):`; the readings after a naming word and under a setting name leave a value
 whose inside is a path (`is_bracketed_path`).
 
-`named_value_ends` decides where such a value ends: the inert test reads it without its sentence
-tail, and its span ends before the tail only when one or more spaces or tabs and another character
-follow the tail on the same line (`span_tail_start`), so at the end of a line or of the text the
-tail stays in the span. Neither end leaves the tail out when the value is assigned with `=` or
-when the value without the tail would be shorter than `min_length`. `KeyValues` and the separator
-reading of `Keywords` call it; `token_components` ends a component before the same tail with
-`span_tail_start`, unless the character before the component is `=`, so a widened model finding
-stops there.
+`named_value_ends` decides where a value after a separator or under a setting name ends: the inert
+test reads it without its sentence tail, and its span ends before the tail only when one or more
+spaces or tabs and another character follow the tail on the same line (`span_tail_start`), so at
+the end of a line or of the text the tail stays in the span. Neither end leaves the tail out when
+the value is assigned with `=` or when the value without the tail would be shorter than
+`min_length`. `KeyValues` and the separator reading of `Keywords` call it; `token_components` ends
+a component before the same tail with `span_tail_start`, unless the character before the component
+is `=`, so a widened model finding stops there.
 
 Both helpers read the punctuation only at the end of a token that whitespace or the end of the text
 follows. A token that a closing quote or backtick ends keeps it, because a value in quotes or

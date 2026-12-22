@@ -1,8 +1,8 @@
 """What the shared value-shape test reads as a name rather than a value.
 
 A name is made only of letters of any alphabet joined by single `-`, `_` or `.`, also with the code
-marks a statement glues after it or with the underscores code puts around a private or special
-member (`is_name`). The shared value-shape test rejects a name, because a name written after a
+marks a statement glues after it when it holds `-`, `_` or `.`, or with the underscores code puts
+around a private or special member (`is_name`). The shared value-shape test rejects a name, because a name written after a
 secret name refers to the secret rather than holding it.
 """
 
