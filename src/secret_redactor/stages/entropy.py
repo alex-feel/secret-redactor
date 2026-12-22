@@ -150,7 +150,10 @@ class Entropy:
     file may be `SourceFile` or `r8-map-id-` and lowercase hexadecimal digits before the line, a file
     name with one dot and its line may follow a module, `@`, a version and `/`, and one JSON-escaped
     line break, `\\n` or `\\r\\n`, alone or followed by `\\tat`, may follow the frame;
-    a generated value of exactly that shape is left too), identifier-like (at least three parts joined by
+    a frame printed without a line is left too when its file has one dot (`(Sender.java)`) or a word
+    in angle brackets with or without a line stands for it (`(<generated>)`), and so is the part of a
+    `(Native Method)` or `(Unknown Source)` frame before its blank when the text goes on with the rest
+    of that tail; a generated value of exactly that shape is left too), identifier-like (at least three parts joined by
     one or more of `_`, `-`, `.`, `/`, `\\`, `:` and `@`, each made of letters, digits, or letters
     followed by digits, as a POSIX or Windows path of plain parts is), a file path that holds `/` or
     `\\`, splits so into at least three parts, all so made but for one of one to eight lowercase

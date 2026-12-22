@@ -1,8 +1,10 @@
 """Tests of the stack-frame forms the entropy rule leaves beside the plain frame.
 
-The forms are a second dot in the file name, a dash inside the method name, the file names a code shrinker writes,
-a JSON-escaped line break glued after the frame, and a module with its version inside the parentheses, each with a
-source line.
+The forms with a source line are a second dot in the file name, a dash inside the method name, the file names a code
+shrinker writes, a JSON-escaped line break glued after the frame, and a module with its version inside the
+parentheses. The forms without one are a file name with one dot, a word in angle brackets for generated code, and
+the part before the blank of a `(Native Method)` or `(Unknown Source)` frame, which is left when the rest of that
+tail follows it in the text.
 """
 
 import random
@@ -112,7 +114,6 @@ def test_a_frame_of_the_further_forms_in_brackets_or_backticks_is_left(text: str
         (f'{HEAD}.launch(Scopes..kt:28)', ''),
         (f'{HEAD}.launch2(Scopes.common.kt)', ''),
         (f'{HEAD}.send-(Scopes.kt:88)', ''),
-        (f'{HEAD}.send-Q7xK2mP(Scopes.kt)', ''),
         ('org.example-flow.Scopes.send2(Scopes.kt:88)', ''),
         (f'{HEAD}.launch2(SourceFile)', ''),
         (f'{HEAD}.launch2(r8-map-id-{HEX64})', ''),
@@ -185,3 +186,114 @@ def test_the_allowlist_marks_nothing_of_a_frame_in_a_further_form() -> None:
     text = f'at {HEAD}.send-Q7xK2mP(Scopes.common.kt:28) see {url}'
 
     assert [value for value, _ in marked(text)] == [url]
+
+
+@pytest.mark.parametrize(
+    'frame',
+    [
+        'org.example.queue.Sender2.runOnce(Sender2.java)',
+        f'{HEAD}.launch2(Scopes.kt)',
+        f'{HEAD}.send-Q7xK2mP(Scopes.kt)',
+        f'app//{HEAD}.launch2(Scopes.kt)',
+        f'{HEAD}.launch2(Scopes-jvm.kt)',
+        f'{HEAD}.launch2(<generated>)',
+        f'{HEAD}.launch2(<notebook>:4)',
+        f'{HEAD}.launch2(<unknown>)',
+        f'{HEAD}.launch2(<console>:12)',
+        f'{HEAD}.launch2(<gen-code>)',
+    ],
+)
+def test_a_frame_without_a_line_whose_file_has_one_dot_or_is_a_generated_word_is_left(frame: str) -> None:
+    assert found(f'at {frame}') == []
+    assert harmless(frame)
+
+
+@pytest.mark.parametrize(
+    ('head', 'tail'),
+    [
+        (f'{HEAD}.invoke0(Native', ' Method)'),
+        (f'{HEAD}.invoke0(Native', ' method)'),
+        ('java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native', ' Method)'),
+        (f'app//{HEAD}.send-Q7xK2mP(Native', ' Method)'),
+        (f'loader/mod@1.2/{HEAD}.invoke0(Native', ' Method)'),
+        (f'{HEAD}.launch2(Unknown', ' Source)'),
+        (f'{HEAD}.launch2(Unknown', ' Source:8)'),
+    ],
+)
+def test_the_part_before_the_blank_of_a_native_or_unknown_source_frame_is_left(head: str, tail: str) -> None:
+    line = f'at {head}{tail}'
+    start = len('at ')
+    before = head.rindex('(')
+
+    assert found(line) == []
+    assert is_harmless(line, start, start + len(head))
+    assert not harmless(head)
+    assert not is_harmless(line, start, start + before)
+    assert not is_harmless(line, start, start + len(head + tail))
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'see ({HEAD}.invoke0(Native Method)). next',
+        f'at {HEAD}.invoke0(Native Method)' + r'\n\tat next',
+        r'"x\n\tat ' + f'{HEAD}.invoke0(Native Method)' + r'\n\tat ' + f'{HEAD}.launch2(Unknown Source)' + r'\n"',
+    ],
+)
+def test_a_native_or_unknown_source_frame_is_left_whatever_follows_its_tail(text: str) -> None:
+    assert found(text) == []
+
+
+@pytest.mark.parametrize(
+    ('value', 'after'),
+    [
+        (f'{HEAD}.invoke0(Native', ' METHOD)'),
+        (f'{HEAD}.invoke0(Native', ' Methods)'),
+        (f'{HEAD}.invoke0(Native', '  Method)'),
+        (f'{HEAD}.invoke0(Native', ' Code)'),
+        (f'{HEAD}.invoke0(Native', ' Method'),
+        (f'{HEAD}.invoke0(native', ' Method)'),
+        (f'{HEAD}.invoke0(Native)', ''),
+        (f'{HEAD}.launch2(Unknown', ' Source:)'),
+        (f'{HEAD}.launch2(Unknown', ' source)'),
+        (f'{HEAD}.launch2(Unknown', ' Sources)'),
+        (f'{HEAD}.launch2(Unknown', ' Source:8x)'),
+        (f'{HEAD}.launch2(unknown', ' Source)'),
+        (f'{HEAD}.launch2(Scopes.k2)', ''),
+        (f'{HEAD}.launch2(Scopes.)', ''),
+        (f'{HEAD}.launch2(<>)', ''),
+        (f'{HEAD}.launch2(<a.b>)', ''),
+        (f'{HEAD}.launch2(<generated>:)', ''),
+        (f'{HEAD}.launch2(<generated>)' + r'\n', ''),
+        (f'{HEAD}.launch2(<a', ' b>)'),
+    ],
+)
+def test_a_value_just_outside_the_forms_without_a_line_is_reported(value: str, after: str) -> None:
+    assert found(f'at {value}{after}') == [value]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'at a.b2.{rand(32)}(Native Method)',
+        f'at a.{rand(32)}.b2(Unknown Source)',
+        f'at a.{rand(32)}.b2(c.java)',
+        f'at a.{rand(32)}.b2(<generated>)',
+        f'client.loadKey2({rand(32)}.pem)',
+        f'client.setToken2(<{rand(32)}>)',
+        f'API_KEY=a.b2.{rand(32)}(Sender.java)',
+        f'token a.b2.{rand(32)}(Native Method)',
+    ],
+)
+def test_a_generated_value_written_in_a_form_without_a_line_is_left_by_the_rules(text: str) -> None:
+    assert found(text) == []
+
+
+def test_a_copy_of_a_native_frame_head_elsewhere_is_reported_alone() -> None:
+    value = rand(32)
+    head = f'a.{value}.invoke0(Native'
+    text = f'at {head} Method)\nalso {head} code) here'
+
+    spans = Entropy().detect(text)
+
+    assert [(span.start, span.end) for span in spans] == [(text.rindex(head), text.rindex(head) + len(head))]

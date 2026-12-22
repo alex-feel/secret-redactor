@@ -619,7 +619,7 @@ def test_a_stack_frame_with_a_source_line_is_left(frame: str) -> None:
 def test_a_stack_frame_whose_names_hold_letters_of_another_alphabet_is_left() -> None:
     frame = f'org.example.{russian.QUEUE}.{russian.SENDER}2.{russian.RUN_ONCE}({russian.SENDER}2.java:243)'
     without_line = frame.replace(':243', '')
-    assert found(without_line) == [without_line]
+    assert found(without_line) == []
     assert found(f'    at {frame}') == []
     assert found(frame) == []
 
@@ -636,7 +636,6 @@ def test_a_stack_frame_in_brackets_or_before_a_sentence_mark_is_left(frame: str,
 @pytest.mark.parametrize(
     'value',
     [
-        'org.example.queue.Sender2.runOnce(Sender2.java)',
         '/org.example.queue.Sender.runOnce(Sender.java:243)',
         'org.example..queue.Sender.runOnce(Sender.java:243)',
         'org.example.queue.Sender.runOnce(Sender.java:243)x',
