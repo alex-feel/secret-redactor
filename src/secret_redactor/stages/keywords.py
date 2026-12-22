@@ -24,7 +24,8 @@ class Keywords:
     as a header value as in `X-API-Key: my-secret` or a URL or connection-string password, a
     stand-in included, and inside another occurrence in the same text of such a value where the
     redactor replaces it as a copy once a rule reports the value alone: no stand-in, at least
-    `min_repeat_length` characters long, no letter or digit touching it, with another character
+    `min_repeat_length` characters long, no letter or digit touching it but the letter of a
+    one-letter option, as in `-pVALUE`, with another character
     beside the word (`NamingValues`); where the value is replaced only as part of a longer finding,
     the occurrence still stops the word and stays as written. So the
     next backticked value in `` `X-API-Key: my-secret`, `Content-Type: application/json` `` is not

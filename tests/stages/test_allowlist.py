@@ -182,7 +182,7 @@ class TestUrlParts:
     def test_connection_parameters_of_a_url_leave_their_values_unmarked(self) -> None:
         secret = hex_value(5, 64)
 
-        assert unmarked_runs(f'jdbc:sqlserver://db.example.com:1433;user=app;accountKey={secret}') == ['jdbc:', 'app', secret]
+        assert unmarked_runs(f'jdbc:sqlserver://db.example.com:1433;user=app;accountKey={secret}') == ['app', secret]
 
     def test_a_package_url_is_marked_whole_with_its_digest_fragment(self) -> None:
         assert unmarked_runs(synth.make_package_url(random.Random(6))) == []
@@ -456,3 +456,28 @@ def test_a_count_inside_a_query_clause_after_a_naming_word_is_marked_and_cut_out
 
     assert marked(text) == [('37 of 90', 'count')]
     assert vetoed_backticked_value(text) == 'token: `[redacted token 1]37 of 90[redacted token 2]`'
+
+
+def test_a_uuid_or_a_hex_id_after_a_vendor_scheme_word_is_no_harmless_mark() -> None:
+    hex_id = synth.make_hex(random.Random(22), 40)
+
+    assert marked(f'Authorization: Splunk {UUID}') == []
+    assert marked(f'Authorization: GenieKey {hex_id}') == []
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'Authorization: SplunkHEC {UUID}',
+        'Authorization: Splunk 00000000-0000-0000-0000-000000000000',
+        f'proxy_set_header Authorization "Splunk {UUID}";',
+    ],
+)
+def test_a_uuid_outside_a_vendor_scheme_position_is_still_marked(text: str) -> None:
+    assert [kind for _, kind in marked(text)] == ['uuid']
+
+
+def test_a_model_finding_after_a_vendor_scheme_word_stands_under_the_veto() -> None:
+    redactor = Redactor([veto(FakeStage('model', values={UUID: Kind.TOKEN}), by=Allowlist())])
+
+    assert redactor.redact(f'Authorization: Splunk {UUID}') == 'Authorization: Splunk [redacted token 1]'

@@ -226,6 +226,32 @@ def test_the_vault_service_shape_keeps_only_its_prefixed_branch() -> None:
     assert re.compile(vault.pattern, re.ASCII).search(f'x {legacy} y') is None
 
 
+def vault_body(length: int, seed: int) -> str:
+    """Return a body of random letters, digits, `_` and `-` that ends in a digit."""
+    return synth.random_string(random.Random(seed), synth.WORD_DASH, length - 1) + '5'
+
+
+@pytest.mark.parametrize(('length', 'found'), [(23, False), (24, True), (89, True), (90, True), (120, True), (121, False)])
+def test_the_vault_service_shape_takes_the_documented_short_body(length: int, found: bool) -> None:
+    vault = re.compile(next(shape for shape in SHAPES if shape.id == 'vault-service-token').pattern, re.ASCII)
+    token = 'hvs.' + vault_body(length, length)
+    match = vault.search(f'vault login {token}')
+
+    assert (match is not None and match.group(1) == token) is found
+    assert match is None or match.group(1) == token
+
+
+def test_the_short_vault_service_body_needs_a_digit_anywhere_in_it() -> None:
+    vault = re.compile(next(shape for shape in SHAPES if shape.id == 'vault-service-token').pattern, re.ASCII)
+    letters_only = 'hvs.' + synth.random_string(random.Random(1), synth.LETTERS, 24)
+    digit_last = 'hvs.' + synth.random_string(random.Random(2), synth.LETTERS, 88) + '3'
+
+    assert vault.search(f'vault login {letters_only}') is None
+    match = vault.search(f'vault login {digit_last}')
+    assert match is not None
+    assert match.group(1) == digit_last
+
+
 @pytest.mark.parametrize(
     ('shape_id', 'kind'),
     [

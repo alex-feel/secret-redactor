@@ -6,6 +6,7 @@ import string
 import sys
 import time
 
+from hypothesis import example
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -18,6 +19,20 @@ from tests.helpers import FakeStage
 
 PIECES = ('a', 'b', '1', '-', '_', ' ', '\n', 'ж', DEFAULT_PLACEHOLDER.render('token', 1))
 KINDS = (Kind.SECRET, Kind.PASSWORD, Kind.TOKEN)
+OPTION_OPENERS = '"\'`([{'
+"""The characters besides whitespace that may stand right before the `-` of a one-letter option."""
+
+
+def option_before(text: str, at: int) -> bool:
+    """Tell whether a one-letter option stands right before a position: a `-` and one ASCII letter at a token start.
+
+    Returns:
+        Whether the two characters before `at` are a `-` and an ASCII letter, and that `-` starts the
+        text or follows whitespace or one of the openers.
+    """
+    if at < 2 or text[at - 2] != '-' or text[at - 1] not in string.ascii_letters:
+        return False
+    return at == 2 or text[at - 3].isspace() or text[at - 3] in OPTION_OPENERS
 
 
 def stated_copies(text: str, found: list[Region], min_repeat_length: int) -> list[tuple[int, int, str]]:
@@ -38,7 +53,9 @@ def stated_copies(text: str, found: list[Region], min_repeat_length: int) -> lis
         at = text.find(value)
         while at >= 0:
             end = at + len(value)
-            glued = (at > 0 and text[at - 1].isalnum()) or (end < len(text) and text[end].isalnum())
+            glued = (at > 0 and text[at - 1].isalnum() and not option_before(text, at)) or (
+                end < len(text) and text[end].isalnum()
+            )
             if glued or any(start < end and at < stop for start, stop in occupied):
                 at = text.find(value, at + 1)
                 continue
@@ -61,6 +78,8 @@ def texts_with_findings(draw: st.DrawFn) -> tuple[str, list[Span]]:
 
 
 @given(texts_with_findings(), st.integers(1, 4))
+@example(('ab1b -aab1b', [Span(0, 4, Kind.PASSWORD)]), 4)
+@example(('-a-', [Span(0, 1, Kind.PASSWORD)]), 1)
 def test_the_copies_are_the_ones_the_rule_states(case: tuple[str, list[Span]], min_repeat_length: int) -> None:
     text, spans = case
     pipeline = Pipeline([FakeStage('s', spans=spans)], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=min_repeat_length)
@@ -70,6 +89,18 @@ def test_the_copies_are_the_ones_the_rule_states(case: tuple[str, list[Span]], m
     found = [region for region in regions if region.stages]
     copies = [(region.start, region.end, region.kind) for region in regions if not region.stages]
     assert copies == stated_copies(text, found, min_repeat_length)
+
+
+def test_the_occurrence_right_after_a_one_letter_option_is_a_copy_of_the_finding() -> None:
+    text = 'x -pab-1 and ab-1'
+    stage = FakeStage('s', spans=[Span(13, 17, Kind.PASSWORD)])
+
+    regions = Pipeline([stage], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4).combine(text).regions
+
+    assert [(region.start, region.end, region.kind, region.stages) for region in regions] == [
+        (4, 8, 'password', ()),
+        (13, 17, 'password', ('s',)),
+    ]
 
 
 def test_values_of_one_length_take_their_copies_in_the_order_of_their_first_regions() -> None:

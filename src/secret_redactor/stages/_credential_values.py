@@ -4,7 +4,8 @@ A credential value is the value of a credential position (`credential_positions`
 length and whether or not it is a stand-in, and every other occurrence in the same text of the
 exact text of such a value that the redactor replaces as a copy once a rule reports the value
 alone: no stand-in, at least `min_repeat_length` characters long, with no letter or digit touching
-it, and overlapping no placeholder. Whether a finding covers the value plays no part, so an
+it but the letter of a one-letter option such as the `-p` of `-pVALUE` (`free_occurrences`), and
+overlapping no placeholder. Whether a finding covers the value plays no part, so an
 occurrence counts also where the value is replaced only as part of a longer finding, and the
 redactor then leaves that occurrence as written. Only a value that, read alone, holds a naming word
 beside another character can hold a word in such an occurrence, so only those values are searched

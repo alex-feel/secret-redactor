@@ -19,7 +19,8 @@ class KeyValues:
 
     The forms are `NAME=VALUE` (which covers `export NAME=VALUE` and `.env` lines), `NAME = VALUE`
     with blanks on both sides of the `=` (a blank on one side only makes no assignment), `NAME: VALUE`,
-    `NAME := VALUE` and JSON-like `"name": "value"`. A command-line option written `--NAME=VALUE`,
+    `NAME := VALUE`, JSON-like `"name": "value"` and the `key="NAME" value="VALUE"` attribute pair
+    of an XML element, as in `<add key="ClearTextPassword" value="..." />`. A command-line option written `--NAME=VALUE`,
     `-NAME=VALUE` or `-DNAME=VALUE` at the start of a token is the assignment of the name after its
     dashes, so `--password=VALUE` reads as `password=VALUE`, `-Dpassword=VALUE` names `Dpassword`
     and the removed diff line `-DB_PASSWORD=VALUE` names `DB_PASSWORD`; a dashed name with another
