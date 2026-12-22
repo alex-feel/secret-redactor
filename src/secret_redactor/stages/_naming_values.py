@@ -5,9 +5,11 @@ or `пароль`, and after a pair word, such as `creds`, together with the wor
 applies no rule about placeholders beyond treating them as hard delimiters: a word inside a
 placeholder anchors nothing, the search for a value stops at the first placeholder, and a value
 never runs into one. `Keywords` reads with the stop at the end of a credential value that holds the
-naming word and then leaves out what touches a placeholder or stands in a token that a placeholder
-closes, while the allowlist reads without that stop and keeps every value out of what it marks, so
-the allowlist keeps unmarked every value `Keywords` reads and more.
+naming word, reads nothing after a naming word that is the last segment of a route before a query
+field, and then leaves out what touches a placeholder or stands in a token that a placeholder
+closes, while the allowlist reads without that stop and also after such a route segment and keeps
+every value out of what it marks, so the allowlist keeps unmarked every value `Keywords` reads and
+more.
 """
 
 import re
@@ -188,6 +190,20 @@ def _is_drive_colon(view: TextView, at: int) -> bool:
     return _is_path_value(view, start)
 
 
+_QUERY_FIELD = re.compile(r'\?[^\s=&#?`"\']+=')
+"""A `?` and the name of a query's first field with its `=`, as `?limit=` is."""
+
+
+def _is_route_segment_before_query(text: str, start: int, end: int) -> bool:
+    """Tell whether a naming word is the last segment of a route, right before a query field.
+
+    Returns:
+        Whether a `/` stands right before the word and a query field, a `?`, a field name and its
+        `=`, right after it.
+    """
+    return start > 0 and text[start - 1] == '/' and _QUERY_FIELD.match(text, end) is not None
+
+
 def _skip_blanks(text: str, position: int) -> int:
     while position < len(text) and text[position] in _BLANKS:
         position += 1
@@ -216,7 +232,10 @@ class NamingValues:
 
     A naming word matches only as a whole word, without regard to case, and never inside a
     placeholder or a stand-in that hides its tokens (`TextView.hiding_stand_in`), which reads as
-    one inert value: `<your password here>` holds no naming word. When the search is asked to stop at
+    one inert value: `<your password here>` holds no naming word. When the search is asked to leave
+    route queries alone (`find` given `route_queries=False`), a naming word with a `/` right before
+    it and a query field, a `?`, a field name and its `=`, right after it names nothing, as `tokens`
+    in `/api/v1/tokens?limit=20&offset=40`. When the search is asked to stop at
     a credential value (`find` given a `min_repeat_length`), a naming word inside a credential value
     names nothing past the end of that value: the search for its value ends there. A credential value
     is the value of a credential position (`credential_positions`), whatever its length, whether a
@@ -294,7 +313,7 @@ class NamingValues:
         self._connectors = _words_matcher(naming_words.connectors)
         self._labels = _label_matcher(naming_words.labels)
 
-    def find(self, view: TextView, *, min_repeat_length: int | None = None) -> list[NamingValue]:
+    def find(self, view: TextView, *, min_repeat_length: int | None = None, route_queries: bool = True) -> list[NamingValue]:
         """Read the values after the naming words and pair words of a scanned text.
 
         A value slot after a naming word that is the hash a `kubeadm join` command pins after
@@ -307,6 +326,10 @@ class NamingValues:
             min_repeat_length: The shortest other occurrence of a credential value that counts; when
                 given, the search after a naming word inside a credential value ends at the end of
                 that value. Without it, no credential value stops the search.
+            route_queries: Whether to read the query after a naming word that is the last segment of
+                a route. With `False`, a naming word with a `/` right before it and a query field, a
+                `?`, a field name and its `=`, right after it names nothing; the default reads every
+                naming word.
 
         Returns:
             One value per word it was read after, in the order of the words, naming words first.
@@ -317,6 +340,8 @@ class NamingValues:
         pinned = pinned_hash_values(text)
         for match in self._naming.finditer(text) if self._naming else ():
             if view.overlaps_placeholder(*match.span()) or view.hiding_stand_in(match.start()) is not None:
+                continue
+            if not route_queries and _is_route_segment_before_query(text, *match.span()):
                 continue
             bound = None
             if min_repeat_length is not None:

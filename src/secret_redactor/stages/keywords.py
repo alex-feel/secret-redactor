@@ -19,7 +19,12 @@ class Keywords:
     """Finds the value that follows a naming word on the same line.
 
     A naming word, such as `password`, `api key` or `пароль`, matches only as a whole word, without
-    regard to case, and never inside or right next to a placeholder. A naming word inside a credential
+    regard to case, and never inside or right next to a placeholder. A naming word with a `/` right
+    before it and a query field, a `?`, a field name and its `=`, right after it is the last segment
+    of a route and names the resource the route serves, as `tokens` in
+    `/api/v1/tokens?limit=20&offset=40`, so it names nothing. The query after such a segment is no
+    value of a naming word, so a value there is reported only by another rule, such as `KeyValues`
+    under a query name that names a secret or `Entropy`. A naming word inside a credential
     value names nothing past the end of that value: inside the value of a credential position, such
     as a header value as in `X-API-Key: my-secret` or a URL or connection-string password, a
     stand-in included, and inside another occurrence in the same text of such a value where the
@@ -148,7 +153,7 @@ class Keywords:
         closed = ClosedTokens(view)
         spans = {
             Span(value.start, value.end, value.kind)
-            for value in self._values.find(view, min_repeat_length=self.min_repeat_length)
+            for value in self._values.find(view, min_repeat_length=self.min_repeat_length, route_queries=False)
             if closed.is_open(*value.word) and closed.is_open(value.start, value.end)
         }
         return sorted(spans, key=lambda span: (span.start, span.end, span.kind))
