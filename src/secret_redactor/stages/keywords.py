@@ -31,7 +31,8 @@ class Keywords:
     reported, and neither is a secret written right after such a value. Within `max_gap` characters after
     it, on the same line and before the next placeholder, the stage looks for a value in three forms:
     a quoted or backticked value; a value after `:`, `=`, `—` or ` - `, optionally quoted, which
-    ends before a sentence tail when the line goes on after it, unless it is assigned with `=` or
+    ends before a sentence tail when spaces or tabs and more text follow the tail directly on its
+    line, unless it is assigned with `=` or
     `:=` (`named_value_ends`); and the
     unquoted token right after the naming word, or right after a connector word that follows it, with
     one trailing sentence mark or unbalanced closer stripped before whitespace or the end of the

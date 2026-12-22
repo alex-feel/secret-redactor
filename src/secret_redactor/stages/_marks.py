@@ -68,7 +68,8 @@ def named_value_ends(text: str, start: int, end: int, *, min_length: int) -> tup
     """Return where a value read after a separator or under a setting name ends for the inert test and for its span.
 
     The inert test reads the value without its sentence tail (`span_tail_start` describes the
-    tail), and the span ends before the tail when the line goes on after it. Either end leaves the
+    tail), and the span ends before the tail when spaces or tabs and more text follow the tail
+    directly on its line, so the span keeps a tail before closing backticks. Either end leaves the
     tail out only whole, and only when the value without it keeps at least `min_length` characters.
     A value assigned with `=`, glued to the sign or with spaces or tabs around it, keeps its tail
     for both.
