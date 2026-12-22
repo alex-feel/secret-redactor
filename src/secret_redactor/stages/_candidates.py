@@ -1,4 +1,4 @@
-"""The candidates of the whole-value rules: tokens split at Markdown links and at assignments.
+"""The candidates of the whole-value rules: tokens split at Markdown links, at times between bars and at assignments.
 
 A rule that judges a value by its look alone, such as the entropy rule, scores the tokens of a text
 rather than values after a name. A token is split further where people write link syntax and
@@ -17,6 +17,12 @@ and an absolute one is a URL, which the URL rules judge. A `](` with no link aro
 token too, but the token is also scored whole when none of its pieces passes, because generated
 passwords hold brackets; the whole token carries its value when it opens with an assignment, and a
 token of a connection string is never scored whole.
+
+A log line in a common layout joins its time, level, logger and the first word of its message with
+bars, so a piece is also cut at every field that is a time of day and that a bar touches, from the
+piece's start to a `|`, between two `|` or from a `|` to the piece's end, and the bars go with it; a
+level name and its `|` right after a time that opens the piece go too, so the head
+`2026-12-22T08:15:02.014Z|ERROR|Northwind.Billing.Scheduler` leaves the logger alone.
 
 A leading `[` or `(` is set aside as punctuation only when the token holds link syntax or the
 bracket's matching closer ends the token, not counting one trailing sentence mark or unbalanced
@@ -83,6 +89,15 @@ _PLACEHOLDER_OPENER = -1
 _FIRST_PARAMETER = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?:=|\};)', re.ASCII)
 """How a token of a connection string opens: a parameter name and `=`, or the end of a braced value and `;`."""
 _NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?==)', re.ASCII)
+_LOG_TIME = re.compile(
+    r'(?:[0-9]{4}-[0-9]{2}-[0-9]{2}T)?(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]'
+    r'(?:[.,][0-9]{1,9})?(?:Z|[+-][0-9]{2}:?[0-9]{2})?',
+    re.ASCII,
+)
+"""A time of day as a log line writes it: an optional date and `T`, the time with seconds, an optional fraction of 1
+to 9 digits and an optional zone."""
+_LOG_LEVEL = re.compile(r'(?i:trace|debug|info|warn|warning|error|fatal|critical)[|]', re.ASCII)
+"""A level name and the `|` after it, as the head of a log line writes them after the time."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -210,8 +225,9 @@ def _pieces(text: str, start: int, end: int, links: dict[int, int]) -> tuple[lis
     """Split a token at its link syntax.
 
     Returns:
-        The pieces, each without one leading `[` or `(` except a target that is no link's, and whether
-        some `](` of the token belongs to a link.
+        The pieces, each without one leading `[` or `(` except a target that is no link's, cut at the
+        time fields between bars too (`_after_log_time`), and whether some `](` of the token belongs
+        to a link.
     """
     pieces: list[Interval] = []
     linked = False
@@ -232,7 +248,43 @@ def _pieces(text: str, start: int, end: int, links: dict[int, int]) -> tuple[lis
         target_end = _target_end(text, middle + 2, end)
         pieces.append((middle + 2, target_end))
         position = target_end + 1
-    return [(piece_start, piece_end) for piece_start, piece_end in pieces if piece_start < piece_end], linked
+    found = [(piece_start, piece_end) for piece_start, piece_end in pieces if piece_start < piece_end]
+    found = [part for piece in found for part in _after_log_time(text, *piece)]
+    return found, linked
+
+
+def _after_log_time(text: str, start: int, end: int) -> list[Interval]:
+    """Cut a piece at the fields between bars that are a time of day, as the fields of a log line are.
+
+    A field is the text between two bars, or between the piece's start or end and a bar. A field that
+    is a time (`_LOG_TIME`) and that a bar touches is cut out with its bars: a field that opens the
+    piece with the bar after it, a field that ends the piece with the bar before it, and a field
+    between two bars with both, which leaves the text before and the text after as two parts. A piece
+    that is a time and nothing else is not cut. A level name and its bar right after a time that
+    opens the piece are cut out with it (`_LOG_LEVEL`), so `HH:mm:ss.ffff|LEVEL|Logger` gives the
+    logger alone.
+
+    Returns:
+        The text between the cut fields, left to right, without empty parts.
+    """
+    parts: list[Interval] = []
+    position = start
+    field_start = start
+    while field_start <= end:
+        bar = text.find('|', field_start, end)
+        field_end = end if bar < 0 else bar
+        time = _LOG_TIME.fullmatch(text, field_start, field_end)
+        if time is not None and (bar >= 0 or field_start > start):
+            parts.append((position, field_start - 1 if field_start > start else start))
+            position = field_end + 1
+            if field_start == start and bar >= 0:
+                level = _LOG_LEVEL.match(text, position, end)
+                position = position if level is None else level.end()
+        if bar < 0:
+            break
+        field_start = max(bar + 1, position)
+    parts.append((position, end))
+    return [(part_start, part_end) for part_start, part_end in parts if part_start < part_end]
 
 
 def read_candidate(text: str, start: int, end: int) -> Candidate:
@@ -428,7 +480,9 @@ def _through_stand_in(view: TextView, candidate: Candidate) -> Candidate | None:
 def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[TokenCandidates]:
     """Yield the candidates of every token of a text, left to right.
 
-    A piece holding a URL is no candidate, because each URL component is judged by its position. A
+    A piece is also cut at a time of day that stands between bars or between a bar and an edge of the
+    piece, together with its bars, and with a level name and its bar after a leading time
+    (`_after_log_time`). A piece holding a URL is no candidate, because each URL component is judged by its position. A
     piece that opens with an identifier-like name and `=`, `:` or `:=` carries the part after the
     separator as its value, so a rule can score the value and the whole piece separately. A piece
     that is a connection string gives the value of each of its parameters as a piece of its own,

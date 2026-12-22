@@ -432,7 +432,83 @@ def test_the_scored_form_takes_back_a_leading_bracket_that_is_no_punctuation(tok
 MEGABYTE = 1 << 20
 
 
-@pytest.mark.parametrize('unit', ['[', '](', '[a](', '(', ')', '[](', PLACEHOLDER + '](', '[x](y)'])
+LOGGER = 'Northwind.Billing.Scheduler'
+
+
+def test_a_time_and_a_level_that_open_a_token_between_bars_are_cut_out() -> None:
+    assert pieces(f'08:15:02.014|ERROR|{LOGGER}|x1') == [(f'{LOGGER}|x1', None)]
+
+
+def test_a_time_between_two_bars_splits_the_piece() -> None:
+    assert pieces(f'ledger|{LOGGER}|08:15:02.014|x1') == [(f'ledger|{LOGGER}', None), ('x1', None)]
+
+
+@pytest.mark.parametrize('level', ['trace', 'DEBUG', 'Info', 'WARN', 'warning', 'Error', 'fatal', 'CRITICAL'])
+def test_a_level_name_and_its_bar_after_a_leading_time_are_cut_in_any_case(level: str) -> None:
+    assert pieces(f'08:15:02.0141|{level}|x1') == [('x1', None)]
+
+
+@pytest.mark.parametrize(
+    ('word', 'value'),
+    [
+        ('ERR', None),
+        ('WRN', None),
+        ('NOTICE', None),
+        ('Information', None),
+        ('verbose', None),
+        ('17', None),
+        ('ERROR:', '|x1'),
+    ],
+)
+def test_a_word_that_is_no_level_name_with_its_bar_stays_in_the_piece(word: str, value: str | None) -> None:
+    assert pieces(f'08:15:02.0141|{word}|x1') == [(f'{word}|x1', value)]
+
+
+def test_a_level_after_a_time_that_does_not_open_the_piece_stays() -> None:
+    assert pieces('ledger|08:15:02.014|ERROR|x1') == [('ledger', None), ('ERROR|x1', None)]
+
+
+def test_a_level_after_an_empty_field_stays() -> None:
+    assert pieces('08:15:02.014||ERROR|x1') == [('|ERROR|x1', None)]
+
+
+def test_every_time_between_bars_is_cut() -> None:
+    assert pieces('08:15:02.014|2026-12-22T08:15:03.000|x1') == [('x1', None)]
+
+
+def test_the_end_of_a_link_label_is_cut_at_a_time_too() -> None:
+    assert pieces('[x1|08:15:02.014](docs/a.md)') == [('x1', None)]
+
+
+def test_a_time_that_no_bar_touches_is_not_cut() -> None:
+    assert pieces('14:03:22') == [('14:03:22', None)]
+
+
+def test_the_whole_token_of_link_syntax_with_no_link_keeps_its_time() -> None:
+    token = '08:15:02.014|ERROR|x1](y2'
+
+    assert pieces(token) == [('x1', None), ('y2', None)]
+    assert wholes(token) == [token]
+
+
+@pytest.mark.parametrize(
+    'unit',
+    [
+        '[',
+        '](',
+        '[a](',
+        '(',
+        ')',
+        '[](',
+        PLACEHOLDER + '](',
+        '[x](y)',
+        '|',
+        '0|',
+        '00:00:00|',
+        '00:00:00.0|ERROR|',
+        '23:59:59|a|',
+    ],
+)
 def test_the_candidate_scan_finishes_on_a_megabyte_of_repetition(unit: str) -> None:
     text = unit * (MEGABYTE // len(unit))
 

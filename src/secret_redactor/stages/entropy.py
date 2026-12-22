@@ -78,11 +78,15 @@ def _file_path_like(value: str) -> bool:
 class Entropy:
     """Finds long values whose characters are spread like a random string's.
 
-    The candidates are the tokens, split at Markdown link syntax as `token_candidates` reads it: the
-    end of a link label is a piece of its own, a link target is never scored, and a piece that holds
-    a URL is no candidate, because each URL component is judged by its position. A token that holds
-    `](` with no link around it is scored whole when none of its pieces passes, so a password with
-    `](` inside is found. A piece that opens with an identifier-like name and `=`, `:` or `:=` is
+    The candidates are the tokens, split at Markdown link syntax and at a time of day between bars as
+    `token_candidates` reads them: the end of a link label is a piece of its own, a link target is
+    never scored, and a piece that holds a URL is no candidate, because each URL component is judged
+    by its position. A token that holds `](` with no link around it is scored whole when none of its
+    pieces passes, so a password with `](` inside is found. A field that is a time of day, between
+    two `|` or between a `|` and an edge of the piece, is cut out with its bars, and a level name and
+    its `|` after a time that opens the piece with it, so the head
+    `2026-12-22T08:15:02.014Z|ERROR|Northwind.Billing.Scheduler` of a log line leaves the logger
+    alone (`token_candidates`). A piece that opens with an identifier-like name and `=`, `:` or `:=` is
     scored twice: its value first, and when the value passes it is the finding, so a name is never
     masked with a long value; otherwise the whole piece, which is the finding when it passes. A piece
     that opens a token with the dashes of a command-line option, as `--token=` and `-Dkey=` do, opens
