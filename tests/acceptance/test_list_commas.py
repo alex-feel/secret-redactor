@@ -2,9 +2,9 @@
 
 A value that ends in one `,` before blanks and the next `NAME=` or `NAME :=` ends before that comma: the
 comma that separates two assignments stays outside the placeholder, and a word, a stand-in or a value
-below a stage's `min_length` written before such a comma reads as it does before a blank. A comma glued
-to the next name, one before a line break or a dashed name, and a value that is the comma alone stay in
-the value. Every secret-like value is made up and built from parts at run time.
+below a stage's `min_length` written before such a comma reads as it does before a blank. Outside a Redis
+connection string, a comma glued to the next name, one before a line break or a dashed name, and a value
+that is the comma alone stay in the value. Every secret-like value is made up and built from parts at run time.
 """
 
 from pathlib import Path
@@ -165,11 +165,6 @@ def test_a_value_before_a_list_comma_reads_as_it_does_before_a_blank(text: str) 
         pytest.param('password=' + SECRET + ', x>=1', 'password=' + PASSWORD + ' x>=1', id='comparison'),
         pytest.param('api_key: ' + TOKEN + ', region: eu1', 'api_key: ' + API_KEY + ' region: eu1', id='colon-list'),
         pytest.param(
-            'cache.example.net:6380,password=' + SECRET + ',ssl=True,abortConnect=False',
-            'cache.example.net:6380,password=' + PASSWORD + ',ssl=True,abortConnect=False',
-            id='redis-client-form',
-        ),
-        pytest.param(
             'Server=db.example.com;Password=' + SECRET + ',;Database=app',
             'Server=db.example.com;Password=' + PASSWORD + ';Database=app',
             id='comma-before-semicolon',
@@ -182,20 +177,43 @@ def test_a_value_before_a_list_comma_reads_as_it_does_before_a_blank(text: str) 
         pytest.param(
             'Authorization: Bearer ' + TOKEN + ', region=eu1', 'Authorization: Bearer ' + TOKEN_PH + ' region=eu1', id='header'
         ),
-        pytest.param('the password is ' + SECRET + ', region=eu1', 'the password is ' + PASSWORD + ', region=eu1', id='prose'),
         pytest.param('password=, region=eu1', 'password=' + PASSWORD + ' region=eu1', id='comma-alone'),
-        pytest.param('password="' + SECRET + '", region=eu1', 'password="' + PASSWORD + '", region=eu1', id='closed-quote'),
         pytest.param('token="' + TOKEN + ',", region=eu1', 'token="' + TOKEN_PH + '", region=eu1', id='comma-inside-quote'),
         pytest.param(
             '`password=' + SECRET + ',` region=eu1', '`password=' + PASSWORD + '` region=eu1', id='comma-before-backtick'
         ),
         pytest.param('show_password: false,', 'show_password: ' + PASSWORD, id='false-at-the-end'),
         pytest.param('password=os.environ[NAME],', 'password=' + PASSWORD, id='lookup-at-the-end'),
-        pytest.param('password=password region=eu1', PASSWORD + '=' + PASSWORD + ' region=eu1', id='own-name-before-blank'),
+    ],
+)
+def test_other_commas_go_into_the_placeholder(text: str, expected: str) -> None:
+    """A comma no list rule ends the value before stays in the value and is replaced with it."""
+    assert redact(text) == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        pytest.param(
+            'password=' + SECRET + ' , region=eu1',
+            'password=' + PASSWORD + ' , region=eu1',
+            id='blank-before-comma',
+        ),
+        pytest.param(
+            'cache.example.net:6380,password=' + SECRET + ',ssl=True,abortConnect=False',
+            'cache.example.net:6380,password=' + PASSWORD + ',ssl=True,abortConnect=False',
+            id='redis-client-form',
+        ),
+        pytest.param('the password is ' + SECRET + ', region=eu1', 'the password is ' + PASSWORD + ', region=eu1', id='prose'),
+        pytest.param('password="' + SECRET + '", region=eu1', 'password="' + PASSWORD + '", region=eu1', id='closed-quote'),
         pytest.param(PASSWORD + ', region=eu1', PASSWORD + ', region=eu1', id='placeholder'),
     ],
 )
-def test_other_commas_stay_in_the_value(text: str, expected: str) -> None:
+def test_a_comma_its_reading_already_ends_the_value_before_stays_as_written(text: str, expected: str) -> None:
+    """A comma that a blank, a closing quote or the reading itself already leaves outside the value stays as written.
+
+    So does a comma between the settings of a Redis connection string, after a prose value or after a placeholder.
+    """
     assert redact(text) == expected
 
 
@@ -268,6 +286,7 @@ def test_copies_of_a_listed_word_value_in_a_credential_position_are_replaced() -
         'If the ' + PASSWORD + ' is wrong, check it.'
     )
     assert redact(text) == expected
+    assert redact('password=password region=eu1') == PASSWORD + '=' + PASSWORD + ' region=eu1'
 
 
 @pytest.mark.model
