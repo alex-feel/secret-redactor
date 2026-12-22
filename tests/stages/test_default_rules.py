@@ -236,6 +236,6 @@ def test_the_rule_module_patterns_are_seen_by_the_lint() -> None:
 def test_the_naming_word_matchers_pass_the_shape_lint() -> None:
     search = _naming_values.NamingValues(NamingWords.builtin(), max_gap=40, min_length=8)
 
-    for matcher in (search._naming, search._pairs, search._connectors):
+    for matcher in (search._naming, search._pairs, search._connectors, search._labels):
         assert matcher is not None
         assert lint_violations(matcher.pattern) == []

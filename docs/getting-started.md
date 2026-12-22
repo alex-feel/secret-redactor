@@ -54,7 +54,7 @@ Each finding carries its kind, its offsets into the text, the stages that found 
 
 Building the redactor loads the model and checks its files, so a missing or damaged file raises `ModelFilesError` here, with the fetch command in the message, rather than on the first call. Build one redactor and reuse it for every text.
 
-`Redactor.default` takes three settings. `placeholder` sets the form of the placeholders ([Placeholders](placeholders.md#the-form)). `sensitivity` is passed to the model unchanged: a value above 0 makes the model flag more text, a value below 0 less ([Models](models.md#the-default-model-stage)). `naming_words` sets the words that name a secret, such as `password`, and the endings of the names of public verification records, such as `site verification`, for the rule stages that read them and for the allowlist; leave it out for the built-in English and Russian words, or pass merged words to add a language ([Rules](rules.md#adding-a-language)).
+`Redactor.default` takes three settings. `placeholder` sets the form of the placeholders ([Placeholders](placeholders.md#the-form)). `sensitivity` is passed to the model unchanged: a value above 0 makes the model flag more text, a value below 0 less ([Models](models.md#the-default-model-stage)). `naming_words` sets the words that name a secret, such as `password`, the label words whose quoted value is no secret, such as `username`, and the endings of the names of public verification records, such as `site verification`, for the rule stages that read them and for the allowlist; leave it out for the built-in English and Russian words, or pass merged words to add a language ([Rules](rules.md#adding-a-language)).
 
 ## Close the redactor
 

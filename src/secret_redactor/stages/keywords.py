@@ -41,7 +41,9 @@ class Keywords:
     password one character short of `min_length` is found with the mark after it, and an inert
     value of that length, as `${NAME},`, is a value with its mark. Words may stand between the
     naming word and a value of the first two forms, and such a
-    value shorter than `min_length` is no candidate. A value after a separator takes the
+    value shorter than `min_length` is no candidate. A quoted value right after a label word, such
+    as `username` or `login`, with one or more blanks between, is the label's and no candidate
+    either. A value after a separator takes the
     connection-string value end when the word glued to the separator, the assignment name, is a
     connection-string parameter; that word leaves out the dashes of a command-line option, so in
     `--password=` it is `password`, and an option is a connection-string parameter only as any
@@ -79,7 +81,7 @@ class Keywords:
     Attributes:
         name: The stage name, `keywords`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
-        naming_words: The naming words, pair words and connector words.
+        naming_words: The naming words, pair words, connector words and label words.
         max_gap: How far after a naming word a value may start.
         min_length: The shortest value reported.
         min_repeat_length: The shortest other occurrence of a credential value that ends the search

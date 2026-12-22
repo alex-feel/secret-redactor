@@ -48,3 +48,17 @@ LINE = 'строка'
 """'line', the word for 'line' in a stack frame the .NET runtime prints in Russian, as in 'C:\\src\\App.cs:строка 57'."""
 IT = '\N{CYRILLIC SMALL LETTER IE}\N{CYRILLIC SMALL LETTER GHE}\N{CYRILLIC SMALL LETTER O}'
 """'it', as in 'forward it to a colleague', written by letter names because each letter looks like a Latin one."""
+LOGIN_GENITIVE = 'логина'
+"""'login' in the genitive case, as in 'the password for the login'."""
+USER = 'пользователь'
+"""'user' in the nominative case."""
+USER_GENITIVE = 'пользователя'
+"""'user' in the genitive case, as in 'the user's password'."""
+MAIL = 'почта'
+"""'email' in the nominative case."""
+MAIL_GENITIVE = 'почты'
+"""'email' in the genitive case, as in 'the password from the email'."""
+ROLE = 'роль'
+GROUP = 'группа'
+FROM = 'от'
+"""'from', as in 'the password from the email'."""

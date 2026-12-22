@@ -1,12 +1,13 @@
 """The naming words: the words people write right before a secret, as data.
 
-A naming-word file is TOML with up to five tables. `[kinds]` maps each kind word to the exact forms
+A naming-word file is TOML with up to six tables. `[kinds]` maps each kind word to the exact forms
 that name it, `[pairs]` lists the words before a user name and its password, `[connectors]` lists
 the words that may stand between a naming word and an unquoted value, and `[identifiers]` maps each
-kind word to the words that make a setting name name a secret of that kind. `[pairs]` and
-`[connectors]` each hold one array, `words`. `[records]` maps each ending of the name of a public
-verification record, such as `site verification`, to the fewest characters of its value. The
-built-in English and Russian files ship in `data/naming_words/`.
+kind word to the words that make a setting name name a secret of that kind. `[labels]` lists the
+words that name the quoted value right after them as something other than a secret, such as
+`username`. `[pairs]`, `[connectors]` and `[labels]` each hold one array, `words`. `[records]` maps
+each ending of the name of a public verification record, such as `site verification`, to the
+fewest characters of its value. The built-in English and Russian files ship in `data/naming_words/`.
 """
 
 import os
@@ -26,7 +27,7 @@ __all__ = ['NamingWords']
 _KIND = re.compile(KIND_GRAMMAR, re.ASCII)
 _BUILTIN_FILES = ('en.toml', 'ru.toml')
 _KIND_TABLES = ('kinds', 'identifiers')
-_WORD_TABLES = ('pairs', 'connectors')
+_WORD_TABLES = ('pairs', 'connectors', 'labels')
 _RECORD_TABLE = 'records'
 
 
@@ -100,9 +101,9 @@ class NamingWords:
 
     Every form and word is stored lowercased, with each run of whitespace between its words collapsed
     to one space, so two sets that list `Access  Token` and `access token` hold the same form. In
-    running text, the rules match a form, a pair word or a connector without regard to case, and one
-    of several words, such as the form `access token` or the connector `set to`, only where its
-    words stand one space apart: `access  token`, with two spaces or a tab, does not match. A setting
+    running text, the rules match a form, a pair word, a connector or a label word without regard to
+    case, and one of several words, such as the form `access token` or the connector `set to`, only
+    where its words stand one space apart: `access  token`, with two spaces or a tab, does not match. A setting
     name is read by its components instead (`secret_name_kind`): a form of two words matches two
     adjacent components, and a form whose second word is `key` only at the end of the name, so the
     form `api key` makes `API_KEY`, `api-key` and `apiKey` name an API key and leaves `API_KEY_ID`,
@@ -119,9 +120,11 @@ class NamingWords:
             lowercased, with the kind it names.
         records: Each ending of the name of a public verification record, such as
             `site verification`, lowercased, with the fewest characters of its value.
+        labels: The words that name the quoted value right after them as something other than a
+            secret, such as `username`.
     """
 
-    __slots__ = ('connectors', 'identifiers', 'kinds', 'pairs', 'records')
+    __slots__ = ('connectors', 'identifiers', 'kinds', 'labels', 'pairs', 'records')
 
     def __init__(
         self,
@@ -131,6 +134,7 @@ class NamingWords:
         connectors: Iterable[str] = (),
         identifiers: Mapping[str, Iterable[str]] | None = None,
         records: Mapping[str, int] | None = None,
+        labels: Iterable[str] = (),
     ) -> None:
         """Build a set of naming words.
 
@@ -146,12 +150,14 @@ class NamingWords:
             identifiers: Each kind word with the identifier words of that kind.
             records: Each ending of the name of a public verification record with the fewest
                 characters of its value; none when omitted.
+            labels: The label words.
         """
         self.kinds = _kinds(kinds or {}, 'kinds', 'naming word')
         self.pairs = _words(pairs, 'pairs')
         self.connectors = _words(connectors, 'connectors')
         self.identifiers = _kinds(identifiers or {}, 'identifiers', 'identifier word')
         self.records = _records((records or {}).items())
+        self.labels = _words(labels, 'labels')
 
     @classmethod
     def builtin(cls) -> Self:
@@ -204,6 +210,7 @@ class NamingWords:
             connectors=cls._array(tables['connectors'].get('words', []), 'connectors'),
             identifiers={str(kind): cls._array(words, 'identifiers') for kind, words in tables['identifiers'].items()},
             records=_records(tables[_RECORD_TABLE].items()),
+            labels=cls._array(tables['labels'].get('words', []), 'labels'),
         )
 
     @staticmethod
@@ -219,8 +226,8 @@ class NamingWords:
             *others: The sets to add, such as one read with `from_toml` for another language.
 
         Returns:
-            A set holding every form, pair word, connector, identifier word and record ending of all
-            the sets; sets that give one form or one identifier word two kinds, or one record ending
+            A set holding every form, pair word, connector, identifier word, record ending and label
+            word of all the sets; sets that give one form or one identifier word two kinds, or one record ending
             two minimums, raise `ConfigurationError`.
         """
         everything = (self, *others)
@@ -230,23 +237,25 @@ class NamingWords:
             connectors=frozenset().union(*(words.connectors for words in everything)),
             identifiers=_by_kind(words.identifiers for words in everything),
             records=_records(pair for words in everything for pair in words.records.items()),
+            labels=frozenset().union(*(words.labels for words in everything)),
         )
 
     def __eq__(self, other: object) -> bool:
         """Compare two sets of naming words by their contents.
 
         Returns:
-            Whether both sets hold the same words with the same kinds and the same record endings
-            with the same minimums.
+            Whether both sets hold the same words with the same kinds, the same record endings with
+            the same minimums and the same label words.
         """
         if not isinstance(other, NamingWords):
             return NotImplemented
-        return (self.kinds, self.pairs, self.connectors, self.identifiers, self.records) == (
+        return (self.kinds, self.pairs, self.connectors, self.identifiers, self.records, self.labels) == (
             other.kinds,
             other.pairs,
             other.connectors,
             other.identifiers,
             other.records,
+            other.labels,
         )
 
     def __hash__(self) -> int:
@@ -262,6 +271,7 @@ class NamingWords:
                 self.connectors,
                 frozenset(self.identifiers.items()),
                 frozenset(self.records.items()),
+                self.labels,
             )
         )
 
@@ -269,10 +279,11 @@ class NamingWords:
         """Describe the set by its size.
 
         Returns:
-            The number of forms, pair words, connectors, identifier words and record endings.
+            The number of forms, pair words, connectors, identifier words, record endings and label
+            words.
         """
         return (
             f'NamingWords({len(self.kinds)} forms, {len(self.pairs)} pair words, '
             f'{len(self.connectors)} connectors, {len(self.identifiers)} identifier words, '
-            f'{len(self.records)} record endings)'
+            f'{len(self.records)} record endings, {len(self.labels)} label words)'
         )
