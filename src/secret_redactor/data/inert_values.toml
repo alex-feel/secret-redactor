@@ -11,16 +11,16 @@ patterns = [
   # runs of x or of asterisks, such as xxxxxxxx and ********
   'x+',
   '\*+',
-  # a name built on a placeholder word with a digit, such as your_api_key_123, example123,
-  # my-sample-token-01 or YOUR_TOKEN_2: only letters a to z, digits, _ . and -, and at least one digit; the
-  # word opens the value or follows _ . or -; your is followed by _ . or -, so yourself2024 stays a
-  # value, while example, sample, dummy, fake and placeholder end the value or meet a digit, _ . or
-  # -, so examples and fakeness stay values. A name without a digit, such as YOUR_PASSWORD, stays a
-  # value. The cost: a real password of that shape, such as a placeholder word and a year, is not
-  # reported, whatever stands before the word. The lookahead reads the value to its end once, so a
-  # long token that holds any other character is turned away before a word is tried, which keeps
-  # the test linear.
-  '(?=[a-z_.-]*[0-9][a-z0-9_.-]*\Z)(?:[a-z0-9_.-]*[_.-])?(?:your[_.-][a-z0-9_.-]*|(?:example|sample|dummy|fake|placeholder)(?:[0-9_.-][a-z0-9_.-]*)?)',
+  # a name built on a placeholder word, such as YOUR_PASSWORD, my-sample-token, your_api_key_123 or
+  # example123: only letters a to z, digits, _ . and -, with or without a digit; the word opens the
+  # value or follows _ . or -; your is followed by _ . or -, so yourself and yourself2024 stay
+  # values, while example, sample, dummy, fake and placeholder end the value or meet a digit, _ . or
+  # -, so examples and fakeness stay values. The cost: a real password of that shape, such as a
+  # placeholder word and a year, or such a word joined to another word by - as in fake-love, is not
+  # reported, whatever stands before the word, and neither is a host or file name of that shape,
+  # such as example.com. The lookahead reads the value to its end once, so a long token that holds
+  # any other character is turned away before a word is tried, which keeps the test linear.
+  '(?=[a-z0-9_.-]*\Z)(?:[a-z0-9_.-]*[_.-])?(?:your[_.-][a-z0-9_.-]*|(?:example|sample|dummy|fake|placeholder)(?:[0-9_.-][a-z0-9_.-]*)?)',
   # shell references, such as ${DB_PASSWORD} and $DB_PASSWORD, and the same with $$ in front, make's
   # escape for one $ that a recipe or a := assignment hands to the shell, such as $$DB_PASSWORD
   '\$\$?\{[^{}]*\}',

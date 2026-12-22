@@ -1,10 +1,10 @@
-"""Tests of the partly masked values, the placeholder names with a digit and make's `$$` before a path.
+"""Tests of the partly masked values, the placeholder names and make's `$$` before a path.
 
-A value masked in part, as `abcd****wxyz` or `ab12XXXXXXXXXXXX`, a name built on a placeholder word
-with a digit, as `your_api_key_123`, and a reference with make's `$$` in front and a path after it,
+A value masked in part, as `abcd****wxyz` or `ab12XXXXXXXXXXXX`, a name built on a placeholder word,
+as `YOUR_PASSWORD` or `your_api_key_123`, and a reference with make's `$$` in front and a path after it,
 as `$$HOME/.ssh/id_ed25519`, are inert values, so no rule stage reports them in any position it
-reads, `TokenShapes` included after a declared prefix, while a placeholder word without a digit
-stays a value in a credential position.
+reads, `TokenShapes` included after a declared prefix, while four runs of `x` stay a value in a
+credential position.
 """
 
 import random
@@ -20,6 +20,7 @@ from secret_redactor.stages import Keywords
 from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import builtin_token_shapes
+from tests.stages.webhook_urls import discord_url
 
 FORMS = (
     'abcd****wxyz',
@@ -119,18 +120,55 @@ def test_entropy_still_reports_a_random_value_with_asterisks_glued_after_it() ->
     assert detected(Entropy(), f'see {value}*** now') == [f'{value}***']
 
 
-@pytest.mark.parametrize('value', ['YOUR_PASSWORD', 'my-sample-token', 'xxxx-xxxx-xxxx-xxxx'])
 @pytest.mark.parametrize('template', [URL, CONNECTION])
-def test_url_credentials_still_reports_a_placeholder_word_without_a_digit_and_four_runs_of_x(
-    template: str, value: str
-) -> None:
+def test_url_credentials_still_reports_four_runs_of_x(template: str) -> None:
+    value = 'xxxx-xxxx-xxxx-xxxx'
+
     assert detected(UrlCredentials(), template.format(v=value)) == [value]
 
 
-@pytest.mark.parametrize('value', ['YOUR_PASSWORD', 'my-sample-token', 'xxxx-xxxx-xxxx-xxxx'])
 @pytest.mark.parametrize('template', [BEARER, BASIC])
-def test_auth_headers_still_reports_a_placeholder_word_without_a_digit_and_four_runs_of_x(template: str, value: str) -> None:
+def test_auth_headers_still_reports_four_runs_of_x(template: str) -> None:
+    value = 'xxxx-xxxx-xxxx-xxxx'
+
     assert detected(AuthHeaders(), template.format(v=value)) == [value]
+
+
+@pytest.mark.parametrize('value', ['YOUR_PASSWORD', 'my-sample-token'])
+@pytest.mark.parametrize(
+    'template',
+    [URL, CONNECTION, CURL, GLUED, QUERY, 'https://example.com/cb#access_token={v}'],
+)
+def test_url_credentials_leaves_a_placeholder_name_without_a_digit(template: str, value: str) -> None:
+    assert detected(UrlCredentials(), template.format(v=value)) == []
+
+
+@pytest.mark.parametrize('value', ['YOUR_PASSWORD', 'my-sample-token'])
+@pytest.mark.parametrize('template', [BEARER, BASIC, 'X-Api-Key: {v}'])
+def test_auth_headers_leaves_a_placeholder_name_without_a_digit(template: str, value: str) -> None:
+    assert detected(AuthHeaders(), template.format(v=value)) == []
+
+
+def test_a_placeholder_name_without_a_digit_under_a_name_is_no_value() -> None:
+    assert detected(KeyValues(), 'SECRET_FILE=.env.example') == []
+    assert detected(Keywords(), 'password: example.') == []
+
+
+def test_token_shapes_leaves_a_prefix_followed_by_a_placeholder_name_without_a_digit() -> None:
+    prefix = SHAPES['github-fine-grained-pat'].prefixes[0]
+    placeholder = prefix + 'your_token_' + 'abc' * 23 + 'ab'
+    own = prefix + 'my_own_token_' + 'abc' * 23
+
+    assert detected(TokenShapes(), f'see {placeholder} now') == []
+    assert detected(TokenShapes(), f'see {own} now') == [own]
+
+
+def test_token_shapes_leaves_a_webhook_url_whose_body_is_a_placeholder_name_without_a_digit() -> None:
+    placeholder = discord_url('your-webhook-token-' + 'abc' * 16 + 'a')
+    own = discord_url('my_own_webhook_token_' + 'abc' * 15 + 'ab')
+
+    assert detected(TokenShapes(), f'post to {placeholder} please') == []
+    assert detected(TokenShapes(), f'post to {own} please') == [own]
 
 
 @pytest.mark.parametrize(

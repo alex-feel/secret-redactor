@@ -77,8 +77,9 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
     `$${NAME}` and `$$(...)`, a reference `$(NAME)`, `${NAME}` or `$NAME` followed by a path under
     it, also with make's `$$` in front, as in `$(CONFIG_DIR)/keys/app.pem`, a Windows reference
     `%NAME%`, one word in square brackets, letters of any alphabet joined by single `-`, `_` or
-    `.`, such as `[REDACTED]` or `[MASKED]`, a name built on a placeholder word with a digit, of letters
-    `a` to `z`, digits, `_`, `.` and `-` alone, as `your_api_key_123` or `example123`, where the word
+    `.`, such as `[REDACTED]` or `[MASKED]`, a name built on a placeholder word, of letters `a` to
+    `z`, digits, `_`, `.` and `-` alone, with or without a digit, as `YOUR_PASSWORD`,
+    `your_api_key_123` or `example123`, where the word
     opens the value or follows `_`, `-` or `.`, `your` is followed by `_`, `-` or `.`, and `example`,
     `sample`, `dummy`, `fake` and `placeholder` end the value or meet a digit, `_`, `-` or `.`, and
     the words `changeme`, `example`, `null`, `none`, `true` and `false`, all without regard to case. A name in angle
