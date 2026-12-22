@@ -20,6 +20,7 @@ from bisect import bisect_left
 from bisect import bisect_right
 from collections.abc import Iterator
 from collections.abc import Mapping
+from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field
 from dataclasses import replace
@@ -28,9 +29,12 @@ from types import MappingProxyType
 
 from secret_redactor._intervals import Interval
 from secret_redactor._types import Kind
+from secret_redactor.stages._connection import HIGHEST_PORT
 from secret_redactor.stages._connection import PASSWORD_PARAMETER
 from secret_redactor.stages._connection import closing_semicolon_end
+from secret_redactor.stages._connection import starts_documented_parameter
 from secret_redactor.stages._marks import span_tail_start
+from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._paths import password_name_before_path
 from secret_redactor.stages._text import OPTION_DASHES
 from secret_redactor.stages._text import TextView
@@ -570,3 +574,60 @@ def _plain_components(view: TextView, curl_passwords: list[int], start: int, end
             return
         parts.append((value_start, boundary))
         start = boundary + 1
+
+
+_PORT_VALUE = re.compile(r'[0-9]{1,5}', re.ASCII)
+_PORT_NAME = 'port'
+_LINE_BREAK = re.compile('\n')
+
+
+def port_parameters(text: str, found: Sequence[Assignment]) -> list[Interval]:
+    """Return the values of the `port` parameters of key-value connection strings.
+
+    A port parameter is an assignment named `port`, compared after `str.lower`, so `PORT` and
+    `Port` count while `PGPORT` and `db_port` do not, whose value, without the punctuation a
+    sentence puts after it (`strip_trailing_marks`), is one to five ASCII digits whose number is at
+    most 65535, leading zeros included, as in libpq's `host=db.example.com port=5432 dbname=app` and
+    Npgsql's `Host=...;Port=5432;Database=...`. Another assignment must stand on the same line, from
+    the character after the last `\\n` before the port's name to the first `\\n` after its value, its
+    name not `port` in any case, and a parameter name that a client library documents, followed
+    directly by `=`, must start at its name's first character (`starts_documented_parameter`), as
+    `host=`, `Server=` or `--dbname=` do. So a lone `port=5432` in prose, a list of ports such as
+    `5432,5433`, a port in a JSON field and a port whose only other parameter on its line has a
+    placeholder for its value, which is no assignment, are no port parameters here.
+
+    The assignments of a line are found by bisection over the starts of the names, and whether a
+    line holds such a parameter is decided once per line, so a line of many ports is walked once.
+
+    Args:
+        text: The text.
+        found: The assignments of the text as `assignments` returns them, sorted by the start of the name.
+
+    Returns:
+        The port values, without the sentence mark, sorted by start.
+    """
+    starts = [assignment.name[0] for assignment in found]
+    breaks: list[int] | None = None
+    documented: dict[Interval, bool] = {}
+    ports: list[Interval] = []
+    for assignment in found:
+        name_start, name_end = assignment.name
+        if text[name_start:name_end].lower() != _PORT_NAME:
+            continue
+        start, end = assignment.value
+        end = strip_trailing_marks(text, start, end)
+        if _PORT_VALUE.fullmatch(text, start, end) is None or int(text[start:end]) > HIGHEST_PORT:
+            continue
+        if breaks is None:
+            breaks = [match.start() for match in _LINE_BREAK.finditer(text)]
+        before = bisect_left(breaks, name_start)
+        after = bisect_left(breaks, end)
+        line = (breaks[before - 1] + 1 if before else 0, breaks[after] if after < len(breaks) else len(text))
+        if line not in documented:
+            documented[line] = any(
+                text[other.name[0] : other.name[1]].lower() != _PORT_NAME and starts_documented_parameter(text, other.name[0])
+                for other in found[bisect_left(starts, line[0]) : bisect_left(starts, line[1])]
+            )
+        if documented[line]:
+            ports.append((start, end))
+    return ports

@@ -22,11 +22,13 @@ from importlib.resources import files
 from secret_redactor.stages._marks import sentence_tail_start
 
 __all__ = [
+    'HIGHEST_PORT',
     'PARAMETER_BOUNDARY',
     'PASSWORD_PARAMETER',
     'QUERY_PARAMETER',
     'closing_semicolon_end',
     'could_start_parameter_name',
+    'endpoint_lists',
     'equals_behind_replaced_text',
     'last_host_at',
     'parameter_boundaries',
@@ -120,6 +122,15 @@ costs: a host without a port and without a dot, as in `Redis=redis,password=...`
 `timeout=1.5,password=...`, opens one.
 """
 
+HIGHEST_PORT = 65535
+"""The highest TCP port number."""
+_ENDPOINT = r'(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:.]+\]):[0-9]{1,5}'
+_FIRST_ENDPOINT = re.compile(f'(?<![^\\s`"\'=]){_ENDPOINT}', re.ASCII)
+"""A `host:port` endpoint at the start of a token or after `=`."""
+_NEXT_ENDPOINT = re.compile(f',{_ENDPOINT}', re.ASCII)
+_REDIS_OPTION = re.compile(f',{_REDIS_NAME}', re.ASCII)
+"""A `,` and a StackExchange.Redis option name with its `=`."""
+
 _COMMA_PARAMETER = re.compile(f',(?={_NAME})', re.ASCII)
 _HOST_AND_PORT = re.compile(r'(?:[\w.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?')
 """A host name or a bracketed IPv6 address with an optional numeric port.
@@ -162,6 +173,42 @@ def parameter_boundaries(text: str) -> list[int]:
         found += [match.start() for match in _COMMA_PARAMETER.finditer(text, hosts.end(), end)]
         position = max(end, hosts.end() + 1)
     return sorted(found)
+
+
+def endpoint_lists(text: str) -> list[tuple[int, int]]:
+    """Find the endpoint lists that open the Redis client form.
+
+    An endpoint list is one or more `host:port` endpoints joined by single `,` with no blank, as in
+    `redis0:6380,redis1:6380,allowAdmin=true` and `cache.example.net:6380,password=...`, the form
+    StackExchange.Redis documents. A host is an ASCII letter or digit, optionally followed by ASCII
+    letters, digits, `.` and `-` and ending in a letter or digit, or a bracketed IPv6 address; a
+    port is one to five ASCII digits whose number is at most 65535, and a run with any larger port
+    is no list. The first endpoint starts the text or stands right after ASCII whitespace, a
+    backtick, a quote or `=`, where the host list of the Redis form starts (`_HOST_LIST`), and a
+    `,` and an option StackExchange.Redis documents, with its `=`, follow the last one. A
+    `login:digits` pair in prose, or before a `,` and a name no Redis option has, as in
+    `deploy.bot:48213,role=admin`, is no endpoint list. The function reads plain text and knows no
+    URL, so a list it returns may stand inside one.
+
+    Args:
+        text: The text.
+
+    Returns:
+        The lists, from the first host through the last port without the `,` after it, sorted by start.
+    """
+    found: list[tuple[int, int]] = []
+    position = 0
+    while (first := _FIRST_ENDPOINT.search(text, position)) is not None:
+        endpoints = [first]
+        while (more := _NEXT_ENDPOINT.match(text, endpoints[-1].end())) is not None:
+            endpoints.append(more)
+        end = endpoints[-1].end()
+        if _REDIS_OPTION.match(text, end) is not None and all(
+            int(endpoint.group().rpartition(':')[2]) <= HIGHEST_PORT for endpoint in endpoints
+        ):
+            found.append((first.start(), end))
+        position = end
+    return found
 
 
 def closing_semicolon_end(text: str, start: int, end: int) -> int:

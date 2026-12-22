@@ -29,7 +29,9 @@ whitespace or an end of the text stands on at least one side of it and no exclus
 every private key block and outside the parts of a URL the stage never marks. A dummy value of one
 letter or digit repeated sixteen times or more, alone or after up to three short labels, or a uuid
 of one repeated hexadecimal digit, is marked `filler` under any name, because no rule reports it,
-outside the credential positions and every private key block.
+outside the credential positions and every private key block. The port of a key-value connection
+string beside a documented parameter, the host list that opens a Redis connection string and the
+`jdbc:` prefix of a JDBC URL are marked too, because no rule reports them.
 """
 
 import re
@@ -48,6 +50,7 @@ from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.stages._candidates import link_targets
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._connection import endpoint_lists
 from secret_redactor.stages._counts import counts as read_counts
 from secret_redactor.stages._fillers import filler_values
 from secret_redactor.stages._harmless import BOT_COMMAND
@@ -69,11 +72,13 @@ from secret_redactor.stages._positions import Assignment
 from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
+from secret_redactor.stages._positions import port_parameters
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import is_word
 from secret_redactor.stages._text import split_markdown
 from secret_redactor.stages._urls import Url
+from secret_redactor.stages._urls import jdbc_prefixes
 from secret_redactor.stages._urls import placeholders_between_colon_and_at
 from secret_redactor.stages._urls import starts_url
 from secret_redactor.stages._urls import write_as_passwords
@@ -100,6 +105,8 @@ PROVIDER_PREFIX = 'provider prefix'
 RECORD = 'verification record'
 COUNT_KIND = 'count'
 FILLER_KIND = 'filler'
+PORT_KIND = 'port'
+ENDPOINTS_KIND = 'endpoints'
 PLACEHOLDER = 'placeholder'
 
 _WHOLE_VALUES = (
@@ -174,7 +181,8 @@ class Allowlist:
       connection parameters such as `;user=app` and the values of credential-named parameters are
       never marked; a URL whose userinfo password is a placeholder, as a first pass leaves it, is
       read as the raw URL is, so its host, port, path and parameters behind the placeholder are
-      marked the same way;
+      marked the same way; and the `jdbc:` prefix, with at most one subprotocol word, right before
+      a URL's scheme (`_urls.jdbc_prefixes`);
     - `hex id`: a token of 32, 40 or 64 hexadecimal digits, such as a commit id, set apart only by
       an opening bracket before it and by one closer and one sentence mark after it, in either
       order, whether or not the closer has its opener in the token, as in `(id).`, `(see id).` and
@@ -260,6 +268,20 @@ class Allowlist:
       assignment stands inside the value of another assignment; a run of 32, 40 or 64 hex digits
       or a uuid with the extent of a `hex id` or `uuid` region keeps that kind alone, and so does
       the value of a verification record;
+    - `port`: the value of an assignment named `port` in any case, one to five digits and at most
+      65535, tested without the punctuation a sentence puts after it, when another assignment on
+      the same line has a name that a client library documents for connection strings, written
+      with its `=` right after it, as `host=` or `Database=` (`_positions.port_parameters`); a port
+      alone, in an environment variable such as `PGPORT=`, in a JSON or YAML field, on a line of its
+      own, as a `;port=` parameter inside a URL or as a list of ports stays unmarked, and a name
+      whose value is a placeholder counts as no parameter, so where the only other parameter of
+      the line is a password, as in `port=5432 password=...`, the port is marked on a first pass
+      and unmarked once the password is replaced;
+    - `endpoints`: the host list that opens a Redis connection string, one or more `host:port`
+      endpoints joined by `,`, each port of one to five digits and at most 65535, at the start of a
+      token or after `=`, when a `,` and an option that StackExchange.Redis documents follow it
+      with its `=` (`_connection.endpoint_lists`); a host without a port, a list with a blank after
+      a comma, a list inside a URL and a list before any other name stay unmarked;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
       the end of the text, as in `ghp_...` and `(ghp_...)`;
@@ -298,7 +320,9 @@ class Allowlist:
     placeholder keeps `KeyValues` from reading the assignment, as in
     `DB_PASSWORD: 52/714[redacted secret 1]`. A filler value is freed from the value side of its own
     assignment under any name, a name that names a secret included, and stays unmarked where that
-    assignment stands inside the value of another one. Any other bare hex id or uuid that is no
+    assignment stands inside the value of another one. A port value and an endpoint list are freed
+    in the value of every assignment that holds them, unless that assignment's name names a secret.
+    Any other bare hex id or uuid that is no
     filler stays unmarked, because a secret has that shape too, and so does one that is only assigned,
     once or more. A command substitution assigned whole, as in
     `TOKEN=$(curl -s https://auth.example.com/token)`, is no value of its own under any name: what
@@ -459,10 +483,20 @@ class Allowlist:
         assignment whose value holds them, unless that assignment's name names a secret
         (`_assigned_value`). The counts in `counts` are freed in every assignment whose value holds
         them, under a name that names a secret less every character `KeyValues` reports in the text.
+        The port values and endpoint lists of the text (`_connection_parts`) are freed as the shown
+        hex ids are. The `jdbc:` prefixes before the URLs of the text are left to the URL reading
+        with the URLs, so an assigned value that opens with a JDBC URL leaves its prefix as it
+        leaves its URL.
         """
-        urls = union([*((url.start, url.end) for url in view.urls), *_list_separators(view)])
+        urls = union(
+            [
+                *((url.start, url.end) for url in view.urls),
+                *_list_separators(view),
+                *jdbc_prefixes(view.text, view.urls),
+            ]
+        )
         links = link_targets(view)
-        freed = union([*shown, *records])
+        freed = union([*shown, *records, *(part for part, _ in _connection_parts(view))])
         plain_counts: list[Interval] = []
         secret_counts: list[Interval] = []
         closed = None
@@ -599,6 +633,8 @@ class Allowlist:
         yield from ((value, RECORD) for value in records)
         yield from ((marker, COMMENT_MARKER_KIND) for marker, _ in self._comment_markers(view.text))
         yield from ((count, COUNT_KIND) for count in counts)
+        yield from _connection_parts(view)
+        yield from ((prefix, URL_PART) for prefix in jdbc_prefixes(view.text, view.urls))
         yield from ((value, HEX) for value in sorted(shown))
         yield from ((name, HEADER_NAME_KIND) for name in _header_names(view.text))
         yield from ((run, BOX_DRAWING_KIND) for run in self._box_drawing_runs(view))
@@ -662,6 +698,21 @@ class Allowlist:
 
     def _names_credential(self, name: str) -> bool:
         return credential_parameter_kind(name) is not None or self._key_values.name_kind(name) is not None
+
+
+def _connection_parts(view: TextView) -> list[tuple[Interval, str]]:
+    """Return the port values and Redis endpoint lists of a text, each with its kind.
+
+    A port value (`port_parameters`) is marked as `port`, and an endpoint list (`endpoint_lists`)
+    whose first character lies in no URL as `endpoints`. Both are freed in the value of every
+    assignment that holds them unless that assignment's name names a secret. An endpoint list
+    inside a URL is left to the URL reading, which marks it as a `url part` or leaves it unmarked
+    as the value of a connection parameter.
+    """
+    return [
+        *((port, PORT_KIND) for port in port_parameters(view.text, assignments(view))),
+        *(((start, end), ENDPOINTS_KIND) for start, end in endpoint_lists(view.text) if view.url_containing(start) is None),
+    ]
 
 
 def _enclosed(text: str, start: int, end: int) -> bool:
