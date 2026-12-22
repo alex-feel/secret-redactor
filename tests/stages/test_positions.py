@@ -20,6 +20,7 @@ from secret_redactor.stages._positions import Assignment
 from secret_redactor.stages._positions import CredentialPosition
 from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import assignments
+from secret_redactor.stages._positions import attribute_names
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._positions import port_parameters
@@ -659,6 +660,11 @@ MEGABYTE = 1 << 20
         's://a:b/@h?x=1;s://h&a=b,',
         'n=s://a/,s://b/;k=v;',
         ';a:/',
+        'key="a" value="b" ',
+        'key="a" ',
+        'key="a"\n',
+        'key="',
+        'key="key="',
         PLACEHOLDER,
     ],
 )
@@ -671,6 +677,7 @@ def test_every_recognizer_finishes_on_a_megabyte_of_repetition(unit: str) -> Non
     shaped = sum(view.is_value_shaped(*item.value, min_length=1) for item in found_assignments)
 
     assert all(item.value[1] <= len(text) for item in found_assignments)
+    assert all(end <= len(text) for _, end in attribute_names(view))
     assert shaped <= len(found_assignments)
     assert all(end <= len(text) for _, end in token_components(view))
 

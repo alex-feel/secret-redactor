@@ -33,7 +33,10 @@ letter or digit repeated sixteen times or more, alone or after up to three short
 of one repeated hexadecimal digit, is marked `filler` under any name, because no rule reports it,
 outside the credential positions and every private key block. The port of a key-value connection
 string beside a documented parameter, the host list that opens a Redis connection string and the
-`jdbc:` prefix of a JDBC URL are marked too, because no rule reports them.
+`jdbc:` prefix of a JDBC URL are marked too, because no rule reports them. The name of the
+`key="NAME" value="VALUE"` attribute pair of an XML element is marked `setting name` when it names a
+secret, whatever its value, because no rule reports a name made of words, and it stays unmarked
+wherever an exclusion cuts it, as a name the keyword rule reads after `key=` does.
 """
 
 import re
@@ -72,6 +75,7 @@ from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._positions import Assignment
 from secret_redactor.stages._positions import assignments
+from secret_redactor.stages._positions import attribute_names
 from secret_redactor.stages._positions import call_arguments
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
@@ -110,6 +114,7 @@ COUNT_KIND = 'count'
 FILLER_KIND = 'filler'
 PORT_KIND = 'port'
 ENDPOINTS_KIND = 'endpoints'
+SETTING_NAME_KIND = 'setting name'
 PLACEHOLDER = 'placeholder'
 
 _WHOLE_VALUES = (
@@ -286,6 +291,15 @@ class Allowlist:
       token or after `=`, when a `,` and an option that StackExchange.Redis documents follow it
       with its `=` (`_connection.endpoint_lists`); a host without a port, a list with a blank after
       a comma, a list inside a URL and a list before any other name stay unmarked;
+    - `setting name`: the name of the `key="NAME" value="..."` attribute pair of an XML element, as
+      `KeyValues` reads it, when the name names a secret for `KeyValues`, such as
+      `ClearTextPassword`, whatever its value: empty, a placeholder, a word or the secret itself;
+      a model sometimes flags such a name, and no rule reports a name made of words; it is freed
+      from the value side of the assignment `key`, whose value it is, and every other exclusion
+      still cuts it, so a name a rule reports, such as `Password1`, which the keyword rule reads
+      after `key=`, stays unmarked, in a token that a placeholder borders too; a name that names no
+      secret, and a name in any other form, as in `NAME=...`, the reversed order or `name="..."`,
+      are not marked;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
       the end of the text, as in `ghp_...` and `(ghp_...)`;
@@ -329,7 +343,9 @@ class Allowlist:
     assignment under any name, a name that names a secret included, and stays unmarked where that
     assignment stands inside the value of another one. A port value and an endpoint list are freed
     in the value of every assignment that holds them, unless that assignment's name names a secret.
-    Any other bare hex id or uuid that is no
+    A setting name is freed from the value side of the assignment `key` it is the value of, as a
+    shown hex id is freed, and every other exclusion still cuts it. Any other bare hex id or uuid
+    that is no
     filler stays unmarked, because a secret has that shape too, and so does one that is only assigned,
     once or more. A command substitution assigned whole, as in
     `TOKEN=$(curl -s https://auth.example.com/token)`, is no value of its own under any name: what
@@ -402,7 +418,8 @@ class Allowlist:
         same way. The ids that reading marks show no other id, and a record mark shows none, so no
         third reading is needed. The counts of the text (`_counts.counts`) are read once too, and
         marked as `count` and freed in every assignment whose value holds them in both readings, and
-        so are the filler values of the text (`_fillers.filler_values`), marked as `filler`.
+        so are the filler values of the text (`_fillers.filler_values`), marked as `filler`, and the
+        setting names of the text (`_setting_names`), marked as `setting name` in both readings.
 
         Args:
             text: The text to search.
@@ -415,13 +432,14 @@ class Allowlist:
         records = sorted(record.value for record in verification_records(view, self.naming_words))
         counts = read_counts(view, self._private_keys)
         fillers = filler_values(view, self._private_keys)
-        spans = self._spans(view, separators, frozenset(), records, counts, fillers)
+        names = self._setting_names(view)
+        spans = self._spans(view, separators, frozenset(), records, counts, fillers, names)
         candidates = self._assigned_hex_ids(view, records)
         if candidates:
             marker_ids = [value for _, value in self._comment_markers(text)]
             shown = _shown_hex_ids(text, candidates, spans, marker_ids)
             if shown:
-                spans = self._spans(view, separators, shown, records, counts, fillers)
+                spans = self._spans(view, separators, shown, records, counts, fillers, names)
         return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
 
     def _spans(
@@ -432,13 +450,16 @@ class Allowlist:
         records: Sequence[Interval],
         counts: Sequence[Interval],
         fillers: Sequence[Interval],
+        names: Sequence[Interval] = (),
     ) -> list[Span]:
         """Return the marked regions of a text, with the assigned hex ids in `shown` marked as `hex id` too.
 
         The record values in `records` (sorted) are marked as `verification record` and freed as the
         shown hex ids are. The counts in `counts` (`_counts.counts`) are marked as `count` and freed
         in every assigned value that holds them (`_assigned_value`). The filler values in `fillers`
-        (`_fillers.filler_values`) are marked as `filler`.
+        (`_fillers.filler_values`) are marked as `filler`. The setting names in `names`
+        (`_setting_names`) are marked as `setting name`, freed as the shown hex ids are and cut by
+        every other exclusion.
         """
         excluded = self._excluded(view, shown, records, counts)
         spans = [
@@ -446,6 +467,9 @@ class Allowlist:
             for region, kind in self._regions(view, separators, shown, records, counts, fillers)
             for start, end in subtract(region, excluded)
         ]
+        if names:
+            kept = self._excluded(view, shown | frozenset(names), records, counts)
+            spans += (Span(start, end, SETTING_NAME_KIND) for name in names for start, end in subtract(name, kept))
         spans += (Span(start, end, URL_PART) for start, end in self._behind_password_placeholders(view))
         return spans
 
@@ -488,8 +512,9 @@ class Allowlist:
 
         The assigned hex ids in `shown` and the record values in `records` are freed in every
         assignment whose value holds them, unless that assignment's name names a secret
-        (`_assigned_value`). The counts in `counts` are freed in every assignment whose value holds
-        them, under a name that names a secret less every character `KeyValues` reports in the text.
+        (`_assigned_value`), and so are the setting names a reading hands it in `shown`. The counts
+        in `counts` are freed in every assignment whose value holds them, under a name that names a
+        secret less every character `KeyValues` reports in the text.
         The port values and endpoint lists of the text (`_connection_parts`) are freed as the shown
         hex ids are. The `jdbc:` prefixes before the URLs of the text are left to the URL reading
         with the URLs, so an assigned value that opens with a JDBC URL leaves its prefix as it
@@ -714,6 +739,15 @@ class Allowlist:
             match = _COMMENT_MARKER.fullmatch(text, start, end)
             if match is not None and self._key_values.name_kind(match['label']) is None:
                 yield (match.start('label'), match.end('value')), match.span('value')
+
+    def _setting_names(self, view: TextView) -> list[Interval]:
+        """Return the names of the XML `key`/`value` attribute pairs whose name names a secret for `KeyValues`.
+
+        The value plays no part: a name is kept beside an empty value and beside a placeholder, as a
+        first pass leaves it, as well as beside any other value (`attribute_names`).
+        """
+        text = view.text
+        return [name for name in attribute_names(view) if self._key_values.name_kind(text[name[0] : name[1]]) is not None]
 
     def _names_credential(self, name: str) -> bool:
         return credential_parameter_kind(name) is not None or self._key_values.name_kind(name) is not None

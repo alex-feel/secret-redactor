@@ -703,3 +703,46 @@ def test_no_rule_reports_a_port_an_endpoint_list_or_a_jdbc_prefix_the_allowlist_
                 kinds.add('jdbc')
 
     assert kinds == {'port', 'endpoints', 'jdbc'}
+
+
+SECRET_SETTING_NAMES = ('ClearText' + 'Password', 'Api' + 'Key', 'TokenLifetime', 'http_proxy.password', 'DbSecret')
+PLAIN_SETTING_NAMES = ('Username', 'ApplicationName', 'BuildId', 'ApiKeyHeaderName')
+
+
+def setting_pair(rng: random.Random) -> str:
+    """Make an XML `key`/`value` attribute pair whose name may name a secret, with a value of a drawn kind.
+
+    Returns:
+        The pair as an `add` element.
+    """
+    name = rng.choice(SECRET_SETTING_NAMES + PLAIN_SETTING_NAMES)
+    if rng.random() < 0.3:
+        name = rng.choice(['token_', 'secret_', 'Password']) + synth.random_string(rng, synth.ALNUM, rng.randint(4, 12))
+    value = rng.choice(
+        [
+            '',
+            '[redacted password 1]',
+            rng.choice(WORDS),
+            '${' + rng.choice(['FEED', 'Feed']) + '_PASSWORD}',
+            synth.random_string(rng, VALUE_ALPHABET, rng.randint(6, 40)),
+            filler_run(rng, rng.randint(16, 24)),
+        ]
+    )
+    quote = rng.choice(['"', "'"])
+    gap = rng.choice([' ', '\n    '])
+    return f'<add key={quote}{name}{quote}{gap}value={quote}{value}{quote} />'
+
+
+def assert_no_rule_reports_what_the_allowlist_marks_in_a_setting_pair(seed: int) -> None:
+    rng = random.Random(seed)
+    text = '\n'.join(setting_pair(rng) for _ in range(rng.randint(1, 3)))
+    reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
+    marked = {offset for span in ALLOWLIST.detect(text) for offset in range(span.start, span.end)}
+
+    assert marked.isdisjoint(reported), text
+
+
+@settings(max_examples=300, deadline=None)
+@given(seed=st.integers(0, 2**32))
+def test_no_rule_reports_what_the_allowlist_marks_in_an_xml_setting_pair(seed: int) -> None:
+    assert_no_rule_reports_what_the_allowlist_marks_in_a_setting_pair(seed)
