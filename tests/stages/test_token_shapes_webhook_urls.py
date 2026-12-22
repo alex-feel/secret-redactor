@@ -20,8 +20,10 @@ from tests.stages.webhook_urls import slack_url
 from tests.stages.webhook_urls import snowflake
 
 STAGE = TokenShapes()
-SLACK_TODAY = re.compile(r'(?:https?://)?hooks.slack.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{43,56}', re.ASCII)
-"""The Slack webhook URL pattern before it named a `body` group, whose spans the shape keeps."""
+SLACK_WITHOUT_BODY = re.compile(
+    r'(?:https?://)?hooks.slack.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{43,56}', re.ASCII
+)
+"""The Slack webhook URL pattern without the `body` lookaheads, whose spans the shape must keep."""
 SLACK = next(shape for shape in builtin_token_shapes() if shape.id == 'slack-webhook-url')
 TOKEN = discord_token(1)
 URL = discord_url(TOKEN)
@@ -183,7 +185,7 @@ SLACK_LEFT = [
 def test_a_slack_webhook_url_whose_last_part_stands_in_is_not_reported(url: str) -> None:
     text = f'post to {url} please'
 
-    assert SLACK_TODAY.search(text) is not None
+    assert SLACK_WITHOUT_BODY.search(text) is not None
     assert STAGE.matches(text) == []
     assert spans(text) == []
 
@@ -208,12 +210,12 @@ SLACK_REPORTED = [
 
 
 @pytest.mark.parametrize('url', SLACK_REPORTED)
-def test_a_slack_webhook_url_is_reported_over_the_span_its_pattern_gave_before(url: str) -> None:
+def test_a_slack_webhook_url_is_reported_over_the_span_of_the_pattern_without_body(url: str) -> None:
     text = f'post to {url} please'
-    today = [(match.start(), match.end()) for match in SLACK_TODAY.finditer(text)]
+    expected_spans = [(match.start(), match.end()) for match in SLACK_WITHOUT_BODY.finditer(text)]
 
-    assert today
-    assert made_up_spans(TokenShapes([SLACK]), text) == today
+    assert expected_spans
+    assert made_up_spans(TokenShapes([SLACK]), text) == expected_spans
 
 
 def test_the_sample_followed_by_more_path_is_reported_up_to_the_56th_character_of_its_run() -> None:
@@ -230,7 +232,8 @@ def test_the_body_group_changes_no_span_of_the_slack_pattern() -> None:
     for _ in range(2000):
         tail = synth.random_string(rng, alphabet + '/' * 8 + 'x' * 20, rng.randint(30, 70))
         text = f'post to https://hooks.slack.com/{rng.choice(("services", "workflows", "triggers"))}/{tail} please'
-        assert [match.span() for match in pattern.finditer(text)] == [match.span() for match in SLACK_TODAY.finditer(text)]
+        expected_spans = [match.span() for match in SLACK_WITHOUT_BODY.finditer(text)]
+        assert [match.span() for match in pattern.finditer(text)] == expected_spans
 
 
 def test_the_slack_shape_keeps_its_reading_and_names_one_group_body() -> None:
