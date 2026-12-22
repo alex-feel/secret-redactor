@@ -118,12 +118,24 @@ def test_key_values_reports_no_stand_in_form(template: str, form: str) -> None:
     assert detected(KeyValues(), template.format(v=form)) == []
 
 
-@pytest.mark.parametrize('form', FORMS)
-@pytest.mark.parametrize('template', [SETTING, CONNECTION, GLUED, PROSE])
+@pytest.mark.parametrize(
+    ('template', 'form'),
+    [
+        (template, form)
+        for template in (SETTING, CONNECTION, GLUED, PROSE)
+        for form in FORMS
+        if (template, form) != (PROSE, '$${DB_PASSWORD:-changeme}')
+    ],
+)
 def test_keywords_reports_no_stand_in_form(template: str, form: str) -> None:
-    expected = ['-changeme}'] if (template, form) == (PROSE, '$${DB_PASSWORD:-changeme}') else []
+    assert detected(Keywords(), template.format(v=form)) == []
 
-    assert detected(Keywords(), template.format(v=form)) == expected
+
+@pytest.mark.parametrize('dollar', ['$', '$$'])
+def test_keywords_reads_a_naming_word_inside_a_reference_with_a_default_in_prose(dollar: str) -> None:
+    text = PROSE.format(v=dollar + '{DB_PASSWORD:-changeme}')
+
+    assert detected(Keywords(), text) == ['-changeme}']
 
 
 @pytest.mark.parametrize('form', FORMS)
