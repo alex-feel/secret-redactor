@@ -130,6 +130,20 @@ def test_a_naming_word_inside_another_occurrence_of_a_credential_value_names_not
     assert found(text) == expected
 
 
+SEC_TOKEN = 'sec-' + TOKEN + '-77'
+AFTER_THE_COPY = 'Zx9Qw' + '3Lm7'
+
+
+def test_a_naming_word_inside_an_occurrence_after_a_one_letter_option_names_nothing_after_it() -> None:
+    text = f'password={SEC_TOKEN}\nmysql -p{SEC_TOKEN} next: {AFTER_THE_COPY}'
+    assert found(text) == [SEC_TOKEN]
+
+
+def test_a_naming_word_inside_an_occurrence_after_a_blank_names_nothing_after_it() -> None:
+    text = f'password={SEC_TOKEN}\nmysql {SEC_TOKEN} next: {AFTER_THE_COPY}'
+    assert found(text) == [SEC_TOKEN]
+
+
 def test_an_occurrence_that_starts_with_its_naming_word_names_nothing_after_it() -> None:
     value = f'{TOKEN}-ab12'
     assert found(f'Authorization: Bearer {value}\nthen {value} `repo/admin` ok') == []

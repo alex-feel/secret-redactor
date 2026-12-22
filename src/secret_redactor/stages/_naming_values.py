@@ -208,10 +208,11 @@ class NamingValues:
     `Authorization: Bearer {{token}}`, where the position already names the value the word is part
     of; and it is every other occurrence in the same text of the exact text of such a value that the
     redactor replaces as a copy of that value with the given `min_repeat_length` once a rule reports
-    the value alone: no stand-in, at least that long, no letter or digit touching it, overlapping no
-    placeholder, as `secret` in `{"value": "ab12-secret-9x"}` after `X-API-Key: ab12-secret-9x`
-    (`CredentialValues`); it counts also where the value is replaced only as part of a longer
-    finding, which leaves the occurrence as written. Such an
+    the value alone: no stand-in, at least that long, no letter or digit touching it but the letter
+    of a one-letter option, as in `-pVALUE`, overlapping no placeholder, as `secret` in
+    `{"value": "ab12-secret-9x"}` after `X-API-Key: ab12-secret-9x` (`CredentialValues`); it counts
+    also where the value is replaced only as part of a longer finding, which leaves the occurrence as
+    written. Such an
     occurrence counts only for a value that, read alone, holds a naming word beside another
     character, and it holds a naming word only with another character beside the word, so after
     `X-API-Key: passphrase` the word `passphrase` elsewhere in the text keeps its reading. Where
@@ -220,8 +221,8 @@ class NamingValues:
     read. Inside a command substitution a naming word or a pair word is read as in any other text.
     Within `max_gap` characters after it, on the same line and before the next placeholder, the
     search looks for a value in three forms: a quoted or backticked value; a value after `:`, `=`,
-    `—` or ` - `, optionally quoted, which ends before a sentence tail when the line goes on after
-    it, unless it is assigned with `=` or `:=` (`named_value_ends`); and the unquoted
+    `—` or ` - `, optionally quoted, which ends before a sentence tail when spaces or tabs and more
+    text follow the tail directly on its line, unless it is assigned with `=` or `:=` (`named_value_ends`); and the unquoted
     token right after the naming word, or right after a connector word that follows it, with one
     trailing sentence mark or unbalanced closer stripped before whitespace or the end of the text,
     unless the token without it is shorter than `min_length`: then the character stays, so a value
@@ -381,12 +382,12 @@ class NamingValues:
         end, as no connection-string parameter's does. The shape test reads a value after a
         separator as written, an opening bracket included, but a value of at least `min_length`
         characters in brackets whose inside is a path (`is_bracketed_path`), bare, quoted or
-        backticked, as in
-        `token: (/etc/app/token.txt).`, is the value slot with nothing to read; only its inert
-        clause reads the value without its sentence tail, and the value ends before that tail when
-        the line goes on after it, except a value assigned with `=` or `:=`, which keeps its tail for
-        both (`named_value_ends`). An HTML start tag that stands after the naming word (`_START_TAG`)
-        is passed over whole, its quotes and its `=` included, so the `style` value of
+        backticked, as in `token: (/etc/app/token.txt).`, is the value slot with nothing to read;
+        only its inert clause reads the value without its sentence tail, and the value ends before
+        that tail when spaces or tabs and more text follow it directly on its line, except a value
+        assigned with `=` or `:=`, which keeps its tail for both (`named_value_ends`). An HTML
+        start tag that stands after the naming word (`_START_TAG`) is passed over whole, its
+        quotes and its `=` included, so the `style` value of
         `| Token | <span style="color: #1a7f37">` is no value of `Token`; a naming word inside a tag,
         as in `<input name="password" value="...">`, still names the value after it there.
         """

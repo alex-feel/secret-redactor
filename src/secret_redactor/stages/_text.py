@@ -319,7 +319,8 @@ class TextView:
             a character that ends a token (`find_stand_ins`: a name in angle brackets, as in
             `<your api key>`, or a reference in double braces, as in `{{ secrets.token }}` and,
             with a `$` in front that opens it, `${{ secrets.GITHUB_TOKEN }}`, or a shell command
-            substitution that holds no parenthesis, as in `$(gcloud auth print-access-token)`, which
+            substitution, with one `$` or make's `$$`, that holds no parenthesis but those of a
+            nested `$(NAME)`, as in `$(gcloud auth print-access-token)`, which
             may hold spaces, or a Python environment lookup, as in `os.environ['DB_PASSWORD']`, whose key
             may hold quotes) that opens where a value can, at the start of the text or after
             whitespace, a quote, a backtick, `=`, `:` or a placeholder, and closes on its line
@@ -338,6 +339,7 @@ class TextView:
 
     __slots__ = (
         '_boundaries',
+        '_braced',
         '_command_breaks',
         '_hiding',
         '_newlines',
@@ -370,7 +372,8 @@ class TextView:
         self._stops = [match.start() for match in re.finditer(r'[\s`"\']', text)]
         self._newlines = _positions_of(text, '\n')
         self._quotes = {quote: _positions_of(text, quote) for quote in _QUOTES}
-        self._boundaries = _connection.parameter_boundaries(text)
+        self._braced = _connection.braced_values(text)
+        self._boundaries = _connection.parameter_boundaries(text, self._braced)
         self._spaced_names = [offset for offset in self._boundaries if _connection.starts_spaced_name(text, offset)]
         self.tokens: tuple[Interval, ...] = tuple(self._scan_tokens())
         placeholder_ends = frozenset(self._placeholder_ends)
@@ -622,10 +625,12 @@ class TextView:
         backtick runs to the matching closing character on the same line and excludes both; without
         one, it is read unquoted after the opening quote. With `parameters`, as inside a connection
         string or a URL query, a `;` or `&` also ends the value, but only where it starts the next
-        `name=value` parameter, so a password holding `&` or `;` comes back whole. An unquoted value
-        that opens with a stand-in that spans tokens, as `<your api key>` does, runs to its closing
-        bracket on the same line (`stand_in_end`), whatever stands in it. Any other value never runs
-        into a placeholder.
+        `name=value` parameter, so a password holding `&` or `;` comes back whole, and a value that
+        opens with a brace runs to its closing brace, as the JDBC and ODBC drivers read it
+        (`braced_values`), blanks and `;` included, or to a placeholder before that brace. An
+        unquoted value that opens with a stand-in that spans tokens, as `<your api key>` does, runs
+        to its closing bracket on the same line (`stand_in_end`), whatever stands in it. Any other
+        value never runs into a placeholder.
 
         Args:
             start: The offset where the value starts.
@@ -643,6 +648,10 @@ class TextView:
             if close is not None:
                 return start + 1, min(close, self._next_placeholder_start(start + 1))
             start += 1
+        if parameters and self.stand_in_end(start) is None:
+            braced = self._braced.get(start)
+            if braced is not None:
+                return start, min(braced, self._next_placeholder_start(start))
         end = self.value_end(start)
         if parameters and self.stand_in_end(start) is None:
             index = bisect_left(self._boundaries, start)

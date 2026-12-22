@@ -8,8 +8,9 @@ each ending in `_`, `.` or `-`, or a uuid of one repeated hexadecimal digit in o
 `is_filler` tests a value against those forms alone. Four of the stand-ins may hold spaces: a name
 in angle brackets such as `<your api key>`, a template reference in double braces such as
 `{{ secrets.token }}`, a GitHub Actions expression such as `${{ secrets.GITHUB_TOKEN }}`, and a
-shell command substitution that holds no parenthesis, such as `$(gcloud auth print-access-token)`,
-which stands for the command's output. A Python environment lookup such as
+shell command substitution, also with make's `$$` in front, that holds no parenthesis but those of
+a nested `$(NAME)` reference, such as `$(gcloud auth print-access-token)`, which stands for the
+command's output. A Python environment lookup such as
 `os.environ['DB_PASSWORD']` may hold quotes in its key. `is_inert` tests a value against all of
 them; `find_stand_ins` finds the stand-ins of the forms that may span tokens, so the readers of a
 value can read such a stand-in whole before they test it. A match that holds no character that
@@ -61,14 +62,26 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
     """Tell whether a value stands in for a secret rather than being one.
 
     The inert values ship as package data in `data/inert_values.toml`: empty and masked values such
-    as `***` and `xxxx`, `...`, a name in angle brackets, shell and template references such as
+    as `***` and `xxxx`, a value masked in part, among letters, digits and `_ . - + / = :`, that
+    holds a run of three or more `*` or a run of `x` with no letter beside it that is eight long or
+    more or four long or more beside one of those marks, with at most 8 such characters on either
+    side besides the digit or mark that touches a run of `x`, as `abcd****wxyz` or `7f3a...xxxx`,
+    `...`, a name in angle brackets, shell and template references such as
     `${...}`, `$VAR`, `{{...}}` and the GitHub Actions expression `${{...}}`, a shell command
-    substitution `$(...)` that holds no parenthesis and no line break, `%s` and `%(...)s`,
-    `os.environ[...]`, a JSONPath field path in braces such as `{.data.token}` or
-    `{.items[0].metadata.name}` that holds only letters, digits, `_`, `.`, `-`, `\\`, `[`, `]` and
-    `*` after its `{.`, filler as `is_filler` reads it, such as `0000000000000000`,
-    `test_0000000000000000` or `00000000-0000-0000-0000-000000000000`, and the words `changeme`,
-    `example`, `null`, `none`, `true` and `false`, all without regard to case. A name in angle
+    substitution `$(...)` that holds no line break and no parenthesis but those of a nested
+    reference `$(NAME)`, `%s` and `%(...)s`, `os.environ[...]`, a JSONPath field path in braces
+    such as `{.data.token}` or `{.items[0].metadata.name}` that holds only letters, digits, `_`,
+    `.`, `-`, `\\`, `[`, `]` and `*` after its `{.`, filler as `is_filler` reads it, such as
+    `0000000000000000`, `test_0000000000000000` or `00000000-0000-0000-0000-000000000000`, each
+    shell reference and command substitution also with make's `$$` in front, as in `$$NAME`,
+    `$${NAME}` and `$$(...)`, a reference `$(NAME)`, `${NAME}` or `$NAME` followed by a path under
+    it, also with make's `$$` in front, as in `$(CONFIG_DIR)/keys/app.pem`, a Windows reference
+    `%NAME%`, one word in square brackets, letters of any alphabet joined by single `-`, `_` or
+    `.`, such as `[REDACTED]` or `[MASKED]`, a name built on a placeholder word with a digit, of letters
+    `a` to `z`, digits, `_`, `.` and `-` alone, as `your_api_key_123` or `example123`, where the word
+    opens the value or follows `_`, `-` or `.`, `your` is followed by `_`, `-` or `.`, and `example`,
+    `sample`, `dummy`, `fake` and `placeholder` end the value or meet a digit, `_`, `-` or `.`, and
+    the words `changeme`, `example`, `null`, `none`, `true` and `false`, all without regard to case. A name in angle
     brackets, a reference in double braces, with or without a `$` in front, and a command
     substitution may hold spaces, as in `<your api key>`, and the key of `os.environ[...]` may be
     quoted, as in `os.environ['DB_PASSWORD']`, but holds no whitespace.
@@ -115,7 +128,8 @@ def find_stand_ins(text: str) -> Iterator[tuple[int, int, int, bool]]:
     The forms are those of two kinds in the inert data: the `spaced_patterns`, a name in angle
     brackets, a reference in double braces, with or without a `$` in front, and a Python
     environment lookup, which hide their tokens from the candidate scan, and the
-    `substitution_patterns`, a shell command substitution that holds no parenthesis, whose tokens
+    `substitution_patterns`, a shell command substitution, with one `$` or make's `$$`, that holds
+    no parenthesis but those of a nested `$(NAME)`, whose tokens
     after the first are candidates (`TextView.hiding_stand_in`). Each pattern
     holds one group, around what stands between the brackets, which tells where the closing bracket
     starts. Each line is searched by itself, left to right, and each stand-in closes at the first

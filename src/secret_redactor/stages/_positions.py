@@ -20,6 +20,7 @@ from bisect import bisect_left
 from bisect import bisect_right
 from collections.abc import Iterator
 from collections.abc import Mapping
+from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field
 from dataclasses import replace
@@ -28,9 +29,12 @@ from types import MappingProxyType
 
 from secret_redactor._intervals import Interval
 from secret_redactor._types import Kind
+from secret_redactor.stages._connection import HIGHEST_PORT
 from secret_redactor.stages._connection import PASSWORD_PARAMETER
 from secret_redactor.stages._connection import closing_semicolon_end
+from secret_redactor.stages._connection import starts_documented_parameter
 from secret_redactor.stages._marks import span_tail_start
+from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._paths import password_name_before_path
 from secret_redactor.stages._text import OPTION_DASHES
 from secret_redactor.stages._text import TextView
@@ -93,6 +97,36 @@ _AUTHORIZATION = re.compile(
     _HEADER_START + r'authorization' + _HEADER_SEPARATOR + r'(?P<scheme>bearer|token|basic)[ \t]+',
     re.ASCII | re.IGNORECASE,
 )
+VENDOR_SCHEMES: Mapping[str, Kind] = MappingProxyType(
+    {
+        'splunk': Kind.TOKEN,
+        'geniekey': Kind.API_KEY,
+        'ssws': Kind.TOKEN,
+        'deepl-auth-key': Kind.API_KEY,
+        'klaviyo-api-key': Kind.API_KEY,
+        'bot': Kind.TOKEN,
+        'apikey': Kind.API_KEY,
+        'zoho-oauthtoken': Kind.TOKEN,
+    }
+)
+"""The `Authorization` scheme words, besides `Bearer`, `Token` and `Basic`, that vendors document before a credential.
+
+Each word is lowercased and names the kind of the value after it.
+"""
+
+_VENDOR_SCHEME_MIN_LENGTH = 8
+"""The shortest value read after a vendor scheme word, by the shared value-shape test."""
+
+_VENDOR_AUTHORIZATION = re.compile(
+    _HEADER_START
+    + r'authorization'
+    + _HEADER_SEPARATOR
+    + '(?P<scheme>'
+    + '|'.join(re.escape(scheme) for scheme in VENDOR_SCHEMES)
+    + r')[ \t]+',
+    re.ASCII | re.IGNORECASE,
+)
+_DIGITS = frozenset('0123456789')
 _NAMED_HEADER = re.compile(
     _HEADER_START + '(?P<name>' + '|'.join(re.escape(name) for name in CREDENTIAL_HEADERS) + ')' + _HEADER_SEPARATOR,
     re.ASCII | re.IGNORECASE,
@@ -127,6 +161,16 @@ _QUOTED_ASSIGNMENT = re.compile(
     re.ASCII,
 )
 """JSON-like `"name": value` and `'name': value`."""
+
+_KEY_VALUE_ATTRIBUTES = re.compile(
+    r'(?<![A-Za-z0-9_:-])key[ \t]*=[ \t]*(?P<quote>["\'])(?P<name>[A-Za-z_][A-Za-z0-9_.-]*)(?P=quote)'
+    r'[ \t\r\n]+value[ \t]*=[ \t]*(?=["\'])',
+    re.ASCII,
+)
+"""The `key="NAME" value="VALUE"` attribute pair of an XML element.
+
+.NET `appSettings` sections and NuGet configuration files write their settings this way.
+"""
 
 
 class CredentialSource(StrEnum):
@@ -198,8 +242,10 @@ def connection_value(view: TextView, start: int) -> Interval:
     """Return the value of a connection-string parameter that starts at an offset.
 
     The value follows the shared value end for parameters: a `;` or `&` ends it only where the next
-    `name=value` parameter starts, a name that may hold spaces after a `;`, and a `,` ends it where
-    the next parameter of the Redis client form starts (`parameter_boundaries`). A `;` that ends the
+    `name=value` parameter starts, a name that may hold spaces after a `;`, a value that opens with a
+    brace right after its `=` runs to its closing brace, or to a placeholder before it, and ends
+    there whatever follows it (`braced_values`), and a `,` ends it where the next parameter of the
+    Redis client form starts (`parameter_boundaries`). A `;` that ends the
     token, before whitespace, a quote, a backtick or the end of the text, closes the last parameter
     and is no part of the value (`closing_semicolon_end`). A quoted value runs to its closing quote,
     so a `;` before that quote stays in it.
@@ -250,8 +296,23 @@ def _header_positions(view: TextView) -> Iterator[CredentialPosition]:
     for match in _AUTHORIZATION.finditer(text):
         kind = Kind.PASSWORD if match['scheme'].lower() == 'basic' else Kind.TOKEN
         yield from _header_value(view, match, kind)
+    for match in _VENDOR_AUTHORIZATION.finditer(text):
+        for position in _header_value(view, match, VENDOR_SCHEMES[match['scheme'].lower()]):
+            if _holds_digit(text, position.start, position.end) and view.has_value_shape(
+                position.start, position.end, min_length=_VENDOR_SCHEME_MIN_LENGTH
+            ):
+                yield position
     for match in _NAMED_HEADER.finditer(text):
         yield from _header_value(view, match, CREDENTIAL_HEADERS[match['name'].lower()])
+
+
+def _holds_digit(text: str, start: int, end: int) -> bool:
+    """Tell whether a value holds an ASCII digit, as a generated credential does and a stand-in such as `{token}` does not.
+
+    Returns:
+        Whether one of the characters `0` to `9` stands in the value.
+    """
+    return any(character in _DIGITS for character in text[start:end])
 
 
 def _header_value(view: TextView, match: re.Match[str], kind: Kind) -> Iterator[CredentialPosition]:
@@ -341,8 +402,10 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     the password after the first
     `:` of the argument of `curl -u` or `curl --user`, with `curl` earlier in the same command,
     which continues onto the next line after a line ending in `\\`; the `<id>:<token>` part of a
-    `/bot<id>:<token>` URL path segment; and the values of `Authorization: Bearer|Token|Basic` and
-    of the headers in `CREDENTIAL_HEADERS`, bare, inside `-H "..."` or JSON-like, each running to a
+    `/bot<id>:<token>` URL path segment; and the values of `Authorization: Bearer|Token|Basic`, of
+    `Authorization:` after a scheme word of `VENDOR_SCHEMES` (a value of 8 characters or more that
+    holds an ASCII digit and passes the shared value-shape test) and of the headers in
+    `CREDENTIAL_HEADERS`, bare, inside `-H "..."` or JSON-like, each running to a
     quote, backtick or whitespace, or to a `;` before it at which a parameter name of several words
     starts (`TextView.value_end`). A value of any of these positions but the userinfo and the path
     segment that opens with a stand-in that spans tokens runs to its closing bracket
@@ -374,11 +437,13 @@ def assignments(view: TextView) -> list[Assignment]:
 
     The forms are `NAME=VALUE` (which covers `export NAME=VALUE` and `.env` lines), `NAME = VALUE`
     with spaces or tabs on both sides of the `=`, `NAME: VALUE` with a space or tab after the colon,
-    `NAME := VALUE` with or without spaces, and JSON-like `"name": value` or `'name': value`. The
-    name matches `[A-Za-z_][A-Za-z0-9_.-]*` and is not glued to a preceding name character; in
-    `NAME = VALUE` it is the word the blanks and the `=` follow. A command-line option written
-    `--NAME=VALUE`, `-NAME=VALUE` or `-DNAME=VALUE` at the start of a token is the assignment of the
-    name after its dashes (`OPTION_DASHES`), so `--password=VALUE` reads as `password=VALUE` and
+    `NAME := VALUE` with or without spaces, JSON-like `"name": value` or `'name': value`, and the
+    attribute pair of an XML element, `key="NAME" value="VALUE"`, with the name quoted, one or more
+    blanks or line breaks before `value` and a quoted value, in that order. The name matches
+    `[A-Za-z_][A-Za-z0-9_.-]*` and is not glued to a preceding name character; in `NAME = VALUE` it is
+    the word the blanks and the `=` follow. A command-line option written `--NAME=VALUE`,
+    `-NAME=VALUE` or `-DNAME=VALUE` at the start of a token is the assignment of the name after its
+    dashes (`OPTION_DASHES`), so `--password=VALUE` reads as `password=VALUE` and
     `-Dpassword=VALUE` as `Dpassword=VALUE`; a dashed name with any other separator, three dashes,
     and dashes after `=` or an opening bracket make no assignment. The value follows the shared value end and may itself be
     a URL; a parameter of a connection string takes the connection-string value end
@@ -395,7 +460,7 @@ def assignments(view: TextView) -> list[Assignment]:
     """
     text = view.text
     found: list[Assignment] = []
-    for pattern in (_ASSIGNMENT, _QUOTED_ASSIGNMENT):
+    for pattern in (_ASSIGNMENT, _QUOTED_ASSIGNMENT, _KEY_VALUE_ATTRIBUTES):
         for match in pattern.finditer(text):
             name = match.span('name')
             if view.overlaps_placeholder(match.start(), match.end()) or view.url_containing(name[0]) is not None:
@@ -404,6 +469,26 @@ def assignments(view: TextView) -> list[Assignment]:
             if value[0] < value[1]:
                 found.append(Assignment(name, value))
     return sorted(found, key=lambda item: item.name)
+
+
+def attribute_names(view: TextView) -> list[Interval]:
+    """Return the names of the `key="NAME" value="VALUE"` attribute pairs of a text, whatever value follows them.
+
+    A name is read as `assignments` reads it, a pair that a placeholder touches giving none; the name
+    of a pair never lies inside a URL, because a quote ends a token. Unlike `assignments`, it keeps a
+    name whose value is empty or a placeholder, as a first pass leaves it.
+
+    Args:
+        view: The scanned text.
+
+    Returns:
+        The names, sorted.
+    """
+    return sorted(
+        match.span('name')
+        for match in _KEY_VALUE_ATTRIBUTES.finditer(view.text)
+        if not view.overlaps_placeholder(match.start(), match.end())
+    )
 
 
 def glued_name(view: TextView, separator: int) -> Interval:
@@ -476,6 +561,110 @@ def assigned_value(view: TextView, name: Interval, start: int) -> Interval:
     ):
         return connection_value(view, start)
     return value
+
+
+_CALL_START = re.compile(r'[A-Za-z_$][A-Za-z0-9_$.]*\(', re.ASCII)
+"""A call: a name of ASCII letters, digits, `_`, `$` and `.` that does not open with a digit, glued to its `(`."""
+
+_KEYWORD_ARGUMENT = re.compile(r'[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*', re.ASCII)
+"""The name and `=` of a keyword argument, with or without blanks around the `=`, as in `default=` and `key = `."""
+
+_BARE_ARGUMENT = re.compile(r'[A-Za-z0-9_$.]+', re.ASCII)
+"""An unquoted argument: a variable, an attribute, a number, or the string prefix glued to the quote after it."""
+
+_QUOTES = '"\'`'
+
+
+def call_arguments(view: TextView, values: Sequence[Interval]) -> list[Interval]:
+    """Return the quoted arguments of the calls that assigned values are.
+
+    A value is a call when `_CALL_START` matches at its start inside the value: a name that does
+    not open with a digit, glued to its `(`, as in `encrypt(`, `os.environ.get(` and `f(g(`. A name
+    made only of `$`, as the shell command substitution `$(` is, makes no call, and neither does a
+    name with `::`, a value that opens with a word and a blank, or one that opens with a bracket.
+    A value is not read when it stands inside a quoted span of its line: an odd number of one of
+    `"`, `'` or a backtick, each counted on its own, between the start of its line and the value.
+    A line ends at `\\n` alone, so a lone `\\r` is a character like any other.
+
+    The argument list is read from the end of the call's `(` to the end of its line, while the
+    call is open and the character is not inside a placeholder. At each position the first of these
+    that applies decides: a blank, a tab or a comma is passed over; a `)` closes the innermost open
+    call, and the reading ends when the outer call closes; a quote opens an argument; a keyword
+    `name=` (`_KEYWORD_ARGUMENT`) is passed over; a nested call (`_CALL_START`) opens a call; an
+    unquoted argument (`_BARE_ARGUMENT`), a string prefix such as `b` or `rb` among them, is
+    passed over; any other character ends the reading, as does a placeholder or the end of the line.
+
+    The argument a quote opens is the interval `TextView.value_at` returns for that quote. When the
+    quote closes on the line, that is the text between the quotes, and the reading goes on after
+    the closing quote; when it does not, it is the text after the quote, read as an unquoted value
+    is read, and the reading ends. An argument with no character is passed over. An argument whose
+    end a placeholder cuts short is no whole argument, and the reading ends there without it.
+
+    A value that starts before the offset where the reading of an earlier value ended is not read:
+    that reading passed over it, as a nested call whose arguments it returned itself. The end of a
+    line is looked up once per line and the quote counts run on from value to value, so each
+    character of the text is read once.
+
+    Args:
+        view: The scanned text.
+        values: Assigned values, sorted by start, as the values of `assignments` come.
+
+    Returns:
+        The quoted arguments without their quotes, sorted by start, each of at least one character and each once.
+    """
+    text = view.text
+    found: list[Interval] = []
+    read_to = 0
+    line_end = -1
+    counted_to = 0
+    counts = dict.fromkeys(_QUOTES, 0)
+    for start, end in values:
+        if start < read_to:
+            continue
+        call = _CALL_START.match(text, start, end)
+        if call is None or not call[0].strip('$('):
+            continue
+        if start > line_end:
+            line_start = text.rfind('\n', counted_to, start) + 1
+            if line_start > 0:
+                counted_to = line_start
+                counts = dict.fromkeys(_QUOTES, 0)
+            line_end = text.find('\n', start)
+            line_end = len(text) if line_end < 0 else line_end
+        for quote in _QUOTES:
+            counts[quote] += text.count(quote, counted_to, start)
+        counted_to = start
+        if any(count % 2 for count in counts.values()):
+            continue
+        depth = 1
+        at = call.end()
+        while at < line_end and depth and not view.overlaps_placeholder(at, at + 1):
+            character = text[at]
+            if character in ' \t,':
+                at += 1
+            elif character == ')':
+                depth -= 1
+                at += 1
+            elif character in _QUOTES:
+                argument_start, argument_end = view.value_at(at)
+                if view.overlaps_placeholder(argument_end, argument_end + 1):
+                    break
+                if argument_start < argument_end:
+                    found.append((argument_start, argument_end))
+                if argument_end >= line_end or text[argument_end] != character:
+                    break
+                at = argument_end + 1
+            elif (match := _KEYWORD_ARGUMENT.match(text, at, line_end)) is not None:
+                at = match.end()
+            elif (match := _CALL_START.match(text, at, line_end)) is not None:
+                depth += 1
+                at = match.end()
+            elif (match := _BARE_ARGUMENT.match(text, at, line_end)) is not None:
+                at = match.end()
+            else:
+                break
+        read_to = at
+    return found
 
 
 def token_components(view: TextView) -> list[Interval]:
@@ -570,3 +759,60 @@ def _plain_components(view: TextView, curl_passwords: list[int], start: int, end
             return
         parts.append((value_start, boundary))
         start = boundary + 1
+
+
+_PORT_VALUE = re.compile(r'[0-9]{1,5}', re.ASCII)
+_PORT_NAME = 'port'
+_LINE_BREAK = re.compile('\n')
+
+
+def port_parameters(text: str, found: Sequence[Assignment]) -> list[Interval]:
+    """Return the values of the `port` parameters of key-value connection strings.
+
+    A port parameter is an assignment named `port`, compared after `str.lower`, so `PORT` and
+    `Port` count while `PGPORT` and `db_port` do not, whose value, without the punctuation a
+    sentence puts after it (`strip_trailing_marks`), is one to five ASCII digits whose number is at
+    most 65535, leading zeros included, as in libpq's `host=db.example.com port=5432 dbname=app` and
+    Npgsql's `Host=...;Port=5432;Database=...`. Another assignment must stand on the same line, from
+    the character after the last `\\n` before the port's name to the first `\\n` after its value, its
+    name not `port` in any case, and a parameter name that a client library documents, followed
+    directly by `=`, must start at its name's first character (`starts_documented_parameter`), as
+    `host=`, `Server=` or `--dbname=` do. So a lone `port=5432` in prose, a list of ports such as
+    `5432,5433`, a port in a JSON field and a port whose only other parameter on its line has a
+    placeholder for its value, which is no assignment, are no port parameters here.
+
+    The assignments of a line are found by bisection over the starts of the names, and whether a
+    line holds such a parameter is decided once per line, so a line of many ports is walked once.
+
+    Args:
+        text: The text.
+        found: The assignments of the text as `assignments` returns them, sorted by the start of the name.
+
+    Returns:
+        The port values, without the sentence mark, sorted by start.
+    """
+    starts = [assignment.name[0] for assignment in found]
+    breaks: list[int] | None = None
+    documented: dict[Interval, bool] = {}
+    ports: list[Interval] = []
+    for assignment in found:
+        name_start, name_end = assignment.name
+        if text[name_start:name_end].lower() != _PORT_NAME:
+            continue
+        start, end = assignment.value
+        end = strip_trailing_marks(text, start, end)
+        if _PORT_VALUE.fullmatch(text, start, end) is None or int(text[start:end]) > HIGHEST_PORT:
+            continue
+        if breaks is None:
+            breaks = [match.start() for match in _LINE_BREAK.finditer(text)]
+        before = bisect_left(breaks, name_start)
+        after = bisect_left(breaks, end)
+        line = (breaks[before - 1] + 1 if before else 0, breaks[after] if after < len(breaks) else len(text))
+        if line not in documented:
+            documented[line] = any(
+                text[other.name[0] : other.name[1]].lower() != _PORT_NAME and starts_documented_parameter(text, other.name[0])
+                for other in found[bisect_left(starts, line[0]) : bisect_left(starts, line[1])]
+            )
+        if documented[line]:
+            ports.append((start, end))
+    return ports
