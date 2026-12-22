@@ -12,9 +12,9 @@ This page is rendered from `results.json` by `python -m benchmark run --write`. 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | rules | 2000 | 1220 | 1214 | 0 | 255 | 19 | 2.49 | 0.06 | 0 | 0 |
 | model | 2000 | 1149 | 985 | 172 | 154 | 49 | 2.86 | 2.15 | 17 | 0 |
-| default | 2000 | 1397 | 1396 | 2 | 76 | 37 | 0.73 | 0.27 | 6 | 0 |
-| default-onnx | 2000 | 1397 | 1396 | 2 | 76 | 37 | 0.73 | 0.27 | 6 | 0 |
-| default-password-shapes | 2000 | 1470 | 1466 | 4 | 1 | 65 | 0.03 | 0.40 | 7 | 0 |
+| default | 2000 | 1397 | 1396 | 2 | 76 | 37 | 0.73 | 0.27 | 1 | 0 |
+| default-onnx | 2000 | 1397 | 1396 | 2 | 76 | 37 | 0.73 | 0.27 | 1 | 0 |
+| default-password-shapes | 2000 | 1470 | 1466 | 4 | 1 | 65 | 0.03 | 0.39 | 2 | 0 |
 
 ## rules
 
@@ -127,7 +127,7 @@ Runs the default pipeline: `default_steps` around the default model.
 | provider-token | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 1.08 | 0 | 0 |
 | query-token | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.83 | 0 | 0 |
 | url-userinfo | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
-| connection-string | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.31 | 5 | 0 |
+| connection-string | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.19 | 0 | 0 |
 | env-block | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.46 | 0 | 0 |
 | authorization-header | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.48 | 0 | 0 |
 | curl-user | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.00 | 0 | 0 |
@@ -145,9 +145,9 @@ Runs the default pipeline: `default_steps` around the default model.
 
 | Language | Cases | Caught | Fully masked | Partial | Missed | Flagged | Leak % | Over-masking % | Second-pass changes | Placeholders reported |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ru | 670 | 472 | 472 | 0 | 23 | 10 | 0.67 | 0.24 | 1 | 0 |
-| en | 665 | 468 | 468 | 1 | 21 | 17 | 0.73 | 0.34 | 1 | 0 |
-| mixed | 665 | 457 | 456 | 1 | 32 | 10 | 0.79 | 0.25 | 4 | 0 |
+| ru | 670 | 472 | 472 | 0 | 23 | 10 | 0.67 | 0.24 | 0 | 0 |
+| en | 665 | 468 | 468 | 1 | 21 | 17 | 0.73 | 0.33 | 0 | 0 |
+| mixed | 665 | 457 | 456 | 1 | 32 | 10 | 0.79 | 0.25 | 1 | 0 |
 
 ### default: flagged negative cases by stage
 
@@ -175,7 +175,7 @@ Runs the default steps around the ONNX route of the default model.
 | provider-token | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 1.08 | 0 | 0 |
 | query-token | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.83 | 0 | 0 |
 | url-userinfo | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
-| connection-string | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.31 | 5 | 0 |
+| connection-string | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.19 | 0 | 0 |
 | env-block | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.46 | 0 | 0 |
 | authorization-header | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.48 | 0 | 0 |
 | curl-user | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.00 | 0 | 0 |
@@ -193,9 +193,9 @@ Runs the default steps around the ONNX route of the default model.
 
 | Language | Cases | Caught | Fully masked | Partial | Missed | Flagged | Leak % | Over-masking % | Second-pass changes | Placeholders reported |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ru | 670 | 472 | 472 | 0 | 23 | 10 | 0.67 | 0.24 | 1 | 0 |
-| en | 665 | 468 | 468 | 1 | 21 | 17 | 0.73 | 0.34 | 1 | 0 |
-| mixed | 665 | 457 | 456 | 1 | 32 | 10 | 0.79 | 0.25 | 4 | 0 |
+| ru | 670 | 472 | 472 | 0 | 23 | 10 | 0.67 | 0.24 | 0 | 0 |
+| en | 665 | 468 | 468 | 1 | 21 | 17 | 0.73 | 0.33 | 0 | 0 |
+| mixed | 665 | 457 | 456 | 1 | 32 | 10 | 0.79 | 0.25 | 1 | 0 |
 
 ### default-onnx: flagged negative cases by stage
 
@@ -223,7 +223,7 @@ Runs the default steps followed by the opt-in `PasswordShapes` stage.
 | provider-token | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 1.08 | 0 | 0 |
 | query-token | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.83 | 0 | 0 |
 | url-userinfo | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
-| connection-string | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.31 | 5 | 0 |
+| connection-string | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.19 | 0 | 0 |
 | env-block | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.46 | 0 | 0 |
 | authorization-header | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.48 | 0 | 0 |
 | curl-user | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.00 | 0 | 0 |
@@ -241,9 +241,9 @@ Runs the default steps followed by the opt-in `PasswordShapes` stage.
 
 | Language | Cases | Caught | Fully masked | Partial | Missed | Flagged | Leak % | Over-masking % | Second-pass changes | Placeholders reported |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ru | 670 | 494 | 494 | 1 | 0 | 19 | 0.01 | 0.36 | 1 | 0 |
-| en | 665 | 488 | 487 | 2 | 0 | 27 | 0.03 | 0.51 | 1 | 0 |
-| mixed | 665 | 488 | 485 | 1 | 1 | 19 | 0.04 | 0.33 | 5 | 0 |
+| ru | 670 | 494 | 494 | 1 | 0 | 19 | 0.01 | 0.36 | 0 | 0 |
+| en | 665 | 488 | 487 | 2 | 0 | 27 | 0.03 | 0.51 | 0 | 0 |
+| mixed | 665 | 488 | 485 | 1 | 1 | 19 | 0.04 | 0.33 | 2 | 0 |
 
 ### default-password-shapes: flagged negative cases by stage
 
