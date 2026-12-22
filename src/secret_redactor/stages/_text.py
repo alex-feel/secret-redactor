@@ -335,7 +335,8 @@ class TextView:
             a character that ends a token (`find_stand_ins`: a name in angle brackets, as in
             `<your api key>`, or a reference in double braces, as in `{{ secrets.token }}` and,
             with a `$` in front that opens it, `${{ secrets.GITHUB_TOKEN }}`, or a shell command
-            substitution that holds no parenthesis, as in `$(gcloud auth print-access-token)`, which
+            substitution, with one `$` or make's `$$`, that holds no parenthesis but those of a
+            nested `$(NAME)`, as in `$(gcloud auth print-access-token)`, which
             may hold spaces, or a Python environment lookup, as in `os.environ['DB_PASSWORD']`, whose key
             may hold quotes) that opens where a value can, at the start of the text or after
             whitespace, a quote, a backtick, `=`, `:` or a placeholder, and closes on its line

@@ -5,8 +5,8 @@ there for `${NAME}`, so the default rules read such a substitution to its closin
 find it inert in every credential position. What the command line holds is still read: a password
 of `curl -u`, a header value, a URL password and a named parameter inside the command are found, a
 naming word or a pair word inside it marks the value after it, and `Entropy` and `PasswordShapes`
-still score its tokens. A nested substitution, the arithmetic form `$((...))`, a `$(` that does not
-close on its line and the backtick form keep their reading. The costs: a secret written as the whole
+still score its tokens. A nested command, as in `$(echo $(cat f))`, the arithmetic form `$((...))`, a
+`$(` that does not close on its line and the backtick form keep their reading. The costs: a secret written as the whole
 content of a substitution in a credential position is not reported, and a harmless word with the
 shape of a value after a naming word inside the command is replaced, as it is in the same command
 written without the substitution.

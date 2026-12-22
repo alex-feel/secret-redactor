@@ -11,9 +11,10 @@ patterns = [
   # runs of x or of asterisks, such as xxxxxxxx and ********
   'x+',
   '\*+',
-  # shell references, such as ${DB_PASSWORD} and $DB_PASSWORD
-  '\$\{[^{}]*\}',
-  '\$[A-Za-z_][A-Za-z0-9_]*',
+  # shell references, such as ${DB_PASSWORD} and $DB_PASSWORD, and the same with $$ in front, make's
+  # escape for one $ that a recipe or a := assignment hands to the shell, such as $$DB_PASSWORD
+  '\$\$?\{[^{}]*\}',
+  '\$\$?[A-Za-z_][A-Za-z0-9_]*',
   # printf-style named placeholders, such as %(password)s
   '%\([^()]*\)s',
   # a JSONPath field path in braces, such as {.data.token} or {.items[0].metadata.name}, which names
@@ -22,6 +23,22 @@ patterns = [
   # The cost: a real password in braces that opens with a dot and holds only those characters, as
   # {.Pa55w0rdx9}, is not reported.
   '\{\.[a-z0-9_.\\\[\]*-]*\}',
+  # one word in square brackets, such as [REDACTED], [MASKED], [hidden] or [пароль]: letters of any
+  # alphabet in any case, joined by single -, _ or . as a word is; a digit, a blank or any other mark
+  # inside makes it a value. The cost: a password of letters alone written in square brackets is
+  # not reported, in a credential position either.
+  '\[[^\W\d_](?:[^\W\d_]|[-_.](?=[^\W\d_]))*\]',
+  # a Windows batch or cmd reference, such as %DB_PASSWORD%, a name of letters, digits and _
+  # between percent signs that the shell expands; any other character inside makes it a value.
+  # The cost: a password written exactly as such a name between percent signs is not reported.
+  '%[A-Za-z_][A-Za-z0-9_]*%',
+  # a reference to a directory followed by a path under it, such as $(CONFIG_DIR)/keys/app.pem,
+  # ${CERT_DIR}/tls.key or $HOME/.ssh/id_ed25519: a name of letters, digits and _ as make, a shell
+  # or a template writes it, with one $ in front, then one or more / and segments of letters,
+  # digits, _ . and -. The cost: a password that opens with $ and a name and goes on with such a
+  # path is not reported, and neither is a secret written as a segment of such a path, unless it
+  # has the shape of a provider token.
+  '(?:\$\([A-Za-z_][A-Za-z0-9_]*\)|\$\{[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*)/[\w.-](?:[\w.-]|/(?=[\w.-]))*/?',
 ]
 
 # Regular expressions of filler written in place of a generated value. They are compared like the
@@ -80,7 +97,10 @@ spaced_patterns = [
 ]
 substitution_patterns = [
   # a shell command substitution, such as $(gcloud auth print-access-token) or $(cat token.txt),
-  # whose output stands where the value goes; it holds no parenthesis, so a nested substitution and
-  # the arithmetic form $((...)) are none, and it closes on its line
-  '\$\(([^()\n]*)\)',
+  # whose output stands where the value goes, also with make's $$ in front, as in $$(cat token.txt);
+  # the only parentheses it holds are those of a reference $(NAME) to a make variable, a name of up
+  # to 64 letters, digits and _, as in make's $(abspath $(BUILD_DIR)/release.key), so a nested
+  # command, the arithmetic form $((...)) and any other parenthesis make it none, and it closes on
+  # its line
+  '\$\$?\(((?:[^()\n]|\$\([A-Za-z_][A-Za-z0-9_]{0,63}\))*)\)',
 ]
