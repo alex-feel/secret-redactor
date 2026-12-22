@@ -163,6 +163,13 @@ def test_a_body_group_that_takes_no_part_leaves_the_match_reported() -> None:
     assert made_up_spans(stage, 'id zq9-1234-' + '0' * 16 + ' end') == []
 
 
+def test_a_body_group_that_matches_no_character_leaves_the_match_reported() -> None:
+    stage = made_up(r'zq9-[0-9]{4}-(?P<body>[a-z0-9]*)')
+
+    assert made_up_spans(stage, 'id zq9-1234- end') == [(3, 12)]
+    assert made_up_spans(stage, 'id zq9-1234-' + '0' * 16 + ' end') == []
+
+
 SLACK_LEFT = [
     slack_sample(),
     slack_sample(scheme='http://'),
