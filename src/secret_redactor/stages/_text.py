@@ -31,6 +31,8 @@ from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._key_blocks import find_blocks
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._paths import is_path
+from secret_redactor.stages._technical_values import is_column_definition
+from secret_redactor.stages._technical_values import is_http_status
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import starts_url
 from secret_redactor.stages._urls import urls_in_piece
@@ -684,11 +686,14 @@ class TextView:
         Windows drive path), is an HTTP method word in capitals, one space and such a path, as in
         `POST /api/v1/items`, is a query clause (`is_query_clause`), as `partition = 3 AND NOT enabled`,
         is a code call (`is_code_call`), as `get_token()` or the piece `uuid_in(md5(random()::text` a
-        value end cuts, is a URL, or is made only of letters joined by `-`, `_` or `.`. The flag and
-        path clauses test the whole value, never its first character alone, because a generated
-        password may start with `-` or `/`. Every clause reads only the given range, and every
-        clause but the query clause and the code call, which read the range once, stops at the
-        first character that settles it.
+        value end cuts, is an HTTP status code and the reason phrase registered for it
+        (`is_http_status`), as `401 Unauthorized`, is an SQL column definition
+        (`is_column_definition`), as `api_key VARCHAR(255) NOT NULL`, is a URL, or is made only of
+        letters joined by `-`, `_` or `.`. The flag and path clauses test the whole value, never its
+        first character alone, because a generated password may start with `-` or `/`. Every clause
+        reads only the given range, and every clause but the query clause, the code call, the status
+        line and the column definition, which read the range once, stops at the first character
+        that settles it.
 
         Args:
             start: The offset of the value's first character.
@@ -730,6 +735,8 @@ class TextView:
             or _is_method_and_path(text, start, end)
             or is_query_clause(text, start, end)
             or is_code_call(text, start, end)
+            or is_http_status(text, start, end)
+            or is_column_definition(text, start, end)
             or starts_url(text, start, end)
             or is_word(text, start, end)
         )

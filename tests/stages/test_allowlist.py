@@ -456,3 +456,29 @@ def test_a_count_inside_a_query_clause_after_a_naming_word_is_marked_and_cut_out
 
     assert marked(text) == [('37 of 90', 'count')]
     assert vetoed_backticked_value(text) == 'token: `[redacted token 1]37 of 90[redacted token 2]`'
+
+
+def test_a_count_inside_a_start_tag_after_a_naming_word_is_marked_and_cut_out_of_a_model_finding() -> None:
+    text = '| Token | <span title="used 37 of 90 today">x</span> |'
+    model = FakeStage('model', values={'used 37 of 90 today': Kind.TOKEN})
+
+    assert marked(text) == [('37 of 90', 'count')]
+    assert (
+        Redactor([veto(model, by=Allowlist())]).redact(text)
+        == '| Token | <span title="[redacted token 1]37 of 90[redacted token 2]">x</span> |'
+    )
+
+
+def test_a_count_inside_a_value_read_after_a_passed_start_tag_is_kept_unmarked() -> None:
+    text = 'token <div class="container"> see `used 37 of 90 today` </div>'
+
+    assert marked(text) == []
+    assert vetoed_backticked_value(text) == 'token <div class="container"> see `[redacted token 1]` </div>'
+
+
+def test_a_url_inside_a_style_value_after_a_naming_word_is_not_marked() -> None:
+    text = '| Token | <span style="background: url(https://example.com/a.png)">x</span> |'
+    model = FakeStage('model', values={'background: url(https://example.com/a.png)': Kind.TOKEN})
+
+    assert marked(text) == []
+    assert Redactor([veto(model, by=Allowlist())]).redact(text) == '| Token | <span style="[redacted token 1]">x</span> |'
