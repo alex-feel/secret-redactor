@@ -234,6 +234,7 @@ RECIPES: dict[str, Recipe] = {
         '/',
         Run(ALNUM, 24),
     ),
+    'discord-webhook-url': (Choice(('webhooks/', 'v10/webhooks/')), Run(DIGITS, 17, 20), '/', Run(WORD_DASH, 68)),
     'stripe-access-token': (Choice(('test', 'live', 'prod')), '_', Run(ALNUM, 24, 99)),
     'openai-api-key': (Choice(('proj', 'svcacct', 'admin')), '-', Run(WORD_DASH, 58), 'T3BlbkFJ', Run(WORD_DASH, 58)),
     'anthropic-api-key': _SK_BODY,
