@@ -80,7 +80,7 @@ def test_the_documented_costs_of_the_three_rules(text: str) -> None:
     ('text', 'expected'),
     [
         (
-            'token <div class="container"> see `docs/setup.md` </div>',
+            'token <div class="container"> see `the setup guide` </div>',
             'token <div class="container"> see `[redacted token 1]` </div>',
         ),
         ('api_key VARCHAR(64) is `' + TOK + '` here', 'api_key VARCHAR(64) is `[redacted api key 1]` here'),

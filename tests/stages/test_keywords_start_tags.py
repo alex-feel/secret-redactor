@@ -129,7 +129,7 @@ def test_a_last_attribute_name_of_sixty_two_characters_keeps_the_reading() -> No
 @pytest.mark.parametrize(
     ('text', 'value'),
     [
-        ('token <div class="container"> see `docs/setup.md` </div>', 'docs/setup.md'),
+        ('token <div class="container"> see `the setup guide` </div>', 'the setup guide'),
         ('api_key VARCHAR(64) is set by `the caller id` here', 'the caller id'),
         ('api_key VARCHAR(64) is `' + TOK + '` here', TOK),
     ],

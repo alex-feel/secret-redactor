@@ -37,6 +37,7 @@ def redact_twice(text: str) -> str:
         'the private key keys/deploy.pem.',
         'the token is in `secrets/token.txt`',
         'see the token `alpha/delta/q7z-overrides/settings.json` now',
+        'token <div class="container"> see `docs/setup.md` </div>',
         'creds admin:conf/app.ini',
         'GITHUB_TOKEN_PATH=k8s/secrets/github_token.txt and GITHUB_TOKEN=k8s/secrets/github_token.txt',
     ],
