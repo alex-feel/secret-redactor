@@ -7,6 +7,9 @@
 # [pairs] lists the words before a user name and its password, as in `creds: admin / ...`.
 # [connectors] lists the words that may stand between a naming word and an unquoted value, as in
 # `the password is ...`.
+# [labels] lists the words that name the value right after them as something other than a secret,
+# as `username` does in ``token `...`, username `...` ``: a quoted value right after such a word is
+# not the value of a naming word before it.
 # [identifiers] maps each kind to the words that make a setting name such as `DB_PASSWORD`,
 # `DB_PASS` or `apiKey` name a secret of that kind. `sshpass` is the variable `sshpass -e` reads.
 # The word `password` also names a password at the end of a longer component, as in `PGPASSWORD`.
@@ -24,6 +27,9 @@ words = ['creds', 'credentials', 'login']
 
 [connectors]
 words = ['is', 'to', 'was', 'now', 'set to', 'equals']
+
+[labels]
+words = ['username', 'user name', 'login', 'email', 'e-mail', 'role', 'group']
 
 [identifiers]
 password = ['password', 'passwd', 'pwd', 'pass', 'sshpass']

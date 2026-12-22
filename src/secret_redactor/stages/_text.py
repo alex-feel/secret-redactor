@@ -32,6 +32,8 @@ from secret_redactor.stages._key_blocks import find_blocks
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._name_values import is_name
 from secret_redactor.stages._paths import is_path
+from secret_redactor.stages._paths import is_relative_file_path
+from secret_redactor.stages._scopes import is_scope
 from secret_redactor.stages._technical_values import is_column_definition
 from secret_redactor.stages._technical_values import is_http_status
 from secret_redactor.stages._urls import Url
@@ -61,6 +63,26 @@ _METHOD = re.compile(r'(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) ', re.ASCII)
 
 _STAND_IN_OPENERS = frozenset('=:`"\'')
 """The characters a value may follow besides whitespace: quotes, a backtick and the separators `=` and `:`."""
+
+
+_UNSPACED_SCRIPTS = re.compile(
+    '[\u0e00-\u0eff\u0f00-\u0fff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf'
+    '\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003134f]'
+)
+"""The characters of the scripts that write no blank between words or glue a particle to the word before it:
+Thai, Lao, Tibetan, Myanmar, Khmer, Japanese kana, Chinese characters and Korean syllables."""
+
+
+def holds_unspaced_letter(text: str, start: int, end: int) -> bool:
+    """Tell whether a stretch of text holds a letter of a script written without blanks between words.
+
+    The scripts are those of `_UNSPACED_SCRIPTS`; a character in their ranges counts only when it is a
+    letter, so a digit or a mark of such a script, such as the Japanese middle dot, does not.
+
+    Returns:
+        Whether the stretch holds such a letter.
+    """
+    return any(character.isalpha() for character in _UNSPACED_SCRIPTS.findall(text, start, end))
 
 
 def _is_method_and_path(text: str, start: int, end: int) -> bool:
@@ -674,21 +696,23 @@ class TextView:
         A value is rejected when it is shorter than `min_length`, is inert (`is_inert`), touches a
         placeholder, is a CLI flag (`-` or `--`, then letters joined by `-`, with an optional
         `=value`), is a path (`is_path`: a POSIX path that starts with `/`, `./`, `../` or `~/`, or a
-        Windows drive path), is an HTTP method word in capitals, one space and such a path, as in
-        `POST /api/v1/items`, is a query clause (`is_query_clause`), as `partition = 3 AND NOT enabled`,
-        is a code call (`is_code_call`), as `get_token()` or the piece `uuid_in(md5(random()::text` a
-        value end cuts, is an HTTP status code and the reason phrase registered for it or an earlier
-        phrase of the HTTP specifications (`is_http_status`), as `401 Unauthorized`, is an SQL column definition
-        (`is_column_definition`), as `api_key VARCHAR(255) NOT NULL`, is a URL, or is a name
-        (`is_name`): a value made only of letters joined by `-`, `_` or `.`; the same with a run of
-        `,`, `;`, `)`, `]` and `}` glued after it, when the name holds `-`, `_` or `.`, as
-        `settings.SECRET_KEY,`; or a value whose parts between dots open or end with `_` or join
-        letters with `__`, with or without such a run, as `self._token`, `__API_KEY__` or
-        `self._password;`. The flag and path clauses test the whole value, never its first character
-        alone, because a generated password may start with `-` or `/`. Every clause reads only the
-        given range, and every clause but the query clause, the code call, the status line, the
-        column definition and the name clause, which read the range once, stops at the first
-        character that settles it.
+        Windows drive path), is an HTTP method word in capitals, one space and such a path, as in `POST
+        /api/v1/items`, is a relative path to a file whose parts are written as words
+        (`is_relative_file_path`), as `config/keys/server.pem`, is a query clause (`is_query_clause`),
+        as `partition = 3 AND NOT enabled`, is a code call (`is_code_call`), as `get_token()` or the
+        piece `uuid_in(md5(random()::text` a value end cuts, is an HTTP status code and the reason
+        phrase registered for it or an earlier phrase of the HTTP specifications (`is_http_status`), as
+        `401 Unauthorized`, is an SQL column definition (`is_column_definition`), as `api_key
+        VARCHAR(255) NOT NULL`, is a URL, or is a name (`is_name`): a value made only of letters joined
+        by `-`, `_` or `.`; the same with a run of `,`, `;`, `)`, `]` and `}` glued after it, when the
+        name holds `-`, `_` or `.`, as `settings.SECRET_KEY,`; or a value whose parts between dots open
+        or end with `_` or join letters with `__`, with or without such a run, as `self._token`,
+        `__API_KEY__` or `self._password;`. A permission scope with an access word (`is_scope`), as
+        `read:org` or `chat:write`, is rejected as well. The flag and path clauses test the whole
+        value, never its first character alone, because a generated password may start with `-` or `/`.
+        Every clause reads only the given range, and every clause but the relative-path clause, the
+        query clause, the code call, the status line, the column definition, the name clause and the
+        scope, which read the whole range, stops at the first character that settles it.
 
         Args:
             start: The offset of the value's first character.
@@ -727,6 +751,7 @@ class TextView:
             or is_inert(text, start, end if inert_end is None else inert_end)
             or _FLAG.match(text, start, end) is not None
             or is_path(text, start, end)
+            or is_relative_file_path(text, start, end)
             or _is_method_and_path(text, start, end)
             or is_query_clause(text, start, end)
             or is_code_call(text, start, end)
@@ -734,6 +759,7 @@ class TextView:
             or is_column_definition(text, start, end)
             or starts_url(text, start, end)
             or is_name(text, start, end)
+            or is_scope(text, start, end)
         )
 
     def url_containing(self, offset: int) -> Url | None:

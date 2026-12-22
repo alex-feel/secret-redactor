@@ -33,6 +33,7 @@ from secret_redactor.stages import _naming_words
 from secret_redactor.stages import _paths
 from secret_redactor.stages import _positions
 from secret_redactor.stages import _records
+from secret_redactor.stages import _scopes
 from secret_redactor.stages import _setting_names
 from secret_redactor.stages import _technical_values
 from secret_redactor.stages import _text
@@ -72,6 +73,7 @@ STAGE_MODULES = (
     _paths,
     _positions,
     _records,
+    _scopes,
     _setting_names,
     _technical_values,
     _text,
@@ -236,6 +238,6 @@ def test_the_rule_module_patterns_are_seen_by_the_lint() -> None:
 def test_the_naming_word_matchers_pass_the_shape_lint() -> None:
     search = _naming_values.NamingValues(NamingWords.builtin(), max_gap=40, min_length=8)
 
-    for matcher in (search._naming, search._pairs, search._connectors):
+    for matcher in (search._naming, search._pairs, search._connectors, search._labels):
         assert matcher is not None
         assert lint_violations(matcher.pattern) == []

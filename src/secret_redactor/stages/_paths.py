@@ -1,11 +1,14 @@
 """The path test that the built-in deterministic stages share.
 
 `is_path` is the path clause of the value-shape test: it tells a whole value that is a POSIX path
-or a Windows drive path from a value that only starts like one. `password_name_before_path` uses it
-to read a token such as `PWD=/home/runner/work/app` as the shell's working directory rather than as
-a connection-string password. `is_drive_path_before_line_reference` tells a drive path that a line
-reference ends, as in `C:\\src\\App\\Auth.cs:line 57`, which the reading after a naming word keeps
-whole while `is_path` rejects it for its second `:`. `is_bracketed_path` tells a value in
+or a Windows drive path from a value that only starts like one. `is_relative_file_path` is the
+relative-path clause of the same test: it tells a relative path to a file whose directory parts and
+file name are written as words, as people name them, from a generated value of that shape.
+`password_name_before_path` uses `is_path` to read a token such as `PWD=/home/runner/work/app` as
+the shell's working directory rather than as a connection-string password.
+`is_drive_path_before_line_reference` tells a drive path that a line reference ends, as in
+`C:\\src\\App\\Auth.cs:line 57`, which the reading after a naming word keeps whole while `is_path`
+rejects it for its second `:`. `is_bracketed_path` tells a value in
 brackets whose inside is such a path, which the readings after a naming word and under a setting
 name leave.
 """
@@ -28,6 +31,100 @@ _LINE_REFERENCE = re.compile(r':(?:[0-9]+(?::[0-9]+)?|[^\W\d_]+)')
 """A line reference: `:` and a line number, `:` and a line and a column, or `:` and one word of letters in any alphabet."""
 _PATH_PASSWORD_NAME = re.compile(r'(?:password|pwd)=', re.ASCII | re.IGNORECASE)
 """The password parameter names that a path after them turns into no password parameter (`password_name_before_path`)."""
+_RELATIVE_PATH = re.compile(r'\w[\w./\\-]*')
+"""The characters of a relative path: letters, digits, `_`, `.`, `-`, `/` and `\\`, opening with a letter, digit or `_`."""
+_SEPARATOR = re.compile(r'[\\/]')
+"""The separator of the parts of a path: `/` or `\\`."""
+_FILE_EXTENSION = re.compile(r'\.(?:[a-z]|(?=[0-9]*[a-z])[a-z0-9]{2,5})\Z', re.ASCII)
+"""The extension a file name ends in.
+
+It is `.` and one lowercase ASCII letter, or `.` and two to five lowercase ASCII letters and digits with a letter among them.
+"""
+_CASE_RUN = re.compile(r'[A-Z]+|[a-z]+|[0-9]+', re.ASCII)
+"""A run of capitals, of lowercase letters or of digits."""
+_PIECE_MARK = re.compile(r'[_.-]')
+"""The marks that split a part of a path into the pieces of a name."""
+
+
+def _is_word_piece(piece: str) -> bool:
+    """Tell whether a piece of a name is written as words, as people name files and directories.
+
+    The piece is cut into runs of ASCII capitals, lowercase letters and digits, and a piece with any
+    other character is none. A final run of digits is set aside in every form, so `server2`,
+    `ed25519` and digits alone (`2024`) pass. What is left is either a numeronym, lowercase letters,
+    digits and lowercase letters, as `k8s` and `i18n` are written, or words with no digits: every
+    run is lowercase, or all capitals as the first run of the piece, or a single capital that is
+    never the last run. So a capitalized word is one capital and the lowercase letters after it, and
+    camel case passes (`Token`, `TLS`, `AppSettings`, `HTTPServer`), single capitals between
+    lowercase runs included, while `iOS`, `userID`, `3rdparty` and a generated value that mixes
+    cases and digits in other orders do not.
+
+    Args:
+        piece: A non-empty piece of a name, between `_`, `-` and `.`.
+
+    Returns:
+        Whether the piece is written as words.
+    """
+    runs = _CASE_RUN.findall(piece)
+    if ''.join(runs) != piece:
+        return False
+    if runs[-1].isdigit():
+        runs = runs[:-1]
+    if not runs:
+        return True
+    if any(run.isdigit() for run in runs):
+        return len(runs) == 3 and runs[0].islower() and runs[2].islower()
+    return all(not run.isupper() or index == 0 or (len(run) == 1 and index + 1 < len(runs)) for index, run in enumerate(runs))
+
+
+def _is_word_part(part: str) -> bool:
+    """Tell whether a part of a path is written as words.
+
+    The part is only dots, as an elided `...` is, or it holds a piece, and every piece between
+    `_`, `-` and `.` is written as words (`_is_word_piece`).
+
+    Args:
+        part: A non-empty directory part, or the file name before its extension.
+
+    Returns:
+        Whether the part is written as words.
+    """
+    if part.strip('.') == '':
+        return True
+    pieces = [piece for piece in _PIECE_MARK.split(part) if piece]
+    return bool(pieces) and all(_is_word_piece(piece) for piece in pieces)
+
+
+def is_relative_file_path(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is a relative path to a file whose parts are written as words, as in `config/keys/server.pem`.
+
+    The value opens with a letter, a digit or `_` and holds only letters, digits, `_`, `.`, `-`,
+    `/` and `\\`, with at least one `/` or `\\` and never two in a row. It ends in `.` and an
+    extension of one lowercase ASCII letter, or of two to five lowercase ASCII letters and digits
+    with a letter among them. Every directory part and the file name before its extension is written
+    as words: each piece between `_`, `-` and `.` is a word as people name files (`_is_word_piece`),
+    such as `k8s` or `AppSettings`, and a part may also be only dots, as an elided `...` is. A
+    generated value of that shape, such as one that mixes cases and digits inside a piece, stays a
+    value.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        Whether the whole value is such a path.
+    """
+    if _RELATIVE_PATH.fullmatch(text, start, end) is None:
+        return False
+    parts = _SEPARATOR.split(text[start:end])
+    if len(parts) < 2:
+        return False
+    found = _FILE_EXTENSION.search(parts[-1])
+    if found is None:
+        return False
+    names = [*parts[:-1], parts[-1][: found.start()]]
+    return all(name and _is_word_part(name) for name in names)
 
 
 def is_path(text: str, start: int, end: int) -> bool:
@@ -38,9 +135,11 @@ def is_path(text: str, start: int, end: int) -> bool:
     digits, `.`, `_`, `-`, `\\` and `/`, as in `C:\\Users\\me\\keys\\sa.json`. The letters and digits
     after that start may be of any alphabet, so `/home/иван/keys/sa.json` is a path, and a letter
     written as a base letter and combining marks, as macOS writes `й` and `ё` in file names, counts
-    as that letter. A network share (`\\\\server\\share`) and a relative path (`keys/sa.json`) are
-    no paths, because a random secret can have their shape. The clause tests the whole value, never
-    its first character alone, because a generated password may start with `/`.
+    as that letter. A network share (`\\\\server\\share`) is no path, because a random secret can
+    have its shape, and a relative path is no path either: the value-shape test judges it by
+    `is_relative_file_path`, which takes it only when its parts are written as words. The clause
+    tests the whole value, never its first character alone, because a generated password may start
+    with `/`.
 
     Args:
         text: The text holding the value.

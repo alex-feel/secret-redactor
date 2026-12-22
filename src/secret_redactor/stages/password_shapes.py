@@ -34,7 +34,8 @@ class PasswordShapes:
 
     The candidates are the tokens and pieces the entropy rule reads (`token_candidates`), with a
     route as one candidate: only the entropy rule reads a route piece by piece. They are the tokens,
-    split at Markdown link syntax and at the parameters of a connection string, where a piece
+    split at Markdown link syntax, at a time of day between bars and at the parameters of a
+    connection string, where a piece
     holding a URL, a link target, a token that a placeholder borders and a token that would hold the
     `=` of a parameter name running through a placeholder give no candidate. A parameter of a connection string gives
     its value, tested whole. Any other piece that opens with an identifier-like name and `=`, `:` or

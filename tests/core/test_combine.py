@@ -1,5 +1,6 @@
 """Tests of how the findings of a pipeline's steps combine into regions."""
 
+import random
 from collections.abc import Callable
 from collections.abc import Iterator
 from collections.abc import Sequence
@@ -8,6 +9,8 @@ from typing import cast
 
 import pytest
 
+from benchmark import synth
+from secret_redactor import Redactor
 from secret_redactor import _combine
 from secret_redactor._combine import Pipeline
 from secret_redactor._combine import Step
@@ -26,6 +29,7 @@ from secret_redactor.stages._text import TextView
 from tests.helpers import CountingFakeStage
 from tests.helpers import FakeStage
 from tests.helpers import FormattedFakeStage
+from tests.stages import unspaced
 
 
 class DisplayedKind(str):
@@ -648,3 +652,33 @@ class TestConfiguration:
 
         assert repr(veto(widen(stage), by=stage)) == 'veto(widen(N), by=N)'
         assert repr(confirm(stage, by=stage)) == 'confirm(N, by=N)'
+
+
+class TestWidenInProseWithoutBlanks:
+    """A widened finding on a value glued to prose written without blanks stops where the script changes."""
+
+    @staticmethod
+    def widened(text: str, found: str) -> str:
+        return Redactor([widen(FakeStage('model', values={found: Kind.SECRET}))]).redact(text)
+
+    def test_a_finding_on_a_value_glued_to_such_prose_grows_to_the_value_only(self) -> None:
+        key = synth.random_string(random.Random(31), synth.ALNUM, 32)
+        token = synth.random_string(random.Random(32), synth.ALNUM, 16)
+
+        assert self.widened(f'{unspaced.KEY_IS}{key}{unspaced.DO_NOT_LEAK}', key) == (
+            f'{unspaced.KEY_IS}[redacted secret 1]{unspaced.DO_NOT_LEAK}'
+        )
+        assert self.widened(f'{unspaced.TOKEN_TOPIC}{token}{unspaced.IS_POLITE}', token) == (
+            f'{unspaced.TOKEN_TOPIC}[redacted secret 1]{unspaced.IS_POLITE}'
+        )
+
+    def test_a_finding_on_part_of_a_value_of_mixed_scripts_grows_to_that_part_only(self) -> None:
+        """This is the stated cost: the letters of such a script inside a value split it into several components."""
+        text = f'value Abc123{unspaced.TOKYO}xyz789Q end'
+
+        assert self.widened(text, 'Abc123') == f'value [redacted secret 1]{unspaced.TOKYO}xyz789Q end'
+
+    def test_a_finding_between_blanks_is_widened_as_before(self) -> None:
+        value = synth.random_string(random.Random(33), synth.ALNUM, 40)
+
+        assert self.widened(f'see {value} here', value) == 'see [redacted secret 1] here'

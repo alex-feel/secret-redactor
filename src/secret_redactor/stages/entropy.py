@@ -10,6 +10,7 @@ from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._candidates import Candidate
+from secret_redactor.stages._candidates import read_candidate
 from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
 from secret_redactor.stages._harmless import is_harmless
@@ -22,6 +23,7 @@ from secret_redactor.stages._records import one_piece
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._text import holds_unspaced_letter
 from secret_redactor.stages._text import shannon_entropy
 from secret_redactor.stages._text import split_assignment
 
@@ -76,11 +78,15 @@ def _file_path_like(value: str) -> bool:
 class Entropy:
     """Finds long values whose characters are spread like a random string's.
 
-    The candidates are the tokens, split at Markdown link syntax as `token_candidates` reads it: the
-    end of a link label is a piece of its own, a link target is never scored, and a piece that holds
-    a URL is no candidate, because each URL component is judged by its position. A token that holds
-    `](` with no link around it is scored whole when none of its pieces passes, so a password with
-    `](` inside is found. A piece that opens with an identifier-like name and `=`, `:` or `:=` is
+    The candidates are the tokens, split at Markdown link syntax and at a time of day between bars as
+    `token_candidates` reads them: the end of a link label is a piece of its own, a link target is
+    never scored, and a piece that holds a URL is no candidate, because each URL component is judged
+    by its position. A token that holds `](` with no link around it is scored whole when none of its
+    pieces passes, so a password with `](` inside is found. A field that is a time of day, between
+    two `|` or between a `|` and an edge of the piece, is cut out with its bars, and a level name and
+    its `|` after a time that opens the piece with it, so the head
+    `2026-12-22T08:15:02.014Z|ERROR|Northwind.Billing.Scheduler` of a log line leaves the logger
+    alone (`token_candidates`). A piece that opens with an identifier-like name and `=`, `:` or `:=` is
     scored twice: its value first, and when the value passes it is the finding, so a name is never
     masked with a long value; otherwise the whole piece, which is the finding when it passes. A piece
     that opens a token with the dashes of a command-line option, as `--token=` and `-Dkey=` do, opens
@@ -97,6 +103,17 @@ class Entropy:
     signs, as `NAME=` or a padded encoding is, not counting that punctuation, is scored without its
     separator and those signs, and reported whole when that passes. A connection string is scored
     one parameter value at a time, never across a parameter boundary (`token_candidates`).
+
+    A candidate that holds a letter of a script written without blanks between words
+    (`holds_unspaced_letter`), as a Chinese, Japanese or Thai sentence written against a value is,
+    is not scored whole: each run of printable ASCII characters inside it is a candidate of its own,
+    scored as any candidate and judged by the shapes below, and the other characters are never
+    scored (`_ascii_runs`). This reading comes before the route reading, and a run is read as
+    written, with every bracket and mark glued to it. So the sentence stays as written, a value of
+    `min_length` or more characters glued to it is reported alone, and a shorter value that reaches
+    `min_length` only together with the sentence, or a value of hexadecimal digits written straight
+    against it, is not reported. A token that holds `](` with no link is still
+    scored whole when none of its pieces passes.
 
     A candidate that starts with `/`, a word of lowercase ASCII letters or a version (`v` and ASCII
     digits, as in `/v1/`) and at least two more segments, none of them empty, with or without a
@@ -116,7 +133,8 @@ class Entropy:
     shorter than `min_length` (`scored_form`). A form passes when it has at least `min_length`
     characters, holds both a letter and a digit, and its Shannon entropy is at least
     `min_bits_per_char` bits per character, unless its shape excludes it: made only of hexadecimal
-    digits, a digest, uuid or package file name, a stack frame as the JVM prints it with a source
+    digits, a digest, a uuid, a file named by a uuid (a uuid, a dot and one to five ASCII letters, as
+    in `<uuid>.json`), a package file name, a stack frame as the JVM prints it with a source
     line, as a whole value (an optional class loader and module prefix ending in `/`, a class name
     with its package parts joined by dots and `$` allowed, a method name or `<init>` / `<clinit>`,
     and the file and line in parentheses, as in `org.example.queue.Sender.runOnce(Sender.java:243)`;
@@ -129,7 +147,21 @@ class Entropy:
     followed by digits, as a POSIX or Windows path of plain parts is), a file path that holds `/` or
     `\\`, splits so into at least three parts, all so made but for one of one to eight lowercase
     ASCII letters and digits, and ends in a dot and one to five ASCII letters (`_file_path_like`, as
-    `deploy/e2e-suites/smoke-run.yaml` is), or an inert value. The shape
+    `deploy/e2e-suites/smoke-run.yaml` is), a test name with a short prefix, as a whole value (one to
+    eight ASCII letters, one to four digits and `_`, then a sentence of ASCII letters and digits in
+    camel case that opens with a lowercase letter or with a capital and a lowercase letter and holds
+    at least three more words, each opened by a capital or a run of digits, no digit right before a
+    lowercase letter, no three capitals in a row and at least three in four of its letters lowercase,
+    optionally followed by `()`, as in `p3_aParcelScannedAtTheDoorIsMarkedDelivered`; a generated
+    value of exactly that shape is left too), a .NET member path with a compiler-generated name, as a
+    whole value (two or more names joined by single dots, at least one of them `<`, a source name,
+    `.ctor`, `.cctor`, `<Main>$` or nothing, `>`, a kind character and an optional `__` part with a
+    local function's name and `|`, a suffix and ordinals, as in
+    `Library.Catalog.ShelfSync.<PushShelf>b__12_0` or `Program.<<Main>$>g__Run|0_0`, optionally
+    followed by `(` and the type of the first parameter in Pascal case; a source name and a local
+    function's name hold no `.` or `-` at their end or next to another, no digit right before a
+    lowercase letter, and at least half their letters and digits are lowercase, and a generated
+    value of exactly that shape is left too), or an inert value. The shape
     is judged on the candidate as given, which leaves out the token's leading bracket, without the
     punctuation a sentence puts after a value: one unbalanced closer and one sentence mark, in
     either order, at the end of a token that whitespace or the end of the text follows
@@ -241,11 +273,20 @@ class Entropy:
         return spans
 
     def _candidate_findings(self, view: TextView, token: Interval, candidate: Candidate) -> list[Interval]:
-        """Return the findings of one candidate: each passing piece of a route, or what `_scored` gives otherwise.
+        """Return the findings of one candidate: each passing run or route piece, or what `_scored` gives otherwise.
+
+        A candidate that holds a letter of a script written without blanks is read run by run before
+        any other reading, each run of printable ASCII characters read as a candidate of its own, with
+        every bracket and mark glued to it, and scored with the run as its token (`_ascii_runs`). The
+        other characters of such a candidate are never scored, so a sentence stays as written and a
+        value glued to it passes or fails alone at the stage's floors and shape exclusions.
 
         Returns:
             The findings of the candidate, left to right.
         """
+        runs = _ascii_runs(view.text, *candidate.piece)
+        if runs is not None:
+            return [found for run in runs for found in self._candidate_findings(view, run, read_candidate(view.text, *run))]
         pieces = _route_reading(view.text, candidate)
         if pieces is None:
             scored = self._scored(view, token, candidate)
@@ -325,6 +366,26 @@ def _excluded(text: str, start: int, end: int) -> bool:
         or _identifier_like(value)
         or _file_path_like(value)
     )
+
+
+_ASCII_RUN = re.compile(r'[!-~]+')
+"""A run of printable ASCII characters other than the blank: letters, digits and marks."""
+
+
+def _ascii_runs(text: str, start: int, end: int) -> list[Interval] | None:
+    """Return the runs of printable ASCII characters of a candidate that holds a letter of a script written without blanks.
+
+    Text in a script written without blanks between words, such as Chinese, Japanese or Thai, is one
+    token from blank to blank, so a sentence and a value written straight against it are one
+    candidate. Each run of ASCII letters, digits and marks inside such a candidate is a candidate of
+    its own, and the letters outside ASCII are never scored.
+
+    Returns:
+        The runs left to right, or `None` when the candidate holds no such letter (`holds_unspaced_letter`).
+    """
+    if not holds_unspaced_letter(text, start, end):
+        return None
+    return [match.span() for match in _ASCII_RUN.finditer(text, start, end)]
 
 
 _ROUTE_FIRST_SEGMENT = re.compile(r'[a-z]+|v[0-9]+', re.ASCII)

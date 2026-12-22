@@ -39,6 +39,8 @@ DEFAULT_MIN_LENGTH = 8
 """The shortest value read after a naming word, unless a caller sets another length."""
 
 _QUOTES = '`"\''
+_LABEL_REACH = 40
+"""How far before a quoted value a label word and the blanks after it may start."""
 _BLANKS = ' \t'
 _PAIR_USER = re.compile(r'[^\s`"\':/]+(?::(?!//)(?=\S)|[ \t]+/[ \t]+)')
 """A user name followed by the separator before its password: a `:` glued to both, or a `/` between blanks.
@@ -109,6 +111,19 @@ def _words_matcher(words: Iterable[str], *, capture: bool = False) -> re.Pattern
     template = '({})' if capture else '{}'
     alternation = '|'.join(template.format(re.escape(word)) for word in ordered)
     return re.compile(r'(?<!\w)(?:' + alternation + r')(?!\w)', re.IGNORECASE)
+
+
+def _label_matcher(words: Iterable[str]) -> re.Pattern[str] | None:
+    """Compile a matcher of a label word that one or more blanks or tabs follow up to the end of the searched stretch.
+
+    Returns:
+        The matcher, or `None` when there are no words.
+    """
+    ordered = _ordered(words)
+    if not ordered:
+        return None
+    alternation = '|'.join(re.escape(word) for word in ordered)
+    return re.compile(r'(?<![\w-])(?:' + alternation + r')[ \t]+\Z', re.IGNORECASE)
 
 
 def _is_no_value(text: str, start: int, end: int) -> bool:
@@ -228,7 +243,9 @@ class NamingValues:
     unless the token without it is shorter than `min_length`: then the character stays, so a value
     one character short of `min_length` is read with the mark after it. Words may stand between the
     naming word and a value of the first two forms, and such a value shorter than `min_length` is no
-    candidate. A token of the third form is a candidate only when it
+    candidate. A quoted value right after a label word, such as `username` or `login`, with one or
+    more blanks between, is the label's and no candidate either. A token of the third form is a
+    candidate only when it
     has the shape of a secret (`TextView.has_value_shape`), because the word after a naming word is
     usually the next word of the sentence; only its part before `](` is judged, and a word or a
     tracker key such as `OPS-1234` is no candidate, judged by its core without the punctuation
@@ -253,7 +270,7 @@ class NamingValues:
     and after a pair word.
 
     Attributes:
-        naming_words: The naming words, pair words and connector words.
+        naming_words: The naming words, pair words, connector words and label words.
         max_gap: How far after a naming word a value may start.
         min_length: The shortest value read.
     """
@@ -262,7 +279,7 @@ class NamingValues:
         """Compile the word matchers.
 
         Args:
-            naming_words: The naming words, pair words and connector words.
+            naming_words: The naming words, pair words, connector words and label words.
             max_gap: How many characters after a naming word a value may start.
             min_length: The shortest value read.
         """
@@ -273,6 +290,7 @@ class NamingValues:
         self._naming_kinds = [naming_words.kinds[form] for form in _ordered(naming_words.kinds)]
         self._pairs = _words_matcher(naming_words.pairs)
         self._connectors = _words_matcher(naming_words.connectors)
+        self._labels = _label_matcher(naming_words.labels)
 
     def find(self, view: TextView, *, min_repeat_length: int | None = None) -> list[NamingValue]:
         """Read the values after the naming words and pair words of a scanned text.
@@ -389,7 +407,10 @@ class NamingValues:
         start tag that stands after the naming word (`_START_TAG`) is passed over whole, its
         quotes and its `=` included, so the `style` value of
         `| Token | <span style="color: #1a7f37">` is no value of `Token`; a naming word inside a tag,
-        as in `<input name="password" value="...">`, still names the value after it there.
+        as in `<input name="password" value="...">`, still names the value after it there. A quoted
+        or backticked value right after a label word of the naming words, such as `username` in
+        ``token `...`, username `...` ``, with one or more blanks or tabs and nothing else between,
+        is the label's: it is passed over, and the search goes on within the same reach.
         """
         text = view.text
         at = position
@@ -416,6 +437,9 @@ class NamingValues:
             if character in _QUOTES:
                 start, end = view.value_at(at)
                 closed = start == at + 1 and end < len(text) and text[end] == character
+                if closed and self._labels is not None and self._labels.search(text, max(position, at - _LABEL_REACH), at):
+                    at = end + 1
+                    continue
                 if closed and not (at > 0 and text[at - 1].isalnum()):
                     if end - start >= self.min_length:
                         return self._checked(view, start, end)

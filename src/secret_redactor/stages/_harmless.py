@@ -1,15 +1,17 @@
 """Recognizers of values that look like a secret but are none.
 
-The shapes are digests, uuids, package file names, stack frames, hex ids, chat commands addressed to
-a bot, header names and runs of box-drawing characters. Every shape but the run of box-drawing
-characters is written to match a whole value, so a secret that merely contains such a shape is not
-taken for one; the run is searched for anywhere in a text, and the allowlist decides itself which
-runs it marks. `is_harmless` tests the digest, the uuid, the package file name and the stack frame,
-the long values the entropy rule leaves alone, and also takes a stack frame followed by one
-JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`) for harmless; the allowlist
-uses every shape but the stack frame. The hash a `kubeadm join` command pins after
-`--discovery-token-ca-cert-hash` is no secret either: `pinned_hash_values` searches a text for the
-option with that value, and the named-value readings drop a value that is that hash.
+The shapes are digests, uuids, files named by a uuid, package file names, stack frames, test names with a
+short prefix, .NET member paths with a compiler-generated name, hex ids, chat commands addressed to a bot,
+header names and runs of box-drawing characters. Every shape but the run of box-drawing characters is
+written to match a whole value, so a secret that merely contains such a shape is not taken for one; the
+run is searched for anywhere in a text, and the allowlist decides itself which runs it marks.
+`is_harmless` tests the digest, the uuid, the file named by a uuid, the package file name, the test name,
+the .NET member path and the stack frame, the long values the entropy rule leaves alone, and also takes a
+stack frame followed by one JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`)
+for harmless; the allowlist uses every shape but the file named by a uuid, the stack frame, the test name
+and the .NET member path. The hash a `kubeadm join` command pins after `--discovery-token-ca-cert-hash` is
+no secret either: `pinned_hash_values` searches a text for the option with that value, and the
+named-value readings drop a value that is that hash.
 """
 
 import re
@@ -146,6 +148,10 @@ def pinned_hash_values(text: str) -> list[tuple[int, int]]:
 UUID = re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', re.ASCII)
 """A uuid in its usual 8-4-4-4-12 form."""
 
+_UUID_FILE = re.compile(UUID.pattern + r'\.[A-Za-z]{1,5}', re.ASCII)
+"""A file named by a uuid: a uuid, a dot and an extension of one to five ASCII letters, as upload and export services
+name a stored file."""
+
 PACKAGE_FILE = re.compile(
     r'[A-Za-z0-9_.]+-[0-9][A-Za-z0-9_.+!]*'
     r'(?:(?:-[0-9][A-Za-z0-9_]*)?-[A-Za-z0-9_.]+-[A-Za-z0-9_.]+-[A-Za-z0-9_.]+\.whl'
@@ -199,12 +205,27 @@ BOX_DRAWING = re.compile('[\u2500-\u257f]+')
 """A run of characters of the Unicode block Box Drawing, U+2500 to U+257F, such as the bars and corners of
 a table drawn in a terminal."""
 
-_SHAPES = (DIGEST, UUID, PACKAGE_FILE, STACK_FRAME)
+_TEST_NAME = re.compile(r'[A-Za-z]{1,8}[0-9]{1,4}_(?P<sentence>[a-z][A-Za-z0-9]*|[A-Z][a-z][A-Za-z0-9]*)(?:\(\))?', re.ASCII)
+"""A test name with a short prefix, as in `p3_aParcelScannedAtTheDoorIsMarkedDelivered`: one to eight ASCII
+letters, one to four digits and `_`, a sentence of ASCII letters and digits that opens with a lowercase letter
+or with a capital and a lowercase letter, and optionally `()`."""
+
+_WORD_START = re.compile('[A-Z]|[0-9]+', re.ASCII)
+"""The start of a word inside a sentence in camel case: one capital or one run of digits."""
+
+_THREE_CAPITALS = re.compile('[A-Z]{3}', re.ASCII)
+"""Three capitals in a row, as an acronym is written."""
+
+_DIGIT_BEFORE_LOWER = re.compile('[0-9][a-z]', re.ASCII)
+"""A digit right before a lowercase letter."""
 
 
-def is_harmless(text: str, start: int, end: int) -> bool:
-    """Tell whether a value is a digest, a uuid, a package file name or a stack frame with a source line,
-    alone or before a JSON-escaped line break, as a whole.
+def _test_name(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is a test name with a short prefix whose sentence reads as words in camel case.
+
+    After its first character the sentence holds at least three word starts, each one capital or one run of
+    digits; no digit stands right before a lowercase letter; no three capitals stand in a row; and at least
+    three in four of its letters are lowercase.
 
     Args:
         text: The text holding the value.
@@ -212,10 +233,162 @@ def is_harmless(text: str, start: int, end: int) -> bool:
         end: The offset just past the value.
 
     Returns:
-        Whether one of the harmless shapes matches the whole value, or the stack frame matches it up to
-        such a line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`).
+        Whether the whole value reads as such a test name.
+    """
+    match = _TEST_NAME.fullmatch(text, start, end)
+    if match is None:
+        return False
+    sentence = match['sentence']
+    lower = sum(character.islower() for character in sentence)
+    letters = sum(character.isalpha() for character in sentence)
+    return (
+        len(_WORD_START.findall(sentence, 1)) >= 3
+        and _DIGIT_BEFORE_LOWER.search(sentence) is None
+        and _THREE_CAPITALS.search(sentence) is None
+        and lower * 4 >= letters * 3
+    )
+
+
+_CLASS_NAME = re.compile(r'[A-Z][A-Za-z0-9]*', re.ASCII)
+"""A capital followed by ASCII letters and digits."""
+
+_VERSION = re.compile(r'v[0-9]+(?:(?:alpha|beta|rc)[0-9]*)?', re.ASCII)
+"""A version inside a class name: `v`, digits and an optional `alpha`, `beta` or `rc` part with digits."""
+
+
+def _class_name(value: str) -> bool:
+    """Tell whether a value is a class name in Pascal case.
+
+    It opens with a capital and holds ASCII letters and digits; no digit stands right before a lowercase letter
+    but inside a version, as in `Cartv1beta2Item`, while `Shelf2Reader` holds a digit after a word; and at least
+    half its characters are lowercase letters.
+
+    Args:
+        value: The value to test.
+
+    Returns:
+        Whether the value reads as such a class name.
+    """
+    if _CLASS_NAME.fullmatch(value) is None:
+        return False
+    lower = sum(character.islower() for character in value)
+    return _DIGIT_BEFORE_LOWER.search(_VERSION.sub('0', value)) is None and lower * 2 >= len(value)
+
+
+_NAME_SEPARATORS = re.compile(r'[.-](?:[.-]|$)')
+"""A `.` or `-` next to another `.` or `-`, or at the end of a name."""
+
+
+def _source_name(name: str) -> bool:
+    """Tell whether a name inside a generated name reads as a name of the source code, as the compiler writes it.
+
+    It holds no `.` or `-` at its end or next to another `.` or `-`, no digit right before a lowercase letter,
+    and at least half of its letters and digits are lowercase, as in `PushShelf` and `LoadDB`, while `Run2fa` and
+    `HTTPGet` fail.
+
+    Args:
+        name: The name between the angle brackets, or the name of a local function before `|`.
+
+    Returns:
+        Whether the name reads as a name of the source code.
+    """
+    if _NAME_SEPARATORS.search(name) is not None:
+        return False
+    alphanumeric = [character for character in name if character.isalnum()]
+    lower = sum(character.islower() for character in alphanumeric)
+    return _DIGIT_BEFORE_LOWER.search(name) is None and lower * 2 >= len(alphanumeric)
+
+
+_GENERATED_NAME = re.compile(
+    r'<(?:(?P<method>[A-Za-z_][A-Za-z0-9_.-]*)|\.c?ctor|<[A-Za-z_][A-Za-z0-9_]*>\$)?>[0-9A-Za-z]'
+    r'(?:__(?:(?P<local>[A-Za-z_][A-Za-z0-9_]*)\|)?[A-Za-z]*(?:[0-9]+(?:#[0-9]+)?)?(?:_[0-9]+(?:#[0-9]+)?)?)?',
+    re.ASCII,
+)
+"""A name the C# compiler generates.
+
+`<`, then the method name, `.ctor`, `.cctor`, the entry point of top-level statements `<Main>$` or nothing, `>`, a
+letter or digit that tells the kind, and an optional `__` with a local function's name and `|`, a suffix of
+letters, a method ordinal and an entity ordinal after `_`, each ordinal with an optional `#` and a generation, as in
+`<PushShelf>b__12_0`, `<>c`, `<>c__DisplayClass9_0`, `<DrainAsync>d__7`, `<.ctor>b__7_1`, `<Count>k__BackingField`
+and `<Main>g__Configure|0_1`. The method name and the local function's name are captured for the word test.
+"""
+
+_MEMBER_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_]*', re.ASCII)
+"""An identifier of ASCII letters, digits and `_` that opens with a letter or `_`."""
+
+_PARAMETER = re.compile(
+    r'\((?:(?P<namespace>[A-Za-z0-9_.]*\.)?(?P<type>[A-Z][A-Za-z0-9]*)(?:\[\])?[&*]?)?\)?',
+    re.ASCII,
+)
+"""What a token of a .NET frame holds after the member path: `(`, the type of the first parameter with its
+namespace, `[]`, `&` or `*`, and `)`, any of them left out."""
+
+
+def _dotnet_member(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is the member path of a .NET stack frame that holds a compiler-generated name.
+
+    The path is two or more names joined by single dots, each a name the compiler generates (`_GENERATED_NAME`)
+    or an identifier, at least one of them generated, as in `Library.Catalog.ShelfSync.<PushShelf>b__12_0`; a
+    method name or a local function's name inside a generated name must pass the word test (`_source_name`). The
+    path may be followed by `(`, the type of the first parameter, a class name in Pascal case (`_class_name`), and
+    `)`.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        Whether the value reads as such a member path.
+    """
+    position, parts, generated = start, 0, False
+    while True:
+        match = _GENERATED_NAME.match(text, position, end)
+        if match is not None:
+            names = (match['method'], match['local'])
+            if any(name is not None and not _source_name(name) for name in names):
+                return False
+            generated = True
+        else:
+            match = _MEMBER_NAME.match(text, position, end)
+            if match is None:
+                return False
+        parts += 1
+        position = match.end()
+        if position + 1 < end and text[position] == '.':
+            position += 1
+            continue
+        break
+    if parts < 2 or not generated:
+        return False
+    if position == end:
+        return True
+    rest = _PARAMETER.fullmatch(text, position, end)
+    return rest is not None and (rest['type'] is None or _class_name(rest['type']))
+
+
+_SHAPES = (DIGEST, UUID, _UUID_FILE, PACKAGE_FILE, STACK_FRAME)
+
+
+def is_harmless(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is a digest, a uuid, a file named by a uuid, a package file name, a test name with a
+    short prefix, a .NET member path with a compiler-generated name, or a stack frame with a source line, alone
+    or before a JSON-escaped line break, as a whole.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        Whether one of the harmless shapes, the test name or the .NET member path matches the whole value, or the
+        stack frame matches it up to such a line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`).
     """
     if any(shape.fullmatch(text, start, end) is not None for shape in _SHAPES):
+        return True
+    if _test_name(text, start, end):
+        return True
+    if _dotnet_member(text, start, end):
         return True
     frame = STACK_FRAME.match(text, start, end)
     return frame is not None and text[frame.end() : end] in _ESCAPED_LINE_ENDINGS

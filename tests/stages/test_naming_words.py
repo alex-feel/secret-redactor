@@ -117,7 +117,9 @@ def test_merging_keeps_equal_sets_equal() -> None:
 def test_repr_counts_the_words() -> None:
     words = NamingWords(kinds={'token': ['token', 'tokens']}, pairs=['creds'])
 
-    assert repr(words) == 'NamingWords(2 forms, 1 pair words, 0 connectors, 0 identifier words, 0 record endings)'
+    assert repr(words) == (
+        'NamingWords(2 forms, 1 pair words, 0 connectors, 0 identifier words, 0 record endings, 0 label words)'
+    )
 
 
 @pytest.mark.parametrize(
@@ -138,6 +140,9 @@ def test_repr_counts_the_words() -> None:
         ("[identifiers]\nPassword = ['pass']\n", 'lowercase ASCII words'),
         ("[identifiers]\npassword = ['pass']\nsecret = ['PASS']\n", 'identifier word'),
         ('[identifiers]\npassword = [3]\n', 'non-empty word'),
+        ('[labels]\nlist = []\n', 'may hold only the array `words`'),
+        ("[labels]\nwords = 'login'\n", 'must list its words in an array'),
+        ("[labels]\nwords = ['']\n", 'non-empty word'),
     ],
 )
 def test_a_malformed_file_is_a_configuration_error(tmp_path: Path, content: str, message: str) -> None:
@@ -251,7 +256,7 @@ def test_equality_and_hash_see_the_record_endings() -> None:
 
 def test_repr_counts_the_record_endings() -> None:
     assert repr(NamingWords(records={'site verification': 15, 'domain proof': 24})) == (
-        'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, 2 record endings)'
+        'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, 2 record endings, 0 label words)'
     )
 
 
@@ -300,3 +305,64 @@ def test_two_keys_of_one_mapping_giving_one_ending_the_same_minimum_are_accepted
 def test_one_ending_given_two_minimums_across_merged_sets_is_a_configuration_error() -> None:
     with pytest.raises(ConfigurationError, match="'site verification' has two minimums"):
         NamingWords(records={'site verification': 15}).merged(NamingWords(records={'site verification': 20}))
+
+
+# the label words, which name the quoted value right after them as something other than a secret
+
+
+def test_the_builtin_words_hold_twelve_label_words() -> None:
+    assert NamingWords.builtin().labels == {
+        'username',
+        'user name',
+        'login',
+        'email',
+        'e-mail',
+        'role',
+        'group',
+        russian.LOGIN,
+        russian.USER,
+        russian.MAIL,
+        russian.ROLE,
+        russian.GROUP,
+    }
+
+
+def test_label_words_are_stored_lowercased_with_single_spaces() -> None:
+    assert NamingWords(labels=['User  Name', 'LOGIN']).labels == {'user name', 'login'}
+
+
+def test_a_toml_file_adds_label_words(tmp_path: Path) -> None:
+    path = tmp_path / 'labels.toml'
+    path.write_text("[labels]\nwords = ['account id']\n", encoding='utf-8')
+
+    assert NamingWords.from_toml(path).labels == {'account id'}
+
+
+@pytest.mark.parametrize('content', ["[pairs]\nwords = ['creds']\n", '[labels]\n', '[labels]\nwords = []\n'])
+def test_a_file_without_label_words_holds_none(tmp_path: Path, content: str) -> None:
+    path = tmp_path / 'words.toml'
+    path.write_text(content, encoding='utf-8')
+
+    assert NamingWords.from_toml(path).labels == frozenset()
+
+
+def test_merging_keeps_the_label_words_of_every_set() -> None:
+    merged = NamingWords(labels=['login']).merged(NamingWords(labels=['role']))
+
+    assert merged.labels == {'login', 'role'}
+
+
+def test_equality_and_hash_see_the_label_words() -> None:
+    plain = NamingWords(kinds={'password': ['password']})
+    with_labels = NamingWords(kinds={'password': ['password']}, labels=['user name'])
+
+    assert plain != with_labels
+    assert with_labels == NamingWords(kinds={'password': ['password']}, labels=['User  Name'])
+    assert hash(with_labels) == hash(NamingWords(kinds={'password': ['password']}, labels=['USER NAME']))
+    assert hash(plain) != hash(with_labels)
+
+
+def test_repr_counts_the_label_words() -> None:
+    assert repr(NamingWords(labels=['login'])) == (
+        'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, 0 record endings, 1 label words)'
+    )
