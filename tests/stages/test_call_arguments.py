@@ -55,6 +55,7 @@ def test_the_quoted_arguments_of_an_assigned_call_are_returned(text: str, expect
         (f'password = encrypt(\n"{V}")', []),
         (f'"password = encrypt(\'{V}\')"', []),
         (f'it\'s password = encrypt("{V}")', []),
+        (f'it\'s x = f(1); password = encrypt("{V}")', []),
         (f'it\'s "password = encrypt(`{V}`)', []),
         (f'say "hi\rpassword = encrypt("{V}")', []),
         (f'password = encrypt(mode == "{V}")', []),
