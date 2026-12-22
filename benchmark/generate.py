@@ -115,7 +115,7 @@ _SPACED_VALUES = (
 )
 """Harmless settings and code lines under a secret-naming name that the rules read as assignments.
 
-They replace the plain values and the quoted prompt of the `input` line, and leave the calls.
+They replace the plain values, and leave the calls and the quoted prompt of the `input` line.
 """
 _PATH_PARTS = ('srv', 'app', 'releases', 'config', 'shared', 'logs', 'current', 'workers', 'archive')
 _DRIVE_FOLDERS = ('keys', '.ssh', '.aws', 'AppData', 'Downloads', 'secrets')
