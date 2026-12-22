@@ -62,7 +62,11 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
     """Tell whether a value stands in for a secret rather than being one.
 
     The inert values ship as package data in `data/inert_values.toml`: empty and masked values such
-    as `***` and `xxxx`, `...`, a name in angle brackets, shell and template references such as
+    as `***` and `xxxx`, a value masked in part, among letters, digits and `_ . - + / = :`, that
+    holds a run of three or more `*` or a run of `x` with no letter beside it that is eight long or
+    more or four long or more beside one of those marks, with at most 8 such characters on either
+    side besides the digit or mark that touches a run of `x`, as `abcd****wxyz` or `7f3a...xxxx`,
+    `...`, a name in angle brackets, shell and template references such as
     `${...}`, `$VAR`, `{{...}}` and the GitHub Actions expression `${{...}}`, a shell command
     substitution `$(...)` that holds no line break and no parenthesis but those of a nested
     reference `$(NAME)`, `%s` and `%(...)s`, `os.environ[...]`, a JSONPath field path in braces
@@ -71,10 +75,12 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
     `0000000000000000`, `test_0000000000000000` or `00000000-0000-0000-0000-000000000000`, each
     shell reference and command substitution also with make's `$$` in front, as in `$$NAME`,
     `$${NAME}` and `$$(...)`, a reference `$(NAME)`, `${NAME}` or `$NAME` followed by a path under
-    it, as in `$(CONFIG_DIR)/keys/app.pem`, a Windows reference `%NAME%`, one word in square
-    brackets, such as `[REDACTED]` or `[MASKED]`, letters of any alphabet joined by single `-`, `_`
-    or `.`, and the words `changeme`,
-    `example`, `null`, `none`, `true` and `false`, all without regard to case. A name in angle
+    it, also with make's `$$` in front, as in `$(CONFIG_DIR)/keys/app.pem`, a Windows reference
+    `%NAME%`, one word in square brackets, such as `[REDACTED]` or `[MASKED]`, letters of any
+    alphabet joined by single `-`, `_` or `.`, a name built on a placeholder word with a digit, as
+    `your_api_key_123` or `example123`, where `your` is followed by `_`, `-` or `.` and `example`,
+    `sample`, `dummy`, `fake` and `placeholder` end the value or meet a digit, `_`, `-` or `.`, and
+    the words `changeme`, `example`, `null`, `none`, `true` and `false`, all without regard to case. A name in angle
     brackets, a reference in double braces, with or without a `$` in front, and a command
     substitution may hold spaces, as in `<your api key>`, and the key of `os.environ[...]` may be
     quoted, as in `os.environ['DB_PASSWORD']`, but holds no whitespace.
