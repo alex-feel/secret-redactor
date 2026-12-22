@@ -136,6 +136,8 @@ _NAMED_HEADER = re.compile(
 _SEPARATOR = re.compile('[;,]')
 _CONNECTION_SEPARATORS = ';,'
 """The characters that separate connection-string parameters: `;`, and `,` in the Redis client form."""
+_NEXT_ASSIGNMENT = re.compile(r'[ \t]+[A-Za-z_][A-Za-z0-9_.-]*[ \t]*:?=(?!=)', re.ASCII)
+"""Blanks and the name and `=` or `:=` of the next assignment of a list, as after `, ` in `a=1, b=2`."""
 _CURL = re.compile(r'(?<![A-Za-z0-9_-])curl(?![A-Za-z0-9_-])', re.ASCII)
 _CURL_USER_FLAG = re.compile(r'(?<![A-Za-z0-9_-])(?:--user[ \t]+|-u[ \t]*)(?=[^\s-])', re.ASCII)
 _BOT_SEGMENT = re.compile(r'bot[0-9]+:', re.ASCII)
@@ -221,7 +223,8 @@ class Assignment:
 
     Attributes:
         name: The identifier-like name.
-        value: The non-empty value, by the shared value end; without its quotes when quoted.
+        value: The non-empty value, by the shared value end, without a final `,` that separates it
+            from the next assignment of a list; without its quotes when quoted.
     """
 
     name: Interval
@@ -240,6 +243,26 @@ def credential_parameter_kind(name: str) -> Kind | None:
     return CREDENTIAL_PARAMETERS.get(name.lower().replace('-', '').replace('_', ''))
 
 
+def list_comma_end(text: str, start: int, end: int) -> int:
+    """Return where a value ends before the `,` that separates it from the next assignment of a list.
+
+    In `login=L2, password=P2, region=eu1` each `,` that blanks and the next `NAME=` or `NAME :=`
+    follow separates two assignments, as a `;` separates connection-string parameters, so it is no
+    part of the value before it. A value of that one `,` alone keeps it.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        `end - 1` when the value ends in such a `,`, otherwise `end`.
+    """
+    if end - start > 1 and text[end - 1] == ',' and _NEXT_ASSIGNMENT.match(text, end):
+        return end - 1
+    return end
+
+
 def connection_value(view: TextView, start: int) -> Interval:
     """Return the value of a connection-string parameter that starts at an offset.
 
@@ -249,7 +272,9 @@ def connection_value(view: TextView, start: int) -> Interval:
     there whatever follows it (`braced_values`), and a `,` ends it where the next parameter of the
     Redis client form starts (`parameter_boundaries`). A `;` that ends the
     token, before whitespace, a quote, a backtick or the end of the text, closes the last parameter
-    and is no part of the value (`closing_semicolon_end`). A quoted value runs to its closing quote,
+    and is no part of the value (`closing_semicolon_end`). A `,` that ends the value before blanks
+    and the next `NAME=` or `NAME :=`, as in `password=..., region=eu1`, separates two assignments of
+    a list and is no part of the value (`list_comma_end`). A quoted value runs to its closing quote,
     so a `;` before that quote stays in it.
 
     Args:
@@ -263,7 +288,7 @@ def connection_value(view: TextView, start: int) -> Interval:
     value_start, end = view.value_at(start, parameters=True)
     if value_start > start and text.startswith(text[start], end):
         return value_start, end
-    return value_start, closing_semicolon_end(text, value_start, end)
+    return value_start, list_comma_end(text, value_start, closing_semicolon_end(text, value_start, end))
 
 
 def _url_positions(view: TextView, url: Url) -> Iterator[CredentialPosition]:
@@ -346,7 +371,8 @@ def _option_position(view: TextView, token_start: int) -> Iterator[CredentialPos
     The option is one or two dashes, the name `password` or `pwd` in any letter case, and a glued
     `=` (`option_name_start`), so `--password=`, `-password=` and `--pwd=` are read as the bare
     `password=` at the start of a token is, while `--pass=`, `--db-password=` and `-Dpassword=` are
-    no such option. Its value follows the shared value end (`TextView.value_at`), never the
+    no such option. Its value follows the shared value end (`TextView.value_at`), without a final
+    `,` that separates it from the next assignment of a list (`list_comma_end`), never the
     connection-string one, so neither an `&` nor a `;` before a parameter name of one word ends a
     password, and a value that is a path as a whole is no password (`password_name_before_path`).
     No token starts inside a placeholder, and no value is read from inside one, so an option whose
@@ -358,6 +384,7 @@ def _option_position(view: TextView, token_start: int) -> Iterator[CredentialPos
     if match is None:
         return
     start, end = view.value_at(match.end())
+    end = list_comma_end(text, start, end)
     if start < end and not password_name_before_path(text, match.span(), (start, end)):
         yield CredentialPosition(start, end, Kind.PASSWORD, CredentialSource.CONNECTION_STRING, (token_start,))
 
@@ -401,7 +428,8 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     token, by the connection-string value end (`connection_value`); the value of a command-line
     option named `password` or `pwd` at the start of a token, as `--password=`, `-password=` or
     `--pwd=`, by the shared value end, unless that value is a path as a whole (`_option_position`);
-    the password after the first
+    a final `,` that separates a connection-string or option value from the next assignment of a
+    list is no part of it (`list_comma_end`); the password after the first
     `:` of the argument of `curl -u` or `curl --user`, with `curl` earlier in the same command,
     which continues onto the next line after a line ending in `\\`; the `<id>:<token>` part of a
     `/bot<id>:<token>` URL path segment; and the values of `Authorization: Bearer|Token|Basic`, of
@@ -448,7 +476,8 @@ def assignments(view: TextView) -> list[Assignment]:
     dashes (`OPTION_DASHES`), so `--password=VALUE` reads as `password=VALUE` and
     `-Dpassword=VALUE` as `Dpassword=VALUE`; a dashed name with any other separator, three dashes,
     and dashes after `=` or an opening bracket make no assignment. The value follows the shared value end and may itself be
-    a URL; a parameter of a connection string takes the connection-string value end
+    a URL; a final `,` before blanks and the next assignment of a list is no part of it
+    (`list_comma_end`); a parameter of a connection string takes the connection-string value end
     (`connection_value`), so `;Password=...;` gives the password without the final `;`. An
     assignment whose name lies inside a URL, as a query parameter does, is left to the URL; a URL
     that is itself a connection-string parameter value ends where the next parameter starts, so
@@ -538,7 +567,9 @@ def assigned_value(view: TextView, name: Interval, start: int) -> Interval:
     connection-string value end (`connection_value`), so every rule ends the value where that
     recognizer does. Only
     the character right before that word decides, never one before an earlier word of the phrase, so
-    a finding that replaces the first words of a naming phrase leaves the reading as it was.
+    a finding that replaces the first words of a naming phrase leaves the reading as it was. Either
+    value ends before a final `,` that blanks and the next `NAME=` or `NAME :=` follow
+    (`list_comma_end`).
 
     Args:
         view: The scanned text.
@@ -562,7 +593,7 @@ def assigned_value(view: TextView, name: Interval, start: int) -> Interval:
         or (PASSWORD_PARAMETER.match(text, name_start, start) is not None and not follows_option_dashes(text, name_start))
     ):
         return connection_value(view, start)
-    return value
+    return value[0], list_comma_end(text, *value)
 
 
 _CALL_START = re.compile(r'[A-Za-z_$][A-Za-z0-9_$.]*\(', re.ASCII)
