@@ -4,7 +4,7 @@ Test specifications and protocol notes name a password by a symbol defined elsew
 document and write steps such as `login=L2, password=P2`. The default rules leave such a symbol,
 one ASCII capital letter followed by one or two digits or by a lowercase `x`, as written in every
 credential position, while a value with a lowercase first letter, a second capital, more
-characters or a mark glued after it stays replaced. The cost: a real password of exactly that
+characters or a mark the value keeps after it stays replaced. The cost: a real password of exactly that
 form, as `A1` or `Q7`, is not reported by the rules.
 """
 

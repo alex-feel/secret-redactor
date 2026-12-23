@@ -4,8 +4,9 @@ Code that reads a password or a token prints a prompt first, and the prompt stan
 the naming word or the secret-named name, as in `password = input("Password: ")`. A value between
 two equal quotes or backticks that is words of letters joined by single blanks and ends in a colon
 and one blank comes back as written, while a prompt with a digit or another mark, two blanks, a
-blank before the colon or no blank after it keeps its reading. The rules page documents these
-lines and the costs pinned here. Every secret-like value is built from parts at run time, and
+blank before the colon or no blank after it keeps its reading. The rules page documents the
+prompt rule and its cost; the span between two string literals and the first word of a header
+value are pinned here as the readings other rules give such lines. Every secret-like value is built from parts at run time, and
 every case asserts that a second call changes nothing.
 """
 

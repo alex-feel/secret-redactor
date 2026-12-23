@@ -129,19 +129,28 @@ def test_a_list_without_a_secret_stays_as_written(text: str) -> None:
         pytest.param('mode=fast,retry=3,password=' + RANDOM, 'mode=' + PH, id='item inside a list'),
         pytest.param('_redis,password=' + RANDOM + ',ssl=true', PH, id='leading underscore'),
         pytest.param(
-            'cache.example.net,password=' + WORD + ',ssl=true',
-            'cache.example.net,password=' + PH + ',ssl=true',
-            id='dotted host',
-        ),
-        pytest.param(
             '-o username=svc,domain=corp,password=' + RANDOM + ',uid=1000',
             '-o username=' + PH,
             id='first value before a name that is no redis option',
         ),
+    ],
+)
+def test_a_list_that_opens_no_form_is_replaced_as_one_value(text: str, expected: str) -> None:
+    redacts_to(text, expected)
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        pytest.param(
+            'cache.example.net,password=' + WORD + ',ssl=true',
+            'cache.example.net,password=' + PH + ',ssl=true',
+            id='dotted host',
+        ),
         pytest.param('tags=a,ssl=True', 'tags=a,ssl=True', id='one-letter tag'),
     ],
 )
-def test_a_list_that_opens_no_form_reads_as_before(text: str, expected: str) -> None:
+def test_a_dotted_host_or_a_one_letter_value_before_an_option_opens_the_form(text: str, expected: str) -> None:
     redacts_to(text, expected)
 
 
