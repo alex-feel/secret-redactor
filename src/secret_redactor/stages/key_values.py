@@ -5,12 +5,12 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
+from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._harmless import pinned_hash_values
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._paths import is_bracketed_path
-from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 

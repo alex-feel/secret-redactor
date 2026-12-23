@@ -57,6 +57,11 @@ from secret_redactor._occurrences import glued
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
+from secret_redactor.stages._assignments import Assignment
+from secret_redactor.stages._assignments import assignments
+from secret_redactor.stages._assignments import attribute_names
+from secret_redactor.stages._assignments import call_arguments
+from secret_redactor.stages._assignments import port_parameters
 from secret_redactor.stages._candidates import link_targets
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._connection import endpoint_lists
@@ -78,13 +83,8 @@ from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
-from secret_redactor.stages._positions import Assignment
-from secret_redactor.stages._positions import assignments
-from secret_redactor.stages._positions import attribute_names
-from secret_redactor.stages._positions import call_arguments
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
-from secret_redactor.stages._positions import port_parameters
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._token_splits import split_markdown
@@ -289,7 +289,7 @@ class Allowlist:
     - `port`: the value of an assignment named `port` in any case, one to five digits and at most
       65535, tested without the punctuation a sentence puts after it, when another assignment on
       the same line has a name that a client library documents for connection strings, written
-      with its `=` right after it, as `host=` or `Database=` (`_positions.port_parameters`); a port
+      with its `=` right after it, as `host=` or `Database=` (`_assignments.port_parameters`); a port
       alone, in an environment variable such as `PGPORT=`, in a JSON or YAML field, on a line of its
       own, as a `;port=` parameter inside a URL or as a list of ports stays unmarked, and a name
       whose value is a placeholder counts as no parameter, so where the only other parameter of

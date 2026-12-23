@@ -14,9 +14,11 @@ from secret_redactor import stages
 from secret_redactor._types import KIND_GRAMMAR
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import _anchors
+from secret_redactor.stages import _assignments
 from secret_redactor.stages import _candidates
 from secret_redactor.stages import _closed_tokens
 from secret_redactor.stages import _code_values
+from secret_redactor.stages import _components
 from secret_redactor.stages import _connection
 from secret_redactor.stages import _counts
 from secret_redactor.stages import _credential_values
@@ -58,9 +60,11 @@ from tests.stages.pattern_lint import lint_violations
 
 STAGE_MODULES = (
     _anchors,
+    _assignments,
     _candidates,
     _closed_tokens,
     _code_values,
+    _components,
     _connection,
     _counts,
     _credential_values,

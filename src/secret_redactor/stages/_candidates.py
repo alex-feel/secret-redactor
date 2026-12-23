@@ -62,6 +62,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from secret_redactor._intervals import Interval
+from secret_redactor.stages._assignments import option_inner_name
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._connection import PASSWORD_PARAMETER
 from secret_redactor.stages._connection import closing_semicolon_end
@@ -74,7 +75,6 @@ from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._marks import trailing_mark_end
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._paths import password_name_before_path
-from secret_redactor.stages._positions import option_inner_name
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._token_splits import follows_option_dashes

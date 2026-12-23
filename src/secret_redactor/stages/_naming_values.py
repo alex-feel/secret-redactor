@@ -20,6 +20,9 @@ from dataclasses import dataclass
 from secret_redactor._intervals import Interval
 from secret_redactor._intervals import intersect
 from secret_redactor._types import Kind
+from secret_redactor.stages._assignments import assigned_value
+from secret_redactor.stages._assignments import glued_name
+from secret_redactor.stages._assignments import option_inner_name
 from secret_redactor.stages._credential_values import CredentialValues
 from secret_redactor.stages._harmless import pinned_hash_values
 from secret_redactor.stages._marks import named_value_ends
@@ -29,9 +32,6 @@ from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._paths import is_bracketed_path
 from secret_redactor.stages._paths import is_drive_path_before_line_reference
 from secret_redactor.stages._paths import is_path
-from secret_redactor.stages._positions import assigned_value
-from secret_redactor.stages._positions import glued_name
-from secret_redactor.stages._positions import option_inner_name
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._value_shapes import has_value_shape
 

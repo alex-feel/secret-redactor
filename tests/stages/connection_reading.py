@@ -1,11 +1,11 @@
 """How the connection-string tests read a text: boundaries, assignments, positions, components and URLs."""
 
 from secret_redactor._types import Kind
+from secret_redactor.stages._assignments import assignments
+from secret_redactor.stages._components import token_components
 from secret_redactor.stages._connection import parameter_boundaries
 from secret_redactor.stages._positions import CredentialSource
-from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._positions import credential_positions
-from secret_redactor.stages._positions import token_components
 from secret_redactor.stages._text import TextView
 
 PASSWORD = 'Xy7!pw;9rd'
