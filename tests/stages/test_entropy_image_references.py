@@ -105,6 +105,21 @@ def test_a_host_with_a_port_that_passes_alone_is_reported_alone() -> None:
     assert found(f'{R34}.example.com:5000/team/app:v1.2.3') == [f'{R34}.example.com:5000']
 
 
+@pytest.mark.parametrize('name', ['TOKEN', 'export API_TOKEN', 'code', 'SIG'])
+def test_a_first_part_after_a_code_name_passes_by_the_lower_floor(name: str) -> None:
+    assert len(R20) < Entropy().min_length
+    assert shannon_entropy(R20) >= Entropy().code_value_min_bits_per_char
+    assert found(f'{name}={R20}/app:v1.2.3') == [R20]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [f'IMAGE={R20}/app:v1.2.3', f'pull {R20}/app:v1.2.3', f'TOKEN=registry.example.com/{R20}/app:v1.2.3'],
+)
+def test_a_part_not_right_after_a_code_name_keeps_the_stage_floor(text: str) -> None:
+    assert found(text) == []
+
+
 def test_a_reference_excluded_whole_by_its_shape_is_not_read_part_by_part() -> None:
     assert shannon_entropy(LETTERS_26) >= 4.0
     assert found(f'registry.example.com/{LETTERS_26}/app:1.2.3') == []

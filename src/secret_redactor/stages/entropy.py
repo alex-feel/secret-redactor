@@ -141,7 +141,11 @@ class Entropy:
     excludes it whole and its tag, if any, reads as a release name: no capital letter, and a `.` or
     `-` or fewer than `random_tag_length` characters (`_image_reading`). Each part, the registry host
     with its port, each path component, the tag and the digest, is scored alone as a route piece is,
-    and a part that passes is a finding of its own. A reference with any other tag is scored whole.
+    and a part that passes is a finding of its own. The first part of a reference that is the value
+    of an assignment whose name is `code` or `sig` or names a secret, as in `TOKEN=<part>/app:v1.2.3`,
+    passes by the lower floor of a query value under such a name, the name being the text before the
+    `=` from the last `?` or `&` before it, or from the start of the text when there is none. A
+    reference with any other tag is scored whole.
 
     A form is scored without one trailing sentence mark or unbalanced closer before whitespace or
     the end of the text, unless that leaves it shorter than `min_length`, and with the token's
@@ -208,14 +212,15 @@ class Entropy:
     Attributes:
         name: The stage name, `entropy`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
-        min_length: The shortest value scored. A query value under a code name in a route also
-            passes by the lower floor of `code_value_min_length`.
-        min_bits_per_char: The lowest entropy, in bits per character, of a value reported. A query
-            value under a code name in a route also passes by the lower floor of
-            `code_value_min_bits_per_char`.
+        min_length: The shortest value scored. A query value under a code name in a route, and
+            the first part of an image reference assigned to such a name, also pass by the lower
+            floor of `code_value_min_length`.
+        min_bits_per_char: The lowest entropy, in bits per character, of a value reported. Such a
+            query value or part also passes by the lower floor of `code_value_min_bits_per_char`.
         code_value_min_length: The shortest query value under a code name, `code`, `sig` or a name
-            that names a secret, that a route piece reports by the lower floor; such a value that
-            fails it is still judged by `min_length` and `min_bits_per_char`.
+            that names a secret, that a route piece reports by the lower floor, and so the shortest
+            such first part of an image reference; such a value that fails it is still judged by
+            `min_length` and `min_bits_per_char`.
         code_value_min_bits_per_char: The lowest entropy, in bits per character, of such a value.
         random_tag_length: The length from which a plain lowercase image tag may be a random value.
         naming_words: The naming words that tell a setting or parameter name that names a secret, and
@@ -245,15 +250,16 @@ class Entropy:
             min_length: The shortest value scored. Thirty-two characters is the length of the
                 shortest common generated keys and tokens, and below it ordinary long words,
                 identifiers and file names reach high entropy too often. A query value under a
-                code name in a route also passes by the lower floor of `code_value_min_length`.
+                code name in a route, and the first part of an image reference assigned to such a
+                name, also pass by the lower floor of `code_value_min_length`.
             min_bits_per_char: The lowest entropy reported, in bits per character. A random string of
                 32 or more characters drawn from letters, digits and punctuation scores well above 4,
-                while text, identifiers and hexadecimal ids score below it. A query value under a
-                code name in a route also passes by the lower floor of
-                `code_value_min_bits_per_char`.
+                while text, identifiers and hexadecimal ids score below it. Such a query value or
+                part also passes by the lower floor of `code_value_min_bits_per_char`.
             code_value_min_length: The shortest query value under a code name, `code`, `sig` or a
-                name that names a secret, that a route piece reports by the lower floor; such a
-                value that fails it is still judged by `min_length` and `min_bits_per_char`. Sixteen characters keeps short
+                name that names a secret, that a route piece reports by the lower floor, and so the
+                shortest such first part of an image reference; such a value that fails it is still
+                judged by `min_length` and `min_bits_per_char`. Sixteen characters keeps short
                 query values such as page numbers, sort keys and short ids out of the findings,
                 while a random code of that length is reported.
             code_value_min_bits_per_char: The lowest entropy, in bits per character, of such a
@@ -336,7 +342,8 @@ class Entropy:
         other characters of such a candidate are never scored, so a sentence stays as written and a
         value glued to it passes or fails alone at the stage's floors and shape exclusions.
 
-        A piece of a route that is a query value under a code name passes by its own floor
+        A piece of a route that is a query value under a code name, and a part of an image reference
+        right after the `=` of an assignment under such a name, passes by its own floor
         (`_passing_piece`).
 
         Returns:
@@ -389,10 +396,12 @@ class Entropy:
         return split is not None and secret_name_kind(self.naming_words, text[slice(*split[0])]) is not None
 
     def _passing_piece(self, view: TextView, token: Interval, start: int, end: int) -> Interval | None:
-        """Return the form of a piece of a route that passes, with the lower floor of a query value under a code name.
+        """Return the form of a piece of a route or part of an image reference that passes, with the lower floor.
 
-        A query value whose parameter name, the text after the last `?` or `&` before its `=`, names
-        a secret for `KeyValues` or is `code` or `sig` in any letter case, passes, without one
+        A piece right after a `=` whose name, the text after the last `?` or `&` before that `=`, or
+        from the start of the text when there is none, names a secret for `KeyValues` or is `code`
+        or `sig` in any letter case, as a query value under such a name is and as the first part of
+        an image reference assigned to such a name is, passes, without one
         trailing sentence mark or unbalanced closer, at `code_value_min_length` characters with a
         letter and a digit and `code_value_min_bits_per_char` bits per character, with the same
         shapes excluded; every other piece, and such a value that fails that floor, passes as
