@@ -9,6 +9,7 @@ from secret_redactor.stages.auth_headers import AuthHeaders
 from secret_redactor.stages.entropy import Entropy
 from secret_redactor.stages.key_values import KeyValues
 from secret_redactor.stages.keywords import Keywords
+from secret_redactor.stages.lone_passwords import LonePasswords
 from secret_redactor.stages.private_keys import PrivateKeys
 from secret_redactor.stages.token_shapes import TokenShapes
 from secret_redactor.stages.url_credentials import UrlCredentials
@@ -25,15 +26,17 @@ def default_rules(
     """Build the built-in rule stages with their default settings, in their default order.
 
     The order is `PrivateKeys`, `TokenShapes`, `UrlCredentials`, `AuthHeaders`, `KeyValues`,
-    `Keywords` and `Entropy`. When two of them give the same characters different specific kinds, the
-    earlier one's kind wins, so a provider token keeps its shape's kind wherever it is assigned or
-    named. The opt-in `PasswordShapes` stage is not among them.
+    `Keywords`, `Entropy` and `LonePasswords`. When two of them give the same characters different
+    specific kinds, the earlier one's kind wins, so a provider token keeps its shape's kind wherever
+    it is assigned or named. The opt-in `PasswordShapes` stage is not among them; `LonePasswords`
+    reports its shape only for a value that stands alone beside an account.
 
     Args:
         placeholder: The placeholder form every stage recognizes; it must be the redactor's.
-        naming_words: The naming words given to `KeyValues`, `Keywords` and `Entropy`, used as given;
-            the built-in English and Russian words when omitted. To add a language to the built-in
-            words, merge them: `NamingWords.builtin().merged(NamingWords.from_toml(path))`.
+        naming_words: The naming words given to `KeyValues`, `Keywords`, `Entropy` and
+            `LonePasswords`, used as given; the built-in English and Russian words when omitted. To
+            add a language to the built-in words, merge them:
+            `NamingWords.builtin().merged(NamingWords.from_toml(path))`.
         min_repeat_length: The repeat length given to `Keywords`, which decides which other
             occurrences of a credential value end the search after a naming word inside it; it must
             be the redactor's `min_repeat_length`, and a redactor refuses a lower one.
@@ -49,4 +52,5 @@ def default_rules(
         KeyValues(naming_words=naming_words, placeholder=placeholder),
         Keywords(naming_words=naming_words, min_repeat_length=min_repeat_length, placeholder=placeholder),
         Entropy(naming_words=naming_words, placeholder=placeholder),
+        LonePasswords(naming_words=naming_words, placeholder=placeholder),
     ]

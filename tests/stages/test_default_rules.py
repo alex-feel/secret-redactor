@@ -35,6 +35,7 @@ from secret_redactor.stages import _name_values
 from secret_redactor.stages import _naming_values
 from secret_redactor.stages import _naming_words
 from secret_redactor.stages import _next_field
+from secret_redactor.stages import _password_shape
 from secret_redactor.stages import _paths
 from secret_redactor.stages import _positions
 from secret_redactor.stages import _prompts
@@ -55,6 +56,7 @@ from secret_redactor.stages import default_rules
 from secret_redactor.stages import entropy
 from secret_redactor.stages import key_values
 from secret_redactor.stages import keywords
+from secret_redactor.stages import lone_passwords
 from secret_redactor.stages import newmean
 from secret_redactor.stages import password_shapes
 from secret_redactor.stages import private_keys
@@ -86,6 +88,7 @@ STAGE_MODULES = (
     _naming_values,
     _naming_words,
     _next_field,
+    _password_shape,
     _paths,
     _positions,
     _prompts,
@@ -105,6 +108,7 @@ STAGE_MODULES = (
     entropy,
     key_values,
     keywords,
+    lone_passwords,
     newmean,
     password_shapes,
     private_keys,
@@ -119,10 +123,19 @@ EXTRA_MODULES = ('_token_classification', 'onnx', 'transformers')
 """The modules that only the `onnx` and `transformers` extras can import; they compile no pattern."""
 
 
-RULE_NAMES = ('private-keys', 'token-shapes', 'url-credentials', 'auth-headers', 'key-values', 'keywords', 'entropy')
+RULE_NAMES = (
+    'private-keys',
+    'token-shapes',
+    'url-credentials',
+    'auth-headers',
+    'key-values',
+    'keywords',
+    'entropy',
+    'lone-passwords',
+)
 
 
-def test_default_rules_are_the_seven_rule_stages_in_order() -> None:
+def test_default_rules_are_the_eight_rule_stages_in_order() -> None:
     names = [stage.name for stage in default_rules()]
 
     assert names == list(RULE_NAMES)
@@ -148,7 +161,7 @@ GERMAN = NamingWords(kinds={'password': ['kennwort']}, connectors=['lautet'], id
 """A German naming word and identifier word, as a caller adding a language would give them."""
 VALUE = synth.random_string(random.Random(20261210), synth.ALNUM, 16)
 """A value long enough for `KeyValues` and `Keywords` and too short for `Entropy` by itself."""
-NAMING_WORD_STAGES = ('key-values', 'keywords', 'entropy')
+NAMING_WORD_STAGES = ('key-values', 'keywords', 'entropy', 'lone-passwords')
 
 
 def german_words() -> NamingWords:

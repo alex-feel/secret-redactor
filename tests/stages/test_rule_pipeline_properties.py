@@ -19,6 +19,7 @@ from secret_redactor.stages import AuthHeaders
 from secret_redactor.stages import Entropy
 from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
+from secret_redactor.stages import LonePasswords
 from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import PrivateKeys
 from secret_redactor.stages import TokenShapes
@@ -46,6 +47,7 @@ STAGES: dict[str, Callable[..., Stage]] = {
     'key values': KeyValues,
     'keywords': Keywords,
     'entropy': Entropy,
+    'lone passwords': LonePasswords,
     'password shapes': PasswordShapes,
 }
 """Every built-in rule stage; `PasswordShapes` is the one `default_rules()` leaves out."""

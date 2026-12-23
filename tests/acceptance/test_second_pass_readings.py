@@ -77,7 +77,7 @@ READINGS = {
         ('the password for {token} is {pw}', 'the password for [redacted token 1] is {pw}'),
         (
             'password for the staging database {pat} deploy: `{pw}`',
-            'password for the staging database [redacted token 1] deploy: `{pw}`',
+            'password for the staging database [redacted token 1] deploy: `[redacted password 1]`',
         ),
     ],
     'a pair word and the user before its password': [

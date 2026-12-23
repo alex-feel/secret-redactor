@@ -10,7 +10,7 @@ This page is rendered from `results.json` by `python -m benchmark run --write`. 
 
 | Configuration | Cases | Caught | Fully masked | Partial | Missed | Flagged | Leak % | Over-masking % | Second-pass changes | Placeholders reported |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| rules | 2000 | 1220 | 1214 | 0 | 255 | 10 | 2.49 | 0.04 | 0 | 0 |
+| rules | 2000 | 1222 | 1216 | 0 | 253 | 10 | 2.47 | 0.04 | 0 | 0 |
 | model | 2000 | 1149 | 985 | 172 | 154 | 49 | 2.86 | 2.15 | 17 | 0 |
 | default | 2000 | 1397 | 1396 | 2 | 76 | 28 | 0.73 | 0.25 | 1 | 0 |
 | default-onnx | 2000 | 1397 | 1396 | 2 | 76 | 28 | 0.73 | 0.25 | 1 | 0 |
@@ -26,7 +26,7 @@ Runs the built-in rule stages of `default_rules()` alone.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | named-password | 106 | 83 | 79 | 0 | 23 | 0 | 22.13 | 0.10 | 0 | 0 |
 | unnamed-password | 106 | 0 | 0 | 0 | 106 | 0 | 100.00 | 0.00 | 0 | 0 |
-| login-password | 106 | 43 | 43 | 0 | 63 | 0 | 61.30 | 0.44 | 0 | 0 |
+| login-password | 106 | 45 | 45 | 0 | 61 | 0 | 59.65 | 0.44 | 0 | 0 |
 | human-password | 106 | 43 | 41 | 0 | 63 | 0 | 59.43 | 0.00 | 0 | 0 |
 | provider-token | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 0.82 | 0 | 0 |
 | query-token | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
@@ -51,7 +51,7 @@ Runs the built-in rule stages of `default_rules()` alone.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ru | 670 | 396 | 395 | 0 | 99 | 3 | 3.07 | 0.05 | 0 | 0 |
 | en | 665 | 417 | 415 | 0 | 73 | 5 | 2.25 | 0.04 | 0 | 0 |
-| mixed | 665 | 407 | 404 | 0 | 83 | 2 | 2.18 | 0.02 | 0 | 0 |
+| mixed | 665 | 409 | 406 | 0 | 81 | 2 | 2.13 | 0.02 | 0 | 0 |
 
 ### rules: flagged negative cases by stage
 
