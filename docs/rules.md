@@ -431,7 +431,7 @@ When another rule reports the same characters, the kind follows the rule every s
 
 - `naming_words`, default the built-in English and Russian words: the words whose pair words and password forms are account words. Give the stage the words you give the other stages.
 
-- `min_length`, default 8: the shortest password reported, as for `PasswordShapes`.
+- `min_length`, default 8: the shortest password reported, as for `PasswordShapes`; at least 1.
 
 - `placeholder`: the placeholder form the redactor uses.
 

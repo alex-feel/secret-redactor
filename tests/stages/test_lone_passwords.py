@@ -322,6 +322,11 @@ def test_a_reach_below_one_is_refused() -> None:
         LonePasswords(reach=0)
 
 
+def test_a_minimum_length_below_one_is_refused() -> None:
+    with pytest.raises(ConfigurationError, match='min_length must be at least 1'):
+        LonePasswords(min_length=0)
+
+
 def test_a_value_shorter_than_the_minimum_length_is_left() -> None:
     assert found(f'`{EMAIL}`\n`{V}`', LonePasswords(min_length=13)) == []
 
