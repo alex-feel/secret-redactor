@@ -10,6 +10,7 @@ from secret_redactor._intervals import subtract
 from secret_redactor._intervals import union
 from secret_redactor.stages._allowlist_regions import connection_parts
 from secret_redactor.stages._allowlist_regions import list_separators
+from secret_redactor.stages._allowlist_regions import marked_addresses
 from secret_redactor.stages._allowlist_regions import subtract_all
 from secret_redactor.stages._assignments import Assignment
 from secret_redactor.stages._assignments import assignments
@@ -27,14 +28,25 @@ from secret_redactor.stages._urls import jdbc_prefixes
 from secret_redactor.stages._urls import starts_url
 from secret_redactor.stages.entropy import Entropy
 from secret_redactor.stages.key_values import KeyValues
+from secret_redactor.stages.lone_passwords import LonePasswords
 from secret_redactor.stages.token_shapes import TokenShapes
 
 
 class Exclusions:
-    """The characters the allowlist never marks, read with the rule stages it is given."""
+    """The characters the allowlist never marks, read with the rule stages it is given.
+
+    They hold every finding of the entropy and lone-password stages, and the value side of every
+    assignment less what is freed there, the marked mail addresses among it.
+    """
 
     def __init__(
-        self, *, key_values: KeyValues, token_shapes: TokenShapes, naming_values: NamingValues, entropy: Entropy
+        self,
+        *,
+        key_values: KeyValues,
+        token_shapes: TokenShapes,
+        naming_values: NamingValues,
+        entropy: Entropy,
+        lone_passwords: LonePasswords,
     ) -> None:
         """Take the rule stages the exclusions are read with.
 
@@ -43,11 +55,13 @@ class Exclusions:
             token_shapes: The token-shape stage whose matches are never marked.
             naming_values: The values read after a naming word, with the default reach and length of `keywords.Keywords`.
             entropy: The entropy stage whose findings are never marked.
+            lone_passwords: The lone-password stage whose findings are never marked.
         """
         self._key_values = key_values
         self._token_shapes = token_shapes
         self._naming_values = naming_values
         self._entropy = entropy
+        self._lone_passwords = lone_passwords
 
     def excluded(
         self,
@@ -63,12 +77,13 @@ class Exclusions:
         (`_assigned_value`), and so are the setting names a reading hands it in `shown`. The counts
         in `counts` are freed in every assignment whose value holds them, under a name that names a
         secret less every character `KeyValues` reports in the text.
-        The port values and endpoint lists of the text (`connection_parts`) are freed as the shown
-        hex ids are. The `jdbc:` prefixes before the URLs of the text are left to the URL reading
-        with the URLs, so an assigned value that opens with a JDBC URL leaves its prefix as it
-        leaves its URL. A quoted argument of a call assigned to a name that names a secret for
-        `KeyValues` (`call_arguments`) is never marked when it is a hex id of 32, 40 or 64 digits as
-        a whole, no filler and not itself the value of an assignment.
+        The port values and endpoint lists of the text (`connection_parts`) and its marked mail
+        addresses (`marked_addresses`) are freed as the shown hex ids are. Every value the entropy
+        stage or the lone-password stage reports is never marked. The `jdbc:` prefixes before the
+        URLs of the text are left to the URL reading with the URLs, so an assigned value that opens
+        with a JDBC URL leaves its prefix as it leaves its URL. A quoted argument of a call assigned
+        to a name that names a secret for `KeyValues` (`call_arguments`) is never marked when it is a
+        hex id of 32, 40 or 64 digits as a whole, no filler and not itself the value of an assignment.
         """
         urls = union(
             [
@@ -78,7 +93,8 @@ class Exclusions:
             ]
         )
         links = link_targets(view)
-        freed = union([*shown, *records, *(part for part, _ in connection_parts(view))])
+        addresses = [address for address, _ in marked_addresses(view)]
+        freed = union([*shown, *records, *(part for part, _ in connection_parts(view)), *addresses])
         plain_counts: list[Interval] = []
         secret_counts: list[Interval] = []
         closed = None
@@ -108,6 +124,7 @@ class Exclusions:
                 *((span.start, span.end) for span in self._token_shapes.matches(view.text)),
                 *((value.start, value.end) for value in self._naming_values.find(view)),
                 *((span.start, span.end) for span in self._entropy.detect(view.text)),
+                *((span.start, span.end) for span in self._lone_passwords.detect(view.text)),
             ]
         )
 
@@ -142,7 +159,8 @@ class Exclusions:
         `Body: site-challenge=id`, and behind the URL or the link a value opens with. It is a bare
         hex id the text also shows where the stage marks it (`_allowlist_regions.shown_hex_ids`), the value of a
         public verification record (`_records.verification_records`), a port value or an endpoint list
-        (`connection_parts`), or a setting name a reading hands over (`Allowlist._setting_names`); a value
+        (`connection_parts`), a mail address or an account no-reply address the stage marks
+        (`marked_addresses`), or a setting name a reading hands over (`Allowlist._setting_names`); a value
         whose name names a secret frees none of them. Each count in `counts` (merged, sorted) is freed the same way in every
         plain-named value that holds it. The digest and the hex id are tested
         without the punctuation a sentence puts after a value, one unbalanced closer and one
