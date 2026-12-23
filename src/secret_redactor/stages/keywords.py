@@ -23,8 +23,9 @@ class Keywords:
     before it and a query field, a `?`, a field name and its `=`, right after it is the last segment
     of a route and names the resource the route serves, as `tokens` in
     `/api/v1/tokens?limit=20&offset=40`, so it names nothing. The query after such a segment is no
-    value of a naming word, so a value there is reported only by another rule, such as `KeyValues`
-    under a query name that names a secret or `Entropy`. A naming word inside a credential
+    value of that segment: a value there is reported by this stage under a query name that is
+    itself a naming word, as `api_key`, by `KeyValues` under any query name that names a secret,
+    or by `Entropy`. A naming word inside a credential
     value names nothing past the end of that value: inside the value of a credential position, such
     as a header value as in `X-API-Key: my-secret` or a URL or connection-string password, a
     stand-in included, and inside another occurrence in the same text of such a value where the

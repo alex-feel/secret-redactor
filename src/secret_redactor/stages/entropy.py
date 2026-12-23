@@ -197,12 +197,14 @@ class Entropy:
     Attributes:
         name: The stage name, `entropy`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
-        min_length: The shortest value scored. A query value under a code name in a route is
-            bounded by `code_value_min_length` instead.
+        min_length: The shortest value scored. A query value under a code name in a route also
+            passes by the lower floor of `code_value_min_length`.
         min_bits_per_char: The lowest entropy, in bits per character, of a value reported. A query
-            value under a code name in a route is bounded by `code_value_min_bits_per_char` instead.
+            value under a code name in a route also passes by the lower floor of
+            `code_value_min_bits_per_char`.
         code_value_min_length: The shortest query value under a code name, `code`, `sig` or a name
-            that names a secret, that a route piece reports.
+            that names a secret, that a route piece reports by the lower floor; such a value that
+            fails it is still judged by `min_length` and `min_bits_per_char`.
         code_value_min_bits_per_char: The lowest entropy, in bits per character, of such a value.
         naming_words: The naming words that tell a setting or parameter name that names a secret, and
             whose record endings tell the name of a public verification record.
@@ -230,13 +232,15 @@ class Entropy:
             min_length: The shortest value scored. Thirty-two characters is the length of the
                 shortest common generated keys and tokens, and below it ordinary long words,
                 identifiers and file names reach high entropy too often. A query value under a
-                code name in a route is bounded by `code_value_min_length` instead.
+                code name in a route also passes by the lower floor of `code_value_min_length`.
             min_bits_per_char: The lowest entropy reported, in bits per character. A random string of
                 32 or more characters drawn from letters, digits and punctuation scores well above 4,
                 while text, identifiers and hexadecimal ids score below it. A query value under a
-                code name in a route is bounded by `code_value_min_bits_per_char` instead.
+                code name in a route also passes by the lower floor of
+                `code_value_min_bits_per_char`.
             code_value_min_length: The shortest query value under a code name, `code`, `sig` or a
-                name that names a secret, that a route piece reports. Sixteen characters keeps short
+                name that names a secret, that a route piece reports by the lower floor; such a
+                value that fails it is still judged by `min_length` and `min_bits_per_char`. Sixteen characters keeps short
                 query values such as page numbers, sort keys and short ids out of the findings,
                 while a random code of that length is reported.
             code_value_min_bits_per_char: The lowest entropy, in bits per character, of such a
@@ -483,7 +487,7 @@ def _route_pieces(text: str, start: int, end: int) -> list[Interval] | None:
     """Return the pieces of a route: its segments, joined in runs, and then its query values.
 
     A route starts with `/`, holds no `#`, and has at least three segments before the first `?`,
-    or two when a query follows, none of them empty, the first a word of lowercase ASCII letters
+    or two when a `?` follows the path, none of them empty, the first a word of lowercase ASCII letters
     or a version, `v` and ASCII digits.
 
     Returns:

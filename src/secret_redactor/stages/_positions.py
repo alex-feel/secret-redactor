@@ -551,11 +551,11 @@ def option_inner_name(text: str, separator: int) -> Interval | None:
     (`OPTION_DASHES`), as in `--from-literal=`, and the option's value opens with an identifier-like
     name and a glued `=`, as in `--from-literal=password=VALUE`. When that inner name names a secret
     by the built-in naming words (`secret_name_kind`), whatever words a stage was built with, it
-    starts an assignment of its own and is read as `--password=` is: the value is what follows its
-    `=`, and the inner name is a component of its own, so neither the option nor the inner name is
-    swallowed by a finding on the value. An inner name that names no secret, as `username=` in
-    `--from-literal=username=admin`, leaves the option's value as it was, and a naming word before
-    the option still takes that value whole.
+    starts an assignment of its own: the value is what follows its `=`, and the inner name is a
+    component of its own, so neither the option nor the inner name is swallowed by a finding on the
+    value. An inner `password=` or `pwd=` is also read as `--password=` is (`_option_position`).
+    An inner name that names no secret, as `username=` in `--from-literal=username=admin`, leaves
+    the option's value as it was, and a naming word before the option still takes that value whole.
 
     Args:
         text: The text holding the option.
