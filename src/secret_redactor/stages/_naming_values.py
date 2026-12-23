@@ -186,7 +186,11 @@ _HELM_COMMAND = re.compile(
     r'(?<![\w./-])helm[ \t]+(?:install|upgrade|template|pull|fetch|show|inspect)(?![\w-])[^;|&\n]*\Z',
     re.ASCII,
 )
-"""A Helm command that takes a chart, up to the end of the searched stretch, with no `;`, `|`, `&` or line feed after it."""
+"""A Helm command that takes a chart, up to the end of the searched stretch, with no `;`, `|`, `&` or line feed after it.
+
+`helm` must not follow a word character, `.`, `/` or `-`, so a Helm binary called by its path, as
+`/usr/local/bin/helm`, gives no such command.
+"""
 
 
 def _is_chart_reference(text: str, start: int, end: int) -> bool:
