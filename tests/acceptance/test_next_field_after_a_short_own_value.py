@@ -250,6 +250,25 @@ def test_a_line_outside_the_rule_reads_as_before(line: str, expected: str) -> No
 
 
 @pytest.mark.parametrize(
+    ('line', 'expected'),
+    [
+        ('token=v1,' + APP, 'token=' + T1 + '"Kiosk QA"'),
+        ('token=v1&' + APP, 'token=' + T1 + '"Kiosk QA"'),
+        ('password=P4,' + APP, 'password=' + P1 + '"Kiosk QA"'),
+    ],
+    ids=['comma after a naming word', 'ampersand after a naming word', 'comma after a connection-string parameter'],
+)
+def test_a_mark_glued_to_the_next_name_is_read_into_the_own_value(line: str, expected: str) -> None:
+    assert redacted(line) == expected
+
+
+def test_an_ampersand_glued_to_the_next_name_ends_the_value_of_a_connection_string_parameter() -> None:
+    line = 'password=P4&' + APP
+
+    assert redacted(line) == line
+
+
+@pytest.mark.parametrize(
     'line',
     [
         'login=L2, password=P2, region=eu1',
