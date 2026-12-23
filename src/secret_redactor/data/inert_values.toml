@@ -4,7 +4,7 @@
 # TokenShapes leaves a match that is one, or is one after the longest prefix its shape declares.
 
 # Whole values compared without regard to case.
-words = ['', '...', '%s', 'changeme', 'example', 'null', 'none', 'true', 'false']
+words = ['', '...', '%s', 'changeme', 'null', 'none', 'true', 'false']
 
 # Regular expressions that must match the whole value, compared without regard to case unless a
 # pattern says that it compares the letter case.
