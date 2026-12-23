@@ -123,9 +123,9 @@ It is a `host:port` list, or a host without a port, as in the form StackExchange
 as in `redis,password=...` or `redis_master,ssl=true,...`, where the client takes the default port.
 A host without a port opens the form only when the name after its `,` is a StackExchange.Redis
 option, so a `,` after a word before another name, as in `tags=a,b=c`, starts no parameter. A host
-without a dot after `=` opens the form only when the name before that `=` starts its token, as
-`Redis` does in `Redis=redis,password=...` and `retry` does in `retry=3,password=...`, so the value
-of an item inside a comma list, as `3` in `mode=fast,retry=3,password=...` or `True` in
+without a dot other than `localhost` after `=` opens the form only when the name before that `=`
+starts its token, as `Redis` does in `Redis=redis,password=...` and `retry` does in
+`retry=3,password=...`, so the value of an item inside a comma list, as `3` in `mode=fast,retry=3,password=...` or `True` in
 `connect(host,ssl=True,password=...)`, opens none (`_assigned_to_token_start`). Other comma lists of
 settings open the form the same way, as mount options such as `username=svc,password=...,uid=1000`
 do. The costs: a word without a dot assigned to such a name before such an option in other text, as

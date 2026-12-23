@@ -719,10 +719,10 @@ class TextView:
         test the whole value, never its first character alone, because a generated password may start
         with `-` or `/`. Every clause but the prompt clause reads only the given range, and the prompt
         clause reads the character before the range and the one at its end as well, the quotes a prompt
-        stands between; every clause but the method clause before a path with braces, the
-        relative-path clause, the query clause, the code call, the status line, the column definition,
-        the name clause and the scope, which read the whole range, stops at the first character that
-        settles it.
+        stands between; every clause but the method clause when the rest after the method word starts
+        with `/` and is no path by `is_path`, the relative-path clause, the query clause, the code
+        call, the status line, the column definition, the name clause and the scope, which read the
+        whole range, stops at the first character that settles it.
 
         Args:
             start: The offset of the value's first character.
