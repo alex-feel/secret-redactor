@@ -13,6 +13,8 @@ from secret_redactor import Redactor
 from secret_redactor import stages
 from secret_redactor._types import KIND_GRAMMAR
 from secret_redactor.stages import NamingWords
+from secret_redactor.stages import _allowlist_exclusions
+from secret_redactor.stages import _allowlist_regions
 from secret_redactor.stages import _anchors
 from secret_redactor.stages import _assignments
 from secret_redactor.stages import _candidates
@@ -59,6 +61,8 @@ from secret_redactor.stages import url_credentials
 from tests.stages.pattern_lint import lint_violations
 
 STAGE_MODULES = (
+    _allowlist_exclusions,
+    _allowlist_regions,
     _anchors,
     _assignments,
     _candidates,

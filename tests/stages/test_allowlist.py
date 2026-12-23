@@ -13,6 +13,7 @@ from secret_redactor import veto
 from secret_redactor.stages import Allowlist
 from secret_redactor.stages import Entropy
 from secret_redactor.stages import TokenShape
+from secret_redactor.stages import _allowlist_regions
 from secret_redactor.stages import allowlist
 from secret_redactor.stages import default_rules
 from tests.helpers import FakeStage
@@ -51,7 +52,9 @@ def bot_command(rng: random.Random, *, command_length: int, name_length: int) ->
 
 
 def test_every_allowlist_pattern_passes_the_shape_lint() -> None:
-    patterns = [value for value in vars(allowlist).values() if isinstance(value, re.Pattern)]
+    patterns = [
+        value for module in (allowlist, _allowlist_regions) for value in vars(module).values() if isinstance(value, re.Pattern)
+    ]
     patterns += ALLOWLIST._prefixes
 
     assert len(patterns) >= 5
