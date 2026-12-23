@@ -1,8 +1,8 @@
-"""Tests of the credential-position and assignment recognizers and the widening components."""
+"""Tests of the credential-position recognizers, and of how they, the assignments and the widening components treat
+hostile text and placeholders.
+"""
 
 import random
-import string
-import time
 import unicodedata
 import uuid
 from itertools import pairwise
@@ -15,42 +15,23 @@ from benchmark import synth
 from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Kind
+from secret_redactor.stages._assignments import assignments
+from secret_redactor.stages._assignments import attribute_names
+from secret_redactor.stages._components import token_components
 from secret_redactor.stages._positions import CREDENTIAL_HEADERS
 from secret_redactor.stages._positions import CREDENTIAL_PARAMETERS
 from secret_redactor.stages._positions import VENDOR_SCHEMES
-from secret_redactor.stages._positions import Assignment
 from secret_redactor.stages._positions import CredentialPosition
 from secret_redactor.stages._positions import CredentialSource
-from secret_redactor.stages._positions import assignments
-from secret_redactor.stages._positions import attribute_names
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
-from secret_redactor.stages._positions import port_parameters
-from secret_redactor.stages._positions import token_components
 from secret_redactor.stages._text import TextView
 from tests.stages import russian
 from tests.stages.position_reading import PLACEHOLDER
+from tests.stages.position_reading import assigned
+from tests.stages.position_reading import components
 from tests.stages.position_reading import found
-
-TOKEN_RU = '\u0422\u043e\u043a\u0435\u043d'
-"""The Russian word for 'token', written with escapes so the source holds only ASCII."""
-
-
-def assigned(text: str, placeholder: PlaceholderFormat | None = None) -> list[tuple[str, str]]:
-    view = TextView(text) if placeholder is None else TextView(text, placeholder)
-    return [(text[slice(*item.name)], text[slice(*item.value)]) for item in assignments(view)]
-
-
-def components(text: str) -> list[str]:
-    return [text[start:end] for start, end in token_components(TextView(text))]
-
-
-def generated_bot_token(seed: int) -> str:
-    generator = random.Random(seed)
-    identifier = ''.join(generator.choices(string.digits, k=10))
-    body = ''.join(generator.choices(string.ascii_letters + string.digits + '_-', k=34))
-    return f'{identifier}:A{body}'
-
+from tests.stages.position_reading import generated_bot_token
 
 # URL userinfo passwords
 
@@ -478,61 +459,7 @@ def test_nothing_anchors_on_a_placeholder_that_ends_like_a_name(tail: str) -> No
     assert assigned(text, form) == []
 
 
-# Assignments
-
-
-@pytest.mark.parametrize(
-    ('text', 'expected'),
-    [
-        ('NAME=value', [('NAME', 'value')]),
-        ('export DB_PASS=Xy7!pw', [('DB_PASS', 'Xy7!pw')]),
-        ('password: Xy7!pw', [('password', 'Xy7!pw')]),
-        ('db.password:\tXy7!pw', [('db.password', 'Xy7!pw')]),
-        ('NAME := value', [('NAME', 'value')]),
-        ('NAME:=value', [('NAME', 'value')]),
-        ('NAME = value', [('NAME', 'value')]),
-        ('NAME\t=\tvalue', [('NAME', 'value')]),
-        ('db_password = "Xy 7!pw"', [('db_password', 'Xy 7!pw')]),
-        ("client_secret = 'Xy7!pw'", [('client_secret', 'Xy7!pw')]),
-        ('[default]\naws_secret_access_key = Xy7!pw', [('aws_secret_access_key', 'Xy7!pw')]),
-        ('a = b = c', [('a', 'b'), ('b', 'c')]),
-        ('Token: `Xy7!pw`', [('Token', 'Xy7!pw')]),
-        (
-            '{"password": "Xy 7!pw", \'token\':\'t9\', "port": 5432}',
-            [('password', 'Xy 7!pw'), ('token', 't9'), ('port', '5432}')],
-        ),
-        ('A=1\nB="two words"\nC=', [('A', '1'), ('B', 'two words')]),
-        ('a=b=c', [('a', 'b=c'), ('b', 'c')]),
-        ('--password=Xy7!pw', [('password', 'Xy7!pw')]),
-        ('DATABASE_URL=postgres://app:pw@example.com/db', [('DATABASE_URL', 'postgres://app:pw@example.com/db')]),
-    ],
-)
-def test_assignment_forms(text: str, expected: list[tuple[str, str]]) -> None:
-    assert assigned(text) == expected
-
-
-@pytest.mark.parametrize(
-    'text',
-    [
-        f'{TOKEN_RU}: `Xy7!pw`',
-        'NAME =value',
-        'NAME == value',
-        'NAME = ',
-        'password:Xy7!pw',
-        '---password=Xy7!pw',
-        '--password: Xy7!pw',
-        '9name=value',
-        'https://example.com/?a=b&c=d#e=f',
-        'NAME= value',
-        f'NAME={PLACEHOLDER}',
-    ],
-)
-def test_no_assignment(text: str) -> None:
-    assert assigned(text) == []
-
-
-def test_assignments_are_value_objects() -> None:
-    assert assignments(TextView('a=b')) == [Assignment(name=(0, 1), value=(2, 3))]
+# Credential positions as value objects
 
 
 def test_credential_positions_are_value_objects() -> None:
@@ -555,91 +482,6 @@ def test_credential_positions_name_the_offsets_they_anchor_at(text: str, anchor_
     (position,) = credential_positions(TextView(text))
 
     assert [text.index(anchor) for anchor in anchor_texts] == list(position.anchors)
-
-
-# Widening components
-
-
-@pytest.mark.parametrize(
-    ('text', 'expected'),
-    [
-        ('one two', ['one', 'two']),
-        (
-            'https://alice:pw@example.com:8443/a/b?token=t&q=1#access_token=f&s=2',
-            ['https', 'alice', 'pw', 'example.com', '8443', 'a', 'b', 'token', 't', 'q', '1', 'access_token', 'f', 's', '2'],
-        ),
-        ('[label](https://example.com/x)', ['label', 'https', 'example.com', 'x']),
-        ('export DB_PASS=Xy7!pw', ['export', 'DB_PASS', 'Xy7!pw']),
-        ('conf=Xy7=kP9q', ['conf', 'Xy7=kP9q']),
-        ('conf = Xy7=kP9q', ['conf', '=', 'Xy7', 'kP9q']),
-        ('conf: Xy7=kP9q', ['conf', 'Xy7', 'kP9q']),
-        ('Cookie: session=abc', ['Cookie', 'session', 'abc']),
-        ('Server=db;Password=p&ss;w0rd;Database=main', ['Server', 'db', 'Password', 'p&ss;w0rd', 'Database', 'main']),
-        ('curl -u alice@example.com:Xy7!pw', ['curl', '-u', 'alice@example.com', 'Xy7!pw']),
-        ('NAME=postgres://u:p@example.com/db', ['NAME', 'postgres', 'u', 'p', 'example.com', 'db']),
-        (f'ab{PLACEHOLDER}cd', ['ab', 'cd']),
-        ('(Xy7!pw).', ['Xy7!pw).']),
-        ('see Xy7!pw. next', ['see', 'Xy7!pw', 'next']),
-        ('see Xy7!pw.', ['see', 'Xy7!pw.']),
-        ('id=Xy7!pw. next', ['id', 'Xy7!pw.', 'next']),
-        ('x = Xy7!pw. next', ['x', '=', 'Xy7!pw', 'next']),
-        ('NAME:=v x:y', ['NAME', 'v', 'x', 'y']),
-        (
-            'jdbc:sqlserver://db:1433;user=app;password=Xy7!pw',
-            ['jdbc', 'sqlserver', 'db', '1433', 'user', 'app', 'password', 'Xy7!pw'],
-        ),
-        (
-            'jdbc:jtds:sqlserver://db/main;password=Xy7;w&x',
-            ['jdbc', 'jtds:', 'sqlserver', 'db', 'main', 'password', 'Xy7;w&x'],
-        ),
-        ('https://example.com/page#section-2', ['https', 'example.com', 'page', 'section-2']),
-        (
-            '127.0.0.1:6379,password=Xy7!pw,ssl=True,abortConnect=False',
-            ['127.0.0.1:6379', 'password', 'Xy7!pw', 'ssl', 'True', 'abortConnect', 'False'],
-        ),
-        ('192.168.1.20:6380,password=Xy7!pw', ['192.168.1.20:6380', 'password', 'Xy7!pw']),
-        (
-            'DRIVER={ODBC Driver 18 for SQL Server};SERVER=db;UID=app;PWD=Xy7!pw',
-            ['DRIVER', '{ODBC', 'Driver', '18', 'for', 'SQL', 'Server}', 'SERVER', 'db', 'UID', 'app', 'PWD', 'Xy7!pw'],
-        ),
-        ('Server};Uid=app;Pwd=Xy7!pw;Encrypt=yes;', ['Server}', 'Uid', 'app', 'Pwd', 'Xy7!pw', 'Encrypt', 'yes;']),
-    ],
-)
-def test_token_components(text: str, expected: list[str]) -> None:
-    assert components(text) == expected
-
-
-@pytest.mark.parametrize(
-    ('text', 'expected'),
-    [
-        ('PASSWORD=Xy=7q#abc', ['PASSWORD', 'Xy=7q#abc']),
-        ('config=a=Xy7#mQ2', ['config', 'a=Xy7#mQ2']),
-        ('KEY=abc==', ['KEY', 'abc==']),
-    ],
-)
-def test_a_value_holding_an_equals_sign_stays_one_component(text: str, expected: list[str]) -> None:
-    assert components(text) == expected
-
-
-@pytest.mark.parametrize(
-    'text',
-    [
-        'jdbc:sqlserver://db:1433;user=app;password=Xy7;w&x;encrypt=true',
-        'jdbc:jtds:sqlserver://db:1433/main;user=app;password=Xy7!pw',
-    ],
-)
-def test_a_connection_password_inside_a_url_is_its_own_component(text: str) -> None:
-    view = TextView(text)
-    [position] = credential_positions(view)
-
-    assert position.source == CredentialSource.CONNECTION_STRING
-    assert (position.start, position.end) in token_components(view)
-
-
-def test_bot_path_segment_is_one_component() -> None:
-    token = generated_bot_token(2)
-
-    assert components(f'https://example.com/bot{token}/getMe') == ['https', 'example.com', f'bot{token}', 'getMe']
 
 
 # Linear time on hostile inputs
@@ -783,81 +625,3 @@ def test_components_are_sorted_disjoint_and_inside_tokens(text: str) -> None:
     assert all(start < end for start, end in parts)
     assert all(left_end <= right_start for (_, left_end), (right_start, _) in pairwise(parts))
     assert covered(parts) <= covered(view.tokens)
-
-
-# port parameters of key-value connection strings
-
-CONNECTION_PASSWORD = synth.random_string(random.Random(20261222), synth.ALNUM, 20)
-CONNECTION_PLACEHOLDER = '[redacted password 1]'
-ARABIC_INDIC_PORT = '٥٤٣٢'
-"""The digits 5432 written in Arabic-Indic digits, which are no ASCII digits."""
-
-
-def port_values(text: str) -> list[str]:
-    return [text[start:end] for start, end in port_parameters(text, assignments(TextView(text)))]
-
-
-@pytest.mark.parametrize(
-    ('text', 'port'),
-    [
-        ('host=db.example.com port=5432 dbname=app connect_timeout=10', '5432'),
-        (f'Host=db.example.com;Port=5432;Database=app;Username=app;Password={CONNECTION_PASSWORD}', '5432'),
-        ('Server=db.example.com;Port=1433;Database=app', '1433'),
-        ('pg_dump --host=db.example.com --port=5432 --dbname=app', '5432'),
-        ('HOST=db.example.com PORT=5432', '5432'),
-        ('host=db.example.com port="5432"', '5432'),
-        ('connect to host=db.example.com port=5432.', '5432'),
-        ('host=db.example.com port=05432', '05432'),
-        ('host=db.example.com port=65535', '65535'),
-        ('port: 5432 host=db.example.com', '5432'),
-        (f'port=5432 password={CONNECTION_PASSWORD}', '5432'),
-        (f'Port=5432;Password={CONNECTION_PASSWORD}', '5432'),
-        ('host=db.example.com port=5432\r\nuser=app', '5432'),
-    ],
-)
-def test_a_port_beside_a_documented_parameter_is_a_port_parameter(text: str, port: str) -> None:
-    assert port_values(text) == [port]
-
-
-@pytest.mark.parametrize(
-    'text',
-    [
-        'host=db.example.com port=65536',
-        'host=db.example.com port=70000',
-        'host=db.example.com port=543210',
-        f'host=db.example.com port={CONNECTION_PASSWORD}',
-        'PGHOST=db.example.com PGPORT=5432',
-        'host=db.example.com db_port=5432',
-        '{"host": "db.example.com", "port": 5432}',
-        'Port = 5432; Host = db.example.com',
-        'host=db.example.com\nport=5432',
-        'host=db.example.com\r\nport=5432',
-        f'port=5432 password={CONNECTION_PLACEHOLDER}',
-        f'Port=5432;Password={CONNECTION_PLACEHOLDER}',
-        'host=db.example.com port=5432,5433 dbname=app',
-        'set port=5432 and retry',
-        'Data Source=db.example.com;Port=1433',
-        f'host=db.example.com port={ARABIC_INDIC_PORT}',
-        'jdbc:sqlserver://db.example.com;port=1433;user=app',
-    ],
-)
-def test_a_port_alone_out_of_range_or_not_beside_a_documented_parameter_is_none(text: str) -> None:
-    assert port_values(text) == []
-
-
-def test_many_port_lines_are_read_in_linear_time() -> None:
-    text = '\n'.join('host=db.example.com port=5432 dbname=app user=app' for _ in range(20_000))
-    found = assignments(TextView(text))
-    started = time.perf_counter()
-    ports = port_parameters(text, found)
-    assert time.perf_counter() - started < 5
-    assert len(ports) == 20_000
-
-
-def test_one_line_of_many_ports_is_read_in_linear_time() -> None:
-    text = '[' + '{"host": "db.example.com", "port": 5432}, ' * 2_000 + ']'
-    found = assignments(TextView(text))
-    started = time.perf_counter()
-    ports = port_parameters(text, found)
-    assert time.perf_counter() - started < 5
-    assert ports == []

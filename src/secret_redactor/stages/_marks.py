@@ -65,6 +65,7 @@ __all__ = [
     'span_tail_start',
     'strip_trailing_mark',
     'strip_trailing_marks',
+    'trailing_mark_end',
 ]
 
 SENTENCE_MARKS = frozenset('.,;:!?')
@@ -200,6 +201,26 @@ def strip_trailing_mark(text: str, start: int, end: int) -> int:
         `end - 1` when the last character is stripped, otherwise `end`.
     """
     return _without_mark(text, start, end) if _ends_before_space(text, end) else end
+
+
+def trailing_mark_end(text: str, start: int, end: int, *, min_length: int) -> int:
+    """Return the end of the form of a candidate that a length-bounded rule tests.
+
+    The stripped form (`strip_trailing_mark`) is tested when it keeps at least `min_length`
+    characters; otherwise the unstripped form is, so a value that truly ends in a mark is still
+    long enough to test.
+
+    Args:
+        text: The text holding the candidate.
+        start: The offset of the candidate's first character.
+        end: The offset just past the candidate.
+        min_length: The shortest value the rule tests.
+
+    Returns:
+        The end of the form to test.
+    """
+    stripped = strip_trailing_mark(text, start, end)
+    return stripped if stripped - start >= min_length else end
 
 
 def strip_trailing_marks(text: str, start: int, end: int) -> int:

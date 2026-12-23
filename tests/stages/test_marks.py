@@ -8,6 +8,7 @@ from secret_redactor.stages._marks import sentence_tail_start
 from secret_redactor.stages._marks import span_tail_start
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._marks import strip_trailing_marks
+from secret_redactor.stages._marks import trailing_mark_end
 
 # The trailing-mark strip
 
@@ -48,6 +49,27 @@ def test_other_trailing_characters_are_kept() -> None:
 
 def test_strip_of_an_empty_range_changes_nothing() -> None:
     assert strip_trailing_mark('a', 1, 1) == 1
+
+
+# The trailing-mark end
+
+
+def test_trailing_mark_end_prefers_the_stripped_form() -> None:
+    text = 'Xy7#mQ2!vL. next'
+
+    assert trailing_mark_end(text, 0, 11, min_length=10) == 10
+
+
+def test_trailing_mark_end_keeps_the_mark_when_the_stripped_form_is_too_short() -> None:
+    text = 'Xy7#mQ2!vL. next'
+
+    assert trailing_mark_end(text, 0, 11, min_length=11) == 11
+
+
+def test_trailing_mark_end_without_a_mark_is_the_end() -> None:
+    text = 'Xy7#mQ2!vL next'
+
+    assert trailing_mark_end(text, 0, 10, min_length=4) == 10
 
 
 # The two-character tail: an unbalanced closer and a sentence mark, in either order

@@ -77,11 +77,15 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
     `$${NAME}` and `$$(...)`, a reference `$(NAME)`, `${NAME}` or `$NAME` followed by a path under
     it, also with make's `$$` in front, as in `$(CONFIG_DIR)/keys/app.pem`, a Windows reference
     `%NAME%`, one word in square brackets, letters of any alphabet joined by single `-`, `_` or
-    `.`, such as `[REDACTED]` or `[MASKED]`, a name built on a placeholder word with a digit, of letters
-    `a` to `z`, digits, `_`, `.` and `-` alone, as `your_api_key_123` or `example123`, where the word
-    opens the value or follows `_`, `-` or `.`, `your` is followed by `_`, `-` or `.`, and `example`,
-    `sample`, `dummy`, `fake` and `placeholder` end the value or meet a digit, `_`, `-` or `.`, and
-    the words `changeme`, `example`, `null`, `none`, `true` and `false`, all without regard to case. A name in angle
+    `.`, such as `[REDACTED]` or `[MASKED]`, a name built on a placeholder word, of letters `a` to
+    `z` (with the four letters outside ASCII that fold into them without regard to case: the long
+    s U+017F, the Kelvin sign U+212A, the dotless i U+0131 and the capital I with a dot U+0130),
+    digits, `_`, `.` and `-` alone, with or without a digit, as `YOUR_PASSWORD`, `your_api_key_123`
+    or `example123`, where the word opens the value or follows `_`, `-` or `.`, `your` is followed
+    by `_`, `-` or `.`, and `example`, `sample`, `dummy`, `fake` and `placeholder` end the value or
+    meet a digit, `_`, `-` or `.`, and the words `changeme`, `null`, `none`, `true` and `false`, all without regard to case.
+    A step symbol, one ASCII capital letter followed by one or two digits or by a lowercase `x`, as
+    `P2`, `P12` or `Px`, is inert too, compared in its letter case. A name in angle
     brackets, a reference in double braces, with or without a `$` in front, and a command
     substitution may hold spaces, as in `<your api key>`, and the key of `os.environ[...]` may be
     quoted, as in `os.environ['DB_PASSWORD']`, but holds no whitespace.

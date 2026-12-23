@@ -3,19 +3,15 @@
 `TextView` prepares one text for the rule scans in a single linear pass: it finds the placeholders
 already in the text, splits the text into tokens, finds the URLs and indexes the positions that
 value lookups need, so every later lookup costs a binary search instead of a rescan; the URLs are
-read by `urls_in_piece`. The free functions split a token further (Markdown links, assignments),
-test a value against the shapes that are no secret, strip a trailing sentence mark and score a
-value's Shannon entropy.
+read by `urls_in_piece`.
 
 Every offset is a code-point offset into the text, and every interval `(start, end)` is half-open.
 Recognized placeholders are hard delimiters throughout: no token, URL or value reaches into one.
 """
 
-import math
 import re
 from bisect import bisect_left
 from bisect import bisect_right
-from collections import Counter
 from collections.abc import Iterator
 
 from secret_redactor._intervals import Interval
@@ -24,227 +20,20 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor.stages import _connection
 from secret_redactor.stages._anchors import in_cut_token
-from secret_redactor.stages._code_values import is_code_call
-from secret_redactor.stages._code_values import is_query_clause
 from secret_redactor.stages._inert import find_stand_ins
-from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._key_blocks import find_blocks
-from secret_redactor.stages._marks import strip_trailing_mark
-from secret_redactor.stages._name_values import is_name
-from secret_redactor.stages._paths import is_path
-from secret_redactor.stages._paths import is_relative_file_path
-from secret_redactor.stages._scopes import is_scope
-from secret_redactor.stages._technical_values import is_column_definition
-from secret_redactor.stages._technical_values import is_http_status
+from secret_redactor.stages._token_splits import split_markdown
 from secret_redactor.stages._urls import Url
-from secret_redactor.stages._urls import starts_url
 from secret_redactor.stages._urls import urls_in_piece
+from secret_redactor.stages._value_shapes import has_value_shape
 
 _TOKEN = re.compile(r'[^\s`"\']+')
 """A token: a maximal run of characters other than whitespace, backticks and quotes."""
 
 _QUOTES = '`"\''
-_IDENTIFIER = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*', re.ASCII)
-OPTION_DASHES = r'(?<![^\s`"\'])--?(?=[A-Za-z_][A-Za-z0-9_.-]*=)'
-"""The dashes of a command-line option written `--name=value`, `-name=value` or `-Dname=value`.
-
-One or two `-` at the start of a token, the start of the text or after whitespace, a quote or a
-backtick, before a name and an `=` glued to it. The dashes are no part of the name, so the option
-is the assignment `name=value`. A dashed name takes no other separator and no other place, so
-`--name: value`, `--name = value`, three dashes, and dashes after `=` or an opening bracket make no
-option. `\\s` reads Unicode whitespace, as the token scan does, so a no-break space starts a token
-for this reading too.
-"""
-_OPTION_DASHES = re.compile(OPTION_DASHES)
-_FLAG = re.compile(r'--?[A-Za-z](?:[A-Za-z]|-(?=[A-Za-z]))*(?:=|\Z)', re.ASCII)
-"""A command-line flag: `-` or `--`, then letters joined by single `-`, then `=` or the end of the value."""
-_METHOD = re.compile(r'(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) ', re.ASCII)
-"""An HTTP method word in capitals and the one space after it, as API documentation writes it before a path."""
 
 _STAND_IN_OPENERS = frozenset('=:`"\'')
 """The characters a value may follow besides whitespace: quotes, a backtick and the separators `=` and `:`."""
-
-
-_UNSPACED_SCRIPTS = re.compile(
-    '[\u0e00-\u0eff\u0f00-\u0fff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf'
-    '\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003134f]'
-)
-"""The characters of the scripts that write no blank between words or glue a particle to the word before it:
-Thai, Lao, Tibetan, Myanmar, Khmer, Japanese kana, Chinese characters and Korean syllables."""
-
-
-def holds_unspaced_letter(text: str, start: int, end: int) -> bool:
-    """Tell whether a stretch of text holds a letter of a script written without blanks between words.
-
-    The scripts are those of `_UNSPACED_SCRIPTS`; a character in their ranges counts only when it is a
-    letter, so a digit or a mark of such a script, such as the Japanese middle dot, does not.
-
-    Returns:
-        Whether the stretch holds such a letter.
-    """
-    return any(character.isalpha() for character in _UNSPACED_SCRIPTS.findall(text, start, end))
-
-
-def _is_method_and_path(text: str, start: int, end: int) -> bool:
-    """Tell whether a value is an HTTP method word, one space and a path, as API documentation names an endpoint.
-
-    The method is `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` or `OPTIONS` in capitals, and the
-    rest after its one space is a path by `is_path`, so `POST /api/v1/items` is such a value, while
-    a lowercase method, a second space, a URL after the method and a path with a query or braces,
-    which `is_path` rejects, are not.
-
-    Args:
-        text: The text holding the value.
-        start: The offset of the value's first character.
-        end: The offset just past the value.
-
-    Returns:
-        Whether the whole value is a method word, one space and a path.
-    """
-    method = _METHOD.match(text, start, end)
-    return method is not None and is_path(text, method.end(), end)
-
-
-def shannon_entropy(value: str) -> float:
-    """Return the Shannon entropy of a value in bits per character.
-
-    Args:
-        value: The value to score.
-
-    Returns:
-        The entropy of the value's character distribution; 0.0 for an empty value.
-    """
-    if not value:
-        return 0.0
-    length = len(value)
-    return -sum(count / length * math.log2(count / length) for count in Counter(value).values())
-
-
-def trailing_mark_end(text: str, start: int, end: int, *, min_length: int) -> int:
-    """Return the end of the form of a candidate that a length-bounded rule tests.
-
-    The stripped form (`strip_trailing_mark`) is tested when it keeps at least `min_length`
-    characters; otherwise the unstripped form is, so a value that truly ends in a mark is still
-    long enough to test.
-
-    Args:
-        text: The text holding the candidate.
-        start: The offset of the candidate's first character.
-        end: The offset just past the candidate.
-        min_length: The shortest value the rule tests.
-
-    Returns:
-        The end of the form to test.
-    """
-    stripped = strip_trailing_mark(text, start, end)
-    return stripped if stripped - start >= min_length else end
-
-
-def split_markdown(text: str, start: int, end: int) -> list[Interval]:
-    """Split a token at Markdown link syntax into its labels, targets and remaining text.
-
-    A leading `[` or `(` is dropped, `[label](target)` yields the label and the target, and the
-    target ends at the `)` that closes it, so a target may hold balanced parentheses. The text after
-    a link is split the same way. A token without link syntax comes back whole, without its
-    leading bracket.
-
-    Args:
-        text: The text holding the token.
-        start: The offset of the token's first character.
-        end: The offset just past the token.
-
-    Returns:
-        The non-empty pieces, left to right.
-    """
-    pieces: list[Interval] = []
-    position = start
-    while position < end:
-        if text[position] in '[(':
-            position += 1
-        middle = text.find('](', position, end)
-        if middle < 0:
-            pieces.append((position, end))
-            break
-        pieces.append((position, middle))
-        target = middle + 2
-        depth = 0
-        position = end
-        for offset in range(target, end):
-            character = text[offset]
-            if character == '(':
-                depth += 1
-            elif character == ')':
-                if depth == 0:
-                    position = offset
-                    break
-                depth -= 1
-        pieces.append((target, position))
-        position += 1
-    return [(piece_start, piece_end) for piece_start, piece_end in pieces if piece_start < piece_end]
-
-
-def option_name_start(text: str, start: int, end: int) -> int:
-    """Return where a name starts that may follow the dashes of a command-line option.
-
-    Args:
-        text: The text holding the name.
-        start: The offset where the name, or the dashes before it, start.
-        end: The offset just past the piece the name stands in.
-
-    Returns:
-        The offset past one or two dashes at the start of a token that a name and a glued `=`
-        follow (`OPTION_DASHES`), as in `--password=` or `-Dpassword=`; otherwise `start`.
-    """
-    match = _OPTION_DASHES.match(text, start, end)
-    return start if match is None else match.end()
-
-
-def follows_option_dashes(text: str, start: int) -> bool:
-    """Tell whether a name starts right after the dashes of a command-line option (`OPTION_DASHES`).
-
-    Args:
-        text: The text holding the name.
-        start: The offset of the name's first character.
-
-    Returns:
-        Whether one or two dashes at the start of a token stand right before `start` and a name and a
-        glued `=` follow them.
-    """
-    return any(option_name_start(text, start - dashes, len(text)) == start for dashes in (1, 2) if start >= dashes)
-
-
-def split_assignment(text: str, start: int, end: int) -> tuple[Interval, Interval] | None:
-    """Split a piece at its first `=` or `:` when an identifier-like name stands before it.
-
-    The name matches `[A-Za-z_][A-Za-z0-9_.-]*` and runs from the start of the piece to the
-    separator; `:=` counts as one separator. A piece that opens a token with one or two dashes, a
-    name and a glued `=`, a command-line option such as `--password=...` or `-Dpassword=...`
-    (`OPTION_DASHES`), is split at that `=`, and its name leaves the dashes out, so the option reads
-    as `password=...`. A piece whose dashes do not open a token, as the one after the bracket of
-    `(--password=...)` or after the first `=` of `x=--password=...`, opens with no name and is not
-    split.
-
-    Args:
-        text: The text holding the piece.
-        start: The offset of the piece's first character.
-        end: The offset just past the piece.
-
-    Returns:
-        The name and the value, the value possibly empty, or `None` when the piece does not open
-        with an identifier-like name followed by a separator.
-    """
-    start = option_name_start(text, start, end)
-    match = _IDENTIFIER.match(text, start, end)
-    if match is None or match.end() == end:
-        return None
-    separator = match.end()
-    if text[separator] == '=':
-        value_start = separator + 1
-    elif text[separator] == ':':
-        value_start = separator + 2 if text.startswith('=', separator + 1, end) else separator + 1
-    else:
-        return None
-    return (start, separator), (value_start, end)
 
 
 def _positions_of(text: str, character: str) -> list[int]:
@@ -394,7 +183,7 @@ class TextView:
         self._stops = [match.start() for match in re.finditer(r'[\s`"\']', text)]
         self._newlines = _positions_of(text, '\n')
         self._quotes = {quote: _positions_of(text, quote) for quote in _QUOTES}
-        self._braced = _connection.braced_values(text)
+        self._braced = _connection.braced_values(text, self.placeholders)
         self._boundaries = _connection.parameter_boundaries(text, self._braced)
         self._spaced_names = [offset for offset in self._boundaries if _connection.starts_spaced_name(text, offset)]
         self.tokens: tuple[Interval, ...] = tuple(self._scan_tokens())
@@ -649,10 +438,10 @@ class TextView:
         string or a URL query, a `;` or `&` also ends the value, but only where it starts the next
         `name=value` parameter, so a password holding `&` or `;` comes back whole, and a value that
         opens with a brace runs to its closing brace, as the JDBC and ODBC drivers read it
-        (`braced_values`), blanks and `;` included, or to a placeholder before that brace. An
-        unquoted value that opens with a stand-in that spans tokens, as `<your api key>` does, runs
-        to its closing bracket on the same line (`stand_in_end`), whatever stands in it. Any other
-        value never runs into a placeholder.
+        (`braced_values`), blanks and `;` included; a `{` whose closing brace stands behind a
+        placeholder opens no such value. An unquoted value that opens with a stand-in that spans
+        tokens, as `<your api key>` does, runs to its closing bracket on the same line
+        (`stand_in_end`), whatever stands in it. Any other value never runs into a placeholder.
 
         Args:
             start: The offset where the value starts.
@@ -673,7 +462,7 @@ class TextView:
         if parameters and self.stand_in_end(start) is None:
             braced = self._braced.get(start)
             if braced is not None:
-                return start, min(braced, self._next_placeholder_start(start))
+                return start, braced
         end = self.value_end(start)
         if parameters and self.stand_in_end(start) is None:
             index = bisect_left(self._boundaries, start)
@@ -691,75 +480,20 @@ class TextView:
         return positions[index] if positions[index] < line_end else None
 
     def is_value_shaped(self, start: int, end: int, *, min_length: int, inert_end: int | None = None) -> bool:
-        """Tell whether a value has the shape of a secret, by the shared value-shape test.
-
-        A value is rejected when it is shorter than `min_length`, is inert (`is_inert`), touches a
-        placeholder, is a CLI flag (`-` or `--`, then letters joined by `-`, with an optional
-        `=value`), is a path (`is_path`: a POSIX path that starts with `/`, `./`, `../` or `~/`, or a
-        Windows drive path), is an HTTP method word in capitals, one space and such a path, as in `POST
-        /api/v1/items`, is a relative path to a file whose parts are written as words
-        (`is_relative_file_path`), as `config/keys/server.pem`, is a query clause (`is_query_clause`),
-        as `partition = 3 AND NOT enabled`, is a code call (`is_code_call`), as `get_token()` or the
-        piece `uuid_in(md5(random()::text` a value end cuts, is an HTTP status code and the reason
-        phrase registered for it or an earlier phrase of the HTTP specifications (`is_http_status`), as
-        `401 Unauthorized`, is an SQL column definition (`is_column_definition`), as `api_key
-        VARCHAR(255) NOT NULL`, is a URL, or is a name (`is_name`): a value made only of letters joined
-        by `-`, `_` or `.`; the same with a run of `,`, `;`, `)`, `]` and `}` glued after it, when the
-        name holds `-`, `_` or `.`, as `settings.SECRET_KEY,`; or a value whose parts between dots open
-        or end with `_` or join letters with `__`, with or without such a run, as `self._token`,
-        `__API_KEY__` or `self._password;`. A permission scope with an access word (`is_scope`), as
-        `read:org` or `chat:write`, is rejected as well. The flag and path clauses test the whole
-        value, never its first character alone, because a generated password may start with `-` or `/`.
-        Every clause reads only the given range, and every clause but the relative-path clause, the
-        query clause, the code call, the status line, the column definition, the name clause and the
-        scope, which read the whole range, stops at the first character that settles it.
+        """Tell whether a value has the shape of a secret: it touches no placeholder (`touches_placeholder`) and passes
+        every clause of the shared value-shape test (`has_value_shape`).
 
         Args:
             start: The offset of the value's first character.
             end: The offset just past the value.
             min_length: The shortest value the rule accepts.
-            inert_end: Where the inert clause stops reading, when not at `end`: a value read after
-                a separator or under a setting name is judged inert without its sentence tail,
-                unless it is assigned with `=` or `:=` (`named_value_ends`), while every other
-                clause reads it to `end`.
+            inert_end: Where the inert clause stops reading, when not at `end` (`has_value_shape`).
 
         Returns:
             Whether the value passes every clause.
         """
-        return not self.touches_placeholder(start, end) and self.has_value_shape(
-            start, end, min_length=min_length, inert_end=inert_end
-        )
-
-    def has_value_shape(self, start: int, end: int, *, min_length: int, inert_end: int | None = None) -> bool:
-        """Tell whether a value has the shape of a secret by every clause of `is_value_shaped` but the placeholder one.
-
-        A stage that judges what is harmless reads the values a rule would report beside a
-        placeholder too, so it tests the shape of a value apart from where it stands.
-
-        Args:
-            start: The offset of the value's first character.
-            end: The offset just past the value.
-            min_length: The shortest value the rule accepts.
-            inert_end: Where the inert clause stops reading, when not at `end` (`is_value_shaped`).
-
-        Returns:
-            Whether the value passes every clause but the one about placeholders.
-        """
-        text = self.text
-        return not (
-            end - start < min_length
-            or is_inert(text, start, end if inert_end is None else inert_end)
-            or _FLAG.match(text, start, end) is not None
-            or is_path(text, start, end)
-            or is_relative_file_path(text, start, end)
-            or _is_method_and_path(text, start, end)
-            or is_query_clause(text, start, end)
-            or is_code_call(text, start, end)
-            or is_http_status(text, start, end)
-            or is_column_definition(text, start, end)
-            or starts_url(text, start, end)
-            or is_name(text, start, end)
-            or is_scope(text, start, end)
+        return not self.touches_placeholder(start, end) and has_value_shape(
+            self.text, start, end, min_length=min_length, inert_end=inert_end
         )
 
     def url_containing(self, offset: int) -> Url | None:

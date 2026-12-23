@@ -19,7 +19,13 @@ class Keywords:
     """Finds the value that follows a naming word on the same line.
 
     A naming word, such as `password`, `api key` or `пароль`, matches only as a whole word, without
-    regard to case, and never inside or right next to a placeholder. A naming word inside a credential
+    regard to case, and never inside or right next to a placeholder. A naming word with a `/` right
+    before it and a query field, a `?`, a field name and its `=`, right after it is the last segment
+    of a route and names the resource the route serves, as `tokens` in
+    `/api/v1/tokens?limit=20&offset=40`, so it names nothing. The query after such a segment is no
+    value of that segment: a value there is reported by this stage under a query name that is
+    itself a naming word, as `api_key`, by `KeyValues` under any query name that names a secret,
+    or by `Entropy`. A naming word inside a credential
     value names nothing past the end of that value: inside the value of a credential position, such
     as a header value as in `X-API-Key: my-secret` or a URL or connection-string password, a
     stand-in included, and inside another occurrence in the same text of such a value where the
@@ -27,7 +33,9 @@ class Keywords:
     `min_repeat_length` characters long, no letter or digit touching it but the letter of a
     one-letter option, as in `-pVALUE`, with another character
     beside the word (`NamingValues`); where the value is replaced only as part of a longer finding,
-    the occurrence still stops the word and stays as written. So the
+    the occurrence still stops the word, and it stays as written unless a stage of the pipeline
+    reports the value alone inside that finding and the value starts and ends with a letter or
+    digit. So the
     next backticked value in `` `X-API-Key: my-secret`, `Content-Type: application/json` `` is not
     reported, and neither is a secret written right after such a value. Within `max_gap` characters after
     it, on the same line and before the next placeholder, the stage looks for a value in three forms:
@@ -146,7 +154,7 @@ class Keywords:
         closed = ClosedTokens(view)
         spans = {
             Span(value.start, value.end, value.kind)
-            for value in self._values.find(view, min_repeat_length=self.min_repeat_length)
+            for value in self._values.find(view, min_repeat_length=self.min_repeat_length, route_queries=False)
             if closed.is_open(*value.word) and closed.is_open(value.start, value.end)
         }
         return sorted(spans, key=lambda span: (span.start, span.end, span.kind))

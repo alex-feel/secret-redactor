@@ -3,7 +3,7 @@
 import pytest
 
 from secret_redactor.stages._scopes import is_scope
-from secret_redactor.stages._text import TextView
+from secret_redactor.stages._value_shapes import has_value_shape
 
 ACCESS_WORDS = ('read', 'write', 'manage', 'create', 'delete', 'update', 'view', 'edit', 'history')
 FRAGMENTS = ('pass', 'pwd', 'secret', 'token', 'key', 'auth', 'cred', 'login')
@@ -69,7 +69,7 @@ NOT_SCOPES = (
 
 
 def has_shape(value: str) -> bool:
-    return TextView(value).has_value_shape(0, len(value), min_length=1)
+    return has_value_shape(value, 0, len(value), min_length=1)
 
 
 @pytest.mark.parametrize('value', SCOPES)

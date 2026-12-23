@@ -292,14 +292,114 @@ def test_a_value_that_opens_with_a_name_and_an_equals_sign_is_read_as_an_assignm
     option = f'tool --from-literal={outer} run'
     plain = f'a={outer} run'
 
-    assert [option[s.start : s.end] for s in Entropy().detect(option)] == [outer]
+    assert [option[s.start : s.end] for s in Entropy().detect(option)] == [filled['long']]
     assert [plain[s.start : s.end] for s in Entropy().detect(plain)] == [outer]
-    assert Redactor(default_rules()).redact(option) == 'tool --from-literal=[redacted password 1] run'
+    assert Redactor(default_rules()).redact(option) == 'tool --from-literal=password=[redacted password 1] run'
 
 
-def test_a_longer_random_password_in_a_value_that_opens_with_a_name_takes_the_option_with_it() -> None:
+def test_a_longer_random_password_in_an_option_value_keeps_the_option_and_its_inner_name() -> None:
     password = mixed(random.Random(SEED + 2), 20)
 
     redacted = Redactor(default_rules()).redact(f'tool --from-literal=password={password} run')
 
-    assert redacted == 'tool [redacted password 1] run'
+    assert redacted == 'tool --from-literal=password=[redacted password 1] run'
+
+
+def inner_values() -> dict[str, str]:
+    rng = random.Random(SEED + 3)
+    return {
+        'r20': mixed(rng, 20),
+        'r32': mixed(rng, 32),
+        'literal': values()['literal'],
+        'word': 'blue' + 'bird',
+    }
+
+
+INNER_NAME_LINES = [
+    ('java -Dapp.opts=password={r20} -jar x.jar', 'java -Dapp.opts=password=[redacted password 1] -jar x.jar'),
+    ('helm install x --set=db.password={r20}', 'helm install x --set=db.password=[redacted password 1]'),
+    ('tool --from-literal=api-key={r32} run', 'tool --from-literal=api-key=[redacted api key 1] run'),
+    ('tool --from-literal=password=ab1 run', 'tool --from-literal=password=[redacted password 1] run'),
+    (
+        "kubectl create secret generic db --from-literal=password='{literal}'",
+        "kubectl create secret generic db --from-literal=password='[redacted password 1]'",
+    ),
+    ('tool --from-literal=password={literal}; echo done', 'tool --from-literal=password=[redacted password 1] echo done'),
+]
+"""An option whose value opens with an inner name that names a secret, and what the default rules make of it."""
+
+
+@pytest.mark.parametrize(('template', 'redacted'), INNER_NAME_LINES, ids=[line[0] for line in INNER_NAME_LINES])
+def test_an_inner_name_that_names_a_secret_stays_visible_with_the_option_and_only_its_value_is_replaced(
+    template: str, redacted: str
+) -> None:
+    redactor = Redactor(default_rules())
+
+    once = redactor.redact(template.format(**inner_values()))
+
+    assert once == redacted
+    assert redactor.redact(once) == once
+
+
+INNER_NAME_AS_WRITTEN_LINES = [
+    'kubectl create secret generic db --from-literal=password=$DB_PASS',
+    'kubectl create secret generic db --from-literal=password=',
+    'kubectl create secret generic db --from-literal=api-key={word}',
+    'kubectl create secret generic db --from-literal=token=Xy7q',
+]
+
+
+@pytest.mark.parametrize('template', INNER_NAME_AS_WRITTEN_LINES)
+def test_a_value_under_a_secret_inner_name_is_read_as_the_plain_assignment_of_that_name(template: str) -> None:
+    """A value under a secret inner name is read as the plain assignment of that name would be.
+
+    So a stand-in, an empty value, a word the shape test leaves and a value shorter than `min_length`
+    come back as written after a naming word, as the same value assigned plainly does.
+    """
+    redactor = Redactor(default_rules())
+    text = template.format(**inner_values())
+
+    once = redactor.redact(text)
+
+    assert once == text
+    assert redactor.redact(once) == once
+
+
+INNER_NAME_UNCHANGED_LINES = [
+    (
+        'kubectl create secret generic db x--from-literal=password=$DB_PASS',
+        'kubectl create secret generic db x--from-literal=[redacted secret 1]',
+    ),
+    (
+        'kubectl create secret generic db --from-literal="password=$DB_PASS"',
+        'kubectl create secret generic db --from-literal="[redacted secret 1]"',
+    ),
+    (
+        'kubectl create secret generic db --from-literal= password=$DB_PASS',
+        'kubectl create secret generic db --from-literal= [redacted secret 1]',
+    ),
+    (
+        'kubectl create secret generic db --from-literal=host={literal}',
+        'kubectl create secret generic db --from-literal=[redacted secret 1]',
+    ),
+    ('tool --token=api-key={r20} run', 'tool --token=[redacted token 1] run'),
+    ('tool --from-file=password=./pw.txt run', 'tool --from-file=password=./pw.txt run'),
+]
+"""Lines whose option value opens with no inner name that starts an assignment, or whose value is no password.
+
+Dashes that open no token make no option, a quote or a blank after the option's `=` opens no inner name,
+an inner name that names no secret leaves the option's value whole, an option whose own name names a
+secret keeps its whole value, and a path as a whole under an inner `password=` is no password.
+"""
+
+
+@pytest.mark.parametrize(
+    ('template', 'redacted'), INNER_NAME_UNCHANGED_LINES, ids=[line[0] for line in INNER_NAME_UNCHANGED_LINES]
+)
+def test_an_option_value_without_a_secret_inner_name_reads_as_before(template: str, redacted: str) -> None:
+    redactor = Redactor(default_rules())
+
+    once = redactor.redact(template.format(**inner_values()))
+
+    assert once == redacted
+    assert redactor.redact(once) == once

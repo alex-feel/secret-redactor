@@ -1,4 +1,8 @@
-"""Acceptance tests of the StackExchange.Redis connection form whose host has no port, under the default rules."""
+"""Acceptance tests of the StackExchange.Redis connection form whose host has no port, under the default rules.
+
+A host without a port opens the form when it is a dotted name, `localhost` or a name without a dot,
+such as the service name `redis` of a container network, before a `,` and a documented option.
+"""
 
 import random
 
@@ -28,8 +32,9 @@ FORMS = {
     'ip address': '10.0.0.5,allowAdmin=true,password={key},connectTimeout=5000',
     'password first': 'cache.example.net,password={key},ssl=True,abortConnect=False',
     'with a port': 'cache.example.net:6380,ssl=true,password={key},abortConnect=False',
+    'no dot': 'redis,password={key},abortConnect=False',
 }
-"""Configuration strings whose only secret is the key, with hosts without a port and one with a port."""
+"""Configuration strings whose only secret is the key, with hosts without a port, dotted or not, and one with a port."""
 
 
 def generated_key() -> str:
@@ -80,13 +85,10 @@ def test_a_short_password_is_found(context: str) -> None:
 
 
 @pytest.mark.parametrize('context', sorted(CONTEXTS))
-@pytest.mark.parametrize(
-    'template', ['redis,password={key},abortConnect=False', 'cache_01.example.net,password={key},ssl=True']
-)
-def test_a_host_that_opens_no_form_goes_into_the_placeholder_with_the_password(context: str, template: str) -> None:
+def test_a_host_that_opens_no_form_goes_into_the_placeholder_with_the_password(context: str) -> None:
     redactor = Redactor(default_rules())
     for key in [generated_key(), *short_passwords()]:
-        text = redacted(context, template, key)
+        text = redacted(context, 'cache_01.example.net,password={key},ssl=True', key)
 
         redaction = redactor.redact_with_findings(text)
 
@@ -95,14 +97,15 @@ def test_a_host_that_opens_no_form_goes_into_the_placeholder_with_the_password(c
 
 
 @pytest.mark.parametrize('context', sorted(CONTEXTS))
-def test_a_plain_word_password_that_ends_a_string_whose_host_opens_no_form_stays(context: str) -> None:
+def test_a_plain_word_password_that_ends_a_string_without_a_dot_in_its_host_is_found(context: str) -> None:
     redactor = Redactor(default_rules())
     text = redacted(context, 'redis,password={key}', 'foobared')
 
     redaction = redactor.redact_with_findings(text)
 
-    assert redaction.text == text
-    assert redaction.findings == ()
+    check_redaction(text, redaction)
+    assert redaction.text == redacted(context, 'redis,password={key}', '[redacted password 1]')
+    assert redactor.redact(redaction.text) == redaction.text
 
 
 def test_a_password_after_a_dotted_value_is_a_credential_position() -> None:

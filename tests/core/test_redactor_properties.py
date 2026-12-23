@@ -39,6 +39,7 @@ def texts_with_spans(draw: st.DrawFn) -> tuple[str, list[Span]]:
 
 @given(texts_with_spans(), st.integers(1, 6))
 @example(('-a-', [Span(0, 1, Kind.PASSWORD)]), 1)
+@example(('0:0', [Span(0, 1, Kind.PASSWORD), Span(0, 2, Kind.PASSWORD)]), 1)
 def test_a_hostile_stage_never_breaks_the_invariants(case: tuple[str, list[Span]], min_repeat_length: int) -> None:
     text, spans = case
     redactor = Redactor([FakeStage('hostile', spans=spans)], min_repeat_length=min_repeat_length)

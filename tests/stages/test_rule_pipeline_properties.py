@@ -294,6 +294,7 @@ def test_a_second_pass_changes_nothing_when_a_parameter_name_runs_through_a_secr
 @pytest.mark.parametrize('pipeline', sorted(SUBSTITUTION_REDACTORS))
 @settings(max_examples=100, deadline=None)
 @given(seed=st.integers(0, 2**32))
+@example(seed=951879)
 def test_a_second_pass_changes_nothing_when_a_word_of_a_chat_text_gives_way_to_a_secret(pipeline: str, seed: int) -> None:
     text = make_substituted_text(seed)
     redactor = SUBSTITUTION_REDACTORS[pipeline]

@@ -13,7 +13,7 @@ from benchmark import synth
 from secret_redactor import Kind
 from secret_redactor.stages import Entropy
 from secret_redactor.stages import PasswordShapes
-from secret_redactor.stages._text import shannon_entropy
+from secret_redactor.stages._value_shapes import shannon_entropy
 from tests.stages.allowlist_marks import marked
 
 RNG = random.Random(20261222)

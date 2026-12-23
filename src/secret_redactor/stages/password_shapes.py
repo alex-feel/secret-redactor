@@ -42,7 +42,10 @@ class PasswordShapes:
     `:=` gives its value alone, and nothing when the value is empty, and so does a piece that opens a
     token with the dashes of a command-line option before such a name and `=`, as `--password=`
     does; dashes after a leading bracket open no option, so `(--opt=VALUE)` is tested whole, and the
-    `+` of an added line of a unified diff opens no name, so `+NAME=VALUE` is tested whole. A token
+    `+` of an added line of a unified diff opens no name, so `+NAME=VALUE` is tested whole.
+    An option whose value opens with an inner name that names a secret, as `--from-literal=password=`
+    does, gives the value after that inner name, and neither `=` counts (`option_inner_name`).
+    A token
     that holds `](` with no link around it and no URL is tested whole when none of its pieces is a
     finding.
     The tested form leaves out a leading `[` or `(` that is punctuation and one trailing sentence

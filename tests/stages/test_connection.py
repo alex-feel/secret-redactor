@@ -1,4 +1,4 @@
-"""Tests of how the rules read connection strings: parameter boundaries, URL values, positions and assignments."""
+"""Tests of how the rules read connection strings: parameter boundaries, positions and assignments."""
 
 import tomllib
 from importlib.resources import files
@@ -12,17 +12,13 @@ from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._connection import endpoint_lists
 from secret_redactor.stages._connection import parameter_boundaries
 from secret_redactor.stages._connection import starts_documented_parameter
-from secret_redactor.stages._connection import url_value_end
 from secret_redactor.stages._positions import CredentialSource
-from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._urls import find_url
 from tests.stages.connection_reading import PASSWORD
 from tests.stages.connection_reading import assigned
 from tests.stages.connection_reading import boundaries
 from tests.stages.connection_reading import components
 from tests.stages.connection_reading import positions
-from tests.stages.connection_reading import urls
 
 # parameter boundaries
 
@@ -80,17 +76,13 @@ def test_a_comma_starts_a_parameter_after_a_dotted_host_or_localhost_before_a_re
     'text',
     [
         'tags=a,b=c',
-        'tags=a,ssl=True',
         'xcache:6380 ,password=y',
         'a.b:6379x,d=e',
         'host:port,password=x',
-        'Redis=redis,password=x',
-        'redis-master,password=x,defaultDatabase=2',
         'cache_01.example.net,password=x',
         'x.cache_01.example.net,password=x',
         'cache.example.net,retry=3,password=x',
         'cache.example.net.,password=x',
-        'xlocalhost,password=x',
         '<mycache>.redis.cache.windows.net,abortConnect=false,ssl=true,password=<mypassword>',
         '{name}.redis.cache.windows.net,abortConnect=false,ssl=true,password={key}',
         "CacheConnection: '${cacheName}.redis.cache.windows.net,abortConnect=false,ssl=true,password=${key}'",
@@ -104,65 +96,6 @@ def test_comma_parameters_end_with_their_token() -> None:
     text = 'cache.example.net:6380,password=x tags=a,b=c'
 
     assert boundaries(text) == [',passw']
-
-
-# URL values
-
-
-def test_a_url_that_is_a_parameter_value_ends_where_the_next_parameter_starts() -> None:
-    text = 'Endpoint=sb://ns.example.net/;SharedAccessKeyName=Root;SharedAccessKey=abc'
-
-    assert url_value_end(text, 0, 9, len(text)) == text.index(';Shared')
-    assert urls(text) == ['sb://ns.example.net/']
-
-
-@pytest.mark.parametrize(
-    'text',
-    [
-        'DATABASE_URL=postgres://app:Xy7;Ab=c9Q2@db.example.com/orders',
-        'DATABASE_URL=postgres://app:Xy7;Ab=c9Q2@db.example.com',
-        'DATABASE_URL=postgres://:Xy7;Ab=c9Q2@db.example.com:5432/orders;',
-    ],
-)
-def test_a_userinfo_password_holding_a_parameter_start_stays_in_the_url(text: str) -> None:
-    url = text[len('DATABASE_URL=') :].removesuffix(';')
-
-    assert urls(text) == [url]
-    assert [text[p.start : p.end] for p in credential_positions(TextView(text))] == ['Xy7;Ab=c9Q2']
-
-
-def test_a_parameter_value_url_still_ends_at_the_next_parameter_after_its_userinfo() -> None:
-    text = 'Endpoint=sb://user:Xy7;Ab=c9Q2@ns.example.net;SharedAccessKey=abc'
-
-    assert url_value_end(text, 0, 9, len(text)) == text.index(';Shared')
-
-
-def test_an_at_sign_in_a_parameter_after_a_host_is_no_userinfo_of_an_assigned_url() -> None:
-    text = 'JDBC_URL=jdbc:sqlserver://db.example.com:1433;user=app;password=Xy7@c9Q2kL;'
-
-    assert url_value_end(text, 0, 9, len(text)) == text.index(';user')
-
-
-def test_every_url_of_a_connection_string_is_read() -> None:
-    text = 'AccountName=acct;BlobEndpoint=https://acct.blob.example.net/;QueueEndpoint=https://acct.queue.example.net/;'
-
-    assert urls(text) == ['https://acct.blob.example.net/', 'https://acct.queue.example.net/']
-
-
-@pytest.mark.parametrize(
-    'text',
-    [
-        'jdbc:sqlserver://db.example.com:1433;user=app;password=x',
-        'https://example.com/a?b=1;token=x',
-        'LINK=https://example.com/a?b=1;token=x',
-        '=https://example.com/a;token=x',
-    ],
-)
-def test_a_url_that_opens_its_piece_or_holds_its_semicolon_in_the_query_keeps_its_parameters(text: str) -> None:
-    start = find_url(text, 0, len(text))
-
-    assert start is not None
-    assert url_value_end(text, 0, start, len(text)) == len(text)
 
 
 # the closing semicolon

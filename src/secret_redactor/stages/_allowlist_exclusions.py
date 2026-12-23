@@ -1,0 +1,201 @@
+"""The characters the allowlist never marks: everything a rule stage with its default settings could
+report, computed by the same recognizers and the same value end the rule stages use, and the value
+side of every assignment less what the allowlist frees in it.
+"""
+
+from collections.abc import Sequence
+
+from secret_redactor._intervals import Interval
+from secret_redactor._intervals import subtract
+from secret_redactor._intervals import union
+from secret_redactor.stages._allowlist_regions import connection_parts
+from secret_redactor.stages._allowlist_regions import list_separators
+from secret_redactor.stages._allowlist_regions import subtract_all
+from secret_redactor.stages._assignments import Assignment
+from secret_redactor.stages._assignments import assignments
+from secret_redactor.stages._assignments import call_arguments
+from secret_redactor.stages._candidates import link_targets
+from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._harmless import DIGEST
+from secret_redactor.stages._harmless import HEX_ID
+from secret_redactor.stages._inert import is_filler
+from secret_redactor.stages._marks import strip_trailing_marks
+from secret_redactor.stages._naming_values import NamingValues
+from secret_redactor.stages._positions import credential_positions
+from secret_redactor.stages._text import TextView
+from secret_redactor.stages._urls import jdbc_prefixes
+from secret_redactor.stages._urls import starts_url
+from secret_redactor.stages.entropy import Entropy
+from secret_redactor.stages.key_values import KeyValues
+from secret_redactor.stages.token_shapes import TokenShapes
+
+
+class Exclusions:
+    """The characters the allowlist never marks, read with the rule stages it is given."""
+
+    def __init__(
+        self, *, key_values: KeyValues, token_shapes: TokenShapes, naming_values: NamingValues, entropy: Entropy
+    ) -> None:
+        """Take the rule stages the exclusions are read with.
+
+        Args:
+            key_values: The key-value stage, the one the allowlist reads its names with.
+            token_shapes: The token-shape stage whose matches are never marked.
+            naming_values: The values read after a naming word, with the default reach and length of `keywords.Keywords`.
+            entropy: The entropy stage whose findings are never marked.
+        """
+        self._key_values = key_values
+        self._token_shapes = token_shapes
+        self._naming_values = naming_values
+        self._entropy = entropy
+
+    def excluded(
+        self,
+        view: TextView,
+        shown: frozenset[Interval] = frozenset(),
+        records: Sequence[Interval] = (),
+        counts: Sequence[Interval] = (),
+    ) -> list[Interval]:
+        """Return the characters of a text that are never marked, merged and sorted.
+
+        The assigned hex ids in `shown` and the record values in `records` are freed in every
+        assignment whose value holds them, unless that assignment's name names a secret
+        (`_assigned_value`), and so are the setting names a reading hands it in `shown`. The counts
+        in `counts` are freed in every assignment whose value holds them, under a name that names a
+        secret less every character `KeyValues` reports in the text.
+        The port values and endpoint lists of the text (`connection_parts`) are freed as the shown
+        hex ids are. The `jdbc:` prefixes before the URLs of the text are left to the URL reading
+        with the URLs, so an assigned value that opens with a JDBC URL leaves its prefix as it
+        leaves its URL. A quoted argument of a call assigned to a name that names a secret for
+        `KeyValues` (`call_arguments`) is never marked when it is a hex id of 32, 40 or 64 digits as
+        a whole, no filler and not itself the value of an assignment.
+        """
+        urls = union(
+            [
+                *((url.start, url.end) for url in view.urls),
+                *list_separators(view),
+                *jdbc_prefixes(view.text, view.urls),
+            ]
+        )
+        links = link_targets(view)
+        freed = union([*shown, *records, *(part for part, _ in connection_parts(view))])
+        plain_counts: list[Interval] = []
+        secret_counts: list[Interval] = []
+        closed = None
+        if counts:
+            plain_counts = union(counts)
+            reported = union([(span.start, span.end) for span in self._key_values.detect(view.text)])
+            secret_counts = subtract_all(plain_counts, reported)
+            closed = ClosedTokens(view)
+        found = assignments(view)
+        assigned = {item.value for item in found}
+        secret_values = [item.value for item in found if self._key_values.name_kind(view.text[slice(*item.name)]) is not None]
+        return union(
+            [
+                *((position.start, position.end) for position in credential_positions(view)),
+                *(
+                    part
+                    for assignment in found
+                    for part in self._assigned_value(view, assignment, urls, links, freed, plain_counts, secret_counts, closed)
+                ),
+                *(
+                    argument
+                    for argument in call_arguments(view, secret_values)
+                    if argument not in assigned
+                    and HEX_ID.fullmatch(view.text, *argument) is not None
+                    and not is_filler(view.text, *argument)
+                ),
+                *((span.start, span.end) for span in self._token_shapes.matches(view.text)),
+                *((value.start, value.end) for value in self._naming_values.find(view)),
+                *((span.start, span.end) for span in self._entropy.detect(view.text)),
+            ]
+        )
+
+    def _assigned_value(
+        self,
+        view: TextView,
+        assignment: Assignment,
+        urls: list[Interval],
+        links: dict[int, int],
+        shown: Sequence[Interval],
+        counts: Sequence[Interval] = (),
+        secret_counts: Sequence[Interval] = (),
+        closed: ClosedTokens | None = None,
+    ) -> list[Interval]:
+        """Return the parts of an assigned value that are never marked.
+
+        A value that is filler as a whole (`is_filler`) has no such part, under any name. Otherwise,
+        under a name that names a secret for `KeyValues`, that is the whole value less the counts in
+        `secret_counts`, the counts of the text less every character `KeyValues` reports in it; the
+        whole value stays when `closed`, the closed tokens of the text, holds the value or the
+        token the name starts in (`ClosedTokens.reportable`), because a placeholder there keeps
+        `KeyValues` from reading the assignment at all. Under any other
+        name, a value that is a URL, or a list of URLs, is left to the URL reading, which marks its
+        harmless parts and never its credential positions; a value that opens with a Markdown link
+        (`_opening_link_end`, over the link syntax `links` holds) is judged as the same link
+        standing alone, its label and target marked or left as they are there, while what follows
+        the link's `)` is never marked, a shown hex id and a count apart; a value that is a prefixed digest,
+        such as `sha256:...` or `app@sha256:...`, is no secret; any other value, a bare hex id or
+        uuid that is no filler included, is never marked, because a secret has that shape too. Each interval in
+        `shown` (sorted, no two overlapping) is freed in every such plain-named value that holds it:
+        in the value it is itself, in the value of an assignment it stands inside, as in
+        `Body: site-challenge=id`, and behind the URL or the link a value opens with. It is a bare
+        hex id the text also shows where the stage marks it (`_allowlist_regions.shown_hex_ids`), the value of a
+        public verification record (`_records.verification_records`), a port value or an endpoint list
+        (`connection_parts`), or a setting name a reading hands over (`Allowlist._setting_names`); a value
+        whose name names a secret frees none of them. Each count in `counts` (merged, sorted) is freed the same way in every
+        plain-named value that holds it. The digest and the hex id are tested
+        without the punctuation a sentence puts after a value, one unbalanced closer and one
+        sentence mark in either order before whitespace or the end of the text
+        (`strip_trailing_marks`), as in `(set NAME=digest).`. A value that opens with a command
+        substitution, the stand-in that spans tokens and hides none of them
+        (`TextView.hiding_stand_in`), is no value of its own here, under any name: what stands
+        inside it is judged part by part, and every exclusion the rules read there still holds.
+        """
+        text = view.text
+        start, end = assignment.value
+        if view.stand_in_end(start) is not None and view.hiding_stand_in(start) is None:
+            return []
+        if is_filler(text, start, end):
+            return []
+        if self._key_values.name_kind(text[assignment.name[0] : assignment.name[1]]) is not None:
+            if (
+                closed is None
+                or not any(low < end and start < high for low, high in secret_counts)
+                or not closed.reportable(start, end, [assignment.name[0]])
+            ):
+                return [(start, end)]
+            return subtract((start, end), secret_counts)
+        if starts_url(text, start, end):
+            parts = subtract((start, end), urls)
+        elif (link_end := _opening_link_end(text, start, end, links)) is not None:
+            parts = subtract((start, end), [(start, link_end)])
+        else:
+            form_end = strip_trailing_marks(text, start, end)
+            if DIGEST.fullmatch(text, start, form_end) is not None:
+                parts = subtract((start, end), [(start, form_end)])
+            else:
+                parts = [(start, end)]
+        return subtract_all(parts, union([*shown, *counts]) if counts else shown)
+
+
+def _opening_link_end(text: str, start: int, end: int, links: dict[int, int]) -> int | None:
+    """Return where the Markdown link a value opens with ends, just past its `)`, or `None` when it opens with none.
+
+    The value opens with a link when its first character is the `[` that opens the label of a
+    `[label](target)` the link reading takes for a link (`links`, as `link_targets` returns them),
+    brackets inside the label included, and the `)` that closes the target lies inside the value,
+    as in `[label](target)`, `[[label]](target)` and `[label](target).`.
+    """
+    if text[start] != '[':
+        return None
+    depth = 0
+    for offset in range(start, end):
+        if text[offset] == '[':
+            depth += 1
+        elif text[offset] == ']':
+            depth -= 1
+            if depth == 0:
+                close = links.get(offset)
+                return close + 1 if close is not None and close < end else None
+    return None

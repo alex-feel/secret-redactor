@@ -10,11 +10,11 @@ import pytest
 from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import UrlCredentials
+from secret_redactor.stages._assignments import assignments
+from secret_redactor.stages._assignments import list_comma_end
+from secret_redactor.stages._components import token_components
 from secret_redactor.stages._positions import CredentialSource
-from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._positions import credential_positions
-from secret_redactor.stages._positions import list_comma_end
-from secret_redactor.stages._positions import token_components
 from secret_redactor.stages._text import TextView
 from tests.stages import russian
 

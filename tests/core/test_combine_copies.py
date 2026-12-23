@@ -6,6 +6,7 @@ import string
 import sys
 import time
 
+import pytest
 from hypothesis import example
 from hypothesis import given
 from hypothesis import strategies as st
@@ -35,8 +36,60 @@ def option_before(text: str, at: int) -> bool:
     return at == 2 or text[at - 3].isspace() or text[at - 3] in OPTION_OPENERS
 
 
-def stated_copies(text: str, found: list[Region], min_repeat_length: int) -> list[tuple[int, int, str]]:
+def pieces_outside(text: str, span: Span, placeholders: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Cut the placeholders out of a span.
+
+    Returns:
+        The span whole when no placeholder overlaps it; otherwise the parts left over that hold a
+        letter or digit.
+    """
+    parts = [(span.start, span.end)]
+    for start, end in placeholders:
+        cut: list[tuple[int, int]] = []
+        for left, right in parts:
+            if end <= left or right <= start:
+                cut.append((left, right))
+                continue
+            if left < start:
+                cut.append((left, start))
+            if end < right:
+                cut.append((end, right))
+        parts = cut
+    if parts == [(span.start, span.end)]:
+        return parts
+    return [(start, end) for start, end in parts if any(character.isalnum() for character in text[start:end])]
+
+
+def inner_values(text: str, spans: list[Span]) -> dict[str, Region]:
+    """Find the values that single findings give, each with its entry, as the rule states them.
+
+    A piece of a span outside the placeholders that starts and ends with a letter or digit gives its
+    text as a value. The entry starts where the leftmost piece with that text starts, and its kind is
+    that of the piece the kind rule ranks first: a kind other than `secret` before `secret`, then the
+    leftmost piece, then the kind word.
+
+    Returns:
+        The values in the order of their entries' starts.
+    """
+    placeholders = [(start, end) for start, end, _, _ in DEFAULT_PLACEHOLDER.finditer(text)]
+    pieces: dict[str, list[tuple[int, int, str]]] = {}
+    for span in spans:
+        for start, end in pieces_outside(text, span, placeholders):
+            if text[start].isalnum() and text[end - 1].isalnum():
+                pieces.setdefault(text[start:end], []).append((start, end, str(span.kind)))
+    entries: list[tuple[int, int, str, str]] = []
+    for value, found in pieces.items():
+        start, end, _ = min(found)
+        kind = min(found, key=lambda piece: (piece[2] == Kind.SECRET, piece[0], piece[2]))[2]
+        entries.append((start, end, value, kind))
+    return {value: Region(start, end, kind, ()) for start, end, value, kind in sorted(entries)}
+
+
+def stated_copies(text: str, found: list[Region], spans: list[Span], min_repeat_length: int) -> list[tuple[int, int, str]]:
     """Find the copies the way the rule states them, one value and one search at a time.
+
+    The values are the texts of the regions in the order of their starts, then the inner values of
+    the single findings; the first entry of a text is kept.
 
     Returns:
         The start, end and kind of each copy, sorted by start.
@@ -46,6 +99,8 @@ def stated_copies(text: str, found: list[Region], min_repeat_length: int) -> lis
     values: dict[str, Region] = {}
     for region in sorted(found, key=lambda region: region.start):
         values.setdefault(text[region.start : region.end], region)
+    for value, entry in inner_values(text, spans).items():
+        values.setdefault(value, entry)
     copies: list[tuple[int, int, str]] = []
     for value, first in sorted(values.items(), key=lambda item: (-len(item[0]), item[1].start)):
         if len(value) < min_repeat_length:
@@ -80,6 +135,8 @@ def texts_with_findings(draw: st.DrawFn) -> tuple[str, list[Span]]:
 @given(texts_with_findings(), st.integers(1, 4))
 @example(('ab1b -aab1b', [Span(0, 4, Kind.PASSWORD)]), 4)
 @example(('-a-', [Span(0, 1, Kind.PASSWORD)]), 1)
+@example(('K="abcd" then abcd', [Span(0, 8, Kind.SECRET), Span(3, 7, Kind.TOKEN)]), 4)
+@example(('0:0', [Span(0, 1, Kind.PASSWORD), Span(0, 2, Kind.PASSWORD)]), 1)
 def test_the_copies_are_the_ones_the_rule_states(case: tuple[str, list[Span]], min_repeat_length: int) -> None:
     text, spans = case
     pipeline = Pipeline([FakeStage('s', spans=spans)], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=min_repeat_length)
@@ -88,7 +145,115 @@ def test_the_copies_are_the_ones_the_rule_states(case: tuple[str, list[Span]], m
 
     found = [region for region in regions if region.stages]
     copies = [(region.start, region.end, region.kind) for region in regions if not region.stages]
-    assert copies == stated_copies(text, found, min_repeat_length)
+    assert copies == stated_copies(text, found, spans, min_repeat_length)
+
+
+def regions_of(text: str, stages: list[FakeStage], min_repeat_length: int) -> list[tuple[str, int, int, str, tuple[str, ...]]]:
+    """Combine a text through one top-level step per stage.
+
+    Returns:
+        The text, start, end, kind and stages of every region, sorted by start.
+    """
+    regions = Pipeline(stages, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=min_repeat_length).combine(text).regions
+    return [(text[region.start : region.end], region.start, region.end, region.kind, region.stages) for region in regions]
+
+
+def wider_and_inner(wider: list[Span], inner: list[Span]) -> list[FakeStage]:
+    return [FakeStage('w', spans=wider), FakeStage('i', spans=inner)]
+
+
+def test_a_later_occurrence_of_a_value_found_inside_a_longer_finding_is_a_copy() -> None:
+    text = 'K="abcd" then abcd and abc'
+    stages = wider_and_inner([Span(0, 8, Kind.SECRET)], [Span(3, 7, Kind.TOKEN)])
+
+    assert regions_of(text, stages, 4) == [('K="abcd"', 0, 8, 'token', ('w', 'i')), ('abcd', 14, 18, 'token', ())]
+
+
+def test_an_inner_value_shorter_than_the_repeat_length_takes_no_copy() -> None:
+    text = 'K="abc" then abc'
+    stages = wider_and_inner([Span(0, 7, Kind.SECRET)], [Span(3, 6, Kind.TOKEN)])
+
+    assert regions_of(text, stages, 4) == [('K="abc"', 0, 7, 'token', ('w', 'i'))]
+    assert regions_of(text, stages, 3) == [('K="abc"', 0, 7, 'token', ('w', 'i')), ('abc', 13, 16, 'token', ())]
+
+
+def test_an_inner_value_that_shares_its_region_start_is_a_value() -> None:
+    text = 'abcd-x then abcd'
+    stages = wider_and_inner([Span(0, 6, Kind.SECRET)], [Span(0, 4, Kind.TOKEN)])
+
+    assert regions_of(text, stages, 4) == [('abcd-x', 0, 6, 'token', ('w', 'i')), ('abcd', 12, 16, 'token', ())]
+
+
+@pytest.mark.parametrize(
+    ('text', 'wider', 'inner'),
+    [
+        ('K="[abcd]" then [abcd] abcd', (0, 10), (3, 9)),
+        ('K="-abcd" then -abcd abcd', (0, 9), (3, 8)),
+        ('K="abcd-" then abcd- abcd', (0, 9), (3, 8)),
+    ],
+    ids=['both edges', 'first edge', 'last edge'],
+)
+def test_an_inner_value_with_a_mark_at_its_edge_is_no_value(text: str, wider: tuple[int, int], inner: tuple[int, int]) -> None:
+    stages = wider_and_inner([Span(*wider, Kind.SECRET)], [Span(*inner, Kind.TOKEN)])
+
+    assert regions_of(text, stages, 4) == [(text[slice(*wider)], *wider, 'token', ('w', 'i'))]
+
+
+@pytest.mark.parametrize('kind', [Kind.PASSWORD, Kind.SECRET])
+def test_the_entry_of_a_region_wins_over_an_inner_value_of_the_same_text(kind: Kind) -> None:
+    text = 'K="abcd" P=abcd then abcd'
+    stages = wider_and_inner([Span(0, 8, Kind.SECRET), Span(11, 15, kind)], [Span(3, 7, Kind.TOKEN)])
+
+    assert [region for region in regions_of(text, stages, 4) if not region[4]] == [('abcd', 21, 25, str(kind), ())]
+
+
+def test_inner_values_take_their_copies_longest_first_each_with_its_own_kind() -> None:
+    text = 'K="ab-cd" x ab-cd ab'
+    stages = wider_and_inner([Span(0, 9, Kind.SECRET)], [Span(3, 8, Kind.TOKEN), Span(3, 5, Kind.PASSWORD)])
+
+    assert [region for region in regions_of(text, stages, 2) if not region[4]] == [
+        ('ab-cd', 12, 17, 'token', ()),
+        ('ab', 18, 20, 'password', ()),
+    ]
+
+
+@pytest.mark.parametrize('reverse', [False, True], ids=['as returned', 'reversed'])
+def test_the_kind_of_an_inner_value_never_depends_on_the_order_of_a_stages_spans(reverse: bool) -> None:
+    text = 'abcx.z abcx'
+    spans = [Span(0, 6, Kind.TOKEN), Span(0, 4, Kind.SECRET), Span(0, 4, Kind.PASSWORD)]
+    stage = FakeStage('s', spans=spans[::-1] if reverse else spans)
+
+    assert regions_of(text, [stage], 4) == [('abcx.z', 0, 6, 'token', ('s',)), ('abcx', 7, 11, 'password', ())]
+
+
+def test_a_specific_kind_of_an_inner_value_beats_secret_from_an_earlier_step() -> None:
+    text = 'abcx.z abcx'
+    stages = [
+        FakeStage('w', spans=[Span(0, 6, Kind.SECRET)]),
+        FakeStage('e', spans=[Span(0, 4, Kind.SECRET)]),
+        FakeStage('h', spans=[Span(0, 4, Kind.TOKEN)]),
+    ]
+
+    assert [region for region in regions_of(text, stages, 4) if not region[4]] == [('abcx', 7, 11, 'token', ())]
+
+
+def test_the_kind_of_an_inner_value_is_chosen_over_every_place_it_is_found() -> None:
+    text = 'abcx.z y abcx-q abcx'
+    spans = [Span(0, 6, Kind.SECRET), Span(0, 4, Kind.SECRET), Span(9, 15, Kind.SECRET), Span(9, 13, Kind.TOKEN)]
+
+    assert [region for region in regions_of(text, [FakeStage('s', spans=spans)], 4) if not region[4]] == [
+        ('abcx', 16, 20, 'token', ())
+    ]
+
+
+def test_an_inner_value_takes_its_copies_in_the_order_of_its_leftmost_finding() -> None:
+    text = 'a-b-a x q:b-a y r:a-b z s:b-a'
+    stages = wider_and_inner(
+        [Span(8, 13, Kind.SECRET), Span(16, 21, Kind.SECRET), Span(24, 29, Kind.SECRET)],
+        [Span(10, 13, Kind.SECRET), Span(18, 21, Kind.TOKEN), Span(26, 29, Kind.PASSWORD)],
+    )
+
+    assert [region for region in regions_of(text, stages, 3) if not region[4]] == [('b-a', 2, 5, 'password', ())]
 
 
 def test_the_occurrence_right_after_a_one_letter_option_is_a_copy_of_the_finding() -> None:

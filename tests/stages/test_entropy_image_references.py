@@ -8,7 +8,7 @@ import pytest
 from benchmark import synth
 from secret_redactor import ConfigurationError
 from secret_redactor.stages import Entropy
-from secret_redactor.stages._text import shannon_entropy
+from secret_redactor.stages._value_shapes import shannon_entropy
 
 _RNG = random.Random(9173)
 

@@ -17,7 +17,7 @@ from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages._harmless import is_harmless
-from secret_redactor.stages._text import shannon_entropy
+from secret_redactor.stages._value_shapes import shannon_entropy
 from tests.stages import russian
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts

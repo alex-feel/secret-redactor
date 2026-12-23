@@ -15,11 +15,11 @@ from dataclasses import dataclass
 
 from secret_redactor._intervals import Interval
 from secret_redactor._intervals import union
+from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._html_comments import html_comments
 from secret_redactor.stages._html_comments import inside_any
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
-from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._setting_names import record_minimum
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView

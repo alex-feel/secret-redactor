@@ -8,8 +8,8 @@ from benchmark import synth
 from secret_redactor.stages import Allowlist
 from secret_redactor.stages import Entropy
 from secret_redactor.stages import PasswordShapes
-from secret_redactor.stages._text import holds_unspaced_letter
-from secret_redactor.stages._text import shannon_entropy
+from secret_redactor.stages._value_shapes import holds_unspaced_letter
+from secret_redactor.stages._value_shapes import shannon_entropy
 from tests.stages import unspaced as u
 
 MEGABYTE = 1 << 20

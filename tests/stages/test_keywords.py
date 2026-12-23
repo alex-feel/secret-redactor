@@ -15,8 +15,8 @@ from secret_redactor import Redactor
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import default_rules
+from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._naming_values import NamingValues
-from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._text import TextView
 from tests.stages import russian
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
@@ -758,3 +758,17 @@ def test_a_relative_file_path_written_as_words_is_no_value(text: str) -> None:
 )
 def test_a_relative_path_not_written_as_words_is_still_a_value(text: str, value: str) -> None:
     assert [found_value for found_value, _ in found(text)] == [value]
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('password = input("Password: ")', []),
+        ('The password prompt reads `Enter passphrase for key: ` here.', []),
+        ('const password = await rl.question("Enter password: ");', []),
+        ('password = input("Password for %s: ")', ['Password for %s: ']),
+        ('password = input("Password:")', ['Password:']),
+    ],
+)
+def test_a_quoted_prompt_after_a_naming_word_is_no_value(text: str, expected: list[str]) -> None:
+    assert [found_value for found_value, _ in found(text)] == expected

@@ -13,10 +13,14 @@ from secret_redactor import Redactor
 from secret_redactor import stages
 from secret_redactor._types import KIND_GRAMMAR
 from secret_redactor.stages import NamingWords
+from secret_redactor.stages import _allowlist_exclusions
+from secret_redactor.stages import _allowlist_regions
 from secret_redactor.stages import _anchors
+from secret_redactor.stages import _assignments
 from secret_redactor.stages import _candidates
 from secret_redactor.stages import _closed_tokens
 from secret_redactor.stages import _code_values
+from secret_redactor.stages import _components
 from secret_redactor.stages import _connection
 from secret_redactor.stages import _counts
 from secret_redactor.stages import _credential_values
@@ -32,13 +36,17 @@ from secret_redactor.stages import _naming_values
 from secret_redactor.stages import _naming_words
 from secret_redactor.stages import _paths
 from secret_redactor.stages import _positions
+from secret_redactor.stages import _prompts
 from secret_redactor.stages import _records
 from secret_redactor.stages import _scopes
 from secret_redactor.stages import _setting_names
 from secret_redactor.stages import _technical_values
 from secret_redactor.stages import _text
 from secret_redactor.stages import _token_shapes_data
+from secret_redactor.stages import _token_splits
+from secret_redactor.stages import _url_bounds
 from secret_redactor.stages import _urls
+from secret_redactor.stages import _value_shapes
 from secret_redactor.stages import allowlist
 from secret_redactor.stages import auth_headers
 from secret_redactor.stages import default_rules
@@ -53,10 +61,14 @@ from secret_redactor.stages import url_credentials
 from tests.stages.pattern_lint import lint_violations
 
 STAGE_MODULES = (
+    _allowlist_exclusions,
+    _allowlist_regions,
     _anchors,
+    _assignments,
     _candidates,
     _closed_tokens,
     _code_values,
+    _components,
     _connection,
     _counts,
     _credential_values,
@@ -72,13 +84,17 @@ STAGE_MODULES = (
     _naming_words,
     _paths,
     _positions,
+    _prompts,
     _records,
     _scopes,
     _setting_names,
     _technical_values,
     _text,
     _token_shapes_data,
+    _token_splits,
+    _url_bounds,
     _urls,
+    _value_shapes,
     allowlist,
     auth_headers,
     entropy,
