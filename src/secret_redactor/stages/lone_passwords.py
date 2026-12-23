@@ -17,9 +17,9 @@ from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._password_shape import mixes_the_classes
+from secret_redactor.stages._password_shape import password_spans
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages.password_shapes import _COUNTED_PUNCTUATION
-from secret_redactor.stages.password_shapes import PasswordShapes
 
 __all__ = ['LonePasswords']
 
@@ -51,8 +51,8 @@ _LOGIN = re.compile(r'[A-Za-z0-9][A-Za-z0-9._@+-]{1,63}', re.ASCII)
 class LonePasswords:
     """Finds a value of the password shape that stands alone beside an account, as a handed-over password does.
 
-    The value is a finding of a `PasswordShapes` stage built with this stage's `naming_words`,
-    `min_length` and `placeholder`. A bare value that fills its line, with no whitespace and no
+    The value is one that a `PasswordShapes` stage given this stage's `naming_words`, `min_length`
+    and `placeholder` reports. A bare value that fills its line, with no whitespace and no
     backtick in it, is tested as the content of a code span, so a mark at its end stays part of it.
     A value that holds one of `/ \\ ( ) [ ] { } < >` is never reported, and neither is a value that
     is a mail address, alone or followed by one of the sentence marks `.`, `,`, `;`, `:`, `!` and
@@ -107,6 +107,8 @@ class LonePasswords:
         """
         if reach < 1:
             raise ConfigurationError('reach must be at least 1')
+        if min_length < 1:
+            raise ConfigurationError('min_length must be at least 1')
         self.reach = reach
         self.placeholder = placeholder
         self.naming_words = words = NamingWords.builtin() if naming_words is None else naming_words
@@ -115,7 +117,6 @@ class LonePasswords:
         alternatives = '|'.join(re.escape(form) for form in sorted(forms, key=len, reverse=True))
         self._account_word = re.compile(r'(?<!\w)(?:' + alternatives + r')(?!\w)', re.IGNORECASE)
         self._account_word_start = re.compile(r'(?<!\w)(?:' + alternatives + ')', re.IGNORECASE)
-        self._shapes = PasswordShapes(naming_words=words, min_length=min_length, placeholder=placeholder)
 
     def detect(self, text: str, /) -> list[Span]:
         """Find the lone passwords in a text.
@@ -134,7 +135,7 @@ class LonePasswords:
             return []
         view = TextView(text, self.placeholder)
         closed = ClosedTokens(view)
-        found = {(span.start, span.end) for span in self._shapes._spans(view, closed)}
+        found = {(span.start, span.end) for span in password_spans(view, self.naming_words, self._min_length, closed)}
         found |= self._whole_line_values(lines, closed)
         return [
             Span(start, end, Kind.PASSWORD)
@@ -189,7 +190,7 @@ class LonePasswords:
                 continue
             start = lines.start(index) + line.find(value)
             end = start + len(value)
-            spans = self._shapes.detect(f'`{value}`')
+            spans = password_spans(TextView(f'`{value}`', self.placeholder), self.naming_words, self._min_length)
             if any((span.start, span.end) == (1, len(value) + 1) for span in spans) and closed.is_open(start, end):
                 found.add((start, end))
         return found
@@ -200,14 +201,7 @@ class LonePasswords:
         Returns:
             Whether it has `min_length` characters, all ASCII, with the four character classes.
         """
-        return (
-            len(value) >= self._min_length
-            and value.isascii()
-            and not _COUNTED_PUNCTUATION.isdisjoint(value)
-            and any(character.isdigit() for character in value)
-            and any(character.islower() for character in value)
-            and any(character.isupper() for character in value)
-        )
+        return len(value) >= self._min_length and mixes_the_classes(value)
 
     def _lone(self, view: TextView, closed: ClosedTokens, lines: '_Lines', start: int, end: int) -> bool:
         text = view.text
