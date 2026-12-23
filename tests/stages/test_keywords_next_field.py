@@ -89,7 +89,7 @@ def test_no_named_field_after_the_value_opens_none(tail: str) -> None:
     assert not opens_next_field('v1' + tail, 2)
 
 
-def test_the_final_comma_of_the_value_opens_the_next_field() -> None:
+def test_blanks_after_the_final_comma_of_the_value_open_the_next_field() -> None:
     assert opens_next_field('v1, appName="x"', 3)
 
 

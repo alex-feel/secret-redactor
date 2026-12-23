@@ -27,10 +27,8 @@ def opens_next_field(text: str, end: int) -> bool:
 
     Returns:
         Whether a `,`, `;`, `&` or blanks and then a name with its own `=`, `:=` or `:` that
-        opens no `://` (`_NEXT_FIELD`) start at `end`, or at the final `,` or `;` of the value.
+        opens no `://` (`_NEXT_FIELD`) start at `end`.
     """
-    if end > 0 and text[end - 1] in ',;' and _NEXT_FIELD.match(text, end - 1):
-        return True
     return _NEXT_FIELD.match(text, end) is not None
 
 
