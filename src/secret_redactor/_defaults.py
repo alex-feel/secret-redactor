@@ -26,7 +26,8 @@ def default_steps(
     The first step is the model, widened to the token components it shares a character with and
     vetoed by the `Allowlist`, so the model never masks a harmless shape such as a link target, a
     commit id or the host of a URL. The built-in rule stages of `default_rules()` follow in their
-    default order. The opt-in `PasswordShapes` stage is not among them.
+    default order. The opt-in `PasswordShapes` stage is not among them; `LonePasswords`, among the rule
+    stages, reports its shape only for a value that stands alone beside an account.
 
     The caller keeps the model: the steps never close it.
 

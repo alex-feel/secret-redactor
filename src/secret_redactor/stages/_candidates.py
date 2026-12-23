@@ -487,7 +487,9 @@ def _through_stand_in(view: TextView, candidate: Candidate) -> Candidate | None:
     return Candidate((candidate.piece[0], stand_in), value)
 
 
-def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[TokenCandidates]:
+def token_candidates(
+    view: TextView, naming_words: NamingWords, *, closed: ClosedTokens | None = None
+) -> Iterator[TokenCandidates]:
     """Yield the candidates of every token of a text, left to right.
 
     A piece is also cut at a time of day that stands between bars or between a bar and an edge of the
@@ -513,13 +515,15 @@ def token_candidates(view: TextView, naming_words: NamingWords) -> Iterator[Toke
     Args:
         view: The scanned text.
         naming_words: The naming words that tell a parameter whose name names a secret.
+        closed: The closed regions of the same view, when the caller has found them already;
+            found here when omitted.
 
     Yields:
         The candidates of each token that has any.
     """
     text = view.text
     links = link_targets(view)
-    closed = ClosedTokens(view)
+    closed = ClosedTokens(view) if closed is None else closed
     ambiguous = _equals_through_placeholders(view, closed)
     continued = False
     for token_start, end in view.tokens:
