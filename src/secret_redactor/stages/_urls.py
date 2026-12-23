@@ -15,6 +15,7 @@ from itertools import pairwise
 
 from secret_redactor._intervals import Interval
 from secret_redactor.stages import _connection
+from secret_redactor.stages import _url_bounds
 
 _CONNECTION_PARAMETER = re.compile(r';(?=[A-Za-z_][A-Za-z0-9_.-]*=)', re.ASCII)
 """A `;` that opens the `name=value` parameters of a connection URL after its host or path."""
@@ -129,16 +130,16 @@ def _list_item(text: str, url_start: int, end: int, continued_until: int) -> tup
     """
     separator = _LIST_SEPARATOR.search(text, url_start, end)
     if separator is None:
-        return end, _connection.last_host_at(text, url_start, end)
+        return end, _url_bounds.last_host_at(text, url_start, end)
     item_end = separator.start()
-    host_at = _connection.last_host_at(text, url_start, item_end)
-    at = _connection.userinfo_end(text, url_start, item_end, host_at)
+    host_at = _url_bounds.last_host_at(text, url_start, item_end)
+    at = _url_bounds.userinfo_end(text, url_start, item_end, host_at)
     after_userinfo = max(text.index('://', url_start, item_end) + 3, at + 1)
     if item_end > continued_until or _first_of(text, '?#', after_userinfo, item_end) == item_end:
         return item_end, host_at
     separator = _LIST_SEPARATOR.search(text, continued_until, end)
     item_end = end if separator is None else separator.start()
-    return item_end, _connection.last_host_at(text, url_start, item_end)
+    return item_end, _url_bounds.last_host_at(text, url_start, item_end)
 
 
 @dataclass(frozen=True, slots=True)
@@ -243,7 +244,7 @@ def parse_url(text: str, start: int, end: int) -> Url:
     user: Interval | None = None
     password: Interval | None = None
     host_start = authority_start
-    at = _connection.userinfo_end(text, start, end)
+    at = _url_bounds.userinfo_end(text, start, end)
     if at >= 0:
         colon = text.find(':', authority_start, at)
         if colon < 0:
@@ -362,7 +363,7 @@ def urls_in_piece(text: str, start: int, end: int) -> Iterator[Url]:
         opens_item = url_start >= item_end
         if opens_item:
             item_end, host_at = _list_item(text, url_start, end, continued_until)
-        url_end = _connection.url_value_end(
+        url_end = _url_bounds.url_value_end(
             text, start, url_start, item_end, host_at, list_start=list_start if opens_item else None
         )
         yield parse_url(text, url_start, url_end)

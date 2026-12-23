@@ -1,4 +1,6 @@
-"""Tests of how the rules read a URL userinfo pasted as typed and a list of URLs in a connection string."""
+"""Tests of where a URL and its userinfo end: a userinfo pasted as typed, a URL that is a parameter value and a list
+of URLs in a connection string.
+"""
 
 import re
 
@@ -7,11 +9,12 @@ import pytest
 from secret_redactor import Redactor
 from secret_redactor._types import Kind
 from secret_redactor.stages import default_rules
-from secret_redactor.stages._connection import last_host_at
-from secret_redactor.stages._connection import url_value_end
-from secret_redactor.stages._connection import userinfo_end
 from secret_redactor.stages._positions import CredentialSource
+from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._url_bounds import last_host_at
+from secret_redactor.stages._url_bounds import url_value_end
+from secret_redactor.stages._url_bounds import userinfo_end
 from secret_redactor.stages._urls import find_url
 from tests.stages.connection_reading import assigned
 from tests.stages.connection_reading import components
@@ -404,3 +407,62 @@ def test_a_later_url_of_the_same_list_item_is_a_parameter_value_only_by_its_own_
 
     assert urls(text) == ['s://h', 't://u:p@x;B=1']
     assert assigned(text) == [('A', 's://h'), ('Key', 'v/t://u:p@x')]
+
+
+# URL values
+
+
+def test_a_url_that_is_a_parameter_value_ends_where_the_next_parameter_starts() -> None:
+    text = 'Endpoint=sb://ns.example.net/;SharedAccessKeyName=Root;SharedAccessKey=abc'
+
+    assert url_value_end(text, 0, 9, len(text)) == text.index(';Shared')
+    assert urls(text) == ['sb://ns.example.net/']
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'DATABASE_URL=postgres://app:Xy7;Ab=c9Q2@db.example.com/orders',
+        'DATABASE_URL=postgres://app:Xy7;Ab=c9Q2@db.example.com',
+        'DATABASE_URL=postgres://:Xy7;Ab=c9Q2@db.example.com:5432/orders;',
+    ],
+)
+def test_a_userinfo_password_holding_a_parameter_start_stays_in_the_url(text: str) -> None:
+    url = text[len('DATABASE_URL=') :].removesuffix(';')
+
+    assert urls(text) == [url]
+    assert [text[p.start : p.end] for p in credential_positions(TextView(text))] == ['Xy7;Ab=c9Q2']
+
+
+def test_a_parameter_value_url_still_ends_at_the_next_parameter_after_its_userinfo() -> None:
+    text = 'Endpoint=sb://user:Xy7;Ab=c9Q2@ns.example.net;SharedAccessKey=abc'
+
+    assert url_value_end(text, 0, 9, len(text)) == text.index(';Shared')
+
+
+def test_an_at_sign_in_a_parameter_after_a_host_is_no_userinfo_of_an_assigned_url() -> None:
+    text = 'JDBC_URL=jdbc:sqlserver://db.example.com:1433;user=app;password=Xy7@c9Q2kL;'
+
+    assert url_value_end(text, 0, 9, len(text)) == text.index(';user')
+
+
+def test_every_url_of_a_connection_string_is_read() -> None:
+    text = 'AccountName=acct;BlobEndpoint=https://acct.blob.example.net/;QueueEndpoint=https://acct.queue.example.net/;'
+
+    assert urls(text) == ['https://acct.blob.example.net/', 'https://acct.queue.example.net/']
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'jdbc:sqlserver://db.example.com:1433;user=app;password=x',
+        'https://example.com/a?b=1;token=x',
+        'LINK=https://example.com/a?b=1;token=x',
+        '=https://example.com/a;token=x',
+    ],
+)
+def test_a_url_that_opens_its_piece_or_holds_its_semicolon_in_the_query_keeps_its_parameters(text: str) -> None:
+    start = find_url(text, 0, len(text))
+
+    assert start is not None
+    assert url_value_end(text, 0, start, len(text)) == len(text)
