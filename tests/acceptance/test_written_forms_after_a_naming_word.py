@@ -60,6 +60,20 @@ def test_a_written_form_after_a_naming_word_comes_back_as_written(text: str) -> 
     assert redact(text) == text
 
 
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('the lock key {tenant}:{orderId}:lock is set by the worker', '{tenant}:{orderId}:lock'),
+        ('the api key <prefix>_<random> goes here', '<prefix>_<random>'),
+        ('the key (List<String>) comes from the scan', '(List<String>)'),
+    ],
+)
+def test_an_unquoted_written_form_right_after_a_naming_word_comes_back_as_written(text: str, value: str) -> None:
+    assert redact(text) == text
+    assert redact(text, Redactor([Keywords()])) == text
+    assert_replaced(text, value, Redactor([Keywords(max_form_length=0)]))
+
+
 def test_key_values_alone_leaves_a_label_under_a_secret_name() -> None:
     text = '{"new_password": "Enter new password"}'
 
@@ -144,3 +158,18 @@ def test_a_secret_written_as_a_form_is_left_by_the_rules(value: str) -> None:
     text = f'password: "{value}"'
 
     assert redact(text) == text
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        'Purple ' + 'monkey ' + 'password',
+        '<Xk9>' + ':' + '<q2W>',
+        '(Tiger' + '<?>)',
+    ],
+)
+def test_a_secret_written_as_a_form_under_a_secret_name_is_left_by_the_rules(value: str) -> None:
+    text = f'DB_PASSWORD="{value}"'
+
+    assert redact(text) == text
+    assert redact(text, Redactor([KeyValues()])) == text

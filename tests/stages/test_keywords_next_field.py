@@ -8,6 +8,7 @@ secret-like value is made up and built from parts at run time.
 
 import pytest
 
+from secret_redactor.stages import Allowlist
 from secret_redactor.stages import Keywords
 from secret_redactor.stages._next_field import is_hex
 from secret_redactor.stages._next_field import is_symbol
@@ -131,6 +132,16 @@ def test_keywords_reads_a_hexadecimal_field_after_a_short_own_value() -> None:
 
 def test_a_later_naming_word_alone_reports_its_value_after_a_step_symbol() -> None:
     assert found('password=P2, token=' + RANDOM) == [(RANDOM, 'token')]
+
+
+def test_the_allowlist_marks_a_harmless_later_field_after_a_short_own_value() -> None:
+    text = 'token=v1, digest=sha256:' + HEX64
+
+    assert [text[span.start : span.end] for span in Allowlist().detect(text)] == ['digest=sha256:' + HEX64]
+
+
+def test_the_allowlist_leaves_a_hexadecimal_later_field_unmarked() -> None:
+    assert Allowlist().detect('token=v1, sig=' + HEX40) == []
 
 
 def test_a_later_naming_word_reports_its_value_under_its_own_kind() -> None:

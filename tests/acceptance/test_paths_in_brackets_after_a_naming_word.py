@@ -140,6 +140,8 @@ def test_other_bracketed_values_after_a_naming_word_are_replaced(text: str, valu
         ('mysql --password=(conf/app.ini) db', 'mysql --password=[redacted password 1] db'),
         ('Server=db.example.com;Password=(conf/app.ini);', 'Server=db.example.com;Password=[redacted password 1];'),
         ('https://user:(conf/app.ini)@example.com/', 'https://user:[redacted password 1]@example.com/'),
+        ('X-API-Key: (conf/app.ini)', 'X-API-Key: [redacted api key 1]'),
+        ('Authorization: Bearer (conf/app.ini)', 'Authorization: Bearer [redacted token 1]'),
     ],
 )
 def test_a_path_in_brackets_in_a_credential_position_stays_replaced(text: str, expected: str) -> None:
