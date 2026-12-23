@@ -5,7 +5,8 @@ or a Windows drive path from a value that only starts like one. `is_relative_fil
 relative-path clause of the same test: it tells a relative path to a file whose directory parts and
 file name are written as words, as people name them, from a generated value of that shape. The
 same test also judges a relative path by the store-location form of its written forms
-(`_written_forms.is_store_location`), which takes lowercase parts without an extension.
+(`_written_forms.is_store_location`), which takes lowercase parts, with or without a dotted
+ending, so the two clauses overlap on a lowercase path to a file such as `keys/deploy.pem`.
 `password_name_before_path` uses `is_path` to read a token such as `PWD=/home/runner/work/app` as
 the shell's working directory rather than as a connection-string password.
 `is_drive_path_before_line_reference` tells a drive path that a line reference ends, as in
