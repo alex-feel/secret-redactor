@@ -114,17 +114,13 @@ def test_a_naming_word_inside_a_copy_after_a_one_letter_option_names_nothing_aft
     assert redacted_twice(text) == 'password=' + PASSWORD_1 + '\nmysql -p' + PASSWORD_1 + ' next: ' + W
 
 
-def test_a_value_replaced_only_inside_a_longer_finding_lets_a_second_pass_replace_the_value_after_its_option_copy() -> None:
-    """The exception of the placeholders page, section "A second pass", for a copy after a one-letter option.
+def test_a_value_replaced_only_inside_a_longer_finding_is_replaced_after_a_one_letter_option() -> None:
+    """A credential value that a rule reports alone inside a longer finding is copied after a one-letter option.
 
-    A credential value replaced only as part of a longer finding leaves its later occurrence as
-    written, and that occurrence still stops the naming word inside it on the first pass; a second
-    pass replaces the value written after it.
+    The value starts and ends with a letter or digit, so its occurrence after `-p` is replaced under
+    a placeholder of its own, and the naming word inside it names nothing after it, so a second pass
+    changes nothing.
     """
     text = 'AUTH_TOKEN="Authorization: Bearer ' + P + '"\nmysql -p' + P + ' `repo/admin`'
-    redactor = Redactor(default_rules())
 
-    first = redactor.redact(text)
-
-    assert '`repo/admin`' in first
-    assert '`' + TOKEN_2 + '`' in redactor.redact(first)
+    assert redacted_twice(text) == 'AUTH_TOKEN="' + TOKEN_1 + '"\nmysql -p' + TOKEN_2 + ' `repo/admin`'

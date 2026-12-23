@@ -5,9 +5,11 @@ or `пароль`, and after a pair word, such as `creds`, together with the wor
 applies no rule about placeholders beyond treating them as hard delimiters: a word inside a
 placeholder anchors nothing, the search for a value stops at the first placeholder, and a value
 never runs into one. `Keywords` reads with the stop at the end of a credential value that holds the
-naming word and then leaves out what touches a placeholder or stands in a token that a placeholder
-closes, while the allowlist reads without that stop and keeps every value out of what it marks, so
-the allowlist keeps unmarked every value `Keywords` reads and more.
+naming word, reads nothing after a naming word that is the last segment of a route before a query
+field, and then leaves out what touches a placeholder or stands in a token that a placeholder
+closes, while the allowlist reads without that stop and also after such a route segment and keeps
+every value out of what it marks, so the allowlist keeps unmarked every value `Keywords` reads and
+more.
 """
 
 import re
@@ -18,18 +20,20 @@ from dataclasses import dataclass
 from secret_redactor._intervals import Interval
 from secret_redactor._intervals import intersect
 from secret_redactor._types import Kind
+from secret_redactor.stages._assignments import assigned_value
+from secret_redactor.stages._assignments import glued_name
+from secret_redactor.stages._assignments import option_inner_name
 from secret_redactor.stages._credential_values import CredentialValues
 from secret_redactor.stages._harmless import pinned_hash_values
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._marks import strip_trailing_marks
+from secret_redactor.stages._marks import trailing_mark_end
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._paths import is_bracketed_path
 from secret_redactor.stages._paths import is_drive_path_before_line_reference
 from secret_redactor.stages._paths import is_path
-from secret_redactor.stages._positions import assigned_value
-from secret_redactor.stages._positions import glued_name
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import trailing_mark_end
+from secret_redactor.stages._value_shapes import has_value_shape
 
 __all__ = ['DEFAULT_MAX_GAP', 'DEFAULT_MIN_LENGTH', 'NamingValue', 'NamingValues']
 
@@ -187,6 +191,20 @@ def _is_drive_colon(view: TextView, at: int) -> bool:
     return _is_path_value(view, start)
 
 
+_QUERY_FIELD = re.compile(r'\?[^\s=&#?`"\']+=')
+"""A `?` and the name of a query's first field with its `=`, as `?limit=` is."""
+
+
+def _is_route_segment_before_query(text: str, start: int, end: int) -> bool:
+    """Tell whether a naming word is the last segment of a route, right before a query field.
+
+    Returns:
+        Whether a `/` stands right before the word and a query field, a `?`, a field name and its
+        `=`, right after it.
+    """
+    return start > 0 and text[start - 1] == '/' and _QUERY_FIELD.match(text, end) is not None
+
+
 def _skip_blanks(text: str, position: int) -> int:
     while position < len(text) and text[position] in _BLANKS:
         position += 1
@@ -215,7 +233,10 @@ class NamingValues:
 
     A naming word matches only as a whole word, without regard to case, and never inside a
     placeholder or a stand-in that hides its tokens (`TextView.hiding_stand_in`), which reads as
-    one inert value: `<your password here>` holds no naming word. When the search is asked to stop at
+    one inert value: `<your password here>` holds no naming word. When the search is asked to leave
+    route queries alone (`find` given `route_queries=False`), a naming word with a `/` right before
+    it and a query field, a `?`, a field name and its `=`, right after it names nothing, as `tokens`
+    in `/api/v1/tokens?limit=20&offset=40`. When the search is asked to stop at
     a credential value (`find` given a `min_repeat_length`), a naming word inside a credential value
     names nothing past the end of that value: the search for its value ends there. A credential value
     is the value of a credential position (`credential_positions`), whatever its length, whether a
@@ -226,12 +247,13 @@ class NamingValues:
     the value alone: no stand-in, at least that long, no letter or digit touching it but the letter
     of a one-letter option, as in `-pVALUE`, overlapping no placeholder, as `secret` in
     `{"value": "ab12-secret-9x"}` after `X-API-Key: ab12-secret-9x` (`CredentialValues`); it counts
-    also where the value is replaced only as part of a longer finding, which leaves the occurrence as
-    written. Such an
-    occurrence counts only for a value that, read alone, holds a naming word beside another
-    character, and it holds a naming word only with another character beside the word, so after
-    `X-API-Key: passphrase` the word `passphrase` elsewhere in the text keeps its reading. Where
-    several credential values hold the word, the search ends at the one that ends last. So the next
+    also where the value is replaced only as part of a longer finding, where the redactor replaces the
+    occurrence too when a stage reports the value alone inside that finding and its first and last
+    characters are letters or digits, and otherwise leaves it as written. Such an occurrence counts
+    only for a value that, read alone, holds a naming word beside another character, and it holds a
+    naming word only with another character beside the word, so after `X-API-Key: passphrase` the
+    word `passphrase` elsewhere in the text keeps its reading. Where several credential values hold
+    the word, the search ends at the one that ends last. So the next
     backticked value in `` `X-API-Key: my-secret`, `Content-Type: application/json` `` is not
     read. Inside a command substitution a naming word or a pair word is read as in any other text.
     Within `max_gap` characters after it, on the same line and before the next placeholder, the
@@ -246,7 +268,7 @@ class NamingValues:
     candidate. A quoted value right after a label word, such as `username` or `login`, with one or
     more blanks between, is the label's and no candidate either. A token of the third form is a
     candidate only when it
-    has the shape of a secret (`TextView.has_value_shape`), because the word after a naming word is
+    has the shape of a secret (`has_value_shape`), because the word after a naming word is
     usually the next word of the sentence; only its part before `](` is judged, and a word or a
     tracker key such as `OPS-1234` is no candidate, judged by its core without the punctuation
     around it. The shape test reads the token with its leading openers, but a token in brackets
@@ -292,7 +314,7 @@ class NamingValues:
         self._connectors = _words_matcher(naming_words.connectors)
         self._labels = _label_matcher(naming_words.labels)
 
-    def find(self, view: TextView, *, min_repeat_length: int | None = None) -> list[NamingValue]:
+    def find(self, view: TextView, *, min_repeat_length: int | None = None, route_queries: bool = True) -> list[NamingValue]:
         """Read the values after the naming words and pair words of a scanned text.
 
         A value slot after a naming word that is the hash a `kubeadm join` command pins after
@@ -305,6 +327,10 @@ class NamingValues:
             min_repeat_length: The shortest other occurrence of a credential value that counts; when
                 given, the search after a naming word inside a credential value ends at the end of
                 that value. Without it, no credential value stops the search.
+            route_queries: Whether to read the query after a naming word that is the last segment of
+                a route. With `False`, a naming word with a `/` right before it and a query field, a
+                `?`, a field name and its `=`, right after it names nothing; the default reads every
+                naming word.
 
         Returns:
             One value per word it was read after, in the order of the words, naming words first.
@@ -315,6 +341,8 @@ class NamingValues:
         pinned = pinned_hash_values(text)
         for match in self._naming.finditer(text) if self._naming else ():
             if view.overlaps_placeholder(*match.span()) or view.hiding_stand_in(match.start()) is not None:
+                continue
+            if not route_queries and _is_route_segment_before_query(text, *match.span()):
                 continue
             bound = None
             if min_repeat_length is not None:
@@ -397,7 +425,12 @@ class NamingValues:
         separator (`glued_name`), is a connection-string parameter (`assigned_value`): after
         `access token`, that word is `token`, never the naming phrase as a whole, and after
         `--password` it is `password`, the name of an option, whose value takes the shared value
-        end, as no connection-string parameter's does. The shape test reads a value after a
+        end, as no connection-string parameter's does.
+        When the separator is the `=` of a command-line option whose value opens with an inner name
+        that names a secret (`option_inner_name`), as in `--from-literal=password=...`, the name of
+        the assignment is that inner name and the value starts after its `=`; an inner name that
+        names no secret leaves the value after the option's `=` as it is.
+        The shape test reads a value after a
         separator as written, an opening bracket included, but a value of at least `min_length`
         characters in brackets whose inside is a path (`is_bracketed_path`), bare, quoted or
         backticked, as in `token: (/etc/app/token.txt).`, is the value slot with nothing to read;
@@ -453,12 +486,16 @@ class NamingValues:
                 continue
             if length:
                 name = glued_name(view, at)
-                start, end = assigned_value(view, name, _skip_blanks(text, at + length))
+                value_from = _skip_blanks(text, at + length)
+                inner = option_inner_name(text, at)
+                if inner is not None:
+                    name, value_from = inner, inner[1] + 1
+                start, end = assigned_value(view, name, value_from)
                 if end - start >= self.min_length:
                     if is_bracketed_path(text, start, end):
                         return None
                     inert_end, span_end = named_value_ends(text, start, end, min_length=self.min_length)
-                    if not view.has_value_shape(start, end, min_length=self.min_length, inert_end=inert_end):
+                    if not has_value_shape(view.text, start, end, min_length=self.min_length, inert_end=inert_end):
                         return None
                     return start, span_end
                 at += length
@@ -467,7 +504,7 @@ class NamingValues:
         return None
 
     def _checked(self, view: TextView, start: int, end: int) -> Interval | None:
-        return (start, end) if view.has_value_shape(start, end, min_length=self.min_length) else None
+        return (start, end) if has_value_shape(view.text, start, end, min_length=self.min_length) else None
 
     def _pair_value(self, view: TextView, position: int) -> Interval | None:
         text = view.text

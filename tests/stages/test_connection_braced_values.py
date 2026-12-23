@@ -23,6 +23,7 @@ REST = 'Hk3' + 'w'
 VALUE = '{' + PART + ';Gz=' + REST + '}'
 RANDOM = 'Kp9xQ2mZ' + 'Lw4Rt8'
 STORE = 'x9Kq' + '2mZw'
+PH = '[redacted ' + 'password 1]'
 
 
 class CountedText(str):
@@ -172,7 +173,7 @@ def test_a_braced_parameter_value_keeps_its_blanks_and_ends_at_its_brace() -> No
     assert text[slice(*view.value_at(4))] == '{ab'
 
 
-def test_a_braced_parameter_value_ends_at_a_placeholder_inside_it() -> None:
+def test_a_parameter_value_that_opens_with_a_brace_ends_at_a_placeholder_before_its_closer() -> None:
     text = 'Pwd={ab' + '[redacted password 1]' + 'cd;x=y};'
     view = TextView(text)
 
@@ -229,3 +230,128 @@ def test_the_allowlist_marks_no_semicolon_inside_a_braced_value() -> None:
     marks = [(text[span.start : span.end], span.kind) for span in Allowlist().detect(text)]
 
     assert marks == [(';Pwd=', 'url part')]
+
+
+def braced_of(text: str) -> dict[int, int]:
+    return braced_values(text, TextView(text).placeholders)
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        pytest.param('Driver={ODBC 18 ' + PH + ';Server=a;Pwd=b; tags {x}', id='closer of a later brace pair'),
+        pytest.param('Pwd={' + PH + '}', id='placeholder alone'),
+        pytest.param('Pwd={ab;Name=' + PH + ';cd};', id='placeholder beside other text'),
+        pytest.param('Pwd={ab ' + PH + ' cd} {"a": 1}', id='closer of a json object after'),
+    ],
+)
+def test_a_brace_whose_first_closer_stands_behind_a_placeholder_opens_no_braced_value(text: str) -> None:
+    assert braced_of(text) == {}
+
+
+def test_a_brace_after_one_whose_closer_stands_behind_a_placeholder_still_opens_its_value() -> None:
+    text = 'Driver={ODBC 18 ' + PH + ';Server=a;Pwd={b;c=d};Database=e'
+
+    assert braced_of(text) == {text.index('{b'): text.index(';Database')}
+
+
+def test_a_later_braced_value_behind_a_placeholder_is_read_as_on_a_text_without_it() -> None:
+    text = 'Driver={ODBC 18 ' + PH + ';Server=a;Pwd=b; Driver={SQL Server}'
+
+    assert braced_of(text) == {text.index('{SQL'): len(text)}
+
+
+def test_a_placeholder_outside_a_braced_value_leaves_it_whole() -> None:
+    text = PH + ' Pwd={b;c=d}; Key={e;f=g} ' + PH
+
+    expected = {text.index('{b'): text.index('; Key'), text.index('{e'): text.rindex(' ' + PH)}
+
+    assert braced_of(text) == braced_values(text) == expected
+
+
+def test_the_text_behind_a_brace_whose_closer_follows_a_placeholder_starts_its_parameters_as_without_the_brace() -> None:
+    text = 'Driver={ODBC 18 ' + PH + '; Data Source=a;Initial Catalog=b;User ID=c;Password=d Driver={SQL Server}'
+    without = text.replace('={ODBC', '=(ODBC', 1)
+
+    assert parameter_boundaries(text, braced_of(text)) == parameter_boundaries(without) != []
+
+
+def test_a_braced_value_without_a_placeholder_reads_the_same_with_the_placeholders_handed_in() -> None:
+    text = 'Server=a;Pwd={b;c=d};Database=e;Key={f}'
+
+    assert braced_of(text) == braced_values(text) == {13: 20, 36: 39}
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        pytest.param('Pwd={ab ' + PH + '};Server=a', id='closer right after the placeholder'),
+        pytest.param('Pwd={' + PH + ' cd};Server=a', id='placeholder right after the brace'),
+        pytest.param('Pwd={ab}}c ' + PH + ' d};Server=a', id='doubled closer before the placeholder'),
+        pytest.param('Pwd={ab ' + PH + ' c}}d};Server=a', id='doubled closer behind the placeholder'),
+    ],
+)
+def test_a_brace_whose_closer_stands_at_or_behind_a_placeholder_edge_opens_no_braced_value(text: str) -> None:
+    assert braced_of(text) == {}
+
+
+def test_a_brace_inside_an_earlier_brace_whose_closer_stands_behind_a_placeholder_opens_nothing_either() -> None:
+    text = 'Pwd={a;b={c ' + PH + ' };d=e};'
+
+    assert braced_of(text) == {}
+    assert parameter_boundaries(text, braced_of(text)) == [text.index(';b'), text.index(';d')]
+
+
+def test_a_placeholder_that_ends_the_line_leaves_the_next_line_its_own_braced_value() -> None:
+    text = 'Pwd={ab ' + PH + '\nServer=a;Key={c};'
+
+    assert braced_of(text) == {text.index('{c'): text.index('{c') + 3}
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        pytest.param('Pwd={a ' + PH + ' b};Key={c;d=e};', {36: 43}, id='placeholder in the first'),
+        pytest.param('Pwd={a;b=c};Key={d ' + PH + ' e};', {4: 11}, id='placeholder in the second'),
+        pytest.param('Pwd={a;b=c};' + PH + ';Key={d;e=f};', {4: 11, 38: 45}, id='placeholder between them'),
+    ],
+)
+def test_only_the_braced_value_without_a_placeholder_before_its_closer_opens(text: str, expected: dict[int, int]) -> None:
+    assert braced_of(text) == expected
+
+
+def test_a_closer_before_the_first_placeholder_closes_the_braced_value_as_without_placeholders() -> None:
+    text = 'Pwd={ab;c=d};' + PH + ' Server=a'
+
+    assert braced_of(text) == braced_values(text) == {4: 12}
+
+
+def test_the_view_reads_the_boundaries_behind_a_brace_whose_closer_follows_a_placeholder() -> None:
+    text = 'Driver={ODBC 18 ' + PH + ';Server=a;Pwd=b; tags {x}'
+
+    assert TextView(text).parameter_boundary(0, len(text)) == text.index(';Server')
+
+
+def test_the_view_ends_a_parameter_value_after_such_a_brace_at_the_placeholder() -> None:
+    text = 'Pwd={ab ' + PH + ' cd};Server=a'
+
+    assert text[slice(*TextView(text).value_at(4, parameters=True))] == '{ab'
+
+
+@pytest.mark.parametrize(
+    ('body', 'opens_behind'),
+    [
+        pytest.param('k={a;' * 4000 + PH + ' x}', False, id='many braces before one placeholder'),
+        pytest.param('k={a={b;' * 2000 + PH + '}', False, id='nested braces before one placeholder'),
+        pytest.param('k={a}};' * 4000 + PH + ' x}', False, id='doubled closers before the placeholder'),
+        pytest.param('k={a;' * 2000 + PH + ' ' + 'k={a;' * 2000 + ' x}', True, id='braces on both sides of the placeholder'),
+    ],
+)
+def test_the_closing_brace_search_reads_each_character_at_most_twice_with_placeholders(body: str, opens_behind: bool) -> None:
+    text = CountedText(body)
+    behind = body.index(PH) + len(PH) + 3
+
+    found = braced_values(text, TextView(body).placeholders)
+
+    assert 0 < text.read <= 2 * len(text)
+    assert found == ({behind: len(body)} if opens_behind else {})

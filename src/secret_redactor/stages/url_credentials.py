@@ -31,7 +31,10 @@ class UrlCredentials:
     `user password=` value of a connection string, the value of a command-line option named
     `password` or `pwd` (`--password=...`, `-password=...`, `--pwd=...`) unless it is a path as a
     whole, the password of a `curl -u USER:...` argument, and the token of a `/bot<id>:<token>` URL
-    path segment. A value that stands in for a secret, such as
+    path segment.
+    An option whose value opens with an inner `password=` or `pwd=`, as `--from-literal=password=...`
+    does, gives the value after that inner name the same way.
+    A value that stands in for a secret, such as
     `${DB_PASSWORD}` or `***` and a value shorter than `min_length` are not reported, and nothing
     is reported in a token that a placeholder borders, nor anchors there: such a value, URL,
     connection-string parameter, option, `curl` or flag is the rest of a token whose other part a

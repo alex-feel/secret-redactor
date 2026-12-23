@@ -62,6 +62,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from secret_redactor._intervals import Interval
+from secret_redactor.stages._assignments import option_inner_name
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._connection import PASSWORD_PARAMETER
 from secret_redactor.stages._connection import closing_semicolon_end
@@ -71,13 +72,13 @@ from secret_redactor.stages._connection import starts_documented_parameter
 from secret_redactor.stages._connection import starts_spaced_name
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._marks import strip_trailing_marks
+from secret_redactor.stages._marks import trailing_mark_end
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._paths import password_name_before_path
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import follows_option_dashes
-from secret_redactor.stages._text import split_assignment
-from secret_redactor.stages._text import trailing_mark_end
+from secret_redactor.stages._token_splits import follows_option_dashes
+from secret_redactor.stages._token_splits import split_assignment
 from secret_redactor.stages._urls import find_url
 
 __all__ = ['Candidate', 'TokenCandidates', 'link_targets', 'read_candidate', 'scored_form', 'token_candidates']
@@ -292,7 +293,10 @@ def read_candidate(text: str, start: int, end: int) -> Candidate:
     """Read a piece as a candidate, with its value when it opens with an assignment.
 
     A piece that opens a token with the dashes of a command-line option, as `--password=` and
-    `-Dpassword=` do, opens with the assignment of the name after the dashes (`split_assignment`).
+    `-Dpassword=` do, opens with the assignment of the name after the dashes (`split_assignment`),
+    and an option whose value opens with an inner name that names a secret, as
+    `--from-literal=password=` does, is read from that inner name (`option_inner_name`), so the
+    piece is `password=VALUE` and the option stays outside it.
     A connection-string password parameter, as `password=` is in the libpq form or alone, ends its
     value where a connection-string value ends: the `;` that closes the string is no part of the
     value or of the piece. A `pwd=` or `password=` whose value is a path, as the working directory of
@@ -310,6 +314,11 @@ def read_candidate(text: str, start: int, end: int) -> Candidate:
         The candidate.
     """
     split = split_assignment(text, start, end)
+    if split is not None and split[1][0] == split[0][1] + 1:
+        inner = option_inner_name(text, split[0][1])
+        if inner is not None:
+            start = inner[0]
+            split = split_assignment(text, start, end)
     if split is None:
         return Candidate((start, end), None)
     value_start, value_end = split[1]

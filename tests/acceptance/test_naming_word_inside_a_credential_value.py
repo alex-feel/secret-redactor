@@ -16,6 +16,7 @@ from secret_redactor import default_steps
 from secret_redactor import veto
 from secret_redactor import widen
 from secret_redactor.stages import Allowlist
+from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import default_rules
 from tests.helpers import CountingFakeStage
@@ -205,13 +206,32 @@ def test_the_rules_with_the_default_repeat_length_are_stable_at_the_default() ->
         assert redactor.redact(first) == first
 
 
-def test_a_value_replaced_only_inside_a_longer_finding_lets_a_second_pass_replace_the_value_after_its_copy() -> None:
+def test_a_value_replaced_only_inside_a_longer_finding_is_replaced_at_its_copy_and_a_second_pass_changes_nothing() -> None:
     text = f'AUTH_TOKEN="Authorization: Bearer {LONG_TOKEN}"\nthen {LONG_TOKEN} `repo/admin` ok'
     redactor = Redactor(default_rules())
     first = redactor.redact(text)
 
+    assert first == f'AUTH_TOKEN="{TOKEN_1}"\nthen {TOKEN_2} `repo/admin` ok'
+    assert redactor.redact(first) == first
+
+
+def test_a_value_with_an_edge_mark_inside_a_longer_finding_lets_a_second_pass_replace_the_value_after_its_copy() -> None:
+    value = LONG_TOKEN + '_'
+    text = f'AUTH_TOKEN="Authorization: Bearer {value}"\nthen {value} `repo/admin` ok'
+    redactor = Redactor(default_rules())
+    first = redactor.redact(text)
+
     assert '`repo/admin`' in first
-    assert '`repo/admin`' not in redactor.redact(first)
+    assert f'`{TOKEN_2}`' in redactor.redact(first)
+
+
+def test_a_value_no_stage_reports_alone_in_a_longer_finding_lets_a_second_pass_replace_the_value_after_its_copy() -> None:
+    text = f'AUTH_TOKEN="Authorization: Bearer {LONG_TOKEN}"\nthen {LONG_TOKEN} `repo/admin` ok'
+    redactor = Redactor([KeyValues(), Keywords()])
+    first = redactor.redact(text)
+
+    assert first == f'AUTH_TOKEN="{TOKEN_1}"\nthen {LONG_TOKEN} `repo/admin` ok'
+    assert redactor.redact(first) == f'AUTH_TOKEN="{TOKEN_1}"\nthen {LONG_TOKEN} `{TOKEN_2}` ok'
 
 
 # the refusal

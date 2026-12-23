@@ -189,6 +189,7 @@ def test_the_stage_recognizes_its_own_placeholder_form() -> None:
         ('cache.example.net:6380,password=Xy7!pw,ssl=True', 'Xy7!pw'),
         ('cache.example.net:6380,password=Xy7!pw', 'Xy7!pw'),
         ('Data Source=db,1433;Initial Catalog=x;Password=Xy7;pw;User ID=app', 'Xy7;pw'),
+        ('tags=a,password=Xy7!pw', 'Xy7!pw'),
     ],
 )
 def test_connection_string_passwords_end_where_the_next_parameter_starts(text: str, value: str) -> None:
@@ -196,7 +197,7 @@ def test_connection_string_passwords_end_where_the_next_parameter_starts(text: s
 
 
 def test_a_comma_password_outside_a_redis_host_list_is_no_position() -> None:
-    assert found('tags=a,password=Xy7!pw') == []
+    assert found('mode=fast,tags=a,password=Xy7!pw') == []
 
 
 @settings(max_examples=200, deadline=None)

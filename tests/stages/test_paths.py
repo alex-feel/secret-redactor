@@ -9,6 +9,7 @@ from secret_redactor.stages._paths import is_bracketed_path
 from secret_redactor.stages._paths import is_drive_path_before_line_reference
 from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._paths import is_relative_file_path
+from secret_redactor.stages._paths import is_template_path
 from secret_redactor.stages._text import TextView
 from tests.stages import russian
 
@@ -284,3 +285,86 @@ def test_the_relative_path_test_reads_only_the_value_between_its_offsets() -> No
 def test_each_bound_of_the_relative_path_test_holds_on_either_side(freed: str, kept: str) -> None:
     assert is_relative_file_path(freed, 0, len(freed))
     assert not is_relative_file_path(kept, 0, len(kept))
+
+
+TEMPLATE_PATHS = [
+    '/api/{tenantId}/tokens/{tokenId}',
+    '/users/{id}/tokens',
+    '/v1/{user_id}/keys/{key.id}',
+    '/v1/{_x}/a-b',
+    '/{id}',
+    '/api/{id}/{id2}',
+    '/api/{id-x}',
+    f'/{russian.DATA}/{{id}}',
+    '/api/{tenantId}/',
+    '/api//{id}',
+    '/api/v1/widgets',
+]
+"""POSIX paths whose segments are path segments or whole template parameters in braces."""
+
+
+@pytest.mark.parametrize('path', TEMPLATE_PATHS)
+def test_a_path_whose_segments_are_path_segments_or_templates_is_a_template_path(path: str) -> None:
+    assert is_template_path(path, 0, len(path))
+
+
+@pytest.mark.parametrize('path', TEMPLATE_PATHS)
+def test_a_template_path_is_read_only_between_its_offsets(path: str) -> None:
+    text = f'GET {path} now'
+
+    assert is_template_path(text, 4, 4 + len(path))
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        '/api/{}/x',
+        '/api/{1id}/x',
+        '/api/{id:int}/x',
+        '/api/{*path}',
+        '/api/{ id }/x',
+        f'/api/{{{russian.DATA}}}/x',
+        '/api/v{version}/x',
+        '/api/{id}.json',
+        '/api/{{id}}',
+        '/api/{id}}',
+        '/api/{id}?limit=10',
+        '/api/{id}#frag',
+        '/api/{id}/items?limit=10',
+        '/api/{id}/%41',
+        '/api/{id}/a:b',
+        'C:/data/{id}',
+        './api/{id}',
+        '~/{id}',
+        'api/{id}',
+        '',
+    ],
+)
+def test_a_value_that_is_no_template_path_is_none(value: str) -> None:
+    assert not is_template_path(value, 0, len(value))
+
+
+@pytest.mark.parametrize(
+    ('taken', 'rejected'),
+    [
+        ('/api/{id}', '/api/{1d}'),
+        ('/api/{_id}', '/api/{1id}'),
+        ('/api/{a1_b.c-d}', '/api/{a1:b}'),
+        ('/api/{a1_b.c-d}', '/api/{a1*b}'),
+        ('/api/{ida}', f'/api/{{id{russian.DATA}}}'),
+        ('/api/{id}', '/api/v{id}'),
+        ('/api/{id}', '/api/{id}v'),
+    ],
+    ids=[
+        'letter first against a digit first',
+        'underscore first against a digit first',
+        'later letters, digits and marks against a colon',
+        'later letters, digits and marks against an asterisk',
+        'ASCII letters against letters of another alphabet',
+        'whole segment against a template after other characters',
+        'whole segment against a template before other characters',
+    ],
+)
+def test_each_bound_of_a_template_segment_takes_one_side_and_rejects_the_other(taken: str, rejected: str) -> None:
+    assert is_template_path(taken, 0, len(taken))
+    assert not is_template_path(rejected, 0, len(rejected))

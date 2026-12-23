@@ -5,7 +5,7 @@ import random
 import pytest
 
 from benchmark import synth
-from secret_redactor.stages._positions import token_components
+from secret_redactor.stages._components import token_components
 from secret_redactor.stages._text import TextView
 from tests.stages import unspaced as u
 

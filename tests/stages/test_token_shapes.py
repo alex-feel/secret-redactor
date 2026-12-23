@@ -224,8 +224,8 @@ def test_text_without_tokens_gives_nothing() -> None:
 
 def test_a_match_that_shares_a_character_with_a_placeholder_is_not_reported() -> None:
     stage = TokenShapes([TokenShape('bracketed', r'K\S+', Kind.TOKEN)])
-    assert stage.detect('K12[redacted token 1]') == []
-    assert spans_of(stage, 'K12 [redacted token 1]') == [('K12', Kind.TOKEN)]
+    assert stage.detect('K123[redacted token 1]') == []
+    assert spans_of(stage, 'K123 [redacted token 1]') == [('K123', Kind.TOKEN)]
 
 
 @pytest.mark.parametrize('template', ['[redacted token 1]{token}', '{token}[redacted token 1]', 'x[redacted token 1]y{token}'])

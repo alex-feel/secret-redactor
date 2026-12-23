@@ -240,7 +240,8 @@ class TestWiden:
             ('REDIS=cache.example.net:6380,password=abc,ssl=True', 'abc'),
             ('127.0.0.1:6379,password=abc,ssl=False,abortConnect=False', 'abc'),
             ('DRIVER={ODBC Driver 18 for SQL Server};SERVER=db.example.com;UID=app;PWD=abc;Encrypt=yes;', 'abc'),
-            ('tags=abc,ssl=True', 'abc,ssl=True'),
+            ('tags=abc,ssl=True', 'abc'),
+            ('tags=abc,flag=True', 'abc,flag=True'),
         ],
     )
     def test_a_value_ends_only_where_the_next_parameter_starts(self, text: str, grown: str) -> None:

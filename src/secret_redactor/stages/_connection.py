@@ -18,27 +18,25 @@ import tomllib
 from bisect import bisect_left
 from collections.abc import Iterable
 from collections.abc import Mapping
+from collections.abc import Sequence
 from importlib.resources import files
-
-from secret_redactor.stages._marks import sentence_tail_start
 
 __all__ = [
     'HIGHEST_PORT',
     'PARAMETER_BOUNDARY',
     'PASSWORD_PARAMETER',
     'QUERY_PARAMETER',
+    'SEMICOLON_PARAMETER',
     'braced_values',
     'closing_semicolon_end',
     'could_start_parameter_name',
     'endpoint_lists',
     'equals_behind_replaced_text',
-    'last_host_at',
+    'is_name_character',
     'parameter_boundaries',
     'starts_capitalized_spaced_name',
     'starts_documented_parameter',
     'starts_spaced_name',
-    'url_value_end',
-    'userinfo_end',
 ]
 
 
@@ -90,10 +88,11 @@ It names a parameter after `;` (ODBC, ADO, JDBC) and at the start of a token (li
 that one parameter), so its value always ends where a connection-string value does.
 """
 
-_SEMICOLON_PARAMETER = re.compile(f';(?={_SPACED_NAME})', re.ASCII)
+SEMICOLON_PARAMETER = re.compile(f';(?={_SPACED_NAME})', re.ASCII)
+"""A `;` that starts the next parameter of a connection string, whose name may hold single spaces (`_SPACED_NAME`)."""
 QUERY_PARAMETER = re.compile(f'&(?={_NAME})', re.ASCII)
 """A `&` that starts the next `name=value` parameter of a URL query."""
-PARAMETER_BOUNDARY = re.compile(f'{QUERY_PARAMETER.pattern}|{_SEMICOLON_PARAMETER.pattern}', re.ASCII)
+PARAMETER_BOUNDARY = re.compile(f'{QUERY_PARAMETER.pattern}|{SEMICOLON_PARAMETER.pattern}', re.ASCII)
 """A `&` or `;` that starts the next `name=value` parameter of a URL query or a connection string.
 
 After a `;` the name may hold single spaces (`_SPACED_NAME`), as in `;Initial Catalog=`,
@@ -112,15 +111,25 @@ _PORTED_HOSTS = f'[A-Za-z0-9][A-Za-z0-9.:,-]*:[0-9]+(?=,{_NAME})'
 """A `host:port` list before a `,` and any parameter name."""
 _PORTLESS_HOST = f'(?:[A-Za-z0-9][A-Za-z0-9-]*\\.[A-Za-z0-9.-]*[A-Za-z0-9]|localhost)(?=,{_REDIS_NAME})'
 """A dotted host name or `localhost`, without a port, before a `,` and a StackExchange.Redis option name."""
-_HOST_LIST = re.compile(f'(?<![^\\s`"\'=])(?:{_PORTED_HOSTS}|{_PORTLESS_HOST})', re.ASCII)
+_DOTLESS_HOST = f'(?P<dotless>[A-Za-z0-9][A-Za-z0-9_-]*)(?=,{_REDIS_NAME})'
+"""A host name without a dot and without a port, before a `,` and a StackExchange.Redis option name."""
+_HOST_LIST = re.compile(f'(?<![^\\s`"\'=])(?:{_PORTED_HOSTS}|{_PORTLESS_HOST}|{_DOTLESS_HOST})', re.ASCII)
 """The host list that opens the Redis client form, at the start of a token or after `=`.
 
 It is a `host:port` list, or a host without a port, as in the form StackExchange.Redis documents,
-`contoso5.redis.cache.windows.net,ssl=true,password=...`. A host without a port opens the form only
-when it holds a dot or is `localhost` and the name after its `,` is a StackExchange.Redis option, so
-a `,` after a word, as in `tags=a,ssl=True` or `connect(host,ssl=True,...)`, starts no parameter. The
-costs: a host without a port and without a dot, as in `Redis=redis,password=...`, or one holding a
-`_`, opens no form, and a dotted value before such a name in other text, as in
+`contoso5.redis.cache.windows.net,ssl=true,password=...`, or a service name of a container network,
+as in `redis,password=...` or `redis_master,ssl=true,...`, where the client takes the default port.
+A host without a port opens the form only when the name after its `,` is a StackExchange.Redis
+option, so a `,` after a word before another name, as in `tags=a,b=c`, starts no parameter. A host
+without a dot other than `localhost` after `=` opens the form only when the name before that `=`
+starts its token, as `Redis` does in `Redis=redis,password=...` and `retry` does in
+`retry=3,password=...`, so the value of an item inside a comma list, as `3` in `mode=fast,retry=3,password=...` or `True` in
+`connect(host,ssl=True,password=...)`, opens none (`_assigned_to_token_start`). Other comma lists of
+settings open the form the same way, as mount options such as `username=svc,password=...,uid=1000`
+do. The costs: a word without a dot assigned to such a name before such an option in other text, as
+in `tags=a,ssl=True` or `secret=foo,name=bar`, opens the form, so the value before the `,` ends there
+and is read as it would be read written alone; a dotted host holding `_`, as in
+`cache_01.example.net,password=...`, opens none; and a dotted value before such an option, as in
 `timeout=1.5,password=...`, opens one.
 """
 
@@ -134,15 +143,6 @@ _REDIS_OPTION = re.compile(f',{_REDIS_NAME}', re.ASCII)
 """A `,` and a StackExchange.Redis option name with its `=`."""
 
 _COMMA_PARAMETER = re.compile(f',(?={_NAME})', re.ASCII)
-_HOST_AND_PORT = re.compile(r'(?:[\w.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?')
-"""A host name or a bracketed IPv6 address with an optional numeric port.
-
-A host name is made of letters, digits, `_`, `.` and `-`, letters beyond ASCII included, because the
-URL standard admits `_` in a host, as in the service names of container networks (`db_primary`),
-and internationalized domain names are written in the letters of their own script.
-"""
-_AUTHORITY_END = re.compile(r'[/?#]')
-_QUERY_START = re.compile(r'[?#]')
 _TOKEN_STOP = re.compile(r'[\s`"\']')
 _TOKEN_STOPS = '`"\''
 
@@ -157,7 +157,7 @@ _BRACED_VALUE_START = re.compile(r'(?<=[A-Za-z0-9_.-]=)(?=\{(?!\{))', re.ASCII)
 _BRACED_VALUE_STOP = re.compile(r'[;&\s`"\']|$', re.ASCII)
 
 
-def braced_values(text: str) -> dict[int, int]:
+def braced_values(text: str, placeholders: Sequence[tuple[int, int]] = ()) -> dict[int, int]:
     """Find every value of a text that opens with a brace right after a name and its `=`, and where it ends.
 
     The JDBC and ODBC drivers document a value enclosed in braces for a value that holds a `;`, as in
@@ -165,18 +165,23 @@ def braced_values(text: str) -> dict[int, int]:
     value runs from its `{` to the first `}` on the same line that is not doubled, when what follows
     that `}` ends a parameter: a `;`, an `&`, whitespace, a quote, a backtick or the end of the text.
     A value that opens with `{{`, as a template stand-in such as `{{ db_password }}` does, opens no
-    braced value, and neither does a `{` inside an earlier braced value. Each character is read at
-    most twice.
+    braced value, and neither does a `{` inside an earlier braced value. A `{` whose closing brace
+    stands behind a placeholder opens no braced value either, because the redacted text cannot tell
+    whether that brace closed the value or the replaced text held its closer; the text behind such a
+    `{` is read as on a text without it. Each character is read at most twice.
 
     Args:
         text: The text.
+        placeholders: The placeholders of the text, sorted.
 
     Returns:
         The offset of each such value's `{`, with the offset just past its closing brace.
     """
+    starts = [start for start, _ in placeholders]
     found: dict[int, int] = {}
     scanned = 0
     line_end = -1
+    skipped_close = -1
     for match in _BRACED_VALUE_START.finditer(text):
         start = match.end()
         if start < scanned:
@@ -184,9 +189,13 @@ def braced_values(text: str) -> dict[int, int]:
         if start > line_end:
             line_end = text.find('\n', start)
             line_end = len(text) if line_end < 0 else line_end
-        close = _closing_brace(text, start, line_end)
+        close = skipped_close if start < skipped_close else _closing_brace(text, start, line_end)
         if close < 0:
             scanned = line_end
+            continue
+        index = bisect_left(starts, start)
+        if index < len(starts) and starts[index] < close:
+            skipped_close = close
             continue
         scanned = close + 1
         if _BRACED_VALUE_STOP.match(text, scanned) is not None:
@@ -210,14 +219,17 @@ def parameter_boundaries(text: str, braced: Mapping[int, int] | None = None) -> 
     A `;` or `&` is a boundary where `PARAMETER_BOUNDARY` matches, unless it stands inside a value
     enclosed in braces after a name and its `=` (`braced_values`). A `,` is one only in the Redis
     client form: after the host list that opens it (`_HOST_LIST`), a `host:port` list as in
-    `cache.example.net:6380,password=...,ssl=True` or a dotted host or `localhost` before an option
-    StackExchange.Redis documents as in `cache.example.net,ssl=true,password=...`, each `,` before a
-    `name=` up to the end of the token starts the next parameter. A comma anywhere else, as in
-    `tags=a,b=c` or `tags=a,ssl=True`, starts none.
+    `cache.example.net:6380,password=...,ssl=True` or a host without a port before an option
+    StackExchange.Redis documents as in `cache.example.net,ssl=true,password=...` or
+    `redis,password=...`, each `,` before a `name=` up to the end of the token starts the next
+    parameter. A comma anywhere else, as in `tags=a,b=c`, starts none.
 
     Args:
         text: The text.
         braced: The braced values of the text, as `braced_values` gives them, when the caller holds them already.
+            A caller that holds the placeholders of the text hands in the braced values read with them
+            (`braced_values(text, placeholders)`): without `braced`, the text is read as one that holds no
+            placeholder, so a `{` whose closer stands behind a placeholder hides the boundaries between the two.
 
     Returns:
         The offsets of the boundaries, sorted.
@@ -232,10 +244,29 @@ def parameter_boundaries(text: str, braced: Mapping[int, int] | None = None) -> 
             found.append(match.start())
     position = 0
     while (hosts := _HOST_LIST.search(text, position)) is not None:
+        if hosts['dotless'] is not None and not _assigned_to_token_start(text, hosts.start()):
+            position = hosts.end()
+            continue
         end = _token_end(text, hosts.end())
         found += [match.start() for match in _COMMA_PARAMETER.finditer(text, hosts.end(), end)]
         position = max(end, hosts.end() + 1)
     return sorted(found)
+
+
+def _assigned_to_token_start(text: str, start: int) -> bool:
+    """Tell whether a host at an offset opens its token or is assigned to a name that opens its token.
+
+    Returns:
+        Whether the host starts a token, or a `=` stands right before it and the name before that
+        `=` starts a token: at the start of the text, after whitespace, a quote or a backtick.
+    """
+    if start == 0 or text[start - 1] != '=':
+        return True
+    name_start = start - 1
+    while name_start > 0 and is_name_character(text[name_start - 1]):
+        name_start -= 1
+    before = text[name_start - 1] if name_start > 0 else ' '
+    return name_start < start - 1 and (before.isspace() or before in _TOKEN_STOPS)
 
 
 def endpoint_lists(text: str) -> list[tuple[int, int]]:
@@ -460,183 +491,11 @@ def _word_end(text: str, start: int, replaced: Mapping[int, int]) -> int:
     while True:
         if position in replaced:
             position = replaced[position]
-        elif position < len(text) and _is_name_character(text[position]):
+        elif position < len(text) and is_name_character(text[position]):
             position += 1
         else:
             return position
 
 
-def url_value_end(
-    text: str, piece_start: int, url_start: int, end: int, host_at: int | None = None, *, list_start: int | None = None
-) -> int:
-    """Return where a URL that starts inside a piece of a token ends.
-
-    A URL that is the value of a parameter, with a name and `=` right before its scheme, as in
-    `Endpoint=sb://ns.example.net/;SharedAccessKey=...`, or an item of a list of URLs whose first URL
-    is such a value, as in `Endpoint=sb://a.example.net/,sb://b.example.net/;SharedAccessKey=...`,
-    ends at the first `;` that starts the next
-    parameter after its userinfo and before its query or fragment, and a `;` that closes the
-    connection string is no part of it either; the parameters after it are read as parameters. The
-    userinfo ends where `userinfo_end` reads it, so a password holding `;name=`, as in
-    `DATABASE_URL=postgres://app:pa;x=1@db.example.com`, stays in the URL. Any other URL, such as a
-    JDBC URL that opens its piece and owns the `;` parameters after its host, runs to `end`.
-
-    Args:
-        text: The text holding the URL.
-        piece_start: The offset of the first character of the piece holding the URL.
-        url_start: The offset of the URL's first scheme character.
-        end: The offset just past the URL's item in a list of URLs, or past the piece.
-        host_at: What `last_host_at` returns for a stretch that starts at or before the URL and ends at
-            `end`, when the caller reads several URLs of it.
-        list_start: The offset of the first scheme character of the first URL of the list whose item
-            the URL opens; the URL's own start when not given.
-
-    Returns:
-        The offset just past the URL.
-    """
-    value_start = url_start if list_start is None else list_start
-    if value_start - 1 <= piece_start or text[value_start - 1] != '=' or not _is_name_character(text[value_start - 2]):
-        return end
-    after_userinfo = max(url_start, userinfo_end(text, url_start, end, host_at) + 1)
-    boundary = _SEMICOLON_PARAMETER.search(text, after_userinfo, end)
-    if boundary is not None and _QUERY_START.search(text, after_userinfo, boundary.start()) is None:
-        return boundary.start()
-    return closing_semicolon_end(text, url_start, end)
-
-
-def userinfo_end(text: str, url_start: int, end: int, host_at: int | None = None) -> int:
-    """Return the offset of the `@` that ends the userinfo of a URL.
-
-    By the standard reading the authority runs from `://` to the first `/`, `?` or `#`, and its
-    userinfo to the last `@` in it. When the authority opens with a host and an optional port
-    followed by a `;` that starts a parameter, as in
-    `jdbc:sqlserver://db.example.com:1433;user=app;password=...` or
-    `redis://cache.example.net:6380;password=...`, the parameters follow the host and an `@` among
-    them belongs to a value, so the userinfo ends before them.
-
-    A password pasted as typed, not percent-encoded, may hold `/`, `?` or `#`, which end the
-    authority by that reading, as in `postgresql://app:pa/ss@db.example.com/orders`, and an `@`
-    before them, as in `postgresql://app:p@ss/word@db.example.com/orders`. So the standard host is
-    tested: the whole authority when it holds no `@`, and the part after its last `@` when the
-    userinfo before that `@` holds a password, which a `:` in it shows. When that host cannot be a
-    host with an optional numeric port (a bracketed IPv6 host counts as a host, and so does a host
-    and port followed by parameters; an authority with no `@` also counts as one when it is empty),
-    the userinfo runs to the last `@` that a host with an optional numeric port follows, the host
-    running up to a `/`, `?`, `#`, `;` or `end`, or up to the sentence tail that ends the stretch
-    (`last_host_at`). The search for that `@` reaches from the end of the
-    standard authority to `end` and no further: `urls_in_piece` passes the end of the URL's item in a list
-    of URLs, the next `;` or `,` that a URL start follows, or else the end of the token piece, so the
-    search passes a `;` that starts a parameter and stops at the next URL of a list. A separator in
-    a query or fragment that a later `&name=` of the piece continues ends no item, so before such
-    a parameter, as in `amqp://user:p/w@h1/v?next=https://a.example.com/x,https://b/y&token=...`,
-    the search reaches the first separator after it, or the end of the token piece. When no such
-    `@` stands after the authority, the standard reading stands. A userinfo without a password always
-    keeps the standard reading, because a version or revision follows such URLs after an `@`, as in
-    `git+ssh://git@github.com:org/repo.git@v1.2`.
-
-    The costs: a raw password whose part before its first such mark, or before a `;` that starts a
-    parameter, is all digits reads as a port; one whose piece between an `@` and that mark can be a
-    host ends the userinfo at that `@`; an authority without an `@` that is a list of hosts or has an
-    empty or non-numeric port, as in `https://example.com:/a@b.example.org` and
-    `mongodb://h1:27017,h2:27017/db?appName=x@y.example`, reads as holding a userinfo up to a later
-    `@` that a host follows; a password before a list of
-    hosts, an empty host or a host with an empty or non-numeric port takes in everything up to a
-    later `@` that a host follows, as in `mongodb://app:pw@h1:27017,h2:27017/db?appName=x@y.example`;
-    and after a raw password, a later parameter whose value holds such an `@` is taken in, as in
-    `NAME=s://app:p/w@db.example.com;Contact=a@b.example.com`, because stopping at the `;` would cut
-    a raw password that holds `@word;name=`, as in `NAME=s://app:p/w@abc;x=1@db.example.com`.
-
-    Args:
-        text: The text holding the URL.
-        url_start: The offset of the URL's first scheme character.
-        end: The offset just past the stretch the search may reach: the end of the URL's list item.
-        host_at: What `last_host_at` returns for a stretch that starts at or before the URL and ends at
-            `end`, when the caller reads several URLs of one piece; read from the URL when not given.
-
-    Returns:
-        The offset of the `@`, or -1 when the URL holds no userinfo.
-    """
-    authority_start = text.find('://', url_start, end) + 3
-    mark = _AUTHORITY_END.search(text, authority_start, end)
-    authority_end = end if mark is None else mark.start()
-    at = text.rfind('@', authority_start, _parameters_after_host(text, authority_start, authority_end))
-    if at >= 0:
-        standard = text.find(':', authority_start, at) < 0 or _can_be_host(text, at + 1, authority_end)
-    else:
-        standard = authority_start == authority_end or _can_be_host(text, authority_start, authority_end)
-    if standard:
-        return at
-    if host_at is None:
-        host_at = last_host_at(text, authority_end, end)
-    return host_at if host_at >= authority_end else at
-
-
-def last_host_at(text: str, start: int, end: int) -> int:
-    """Return the offset of the last `@` of a stretch that a host with an optional numeric port follows.
-
-    The host runs up to a `/`, `?`, `#`, `;` or the end of the stretch, or up to the sentence tail
-    that ends the stretch: one sentence mark, one unbalanced closer, or both in either order, read by
-    `sentence_tail_start` whatever follows the stretch, a closing quote or backtick included, as in
-    `"postgres://app:...@db.example.com:5432."`. Reading this once for a piece that holds several URLs keeps
-    the scan of the piece linear in its length.
-
-    Args:
-        text: The text.
-        start: The offset of the stretch's first character.
-        end: The offset just past the stretch.
-
-    Returns:
-        The offset of the `@`, or -1 when no such `@` stands in the stretch.
-    """
-    at = text.rfind('@', start, end)
-    while at >= 0 and not _host_follows(text, at + 1, end):
-        at = text.rfind('@', start, at)
-    return at
-
-
-def _host_follows(text: str, start: int, end: int) -> bool:
-    """Tell whether a host with an optional numeric port starts a stretch.
-
-    The host ends the stretch, or a `/`, `?`, `#` or `;` follows it, or nothing follows it up to the
-    end of the stretch but the punctuation a sentence puts after a value: one sentence mark, one
-    unbalanced closer, or both in either order (`sentence_tail_start`), as the `)` after the host in
-    `(redis://:...@cache.example.com:6379)` and the `).` in `(redis://...:6379).` are. The tail
-    counts whatever ends the stretch after it: whitespace, the end of the text, a closing quote or a
-    backtick, as in `"postgres://app:...@db.example.com:5432."`. The host pattern takes a final
-    dot itself, so the `.)` after `db.example.com` leaves it one closer.
-
-    Returns:
-        Whether a host follows.
-    """
-    host = _HOST_AND_PORT.match(text, start, end)
-    if host is None:
-        return False
-    after = host.end()
-    return after == end or text[after] in '/?#;' or sentence_tail_start(text, start, end) <= after
-
-
-def _can_be_host(text: str, start: int, end: int) -> bool:
-    """Tell whether a stretch can be a host with an optional numeric port, alone or before parameters.
-
-    Returns:
-        Whether the stretch is a host with an optional numeric port, or one followed by a `;` that
-        starts a parameter.
-    """
-    return _HOST_AND_PORT.fullmatch(text, start, end) is not None or _parameters_after_host(text, start, end) < end
-
-
-def _parameters_after_host(text: str, authority_start: int, authority_end: int) -> int:
-    """Return where the parameters after the host of a URL authority start, or the authority's end.
-
-    Returns:
-        The offset of the first `;` that starts a parameter when the authority opens with a host and
-        an optional port before it, otherwise `authority_end`.
-    """
-    parameters = _SEMICOLON_PARAMETER.search(text, authority_start, authority_end)
-    if parameters is not None and _HOST_AND_PORT.fullmatch(text, authority_start, parameters.start()) is not None:
-        return parameters.start()
-    return authority_end
-
-
-def _is_name_character(character: str) -> bool:
+def is_name_character(character: str) -> bool:
     return character.isascii() and (character.isalnum() or character in '_.-')

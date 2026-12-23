@@ -4,8 +4,8 @@ from itertools import pairwise
 
 import pytest
 
-from secret_redactor.stages._positions import assignments
-from secret_redactor.stages._positions import call_arguments
+from secret_redactor.stages._assignments import assignments
+from secret_redactor.stages._assignments import call_arguments
 from secret_redactor.stages._text import TextView
 from tests.stages.allowlist_marks import hex_value
 

@@ -10,7 +10,8 @@ the shell's working directory rather than as a connection-string password.
 `C:\\src\\App\\Auth.cs:line 57`, which the reading after a naming word keeps whole while `is_path`
 rejects it for its second `:`. `is_bracketed_path` tells a value in
 brackets whose inside is such a path, which the readings after a naming word and under a setting
-name leave.
+name leave. `is_template_path` tells a POSIX path whose segments may also be template parameters
+in braces, which the method clause of the value-shape test takes after an HTTP method word.
 """
 
 import re
@@ -44,6 +45,8 @@ _CASE_RUN = re.compile(r'[A-Z]+|[a-z]+|[0-9]+', re.ASCII)
 """A run of capitals, of lowercase letters or of digits."""
 _PIECE_MARK = re.compile(r'[_.-]')
 """The marks that split a part of a path into the pieces of a name."""
+_TEMPLATE_SEGMENT = re.compile(r'\{[A-Za-z_][A-Za-z0-9_.-]*\}', re.ASCII)
+"""A path segment that is a template parameter in braces, as `{tenantId}` in `GET /api/{tenantId}/tokens`."""
 
 
 def _is_word_piece(piece: str) -> bool:
@@ -159,6 +162,37 @@ def is_path(text: str, start: int, end: int) -> bool:
         if not (_is_combining_mark(text[position]) and _ends_a_letter(text, position)):
             return False
         position += 1
+    return True
+
+
+def is_template_path(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is a POSIX path whose segments may also be template parameters in braces.
+
+    The value starts with `/`, and each segment between two `/` or after the last one is either a
+    template parameter, a whole segment of `{`, an ASCII letter or `_`, then any number of ASCII
+    letters, digits, `_`, `.` and `-`, and `}`, or a segment that `is_path` takes with the `/` in
+    front of it, which holds only letters and digits of any alphabet, `_`, `.` and `-`, or nothing.
+    So `/api/{tenantId}/tokens/{tokenId}` and `/api/{tenantId}/`, whose last segment is empty, are
+    such values, while `/api/{id:int}`, `/api/v{version}` and `/api/{id}?limit=10` are not. A path
+    with templates is read only after an HTTP method word, because a value of that shape after a
+    secret name alone keeps its reading.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        Whether the whole value is a path from `/` whose every segment is a template or a path segment.
+    """
+    if not text.startswith('/', start, end):
+        return False
+    position = start + 1
+    for segment in text[start + 1 : end].split('/'):
+        segment_end = position + len(segment)
+        if _TEMPLATE_SEGMENT.fullmatch(segment) is None and not is_path(text, position - 1, segment_end):
+            return False
+        position = segment_end + 1
     return True
 
 

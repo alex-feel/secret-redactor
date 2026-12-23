@@ -351,6 +351,28 @@ def test_placeholder_names_with_a_digit_are_inert(value: str) -> None:
         'myexample1',
         'your_пароль_1',
         'example 1',
+        'your',
+        'yourself',
+        'yours_truly',
+        'yourpassword',
+        'samples',
+        'faker',
+        'placeholders',
+        'myexample',
+        'your_пароль',
+        'your password',
+        'your_password!',
+        '(your_password)',
+        'API_KEY_HERE',
+    ],
+)
+def test_values_near_the_placeholder_names_are_not_inert(value: str) -> None:
+    assert not is_inert(value)
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
         'YOUR_PASSWORD',
         'your_password',
         'your-api-key',
@@ -358,10 +380,55 @@ def test_placeholder_names_with_a_digit_are_inert(value: str) -> None:
         'fake_key',
         'example_',
         'dummy',
+        'placeholder',
+        'YOUR_API_KEY',
+        'your.key',
+        'your_',
+        'my_example',
+        'sample.',
+        'my-example',
+        'fake',
+        'sample',
+        'YOUR_TOKEN_HERE',
+        'your-token-here',
+        'example-token',
+        'dummy_secret',
+        'FAKE-KEY',
+        'placeholder-value',
+        'your.password.here',
+        'my.fake.secret',
+        'x_sample',
+        'sk-your-key',
+        '_example',
+        '-example',
+        '.example',
+        'example-',
+        'example.',
+        'your-',
+        'your_password_',
+        'my--sample',
+        'your__password',
+        'fake-love',
+        'dummy.text',
+        'sample_data',
+        'your-mom',
+        'fake_it_till_you_make_it',
+        'sample-size',
+        'dummy-head',
+        'your.domain',
+        'example.com',
+        'example.net',
+        'my.example.org',
+        '.env.example',
+        'placeholder.png',
+        chr(0x17F) + 'ample_x',
+        'your_key' + chr(0x212A),
+        'your_x' + chr(0x131),
+        chr(0x130) + '_example',
     ],
 )
-def test_values_near_the_placeholder_names_are_not_inert(value: str) -> None:
-    assert not is_inert(value)
+def test_placeholder_names_without_a_digit_are_inert(value: str) -> None:
+    assert is_inert(value)
 
 
 def test_a_dummy_label_before_filler_is_filler_and_a_long_run_of_x_before_a_digit_is_no_filler() -> None:
@@ -373,17 +440,27 @@ def test_a_dummy_label_before_filler_is_filler_and_a_long_run_of_x_before_a_digi
 
 def test_the_masked_and_placeholder_forms_are_judged_only_in_the_given_range() -> None:
     named = 'k=example123;more'
+    unnumbered = 'k=your_password;more'
     masked = 'x abcd****wxyz!'
 
     assert is_inert(named, 2, 12)
     assert not is_inert(named, 2, 13)
     assert not is_inert(named)
+    assert is_inert(unnumbered, 2, 15)
+    assert not is_inert(unnumbered, 2, 16)
     assert is_inert(masked, 2, 14)
     assert not is_inert(masked, 2, 15)
 
 
 def test_many_placeholder_names_before_another_character_are_judged_in_linear_time() -> None:
     text = 'example1.' * 20_000 + '!'
+    started = time.perf_counter()
+    assert not is_inert(text)
+    assert time.perf_counter() - started < 5
+
+
+def test_many_placeholder_names_without_a_digit_before_another_character_are_judged_in_linear_time() -> None:
+    text = 'example.' * 20_000 + '!'
     started = time.perf_counter()
     assert not is_inert(text)
     assert time.perf_counter() - started < 5
@@ -474,3 +551,58 @@ def test_the_filler_test_reads_only_the_given_range() -> None:
     assert not is_filler(text, 2, 19)
     assert not is_filler(text)
     assert is_filler(run)
+
+
+STEP_SYMBOLS = ('P2', 'P12', 'Px', 'A0', 'A1', 'A99', 'Z9', 'Z00', 'Zx', 'Q7', 'Mx', 'Ix', 'P0', 'P00', 'K12', 'L2')
+
+
+@pytest.mark.parametrize('value', STEP_SYMBOLS)
+def test_step_symbols_are_inert(value: str) -> None:
+    assert is_inert(value)
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        'p2',
+        'pX',
+        'PX',
+        'ix',
+        'P',
+        'PA',
+        'Pw1',
+        'P123',
+        'P2x9',
+        'Px1',
+        'PxX',
+        'Pxx',
+        'P1x',
+        '1A',
+        '\u00c42',
+        '\u00c912',
+        '\u212a2',
+        '\u01302',
+        '\u212ax',
+        '\u04202',
+        '\u041f2',
+        'P\u00b2',
+        'P\u0662',
+        '\uff302',
+        'P 2',
+        'P-2',
+        'P_2',
+        'P2,',
+        'P2.',
+        'P2;',
+    ],
+)
+def test_values_near_the_step_symbols_are_not_inert(value: str) -> None:
+    assert not is_inert(value)
+
+
+def test_a_step_symbol_is_judged_only_in_the_given_range() -> None:
+    text = 'k=P2;more'
+
+    assert is_inert(text, 2, 4)
+    assert not is_inert(text, 2, 5)
+    assert not is_inert(text)
