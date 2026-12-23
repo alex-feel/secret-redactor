@@ -423,6 +423,8 @@ def test_values_near_the_placeholder_names_are_not_inert(value: str) -> None:
         'placeholder.png',
         chr(0x17F) + 'ample_x',
         'your_key' + chr(0x212A),
+        'your_x' + chr(0x131),
+        chr(0x130) + '_example',
     ],
 )
 def test_placeholder_names_without_a_digit_are_inert(value: str) -> None:

@@ -13,8 +13,10 @@ patterns = [
   'x+',
   '\*+',
   # a name built on a placeholder word, such as YOUR_PASSWORD, my-sample-token, your_api_key_123 or
-  # example123: only letters a to z, digits, _ . and -, with or without a digit; the word opens the
-  # value or follows _ . or -; your is followed by _ . or -, so yourself and yourself2024 stay
+  # example123: only letters a to z (and the four letters outside ASCII that fold into them without
+  # regard to case: the long s U+017F, the Kelvin sign U+212A, the dotless i U+0131 and the capital I
+  # with a dot U+0130), digits, _ . and -, with or without a digit; the word opens the value or
+  # follows _ . or -; your is followed by _ . or -, so yourself and yourself2024 stay
   # values, while example, sample, dummy, fake and placeholder end the value or meet a digit, _ . or
   # -, so examples and fakeness stay values. The cost: a real password of that shape, such as a
   # placeholder word and a year, or such a word joined to another word by - as in fake-love, is not
