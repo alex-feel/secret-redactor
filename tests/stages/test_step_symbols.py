@@ -1,4 +1,8 @@
-"""Tests of how the stages read a step symbol, a capital letter and one or two digits or `x`, written for a password."""
+"""Tests of how the stages read a step symbol written for a password.
+
+The symbol is a capital letter and one or two digits or `x`, a capital letter, a lowercase letter
+and one or two digits, or two capital letters.
+"""
 
 import pytest
 
@@ -82,10 +86,98 @@ def test_a_shape_of_the_callers_own_reports_a_value_beside_the_form(value: str) 
 
 @pytest.mark.parametrize(
     'value',
-    ['p2', 'PA', 'Pw1', 'P123', 'P2x9', '1A', 'PX', 'pX', '\u04202', 'P2,', 'P2.', 'P2)'],
+    [
+        'p2',
+        'P123',
+        'P2x9',
+        '1A',
+        'pX',
+        '\u04202',
+        'P2,',
+        'P2.',
+        'P2)',
+        'pw1',
+        'PAB',
+        'Pwd1',
+        'Pw123',
+        'pA',
+        'PA1',
+        'Pa',
+        'Pw1,',
+        'Pw1.',
+        'PA.',
+        'PA)',
+    ],
 )
 def test_url_credentials_report_a_value_beside_the_form(value: str) -> None:
     assert found(UrlCredentials(), f'password={value}') == [value]
+
+
+@pytest.mark.parametrize(
+    'line',
+    [
+        'password=Pw1',
+        'password=Pq12',
+        'password=PA',
+        'pwd=Pw1',
+        'PWD=PA',
+        'password=Pw1;',
+        'password="Pw1"',
+        'password=`PA`',
+        '--password=Pw1',
+        '--pwd=PA',
+        'mysql -u app --password=Pw1 app',
+        'postgresql://app:Pw1@db.example.com/app',
+        'postgresql://app:PA@db.example.com/app',
+        'redis://:Pq12@cache.example.com:6379/0',
+        'Server=db.example.com;Uid=app;Pwd=Pw1;',
+        'Server=db.example.com;Database=app;User Id=app;Password=PA;',
+        'cache.example.com:6379,password=PA,ssl=true',
+        'curl -u admin:Pw1 https://example.com',
+        'https://example.com/api?password=Pw1',
+        'https://example.com/api?token=PA',
+        'https://example.com/api?api_key=Pw1&page=2',
+        'https://example.com/#password=Pw1',
+        'login=L2, password=Pw1, region=eu1',
+        'user=U1 password=PA host=db.example.com',
+    ],
+)
+def test_url_credentials_leave_a_wider_step_symbol(line: str) -> None:
+    assert UrlCredentials().detect(line) == []
+
+
+@pytest.mark.parametrize(
+    'line',
+    [
+        'Authorization: Bearer Pw1',
+        'Authorization: Token PA',
+        'Authorization: Basic Pw1',
+        'X-Api-Key: PA',
+        'X-Auth-Token: Pq12',
+    ],
+)
+def test_auth_headers_leave_a_wider_step_symbol(line: str) -> None:
+    assert AuthHeaders().detect(line) == []
+
+
+def test_a_shape_of_the_callers_own_leaves_a_bare_wider_step_symbol() -> None:
+    stage = TokenShapes([TokenShape('made-up', r'K\S+', Kind.TOKEN)])
+
+    assert found(stage, 'Ka12 next') == []
+    assert found(stage, 'KA next') == []
+    assert found(stage, 'K123 next') == ['K123']
+
+
+@pytest.mark.parametrize(
+    ('value', 'expected'),
+    [('tok_Pw1', []), ('tok_PA', []), ('tok_pa', ['tok_pa']), ('tok_Pw1x', ['tok_Pw1x'])],
+)
+def test_a_shape_of_the_callers_own_reads_a_wider_step_symbol_after_its_declared_prefix(
+    value: str, expected: list[str]
+) -> None:
+    stage = TokenShapes([TokenShape('made-up', r'tok_[A-Za-z0-9]{2,}', Kind.TOKEN, prefixes=('tok_',))])
+
+    assert found(stage, f'{value} next') == expected
 
 
 def test_url_credentials_keep_a_semicolon_after_an_option_value() -> None:
@@ -105,6 +197,9 @@ def test_auth_headers_report_a_symbol_with_a_glued_comma() -> None:
         ('https://example.com/api?api_key=K7&page=2', 'K7'),
         ('https://example.com/#password=P2', 'P2'),
         ('curl -u admin:P2 https://example.com', 'P2'),
+        ('postgresql://app:Pw1@db.example.com/app', 'Pw1'),
+        ('https://example.com/api?token=PA', 'PA'),
+        ('curl -u admin:Pw1 https://example.com', 'Pw1'),
     ],
 )
 def test_the_allowlist_marks_no_step_symbol(line: str, symbol: str) -> None:

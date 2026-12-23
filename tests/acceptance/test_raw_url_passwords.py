@@ -153,7 +153,7 @@ def test_a_password_before_a_host_list_or_an_at_sign_after_the_host_is_masked_al
 
 
 def test_a_password_holding_an_at_sign_before_a_mark_ends_at_it_when_a_host_can_follow_it() -> None:
-    text = 'postgresql://app:Xy7@db2/rest@db.example.com:5432/orders'
+    text = 'postgresql://app:Xy7q@db2/rest@db.example.com:5432/orders'
 
     assert Redactor(default_rules()).redact(text) == (
         'postgresql://app:[redacted password 1]@db2/rest@db.example.com:5432/orders'
@@ -161,7 +161,7 @@ def test_a_password_holding_an_at_sign_before_a_mark_ends_at_it_when_a_host_can_
 
 
 def test_a_password_holding_an_at_sign_before_a_mark_ends_there_when_no_later_at_sign_a_host_follows() -> None:
-    text = 'postgresql://app:Xy7@!q/w@h1:5432,h2:5432/orders'
+    text = 'postgresql://app:Xy7q@!q/w@h1:5432,h2:5432/orders'
 
     assert Redactor(default_rules()).redact(text) == ('postgresql://app:[redacted password 1]@!q/w@h1:5432,h2:5432/orders')
 

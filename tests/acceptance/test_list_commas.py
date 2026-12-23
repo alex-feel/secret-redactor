@@ -47,8 +47,8 @@ def redact(text: str) -> str:
 @pytest.mark.parametrize(
     ('text', 'expected'),
     [
-        pytest.param('login=L2, password=Pw7, region=eu1', 'login=L2, password=' + PASSWORD + ', region=eu1', id='short'),
-        pytest.param('login=L2, pwd=Pw7, region=eu1', 'login=L2, pwd=' + PASSWORD + ', region=eu1', id='short-pwd'),
+        pytest.param('login=L2, password=Pw7q, region=eu1', 'login=L2, password=' + PASSWORD + ', region=eu1', id='short'),
+        pytest.param('login=L2, pwd=Pw7q, region=eu1', 'login=L2, pwd=' + PASSWORD + ', region=eu1', id='short-pwd'),
         pytest.param(
             'connect(host=db.example.com, password=' + SECRET + ', port=5432)',
             'connect(host=db.example.com, password=' + PASSWORD + ', port=5432)',
