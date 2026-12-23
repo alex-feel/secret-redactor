@@ -7,6 +7,7 @@ import pytest
 from secret_redactor.stages._technical_values import is_column_definition
 from secret_redactor.stages._technical_values import is_http_status
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._written_forms import builtin_written_forms
 
 STATUS_LINES = (
     '100 Continue',
@@ -191,7 +192,7 @@ def verdict(function: Callable[[str, int, int], bool], value: str) -> bool:
 
 
 def shaped(value: str) -> bool:
-    return TextView(value).is_value_shaped(0, len(value), min_length=1)
+    return TextView(value).is_value_shaped(0, len(value), min_length=1, forms=builtin_written_forms())
 
 
 def test_the_status_lines_are_sixty_six_distinct_lines() -> None:

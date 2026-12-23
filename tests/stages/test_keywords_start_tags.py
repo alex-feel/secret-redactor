@@ -9,6 +9,7 @@ from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._written_forms import builtin_written_forms
 
 TOK = 'a8F3kQ9z' + 'L2mX7pW4'
 """Sixteen letters and digits, as a token is written."""
@@ -154,6 +155,8 @@ def test_a_naming_word_inside_a_tag_gives_its_kind_to_the_value_it_names() -> No
     ids=['closed-tags', 'open-values', 'one-open-tag'],
 )
 def test_the_search_finishes_on_a_megabyte_of_tags(text: str) -> None:
-    search = NamingValues(NamingWords.builtin(), max_gap=DEFAULT_MAX_GAP, min_length=DEFAULT_MIN_LENGTH)
+    search = NamingValues(
+        NamingWords.builtin(), max_gap=DEFAULT_MAX_GAP, min_length=DEFAULT_MIN_LENGTH, forms=builtin_written_forms()
+    )
 
     assert all(value.end <= len(text) for value in search.find(TextView(text)))

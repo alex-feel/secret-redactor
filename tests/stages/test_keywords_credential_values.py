@@ -15,6 +15,7 @@ from secret_redactor.stages import Keywords
 from secret_redactor.stages import default_rules
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._written_forms import builtin_written_forms
 from tests.helpers import FakeStage
 from tests.stages.allowlist_marks import marked
 
@@ -57,7 +58,7 @@ def found(text: str, stage: Keywords | None = None) -> list[str]:
 
 
 def test_the_drawn_values_hold_a_letter_a_digit_and_no_naming_word() -> None:
-    naming = NamingValues(NamingWords.builtin(), max_gap=40, min_length=8)._naming
+    naming = NamingValues(NamingWords.builtin(), max_gap=40, min_length=8, forms=builtin_written_forms())._naming
     assert naming is not None
     assert naming.search(LETTERED) is not None
     for value in (RANDOM, SHORT_RANDOM):

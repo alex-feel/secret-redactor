@@ -34,6 +34,7 @@ from secret_redactor.stages._paths import is_drive_path_before_line_reference
 from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._value_shapes import has_value_shape
+from secret_redactor.stages._written_forms import WrittenForms
 
 __all__ = ['DEFAULT_MAX_GAP', 'DEFAULT_MIN_LENGTH', 'NamingValue', 'NamingValues']
 
@@ -296,19 +297,23 @@ class NamingValues:
         naming_words: The naming words, pair words, connector words and label words.
         max_gap: How far after a naming word a value may start.
         min_length: The shortest value read.
+        forms: The written forms the value-shape test rejects, with the label words and bounds of
+            the stage that reads.
     """
 
-    def __init__(self, naming_words: NamingWords, *, max_gap: int, min_length: int) -> None:
+    def __init__(self, naming_words: NamingWords, *, max_gap: int, min_length: int, forms: WrittenForms) -> None:
         """Compile the word matchers.
 
         Args:
             naming_words: The naming words, pair words, connector words and label words.
             max_gap: How many characters after a naming word a value may start.
             min_length: The shortest value read.
+            forms: The written forms the value-shape test rejects (`has_value_shape`).
         """
         self.naming_words = naming_words
         self.max_gap = max_gap
         self.min_length = min_length
+        self.forms = forms
         self._naming = _words_matcher(naming_words.kinds, capture=True)
         self._naming_kinds = [naming_words.kinds[form] for form in _ordered(naming_words.kinds)]
         self._pairs = _words_matcher(naming_words.pairs)
@@ -497,7 +502,9 @@ class NamingValues:
                     if is_bracketed_path(text, start, end):
                         return None
                     inert_end, span_end = named_value_ends(text, start, end, min_length=self.min_length)
-                    if not has_value_shape(view.text, start, end, min_length=self.min_length, inert_end=inert_end):
+                    if not has_value_shape(
+                        view.text, start, end, min_length=self.min_length, forms=self.forms, inert_end=inert_end
+                    ):
                         return None
                     return start, span_end
                 at += length
@@ -506,7 +513,8 @@ class NamingValues:
         return None
 
     def _checked(self, view: TextView, start: int, end: int) -> Interval | None:
-        return (start, end) if has_value_shape(view.text, start, end, min_length=self.min_length) else None
+        shaped = has_value_shape(view.text, start, end, min_length=self.min_length, forms=self.forms)
+        return (start, end) if shaped else None
 
     def _pair_value(self, view: TextView, position: int) -> Interval | None:
         text = view.text

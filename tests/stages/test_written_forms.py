@@ -1,0 +1,288 @@
+"""Tests of the key templates, interface labels and generic casts the shared value-shape test rejects."""
+
+import pytest
+
+from secret_redactor.errors import ConfigurationError
+from secret_redactor.stages import NamingWords
+from secret_redactor.stages._text import TextView
+from secret_redactor.stages._value_shapes import has_value_shape
+from secret_redactor.stages._written_forms import DEFAULT_MAX_FORM_LENGTH
+from secret_redactor.stages._written_forms import DEFAULT_MAX_LABEL_WORDS
+from secret_redactor.stages._written_forms import DEFAULT_MIN_LABEL_WORDS
+from secret_redactor.stages._written_forms import WrittenForms
+from secret_redactor.stages._written_forms import builtin_written_forms
+from secret_redactor.stages._written_forms import is_interface_label
+from secret_redactor.stages._written_forms import is_key_template
+from secret_redactor.stages._written_forms import is_type_cast
+
+MEGABYTE = 1 << 20
+BUILTIN_WORDS = builtin_written_forms().label_words
+
+
+def template(value: str, *, max_length: int = DEFAULT_MAX_FORM_LENGTH) -> bool:
+    return is_key_template(value, 0, len(value), max_length=max_length)
+
+
+def label(
+    value: str,
+    *,
+    words: frozenset[str] = BUILTIN_WORDS,
+    min_words: int = DEFAULT_MIN_LABEL_WORDS,
+    max_words: int = DEFAULT_MAX_LABEL_WORDS,
+    max_length: int = DEFAULT_MAX_FORM_LENGTH,
+) -> bool:
+    return is_interface_label(
+        value, 0, len(value), words=words, min_words=min_words, max_words=max_words, max_length=max_length
+    )
+
+
+def cast(value: str, *, max_length: int = DEFAULT_MAX_FORM_LENGTH) -> bool:
+    return is_type_cast(value, 0, len(value), max_length=max_length)
+
+
+# Key templates
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        '<dimension>:<value>',
+        '{scope}|{dimension}|{value}',
+        'user:{id}:lock',
+        '<tenant>/<user_id>/<session>',
+        '{merchant}-{orderId}',
+        '<env>-<service>-<name>',
+        '<prefix>_<random>',
+        '{tenant}:{orderId}:lock',
+        'cache#{key}@v2,{a.b}=x',
+        '{a}:{b}',
+    ],
+)
+def test_a_key_template_is_a_written_form(value: str) -> None:
+    assert template(value)
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        '{password}',
+        '<name>',
+        'user:lock:main',
+        'User:{id}:lock',
+        '1user:{id}:lock',
+        'user::{id}',
+        'user+{id}',
+        'user {id}',
+        '{a}{b}',
+        ':user:{id}',
+        'user:{id}:',
+        '{}:{id}',
+        '{1a}:{id}',
+        '{имя}:{id}',
+        'ключ:{id}',
+        '',
+    ],
+)
+def test_other_values_are_no_key_template(value: str) -> None:
+    assert not template(value)
+
+
+def test_the_form_bound_settles_a_key_template() -> None:
+    assert template('x' * 196 + ':{a}')
+    assert not template('x' * 197 + ':{a}')
+    assert not template('{tenant}:{orderId}:lock', max_length=20)
+    assert template('{tenant}:{orderId}:lock', max_length=23)
+
+
+# Interface labels
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        'Enter new password',
+        'Forgot your password?',
+        'Reset password',
+        'Show secret key',
+        'Введите новый пароль',
+        'Новый пароль',
+        'please enter the new password for this account',
+        'Reset password...',
+        'Reset password!',
+        'Reset password.',
+        'Reset password…',
+        "Don't share your password",
+        'Don\u2019t share your password',
+        'Enter x² password',
+    ],
+)
+def test_an_interface_label_is_a_written_form(value: str) -> None:
+    assert label(value)
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        'password',
+        'please enter the new password for this account now',
+        'Reset  password',
+        ' Reset password',
+        'Reset password ',
+        'Reset\tpassword',
+        'Forgot password?!',
+        'Wrong password. Try again.',
+        'Enter new password:',
+        'Enter password 2',
+        'Enter your name',
+        "'Reset password",
+        "Reset password'",
+        "Password's too short",
+        'Enter new pas\u0441word',
+        'Enter cafe\u0301 password',
+        'Enter the api-key',
+        'Reset pass_word',
+        '',
+    ],
+)
+def test_other_values_are_no_interface_label(value: str) -> None:
+    assert not label(value)
+
+
+def test_the_word_bounds_settle_an_interface_label() -> None:
+    assert not label('Reset password', min_words=3)
+    assert label('Enter new password', min_words=3)
+    assert not label('Enter new password', max_words=2)
+    assert label('Enter new password', max_words=3)
+    assert label('password', min_words=1)
+    assert label('password', min_words=1, max_words=1)
+
+
+def test_the_label_words_are_those_handed_in() -> None:
+    words = WrittenForms.of(NamingWords(kinds={'secret': ['kennwort']})).label_words
+
+    assert label('Neues Kennwort eingeben', words=words)
+    assert not label('Enter new password', words=words)
+    assert not label('Neues Kennwort eingeben')
+
+
+def test_the_form_bound_settles_an_interface_label() -> None:
+    assert label('a' * 191 + ' password')
+    assert not label('a' * 192 + ' password')
+    assert not label('Enter new password', max_length=17)
+
+
+# Generic casts
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        '(List<?>)',
+        '(List<String>)',
+        '(java.util.Map<String,Long>)',
+        '(Map<String,List<Integer>>)',
+        '(Map<K,V[]>)',
+        '(String[])',
+    ],
+)
+def test_a_generic_cast_is_a_written_form(value: str) -> None:
+    assert cast(value)
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        '(String)',
+        '(Sunflower)',
+        '(byte[])',
+        '(int[])',
+        '(Collection<? extends Key>)',
+        '(Map.Entry<String,?>)',
+        '(List<String>[])',
+        '(Vector3<Float>)',
+        '(My_Type<K>)',
+        '(List<>)',
+        '(.java.Map<K>)',
+        '(java..util.Map<K>)',
+        '(java.utilMap<K>)',
+        'List<String>',
+        '(List<String>',
+        '',
+    ],
+)
+def test_other_values_are_no_generic_cast(value: str) -> None:
+    assert not cast(value)
+
+
+def test_the_form_bound_settles_a_generic_cast() -> None:
+    assert cast('(' + 'L' * 195 + '<K>)')
+    assert not cast('(' + 'L' * 196 + '<K>)')
+
+
+@pytest.mark.parametrize('unit', ['a=', '{a}:', 'ab ', '(A<'])
+def test_every_form_returns_at_once_on_a_megabyte_of_repetition(unit: str) -> None:
+    text = unit * (MEGABYTE // len(unit))
+    forms = builtin_written_forms()
+
+    assert not forms.is_form(text, 0, len(text))
+    assert not is_key_template(text, 0, len(text), max_length=len(text))
+
+
+# The forms of a stage
+
+
+def test_the_label_words_are_the_one_word_forms_case_folded() -> None:
+    forms = WrittenForms.of(NamingWords(kinds={'password': ['Paßwort', 'api key']}))
+
+    assert forms.label_words == frozenset({'passwort'})
+    assert forms.is_form('Neues Paßwort', 0, len('Neues Paßwort'))
+    assert forms.is_form('NEUES PASSWORT', 0, len('NEUES PASSWORT'))
+
+
+def test_the_builtin_label_words_hold_the_one_word_builtin_forms() -> None:
+    assert {'password', 'secret', 'token', 'пароль'} <= BUILTIN_WORDS
+    assert all(' ' not in word for word in BUILTIN_WORDS)
+
+
+@pytest.mark.parametrize(
+    ('settings', 'message'),
+    [
+        ({'min_label_words': 0}, 'min_label_words must be at least 1'),
+        ({'max_label_words': 1}, 'max_label_words must be at least min_label_words'),
+        ({'min_label_words': 4, 'max_label_words': 3}, 'max_label_words must be at least min_label_words'),
+        ({'max_form_length': -1}, 'max_form_length must be at least 0'),
+    ],
+)
+def test_out_of_range_bounds_are_configuration_errors(settings: dict[str, int], message: str) -> None:
+    with pytest.raises(ConfigurationError, match=message):
+        WrittenForms.of(NamingWords.builtin(), **settings)
+
+
+def test_the_floors_of_the_bounds_are_accepted() -> None:
+    words = NamingWords.builtin()
+
+    assert WrittenForms.of(words, min_label_words=1).is_form('password', 0, 8)
+    assert WrittenForms.of(words, min_label_words=3, max_label_words=3).is_form('Enter new password', 0, 18)
+    off = WrittenForms.of(words, max_form_length=0)
+    for value in ('user:{id}:lock', 'Enter new password', '(List<String>)'):
+        assert not off.is_form(value, 0, len(value))
+
+
+def test_the_builtin_forms_are_built_once() -> None:
+    assert builtin_written_forms() is builtin_written_forms()
+    assert builtin_written_forms() == WrittenForms.of(NamingWords.builtin())
+
+
+# The shared value-shape test
+
+
+@pytest.mark.parametrize('value', ['user:{id}:lock', 'Enter new password', '(List<String>)'])
+def test_the_value_shape_test_rejects_each_form(value: str) -> None:
+    text = f'k={value}'
+    start, end = 2, len(text)
+    off = WrittenForms.of(NamingWords.builtin(), max_form_length=0)
+
+    assert not has_value_shape(text, start, end, min_length=1, forms=builtin_written_forms())
+    assert not TextView(text).is_value_shaped(start, end, min_length=1, forms=builtin_written_forms())
+    assert has_value_shape(text, start, end, min_length=1, forms=off)
+    assert TextView(text).is_value_shaped(start, end, min_length=1, forms=off)

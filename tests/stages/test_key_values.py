@@ -268,6 +268,24 @@ def test_min_length_is_a_setting() -> None:
         KeyValues(min_length=0)
 
 
+def test_the_written_form_bounds_are_settings() -> None:
+    label = 'new_password = "Reset password"'
+    template = 'CACHE_KEY = "{tenant}:{orderId}:lock"'
+
+    assert found(label) == []
+    assert found(label, KeyValues(min_label_words=3)) == [('Reset password', Kind.PASSWORD)]
+    assert found(label, KeyValues(min_label_words=1, max_label_words=1)) == [('Reset password', Kind.PASSWORD)]
+    assert found(template) == []
+    assert found(template, KeyValues(max_form_length=20)) == [('{tenant}:{orderId}:lock', Kind.SECRET)]
+    assert found(template, KeyValues(max_form_length=0)) == [('{tenant}:{orderId}:lock', Kind.SECRET)]
+    with pytest.raises(ConfigurationError, match='max_form_length must be at least 0'):
+        KeyValues(max_form_length=-1)
+    with pytest.raises(ConfigurationError, match='min_label_words must be at least 1'):
+        KeyValues(min_label_words=0)
+    with pytest.raises(ConfigurationError, match='max_label_words must be at least min_label_words'):
+        KeyValues(min_label_words=3, max_label_words=2)
+
+
 def test_naming_words_are_a_setting() -> None:
     words = NamingWords(identifiers={'password': ['kennwort'], 'token': ['zugangstoken']})
 

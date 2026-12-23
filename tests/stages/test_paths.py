@@ -11,6 +11,7 @@ from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._paths import is_relative_file_path
 from secret_redactor.stages._paths import is_template_path
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._written_forms import builtin_written_forms
 from tests.stages import russian
 
 NGUYEN = 'nguy\u1ec5n'
@@ -41,7 +42,7 @@ def test_a_path_with_letters_and_digits_of_another_alphabet_fails(path: str) -> 
     view = TextView(path)
 
     assert is_path(path, 0, len(path))
-    assert not view.is_value_shaped(0, len(path), min_length=1)
+    assert not view.is_value_shaped(0, len(path), min_length=1, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize('name', [russian.ANDREY, NGUYEN])
