@@ -221,3 +221,15 @@ def test_the_stage_naming_words_decide_the_secret_names() -> None:
 
     assert found(text) == []
     assert found(text, Entropy(naming_words=NamingWords.builtin().merged(MORE_WORDS))) == [PART_A]
+
+
+DASHED_HEX = '-'.join(['3f9a1c7e', 'b2d48e06', '9c5f1a3d'])
+"""Three made-up groups of eight hexadecimal digits joined by `-`, shorter than `min_length`."""
+
+
+def test_dashed_hexadecimal_groups_under_a_code_name_pass_by_the_lower_floor() -> None:
+    assert len(DASHED_HEX) < 32 and letter_and_digit(DASHED_HEX) and shannon_entropy(DASHED_HEX) >= 3.5
+    assert set(DASHED_HEX) <= set('0123456789abcdef-')
+
+    assert found(line(f'/api/callback?code={DASHED_HEX}')) == [DASHED_HEX]
+    assert found(line(f'/api/callback?state={DASHED_HEX}')) == []
