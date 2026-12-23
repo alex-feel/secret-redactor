@@ -103,7 +103,7 @@ def test_a_credential_position_keeps_a_relative_path_replaced_by_its_own_stage(
         ('api_token=lib/Secrets.R', 'api_token=[redacted token 1]'),
         ('token: dir/.env', 'token: [redacted token 1]'),
         ('token: iOS/GoogleService-Info.plist', 'token: [redacted token 1]'),
-        ('secret: src/main/resources/token.properties', 'secret: [redacted secret 1]'),
+        ('secret: src/main/resources/Token.properties', 'secret: [redacted secret 1]'),
         ('secret: docs/3rdparty/keys.json', 'secret: [redacted secret 1]'),
     ],
 )

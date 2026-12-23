@@ -56,17 +56,17 @@ def drawn(seed: int) -> str:
 
 RANDOM = {number: drawn(100 + number) for number in range(1, 7)}
 
-HEADER = f'Send a `POST` with `X-API-Key: {MY_SECRET}`, `Content-Type: application/json`, `Accept: application/json`.'
+HEADER = f'Send a `POST` with `X-API-Key: {MY_SECRET}`, `Content-Type: image/svg+xml`, `Accept: image/svg+xml`.'
 BEARER_THEN_FLAG = (
-    f'Call with `Authorization: Bearer {OPS_TOKEN}`.\nThen pass `--auth {OPS_TOKEN}` and `read/write` to the tool.'
+    f'Call with `Authorization: Bearer {OPS_TOKEN}`.\nThen pass `--auth {OPS_TOKEN}` and `read/write2` to the tool.'
 )
 BEARER_THEN_OPTION = (
-    f'Use `Authorization: Bearer {TEAM_TOKEN}` here.\nThe flag `-t {TEAM_TOKEN}` sets `repo/admin` for the job.'
+    f'Use `Authorization: Bearer {TEAM_TOKEN}` here.\nThe flag `-t {TEAM_TOKEN}` sets `repo/admin2` for the job.'
 )
-JSON_VALUE = f'Send `X-API-Key: {LETTERED}` first.\nThen `{{"value": "{LETTERED}"}}`, `Content-Type: application/json` follow.'
+JSON_VALUE = f'Send `X-API-Key: {LETTERED}` first.\nThen `{{"value": "{LETTERED}"}}`, `Content-Type: image/svg+xml` follow.'
 JSON_PAIR = (
     f'Header `X-API-Key: {OTHER_LETTERED}` is set.\n'
-    f'Payload `{{"k": "{OTHER_LETTERED}"}}`, `{{"Accept": "application/json"}}` sent.'
+    f'Payload `{{"k": "{OTHER_LETTERED}"}}`, `{{"Accept": "image/svg+xml"}}` sent.'
 )
 TEXTS = {
     'header value': HEADER,
@@ -84,10 +84,10 @@ REPLACED_VALUES = {
 }
 HARMLESS = {
     'header value': None,
-    'flag after a bearer value': ('`read/write`', f'`{TOKEN_2}`'),
-    'option after a bearer value': ('`repo/admin`', f'`{TOKEN_2}`'),
-    'json value after a header value': ('`Content-Type: application/json`', f'`Content-Type: {SECRET_1}`'),
-    'json pair after a header value': ('"application/json"', f'"{SECRET_1}"'),
+    'flag after a bearer value': ('`read/write2`', f'`{TOKEN_2}`'),
+    'option after a bearer value': ('`repo/admin2`', f'`{TOKEN_2}`'),
+    'json value after a header value': ('`Content-Type: image/svg+xml`', f'`Content-Type: {SECRET_1}`'),
+    'json pair after a header value': ('"image/svg+xml"', f'"{SECRET_1}"'),
 }
 
 
@@ -199,30 +199,30 @@ def test_the_rules_with_the_default_repeat_length_are_stable_at_the_default() ->
 
 
 def test_a_value_replaced_only_inside_a_longer_finding_is_replaced_at_its_copy_and_a_second_pass_changes_nothing() -> None:
-    text = f'AUTH_TOKEN="Authorization: Bearer {LONG_TOKEN}"\nthen {LONG_TOKEN} `repo/admin` ok'
+    text = f'AUTH_TOKEN="Authorization: Bearer {LONG_TOKEN}"\nthen {LONG_TOKEN} `repo/admin2` ok'
     redactor = Redactor(default_rules())
     first = redactor.redact(text)
 
-    assert first == f'AUTH_TOKEN="{TOKEN_1}"\nthen {TOKEN_2} `repo/admin` ok'
+    assert first == f'AUTH_TOKEN="{TOKEN_1}"\nthen {TOKEN_2} `repo/admin2` ok'
     assert redactor.redact(first) == first
 
 
 def test_a_value_with_an_edge_mark_inside_a_longer_finding_lets_a_second_pass_replace_the_value_after_its_copy() -> None:
     value = LONG_TOKEN + '_'
-    text = f'AUTH_TOKEN="Authorization: Bearer {value}"\nthen {value} `repo/admin` ok'
+    text = f'AUTH_TOKEN="Authorization: Bearer {value}"\nthen {value} `repo/admin2` ok'
     redactor = Redactor(default_rules())
     first = redactor.redact(text)
 
-    assert '`repo/admin`' in first
+    assert '`repo/admin2`' in first
     assert f'`{TOKEN_2}`' in redactor.redact(first)
 
 
 def test_a_value_no_stage_reports_alone_in_a_longer_finding_lets_a_second_pass_replace_the_value_after_its_copy() -> None:
-    text = f'AUTH_TOKEN="Authorization: Bearer {LONG_TOKEN}"\nthen {LONG_TOKEN} `repo/admin` ok'
+    text = f'AUTH_TOKEN="Authorization: Bearer {LONG_TOKEN}"\nthen {LONG_TOKEN} `repo/admin2` ok'
     redactor = Redactor([KeyValues(), Keywords()])
     first = redactor.redact(text)
 
-    assert first == f'AUTH_TOKEN="{TOKEN_1}"\nthen {LONG_TOKEN} `repo/admin` ok'
+    assert first == f'AUTH_TOKEN="{TOKEN_1}"\nthen {LONG_TOKEN} `repo/admin2` ok'
     assert redactor.redact(first) == f'AUTH_TOKEN="{TOKEN_1}"\nthen {LONG_TOKEN} `{TOKEN_2}` ok'
 
 
@@ -271,7 +271,7 @@ def test_the_default_rules_and_steps_given_the_redactors_repeat_length_are_built
 @pytest.mark.model
 @pytest.mark.parametrize(
     ('name', 'harmless'),
-    [('header value', '`Content-Type: application/json`'), ('flag after a bearer value', '`read/write`')],
+    [('header value', '`Content-Type: image/svg+xml`'), ('flag after a bearer value', '`read/write2`')],
 )
 def test_the_default_pipeline_keeps_the_value_after_a_naming_word_inside_a_credential_value(
     model_dir: Path, name: str, harmless: str

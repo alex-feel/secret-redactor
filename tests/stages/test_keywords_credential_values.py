@@ -67,21 +67,21 @@ def test_the_drawn_values_hold_a_letter_a_digit_and_no_naming_word() -> None:
         assert naming.search(value) is None
 
 
-HEADER_LINE = f'Send a `POST` with `X-API-Key: {MY_SECRET}`, `Content-Type: application/json`, `Accept: application/json`.'
+HEADER_LINE = f'Send a `POST` with `X-API-Key: {MY_SECRET}`, `Content-Type: image/svg+xml`, `Accept: image/svg+xml`.'
 
 BOUNDED_INSIDE_A_POSITION = {
     'header value': HEADER_LINE,
-    'auth token header': f'Header `X-Auth-Token: {ABC_TOKEN}`, then `Content-Type: text/plain`.',
-    'bearer value': f'Send `Authorization: Bearer {MY_TOKEN}`, then `Content-Type: application/json`.',
-    'json header': f'Send `{{"X-API-Key": "{MY_SECRET}"}}`, `{{"Accept": "application/json"}}` with it.',
-    'table cell': f'| Header | `X-API-Key: {MY_SECRET}` | `application/json` |',
-    'whole word value': 'Send `X-API-Key: passphrase`, `Content-Type: application/json` with it.',
-    'url password': f'Clone https://admin:{MY_SECRET}@example.com/repo.git and use `Content-Type: application/json`.',
-    'url query value': f'Open https://example.com/cb?access_token={MY_TOKEN} and `Content-Type: application/json`.',
-    'curl user password': (f'Run `curl -u admin:{MY_SECRET} https://example.com/v1`, `Content-Type: application/json`.'),
+    'auth token header': f'Header `X-Auth-Token: {ABC_TOKEN}`, then `Content-Type: image/svg+xml`.',
+    'bearer value': f'Send `Authorization: Bearer {MY_TOKEN}`, then `Content-Type: image/svg+xml`.',
+    'json header': f'Send `{{"X-API-Key": "{MY_SECRET}"}}`, `{{"Accept": "image/svg+xml"}}` with it.',
+    'table cell': f'| Header | `X-API-Key: {MY_SECRET}` | `image/svg+xml` |',
+    'whole word value': 'Send `X-API-Key: passphrase`, `Content-Type: image/svg+xml` with it.',
+    'url password': f'Clone https://admin:{MY_SECRET}@example.com/repo.git and use `Content-Type: image/svg+xml`.',
+    'url query value': f'Open https://example.com/cb?access_token={MY_TOKEN} and `Content-Type: image/svg+xml`.',
+    'curl user password': (f'Run `curl -u admin:{MY_SECRET} https://example.com/v1`, `Content-Type: image/svg+xml`.'),
     'braced stand-in': HEADER_LINE.replace(MY_SECRET, '{{' + TOKEN + '}}'),
     'angled stand-in': HEADER_LINE.replace(MY_SECRET, '<api_key>'),
-    'bearer stand-in': 'Send `Authorization: Bearer {{' + TOKEN + '}}` and `Accept: application/json`.',
+    'bearer stand-in': 'Send `Authorization: Bearer {{' + TOKEN + '}}` and `Accept: image/svg+xml`.',
 }
 
 
@@ -92,24 +92,24 @@ def test_a_naming_word_inside_a_credential_position_names_nothing_after_it(text:
 
 def test_a_header_value_with_a_comma_is_reported_alone() -> None:
     value = MY_SECRET + '-7'
-    assert found(f'- X-API-Key: {value}, Content-Type: application/json') == [f'{value},']
+    assert found(f'- X-API-Key: {value}, Content-Type: image/svg+xml') == [f'{value},']
 
 
 def test_a_hyphenated_name_in_a_header_before_a_comma_is_no_value() -> None:
     """`Keywords` reads a hyphenated name before a code mark as a name; `AuthHeaders` still reports such a header value."""
-    assert found(f'- X-API-Key: {MY_SECRET}, Content-Type: application/json') == []
+    assert found(f'- X-API-Key: {MY_SECRET}, Content-Type: image/svg+xml') == []
 
 
 def test_a_longer_header_value_is_reported_alone() -> None:
     value = f'{MY_SECRET}-value-1'
-    assert found(f'Send `X-API-Key: {value}`, `Content-Type: application/json` with it.') == [value]
+    assert found(f'Send `X-API-Key: {value}`, `Content-Type: image/svg+xml` with it.') == [value]
 
 
 BEARER_THEN_FLAG = (
-    f'Call with `Authorization: Bearer {OPS_TOKEN}`.\nThen pass `--auth {OPS_TOKEN}` and `read/write` to the tool.'
+    f'Call with `Authorization: Bearer {OPS_TOKEN}`.\nThen pass `--auth {OPS_TOKEN}` and `read/write2` to the tool.'
 )
-TEAM_FLAG = f'The flag `-t {TEAM_TOKEN}` sets `repo/admin` for the job.'
-JSON_VALUE = f'Send `X-API-Key: {LETTERED}` first.\nThen `{{"value": "{LETTERED}"}}`, `Content-Type: application/json` follow.'
+TEAM_FLAG = f'The flag `-t {TEAM_TOKEN}` sets `repo/admin2` for the job.'
+JSON_VALUE = f'Send `X-API-Key: {LETTERED}` first.\nThen `{{"value": "{LETTERED}"}}`, `Content-Type: image/svg+xml` follow.'
 
 BOUNDED_INSIDE_AN_OCCURRENCE = {
     'flag after a bearer value': (BEARER_THEN_FLAG, []),
@@ -118,7 +118,7 @@ BOUNDED_INSIDE_AN_OCCURRENCE = {
     'json value after a header value': (JSON_VALUE, [LETTERED]),
     'json pair after a header value': (
         f'Header `X-API-Key: {OTHER_LETTERED}` is set.\n'
-        f'Payload `{{"k": "{OTHER_LETTERED}"}}`, `{{"Accept": "application/json"}}` sent.',
+        f'Payload `{{"k": "{OTHER_LETTERED}"}}`, `{{"Accept": "image/svg+xml"}}` sent.',
         [OTHER_LETTERED],
     ),
 }
@@ -147,7 +147,7 @@ def test_a_naming_word_inside_an_occurrence_after_a_blank_names_nothing_after_it
 
 def test_an_occurrence_that_starts_with_its_naming_word_names_nothing_after_it() -> None:
     value = f'{TOKEN}-ab12'
-    assert found(f'Authorization: Bearer {value}\nthen {value} `repo/admin` ok') == []
+    assert found(f'Authorization: Bearer {value}\nthen {value} `repo/admin2` ok') == []
 
 
 def test_a_whole_word_value_leaves_the_word_elsewhere_free() -> None:
@@ -168,18 +168,18 @@ def test_a_naming_word_only_partly_inside_a_credential_value_reads_its_value() -
 @pytest.mark.parametrize('copy', [f'x{OPS_TOKEN}', OPS_TOKEN.upper()], ids=['a letter before it', 'another letter case'])
 def test_an_occurrence_touched_or_in_another_case_bounds_nothing(copy: str) -> None:
     text = BEARER_THEN_FLAG.replace(f'--auth {OPS_TOKEN}', f'--auth {copy}')
-    assert found(text) == ['read/write']
+    assert found(text) == ['read/write2']
 
 
 @pytest.mark.parametrize('copy', [f'x{LETTERED}', f'{LETTERED}z'], ids=['a letter before it', 'a letter after it'])
 def test_an_occurrence_a_letter_touches_bounds_nothing(copy: str) -> None:
     text = JSON_VALUE.replace(f'"{LETTERED}"', f'"{copy}"')
-    assert found(text) == [LETTERED, 'application/json']
+    assert found(text) == [LETTERED, 'image/svg+xml']
 
 
 def test_a_value_only_another_rule_reports_bounds_nothing() -> None:
-    text = f'client_{SECRET} = "{CLIENT_VALUE}"\nthen {CLIENT_VALUE} `text/plain` here'
-    assert found(text) == ['text/plain']
+    text = f'client_{SECRET} = "{CLIENT_VALUE}"\nthen {CLIENT_VALUE} `image/svg+xml` here'
+    assert found(text) == ['image/svg+xml']
 
 
 def test_a_pair_word_inside_a_credential_value_reads_its_pair() -> None:
@@ -197,19 +197,19 @@ def test_a_naming_word_in_a_name_outside_every_value_reads_its_value(text: str) 
 
 def test_an_occurrence_of_a_stand_in_bounds_nothing() -> None:
     stand_in = f'%({TOKEN})s'
-    assert found(f'X-Auth-Token: {stand_in}\nthen {stand_in} `repo/admin` ok') == ['repo/admin']
+    assert found(f'X-Auth-Token: {stand_in}\nthen {stand_in} `repo/admin2` ok') == ['repo/admin2']
 
 
 def test_a_value_that_is_a_naming_form_as_a_whole_has_no_counted_occurrence() -> None:
-    assert found('X-Auth-Token: api-key\nthen x_api-key `repo/admin` ok') == ['repo/admin']
+    assert found('X-Auth-Token: api-key\nthen x_api-key `repo/admin2` ok') == ['repo/admin2']
 
 
 def test_an_occurrence_that_overlaps_a_placeholder_bounds_nothing() -> None:
-    text = f'curl -u "admin:1] {MY_TOKEN}" https://example.com/v1\nsee [redacted token 1] {MY_TOKEN} `repo/admin` ok'
-    assert found(text) == ['repo/admin']
+    text = f'curl -u "admin:1] {MY_TOKEN}" https://example.com/v1\nsee [redacted token 1] {MY_TOKEN} `repo/admin2` ok'
+    assert found(text) == ['repo/admin2']
 
 
-@pytest.mark.parametrize(('setting', 'expected'), [(4, []), (9, []), (10, ['read/write']), (12, ['read/write'])])
+@pytest.mark.parametrize(('setting', 'expected'), [(4, []), (9, []), (10, ['read/write2']), (12, ['read/write2'])])
 def test_an_occurrence_shorter_than_the_repeat_length_bounds_nothing(setting: int, expected: list[str]) -> None:
     assert found(BEARER_THEN_FLAG, Keywords(min_repeat_length=setting)) == expected
 

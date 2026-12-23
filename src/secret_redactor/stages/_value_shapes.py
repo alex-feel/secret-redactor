@@ -100,7 +100,9 @@ def has_value_shape(
     POSIX path that starts with `/`, `./`, `../` or `~/`, or a Windows drive path), is an HTTP method
     word in capitals, one space and such a path or a path whose segments may be template parameters
     in braces, as in `POST /api/v1/items` or `GET /api/{tenantId}/tokens`, is a relative path to a
-    file whose parts are written as words (`is_relative_file_path`), as `config/keys/server.pem`, is
+    file whose parts are written as words (`is_relative_file_path`), as `config/keys/server.pem`,
+    while a lowercase relative path without an extension is judged by the store-location form
+    below, is
     a query clause (`is_query_clause`), as `partition = 3 AND NOT enabled`, is a code call
     (`is_code_call`), as `get_token()` or the piece `uuid_in(md5(random()::text` a value end cuts, is
     an HTTP status code and the reason phrase registered for it or an earlier phrase of the HTTP
@@ -118,14 +120,16 @@ def has_value_shape(
     by single marks with at least one placeholder, as `user:{id}:lock`; an interface label
     (`is_interface_label`), `min_label_words` to `max_label_words` words of letters joined by single
     blanks, one of them a one-word naming form of the calling stage, with one optional end mark, as
-    `Enter new password`; and a generic cast (`is_type_cast`), as `(List<String>)`. The flag and
+    `Enter new password`; a generic cast (`is_type_cast`), as `(List<String>)`; and a store
+    location (`is_store_location`), two or more parts of ASCII lowercase letters joined by single
+    `/` with an optional `#field`, as `secret/data/app#field` or `application/json`. The flag and
     path clauses test the whole value, never its first character alone, because a generated
     password may start with `-` or `/`. Every clause but the prompt clause reads only the given
     range, and the prompt clause reads the character before the range and the one at its end as
     well, the quotes a prompt stands between; every clause but the method clause when the rest after
     the method word starts with `/` and is no path by `is_path`, the relative-path clause, the query
     clause, the code call, the status line, the column definition, the name clause, the scope and
-    the three written forms, which read the whole range up to their form bound, stops at the first
+    the written forms, which read the whole range up to their form bound, stops at the first
     character that settles it.
 
     Args:

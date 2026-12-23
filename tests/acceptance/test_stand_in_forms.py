@@ -66,7 +66,7 @@ def test_a_stand_in_form_comes_back_as_written(text: str) -> None:
 
 
 def test_the_inside_of_a_substitution_with_a_doubled_dollar_is_read_as_text() -> None:
-    text = 'API_TOKEN := $$(vault read -field=token secret/app)'
+    text = 'API_TOKEN := $$(vault read -field=token secret/app2)'
 
     assert redacted(text) == 'API_TOKEN := $$(vault read -field=token [redacted token 1])'
 

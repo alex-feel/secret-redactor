@@ -625,6 +625,14 @@ def test_the_written_form_bounds_are_settings() -> None:
     assert found('password: "Reset password"', Keywords(min_label_words=1)) == []
 
 
+def test_the_form_bound_settles_a_store_location() -> None:
+    text = 'secret path: secret/data/app/token'
+
+    assert found(text) == []
+    assert found(text, Keywords(max_form_length=21)) == []
+    assert found(text, Keywords(max_form_length=20)) == [('secret/data/app/token', Kind.SECRET)]
+
+
 def test_naming_words_are_a_setting() -> None:
     words = NamingWords(kinds={'password': ['kennwort']}, pairs=['zugang'], connectors=['ist'])
     stage = Keywords(naming_words=words)

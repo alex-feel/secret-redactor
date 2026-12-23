@@ -66,8 +66,8 @@ class KeyValues:
         naming_words: The naming words whose identifier words and forms qualify a name.
         min_label_words: The fewest words of an interface label the value-shape test rejects.
         max_label_words: The most words of an interface label the value-shape test rejects.
-        max_form_length: The most characters of a key template, an interface label or a generic
-            cast the value-shape test rejects.
+        max_form_length: The most characters of a written form, a store location, a key template,
+            an interface label or a generic cast, the value-shape test rejects.
     """
 
     name = 'key-values'
@@ -94,10 +94,11 @@ class KeyValues:
                 in localization files and support issues, while a single word is a value.
             max_label_words: The most words of such a label. Eight words cover the labels written
                 text shows, and a longer phrase holding a naming word keeps its reading.
-            max_form_length: The most characters of a key template, an interface label or a generic
-                cast that the value-shape test leaves as written; a longer value is read as before,
-                and 0 turns the three forms off. Two hundred characters hold every such form
-                written text shows and keep the test from reading a long value to its end.
+            max_form_length: The most characters of a written form, a store location, a key template,
+                an interface label or a generic cast, that the value-shape test leaves as written; a
+                longer value is read as before, and 0 turns the written forms off. Two hundred
+                characters hold every such form written text shows and keep the test from
+                reading a long value to its end.
             placeholder: The placeholder form the redactor uses.
 
         Raises:

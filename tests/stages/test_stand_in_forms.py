@@ -164,7 +164,7 @@ def test_the_scoring_stages_report_no_stand_in_form_that_holds_a_random_name(
 
 
 def test_keywords_still_reads_the_inside_of_a_substitution_with_a_doubled_dollar() -> None:
-    assert detected(Keywords(), 'API_TOKEN := $$(vault read -field=token secret/app)') == ['secret/app']
+    assert detected(Keywords(), 'API_TOKEN := $$(vault read -field=token secret/app2)') == ['secret/app2']
 
 
 @pytest.mark.parametrize('text', ['see [{n}] now', 'see /srv/keys/{n} now'])

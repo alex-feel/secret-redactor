@@ -167,7 +167,7 @@ def test_an_ordinary_setting_with_blanks_around_the_equals_sign_stays(text: str)
     assert Redactor(default_rules()).redact(text) == text
 
 
-@pytest.mark.parametrize(('text', 'redacted'), [('secret_name = "prod/db/main"', 'secret_name = "[redacted secret 1]"')])
+@pytest.mark.parametrize(('text', 'redacted'), [('secret_name = "prod/db/main2"', 'secret_name = "[redacted secret 1]"')])
 def test_a_plain_value_under_a_secret_name_with_blanks_around_the_equals_sign_is_replaced(text: str, redacted: str) -> None:
     """The rules page states this cost of the spaced assignment."""
     assert Redactor(default_rules()).redact(text) == redacted

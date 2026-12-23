@@ -3,7 +3,9 @@
 `is_path` is the path clause of the value-shape test: it tells a whole value that is a POSIX path
 or a Windows drive path from a value that only starts like one. `is_relative_file_path` is the
 relative-path clause of the same test: it tells a relative path to a file whose directory parts and
-file name are written as words, as people name them, from a generated value of that shape.
+file name are written as words, as people name them, from a generated value of that shape. The
+same test also judges a relative path by the store-location form of its written forms
+(`_written_forms.is_store_location`), which takes lowercase parts without an extension.
 `password_name_before_path` uses `is_path` to read a token such as `PWD=/home/runner/work/app` as
 the shell's working directory rather than as a connection-string password.
 `is_drive_path_before_line_reference` tells a drive path that a line reference ends, as in
@@ -141,7 +143,8 @@ def is_path(text: str, start: int, end: int) -> bool:
     written as a base letter and combining marks, as macOS writes `й` and `ё` in file names, counts
     as that letter. A network share (`\\\\server\\share`) is no path, because a random secret can
     have its shape, and a relative path is no path either: the value-shape test judges it by
-    `is_relative_file_path`, which takes it only when its parts are written as words. The clause
+    `is_relative_file_path`, which takes it only when its parts are written as words, and by the
+    store-location form (`_written_forms.is_store_location`). The clause
     tests the whole value, never its first character alone, because a generated password may start
     with `/`.
 

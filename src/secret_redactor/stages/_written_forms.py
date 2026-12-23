@@ -3,9 +3,11 @@
 After a word that names a secret, a text often says what the secret looks like or where it goes
 rather than giving it: a key template made of placeholders, as `user:{id}:lock`, an interface
 label that names the secret, as "Enter new password", and a cast to a generic type, as
-`(List<String>)`. Each function tells whether a whole value has one such shape, and the shared
-value-shape test (`_value_shapes.has_value_shape`) rejects a value that does, with the bounds of
-`WrittenForms` the stage that calls it holds.
+`(List<String>)`. A text also says where a secret is kept, so a store location, a path of
+lowercase parts such as `secret/data/billing/ci-token`, is the fourth such shape. Each function
+tells whether a whole value has one such shape, and the shared value-shape test
+(`_value_shapes.has_value_shape`) rejects a value that does, with the bounds of `WrittenForms`
+the stage that calls it holds.
 """
 
 import re
@@ -24,6 +26,7 @@ __all__ = [
     'builtin_written_forms',
     'is_interface_label',
     'is_key_template',
+    'is_store_location',
     'is_type_cast',
 ]
 
@@ -32,7 +35,7 @@ DEFAULT_MIN_LABEL_WORDS = 2
 DEFAULT_MAX_LABEL_WORDS = 8
 """The most words of an interface label, unless a caller sets another bound."""
 DEFAULT_MAX_FORM_LENGTH = 200
-"""The most characters of any of the three forms, unless a caller sets another bound."""
+"""The most characters of any of the written forms, unless a caller sets another bound."""
 
 _PLACEHOLDER = re.compile(r'<[A-Za-z_][\w.-]*>|\{[A-Za-z_][\w.-]*\}', re.ASCII)
 """One placeholder of a key template: a name in angle brackets or in braces, as in `<tenant>` or `{scope}`."""
@@ -50,6 +53,9 @@ _APOSTROPHES = "'\u2019"
 
 _CAST = re.compile(r'\(([a-z.]*)([A-Z][A-Za-z]*)(<[\w?,.<\[\]][\w?,.<>\[\]]*>|\[\])\)', re.ASCII)
 """A cast to a generic or array type written without blanks: package, type name, then arguments or `[]`."""
+
+_LOCATION_MARKS = frozenset('-_.')
+"""The single marks that may join the letters of one part of a store location."""
 
 
 def is_key_template(text: str, start: int, end: int, *, max_length: int) -> bool:
@@ -160,15 +166,69 @@ def is_type_cast(text: str, start: int, end: int, *, max_length: int) -> bool:
     return not package or (package.endswith('.') and '..' not in package and not package.startswith('.'))
 
 
+def _is_location_part(part: str) -> bool:
+    """Tell whether a part of a store location is ASCII lowercase letters joined by single marks.
+
+    Args:
+        part: One part between `/`, or the field after `#`.
+
+    Returns:
+        Whether the part opens and ends with a letter, holds no two of `-`, `_` and `.` in a row,
+        and every other character is an ASCII lowercase letter.
+    """
+    if not part or part[0] in _LOCATION_MARKS or part[-1] in _LOCATION_MARKS:
+        return False
+    previous_mark = False
+    for character in part:
+        mark = character in _LOCATION_MARKS
+        if mark and previous_mark:
+            return False
+        previous_mark = mark
+        if not mark and not (character.isascii() and character.isalpha() and character.islower()):
+            return False
+    return True
+
+
+def is_store_location(text: str, start: int, end: int, *, max_length: int) -> bool:
+    """Tell whether a value is a store location, as `secret/data/billing/ci-token` or `kubernetes.io/tls`.
+
+    Split at its first `#` into a path and an optional field, the value is a path of two or more
+    parts joined by single `/` and, when a `#` stands in it, a non-empty field after it. Each
+    part, and the field, is ASCII lowercase letters `a` to `z` with single `-`, `_` or `.` between
+    them, opening and ending with a letter. So the paths of a secret store, as
+    `kv/billing/prod/keycloak#billing-ci`, secret types, MIME types such as `application/json` and
+    `read/write` are store locations, while a digit or a capital anywhere, a letter outside ASCII,
+    one part alone, a leading, trailing or doubled `/`, a part that opens or ends with a mark, two
+    marks in a row, a `#` with no field or a second `#`, a blank and any other mark keep the value.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+        max_length: The most characters a store location holds; a longer value is none.
+
+    Returns:
+        Whether the whole value is such a location.
+    """
+    if end - start > max_length:
+        return False
+    path, hashed, field = text[start:end].partition('#')
+    parts = path.split('/')
+    if len(parts) < 2 or (hashed and not _is_location_part(field)):
+        return False
+    return all(_is_location_part(part) for part in parts)
+
+
 @dataclass(frozen=True, slots=True)
 class WrittenForms:
-    """The bounds and label words with which a stage tells the three written forms.
+    """The bounds and label words with which a stage tells the written forms.
 
     Attributes:
         label_words: The case-folded one-word naming forms of the stage; a label holds one of them.
         min_label_words: The fewest words of an interface label.
         max_label_words: The most words of an interface label.
-        max_form_length: The most characters of any of the three forms; 0 turns all three off.
+        max_form_length: The most characters of any of the written forms, the store location
+            among them; 0 turns them all off.
     """
 
     label_words: frozenset[str]
@@ -205,7 +265,7 @@ class WrittenForms:
             naming_words: The stage's naming words; their forms without a blank are the label words.
             min_label_words: The fewest words of an interface label.
             max_label_words: The most words of an interface label.
-            max_form_length: The most characters of any of the three forms.
+            max_form_length: The most characters of any of the written forms.
 
         Returns:
             The forms, with each label word case-folded.
@@ -218,7 +278,7 @@ class WrittenForms:
         )
 
     def is_form(self, text: str, start: int, end: int) -> bool:
-        """Tell whether a value is a key template, an interface label or a generic cast.
+        """Tell whether a value is a key template, an interface label, a generic cast or a store location.
 
         Args:
             text: The text holding the value.
@@ -226,7 +286,7 @@ class WrittenForms:
             end: The offset just past the value.
 
         Returns:
-            Whether the whole value has one of the three forms within these bounds.
+            Whether the whole value has one of the four forms within these bounds.
         """
         length = self.max_form_length
         return (
@@ -241,6 +301,7 @@ class WrittenForms:
                 max_length=length,
             )
             or is_type_cast(text, start, end, max_length=length)
+            or is_store_location(text, start, end, max_length=length)
         )
 
 
