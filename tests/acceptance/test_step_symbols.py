@@ -68,16 +68,18 @@ def test_a_value_beside_the_form_stays_replaced(line: str, expected: str) -> Non
     assert redacted(line) == expected
 
 
-def test_the_field_after_a_freed_symbol_stays_replaced_as_the_value_of_password() -> None:
+def test_the_field_after_a_freed_symbol_comes_back_as_written() -> None:
+    """The symbol is the password's own value, and the field after it is the next field of the list."""
     line = 'login=L2, password=P2 appName="Kiosk QA"'
 
-    assert redacted(line) == 'login=L2, password=P2 appName="[redacted password 1]"'
+    assert redacted(line) == line
 
 
-def test_the_field_after_a_freed_wider_symbol_stays_replaced_as_the_value_of_password() -> None:
+def test_the_field_after_a_freed_wider_symbol_comes_back_as_written() -> None:
+    """The wider symbol is the password's own value, and the field after it is the next field of the list."""
     line = 'login=L2, password=PA, appName="Kiosk QA"'
 
-    assert redacted(line) == 'login=L2, password=PA, appName="[redacted password 1]"'
+    assert redacted(line) == line
 
 
 @pytest.mark.parametrize(

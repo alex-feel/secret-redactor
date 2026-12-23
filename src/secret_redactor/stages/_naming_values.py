@@ -29,6 +29,9 @@ from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._marks import trailing_mark_end
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._next_field import is_hex
+from secret_redactor.stages._next_field import is_symbol
+from secret_redactor.stages._next_field import opens_next_field
 from secret_redactor.stages._paths import is_bracketed_path
 from secret_redactor.stages._paths import is_drive_path_before_line_reference
 from secret_redactor.stages._paths import is_path
@@ -266,8 +269,12 @@ class NamingValues:
     unless the token without it is shorter than `min_length`: then the character stays, so a value
     one character short of `min_length` is read with the mark after it. Words may stand between the
     naming word and a value of the first two forms, and such a value shorter than `min_length` is no
-    candidate. A quoted value right after a label word, such as `username` or `login`, with one or
-    more blanks between, is the label's and no candidate either. A token of the third form is a
+    candidate. After a short own value of letters and digits glued to a separator glued to the
+    naming word, where the next named field of a list starts right after it (`opens_next_field`),
+    only a later value of hexadecimal digits alone that holds a digit is read (`is_hex`), and the
+    first later value of `min_length` or more of any other form ends the search with nothing. A
+    quoted value right after a label word, such as `username` or `login`, with one or more blanks
+    between, is the label's and no candidate either. A token of the third form is a
     candidate only when it
     has the shape of a secret (`has_value_shape`), because the word after a naming word is
     usually the next word of the sentence; only its part before `](` is judged, and a word or a
@@ -451,10 +458,18 @@ class NamingValues:
         or backticked value right after a label word of the naming words, such as `username` in
         ``token `...`, username `...` ``, with one or more blanks or tabs and nothing else between,
         is the label's: it is passed over, and the search goes on within the same reach.
+
+        After a value shorter than `min_length`, of letters and digits alone (`is_symbol`), glued
+        to a separator that is glued to the naming word, where the next named field of a list
+        starts right after it (`opens_next_field`), the search reads only a value of hexadecimal
+        digits alone that holds a digit (`is_hex`): the first later quoted value or value after a
+        separator of `min_length` or more is returned when it has that form and ends the search
+        with nothing otherwise.
         """
         text = view.text
         at = position
         closer = view.substitution_closer(position)
+        hex_only = False
         while at < limit:
             url = view.url_containing(at)
             if url is not None:
@@ -482,6 +497,8 @@ class NamingValues:
                     continue
                 if closed and not (at > 0 and text[at - 1].isalnum()):
                     if end - start >= self.min_length:
+                        if hex_only and not is_hex(text, start, end):
+                            return None
                         return self._checked(view, start, end)
                     at = end + 1
                     continue
@@ -498,6 +515,14 @@ class NamingValues:
                 if inner is not None:
                     name, value_from = inner, inner[1] + 1
                 start, end = assigned_value(view, name, value_from)
+                if (
+                    at == position
+                    and start == at + length
+                    and start < end < start + self.min_length
+                    and is_symbol(text, start, end)
+                    and opens_next_field(text, end)
+                ):
+                    hex_only = True
                 if end - start >= self.min_length:
                     if is_bracketed_path(text, start, end):
                         return None
@@ -505,6 +530,8 @@ class NamingValues:
                     if not has_value_shape(
                         view.text, start, end, min_length=self.min_length, forms=self.forms, inert_end=inert_end
                     ):
+                        return None
+                    if hex_only and not is_hex(text, start, end):
                         return None
                     return start, span_end
                 at += length

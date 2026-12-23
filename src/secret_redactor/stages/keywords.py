@@ -53,7 +53,11 @@ class Keywords:
     password one character short of `min_length` is found with the mark after it, and an inert
     value of that length, as `${NAME},`, is a value with its mark. Words may stand between the
     naming word and a value of the first two forms, and such a
-    value shorter than `min_length` is no candidate. A quoted value right after a label word, such
+    value shorter than `min_length` is no candidate. After a short own value of letters and digits
+    glued to a separator glued to the naming word, where the next named field of a list starts right
+    after it (`opens_next_field`), only a later value of hexadecimal digits alone that holds a digit
+    is reported (`is_hex`), and the first later value of `min_length` or more of any other form ends
+    the search with nothing. A quoted value right after a label word, such
     as `username` or `login`, with one or more blanks between, is the label's and no candidate
     either. A value after a separator takes the
     connection-string value end when the word glued to the separator, the assignment name, is a
