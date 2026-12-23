@@ -15,8 +15,8 @@ from secret_redactor import Redactor
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import default_rules
+from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._naming_values import NamingValues
-from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._text import TextView
 from tests.stages import russian
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder

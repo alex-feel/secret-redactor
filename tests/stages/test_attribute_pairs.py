@@ -6,8 +6,8 @@ import pytest
 
 from benchmark import synth
 from secret_redactor._placeholders import PlaceholderFormat
-from secret_redactor.stages._positions import assignments
-from secret_redactor.stages._positions import attribute_names
+from secret_redactor.stages._assignments import assignments
+from secret_redactor.stages._assignments import attribute_names
 from secret_redactor.stages._text import TextView
 
 NAME = 'ClearText' + 'Password'

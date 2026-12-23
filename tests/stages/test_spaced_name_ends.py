@@ -17,11 +17,11 @@ from secret_redactor.stages import Entropy
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import PasswordShapes
+from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._candidates import token_candidates
 from secret_redactor.stages._connection import starts_capitalized_spaced_name
 from secret_redactor.stages._connection import starts_spaced_name
 from secret_redactor.stages._positions import CredentialSource
-from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
 

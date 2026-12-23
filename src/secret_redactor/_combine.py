@@ -37,7 +37,7 @@ from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.errors import StageError
-from secret_redactor.stages._positions import token_components
+from secret_redactor.stages._components import token_components
 from secret_redactor.stages._text import TextView
 
 type Step = Stage | Combined

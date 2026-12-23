@@ -21,12 +21,12 @@ from secret_redactor.stages import NamingWords
 from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import default_rules
-from secret_redactor.stages._positions import assignments
-from secret_redactor.stages._positions import glued_name
-from secret_redactor.stages._positions import option_inner_name
-from secret_redactor.stages._positions import token_components
+from secret_redactor.stages._assignments import assignments
+from secret_redactor.stages._assignments import glued_name
+from secret_redactor.stages._assignments import option_inner_name
+from secret_redactor.stages._components import token_components
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import split_assignment
+from secret_redactor.stages._token_splits import split_assignment
 
 SEED = 20261212
 

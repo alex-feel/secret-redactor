@@ -1,0 +1,276 @@
+"""The kinds the allowlist marks, and the readers of its harmless regions that need no rule stage: link
+targets, whole values, header names, list separators, the URLs behind a password placeholder, connection
+parts, assigned hex ids and the hex ids a text shows elsewhere.
+
+The allowlist cuts every region these readers return by its exclusions (`_allowlist_exclusions`).
+"""
+
+import re
+from collections.abc import Iterable
+from collections.abc import Iterator
+from collections.abc import Sequence
+from itertools import pairwise
+
+from secret_redactor._intervals import Interval
+from secret_redactor._intervals import intersect
+from secret_redactor._intervals import subtract
+from secret_redactor._placeholders import PlaceholderFormat
+from secret_redactor._types import Span
+from secret_redactor.stages._assignments import assignments
+from secret_redactor.stages._assignments import port_parameters
+from secret_redactor.stages._candidates import link_targets
+from secret_redactor.stages._connection import endpoint_lists
+from secret_redactor.stages._harmless import BOT_COMMAND
+from secret_redactor.stages._harmless import DIGEST
+from secret_redactor.stages._harmless import HEADER_NAME
+from secret_redactor.stages._harmless import HEX_ID
+from secret_redactor.stages._harmless import PACKAGE_FILE
+from secret_redactor.stages._harmless import UUID
+from secret_redactor.stages._html_comments import html_comments
+from secret_redactor.stages._html_comments import inside_any
+from secret_redactor.stages._marks import strip_trailing_marks
+from secret_redactor.stages._text import TextView
+from secret_redactor.stages._token_splits import split_markdown
+from secret_redactor.stages._urls import Url
+from secret_redactor.stages._urls import placeholders_between_colon_and_at
+from secret_redactor.stages._urls import starts_url
+from secret_redactor.stages._urls import write_as_passwords
+
+LINK_TARGET = 'link target'
+URL_PART = 'url part'
+HEX = 'hex id'
+DIGEST_KIND = 'digest'
+UUID_KIND = 'uuid'
+PACKAGE_FILE_KIND = 'package file'
+BOT_COMMAND_KIND = 'bot command'
+COMMENT_MARKER_KIND = 'comment marker'
+HEADER_NAME_KIND = 'header name'
+BOX_DRAWING_KIND = 'box drawing'
+PROVIDER_PREFIX = 'provider prefix'
+RECORD = 'verification record'
+COUNT_KIND = 'count'
+FILLER_KIND = 'filler'
+PORT_KIND = 'port'
+ENDPOINTS_KIND = 'endpoints'
+SETTING_NAME_KIND = 'setting name'
+PLACEHOLDER = 'placeholder'
+
+_WHOLE_VALUES = (
+    (HEX_ID, HEX),
+    (DIGEST, DIGEST_KIND),
+    (UUID, UUID_KIND),
+    (PACKAGE_FILE, PACKAGE_FILE_KIND),
+    (BOT_COMMAND, BOT_COMMAND_KIND),
+)
+"""The shapes a whole token piece is tested against, with the kind each marks."""
+
+_OPENERS = '<{'
+"""The brackets a piece may open with besides `[` and `(`, which the Markdown split already sets aside."""
+
+_REFERENCE_DEFINITION = re.compile(
+    r'^[ \t]{0,3}\[[^\]\n]+\]:[ \t]+(?P<target>[^\s`"\']+)'
+    r'(?:[ \t]+(?:"[^"\n]*"|\'[^\'\n]*\'|\([^)\n]*\)))?[ \t]*\r?$',
+    re.MULTILINE,
+)
+"""A Markdown reference definition, `[label]: target` with an optional title, as a whole line."""
+_PATH_MARKS = './#'
+"""A reference-definition target holds one of these, as a path, a file name or an anchor does."""
+
+_BACKTICKED = re.compile(r'`(?P<name>[^`\s]+)`')
+_HEADER_FLAG = re.compile(
+    r'(?<![A-Za-z0-9_-])-H[ \t]*["\']?(?P<name>[A-Za-z](?:[A-Za-z0-9-]*[A-Za-z0-9])?)[ \t]*:',
+    re.ASCII,
+)
+"""A header passed to `curl -H`, as in `-H "X-Request-Id: ..."`; the name ends at the colon."""
+
+
+def assigned_hex_ids(view: TextView, records: Sequence[Interval]) -> list[Interval]:
+    """Return the assigned values outside every HTML comment that are a bare hex id and no record value.
+
+    The value is tested without the punctuation a sentence puts after it
+    (`strip_trailing_marks`), and the interval returned is the hex id alone. The name plays no
+    part here: under a name that names a secret, `Exclusions._assigned_value` keeps a hex id that is no
+    filler in the value unmarked whatever the text shows. An assignment whose value starts inside an HTML comment
+    (`html_comments`) gives none, and neither does the value of a public verification record in
+    `records`, which is marked as a record instead. Such a value is hex digits followed by at most a sentence
+    mark and a closer, and none of them is the `<` that opens a comment, so a value that starts
+    outside every comment lies wholly outside every comment.
+    """
+    text = view.text
+    comments = list(html_comments(text))
+    comment_starts = [start for start, _ in comments]
+    taken = set(records)
+    found: list[Interval] = []
+    for assignment in assignments(view):
+        start, end = assignment.value
+        form_end = strip_trailing_marks(text, start, end)
+        if (
+            HEX_ID.fullmatch(text, start, form_end) is not None
+            and (start, form_end) not in taken
+            and not inside_any(comments, comment_starts, start)
+        ):
+            found.append((start, form_end))
+    return found
+
+
+def connection_parts(view: TextView) -> list[tuple[Interval, str]]:
+    """Return the port values and Redis endpoint lists of a text, each with its kind.
+
+    A port value (`port_parameters`) is marked as `port`, and an endpoint list (`endpoint_lists`)
+    whose first character lies in no URL as `endpoints`. Both are freed in the value of every
+    assignment that holds them unless that assignment's name names a secret. An endpoint list
+    inside a URL is left to the URL reading, which marks it as a `url part` or leaves it unmarked
+    as the value of a connection parameter.
+    """
+    return [
+        *((port, PORT_KIND) for port in port_parameters(view.text, assignments(view))),
+        *(((start, end), ENDPOINTS_KIND) for start, end in endpoint_lists(view.text) if view.url_containing(start) is None),
+    ]
+
+
+def subtract_all(parts: Iterable[Interval], removed: Sequence[Interval]) -> list[Interval]:
+    return [piece for part in parts for piece in subtract(part, removed)]
+
+
+def urls_behind_password_placeholders(view: TextView, placeholder: PlaceholderFormat) -> tuple[TextView, tuple[Url, ...]]:
+    """Read the URLs whose userinfo password is a placeholder as their raw form reads.
+
+    A placeholder ends a token, so after a first pass the URL reading sees `scheme://user:` and,
+    behind the placeholder, a token `@host:port/path` that is no URL. This reading writes the
+    placeholders that stand between a `:` and an `@` as passwords of letters (`write_as_passwords`)
+    and reads the text again, so a URL whose password was replaced gets its host, port, path and
+    parameters back, with the same offsets. A written placeholder that the new reading does not
+    read as the whole password of a URL, as one in a path, is a placeholder again, and the text is
+    read once more without it, so every other placeholder still ends a token. The reading is for
+    the allowlist alone: the rule stages keep reading such a token as closed and report nothing in it.
+
+    Args:
+        view: The view of the text.
+        placeholder: The placeholder form of the view.
+
+    Returns:
+        The view of the text with the placeholders that are URL passwords written as letters, and
+        the URLs whose password is one of them; the view itself and no URL when there is none.
+    """
+    written = placeholders_between_colon_and_at(view.text, view.placeholders)
+    while written:
+        raw = TextView(write_as_passwords(view.text, written), placeholder)
+        urls = tuple(url for url in raw.urls if url.password in written)
+        passwords = tuple(sorted({url.password for url in urls if url.password is not None}))
+        if passwords == written:
+            return raw, urls
+        written = passwords
+    return view, ()
+
+
+def list_separators(view: TextView) -> list[Interval]:
+    """Return the `;` and `,` that join the URLs of a list in one token, as in `amqp://...//;amqp://...//`.
+
+    The URL reading ends each URL of such a list at the separator before the next one, so a
+    separator is the one character between a URL and the URL that starts right after it.
+    """
+    text = view.text
+    return [
+        (first.end, second.start)
+        for first, second in pairwise(view.urls)
+        if second.start == first.end + 1 and text[first.end] in ';,'
+    ]
+
+
+def relative_link_targets(view: TextView) -> Iterator[Interval]:
+    """Yield the targets of Markdown links and reference definitions that name no URL scheme.
+
+    A link target ends at its closing `)` or at the first whitespace, which starts its title. A
+    reference definition counts only as a whole line whose target holds `.`, `/` or `#`, because a
+    chat line such as `[name]: ...` names a person, not a link.
+    """
+    text = view.text
+    for middle, close in link_targets(view).items():
+        start = middle + 2
+        end = view.token_end(start)
+        yield from _relative(text, start, min(end, close))
+    for match in _REFERENCE_DEFINITION.finditer(text):
+        start, end = match.span('target')
+        if any(text.find(mark, start, end) >= 0 for mark in _PATH_MARKS):
+            yield from _relative(text, start, end)
+
+
+def _relative(text: str, start: int, end: int) -> Iterator[Interval]:
+    if start < end and not starts_url(text, start, end):
+        yield start, end
+
+
+def whole_values(view: TextView) -> Iterator[tuple[Interval, str]]:
+    """Yield the token pieces that are a hex id, a digest, a uuid, a package file name or a bot command as a whole.
+
+    A piece is a token split at Markdown link syntax, without the `[` or `(` it opens with; one
+    more opening `<` or `{` is set aside. The piece is tested without the punctuation a sentence
+    puts after a value, one unbalanced closer and one sentence mark in either order, before
+    whitespace or the end of the text (`strip_trailing_marks`), as in `id.`, `(id)`, `(id).`,
+    `(see id).` and `(It is in id.)`; a piece that a closing quote or backtick ends is tested with
+    that punctuation. None
+    of these values ends in such a character itself, so that one end decides.
+    """
+    text = view.text
+    for token_start, token_end in view.tokens:
+        for start, end in split_markdown(text, token_start, token_end):
+            if text[start] in _OPENERS:
+                start += 1
+            form_end = strip_trailing_marks(text, start, end)
+            kind = _whole_value_kind(text, start, form_end)
+            if kind is not None:
+                yield (start, form_end), kind
+
+
+def _whole_value_kind(text: str, start: int, end: int) -> str | None:
+    for shape, kind in _WHOLE_VALUES:
+        if start < end and shape.fullmatch(text, start, end) is not None:
+            return kind
+    return None
+
+
+def shown_hex_ids(
+    text: str, assigned: Sequence[Interval], spans: Sequence[Span], marker_ids: Sequence[Interval]
+) -> frozenset[Interval]:
+    """Return the assigned hex ids that the text also shows where the stage marks it.
+
+    An assigned hex id is shown when the same characters, in the same case, stand once more at
+    another place, as a whole run of letters and digits that no letter or digit of any alphabet
+    touches (`str.isalnum`), wholly inside one `url part` or `hex id` region of the reading given
+    (`spans`), or inside the id of a `comment marker` region, as the last path segment of
+    `https://app.example.com/.well-known/site-challenge/<id>`, a commit id standing alone or the
+    id of `<!-- review-state:<id> -->` is. Of a `comment marker` region only the part inside the id
+    of its marker (`marker_ids`, sorted, no two touching) is walked, because its label and colon
+    show no id; the region is the one the exclusions have cut, so an id a rule reports shows
+    nothing. Each region is walked once and each whole run in it looked up among the assigned ids,
+    so the work stays linear in the text.
+    """
+    places: dict[str, set[Interval]] = {}
+    for start, end in assigned:
+        places.setdefault(text[start:end], set()).add((start, end))
+    regions = {(span.start, span.end) for span in spans if span.kind in {URL_PART, HEX}}
+    regions.update(
+        piece for span in spans if span.kind == COMMENT_MARKER_KIND for piece in intersect((span.start, span.end), marker_ids)
+    )
+    shown: set[Interval] = set()
+    for low, high in sorted(regions):
+        position = low
+        while position < high:
+            if not text[position].isalnum() or (position > 0 and text[position - 1].isalnum()):
+                position += 1
+                continue
+            stop = position + 1
+            while stop < high and text[stop].isalnum():
+                stop += 1
+            if stop == len(text) or not text[stop].isalnum():
+                shown.update(place for place in places.get(text[position:stop], ()) if place != (position, stop))
+            position = stop
+    return frozenset(shown)
+
+
+def header_names(text: str) -> Iterator[Interval]:
+    for match in _BACKTICKED.finditer(text):
+        if HEADER_NAME.fullmatch(text, *match.span('name')) is not None:
+            yield match.span('name')
+    for match in _HEADER_FLAG.finditer(text):
+        yield match.span('name')

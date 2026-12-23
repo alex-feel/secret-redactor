@@ -15,7 +15,7 @@ import pytest
 from benchmark import synth
 from secret_redactor import Redactor
 from secret_redactor.stages import default_rules
-from secret_redactor.stages._text import shannon_entropy
+from secret_redactor.stages._value_shapes import shannon_entropy
 from tests.stages import unspaced as u
 
 SEED = 20261222

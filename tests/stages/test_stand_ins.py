@@ -32,12 +32,12 @@ from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import builtin_token_shapes
 from secret_redactor.stages import default_rules
+from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._candidates import token_candidates
+from secret_redactor.stages._components import token_components
 from secret_redactor.stages._inert import find_stand_ins
 from secret_redactor.stages._inert import is_inert
-from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._positions import credential_positions
-from secret_redactor.stages._positions import token_components
 from secret_redactor.stages._text import TextView
 from tests.stages import russian
 

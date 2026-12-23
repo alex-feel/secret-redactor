@@ -4,6 +4,7 @@ import pytest
 
 from secret_redactor.stages._prompts import is_prompt
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._value_shapes import has_value_shape
 
 PHRASE = 'purple monkey ' + 'dishwasher: '
 """A made-up password of words that ends in a colon and a blank, built from parts."""
@@ -186,7 +187,7 @@ def test_a_value_that_opens_with_a_blank_or_a_colon_is_no_prompt(words: str) -> 
 def test_the_value_shape_test_rejects_a_quoted_prompt(value: str) -> None:
     view = TextView(value)
     start, end = inside(value)
-    assert not view.has_value_shape(start, end, min_length=1)
+    assert not has_value_shape(view.text, start, end, min_length=1)
     assert not view.is_value_shaped(start, end, min_length=1)
 
 
@@ -194,5 +195,5 @@ def test_the_value_shape_test_rejects_a_quoted_prompt(value: str) -> None:
 def test_the_value_shape_test_keeps_a_value_outside_the_bound(value: str) -> None:
     view = TextView(value)
     start, end = inside(value)
-    assert view.has_value_shape(start, end, min_length=1)
+    assert has_value_shape(view.text, start, end, min_length=1)
     assert view.is_value_shaped(start, end, min_length=1)
