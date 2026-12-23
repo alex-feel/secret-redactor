@@ -10,7 +10,8 @@ the .NET member path and the stack frame, the long values the entropy rule leave
 stack frame followed by one JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`)
 for harmless, and a frame without a source line in four printed forms: a file with one dot, as in
 `(Sender.java)`, a word in angle brackets, as in `(<generated>)`, and the part before the blank of a
-`(Native Method)` or `(Unknown Source)` frame when the text goes on with the rest; the allowlist uses
+`(Native Method)`, `(Native method)` or `(Unknown Source)` frame when the text goes on with the rest,
+whatever follows the tail's `)`; the allowlist uses
 every shape but the file named by a uuid, the stack frame, the test name and the .NET member path. The
 hash a `kubeadm join` command pins after `--discovery-token-ca-cert-hash` is no secret either:
 `pinned_hash_values` searches a text for the option with that value, and the named-value readings
@@ -214,9 +215,9 @@ _GENERATED_CODE_FRAME = re.compile(_FRAME_HEAD + r'\(<[\w-]+>(?::[0-9]+)?\)')
 line, as in `(<generated>)` or `(<notebook>:4)`."""
 
 _SPACED_TAIL_FRAME_HEAD = re.compile(_FRAME_HEAD + r'\((?:Native(?= [Mm]ethod\))|Unknown(?= Source(?::[0-9]+)?\)))')
-"""The part before the blank of a frame whose tail holds one, `(Native Method)` or `(Unknown Source)`
-with or without `:` and a line, up to `(Native` or `(Unknown`; the rest of the tail must follow in the
-text."""
+"""The part before the blank of a frame whose tail holds one, `(Native Method)`, `(Native method)` or
+`(Unknown Source)` with or without `:` and a line, up to `(Native` or `(Unknown`; the rest of the tail
+must follow in the text, and what stands after its `)` is not read."""
 
 BOT_COMMAND = re.compile(r'/[A-Za-z0-9_]{1,32}@[A-Za-z][A-Za-z0-9_]{1,28}(?i:bot)', re.ASCII)
 """A chat command addressed to a bot, as in `/stop@ExampleHelperBot`.
@@ -407,8 +408,8 @@ def is_harmless(text: str, start: int, end: int) -> bool:
     Returns:
         Whether one of the harmless shapes, the test name or the .NET member path matches the whole value, the
         stack frame matches it up to a JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`),
-        or the value is the part of a `(Native Method)` or `(Unknown Source)` frame before its blank and the text
-        goes on with the rest of that tail.
+        or the value is the part of a `(Native Method)`, `(Native method)` or `(Unknown Source)` frame before its
+        blank and the text goes on with the rest of that tail.
     """
     if any(shape.fullmatch(text, start, end) is not None for shape in _SHAPES):
         return True

@@ -164,11 +164,12 @@ class Entropy:
     line break, `\\n` or `\\r\\n`, alone or followed by `\\tat`, may follow the frame;
     a frame printed without a line is left too when its file has one dot (`(Sender.java)`) or a word
     in angle brackets with or without a line stands for it (`(<generated>)`), and so is the part of a
-    `(Native Method)` or `(Unknown Source)` frame before its blank when the text goes on with the rest
-    of that tail; a generated value of exactly that shape is left too), identifier-like (at least three parts joined by
-    one or more of `_`, `-`, `.`, `/`, `\\`, `:` and `@`, each made of letters, digits, or letters
-    followed by digits, as a POSIX or Windows path of plain parts is), a file path that holds `/` or
-    `\\`, splits so into at least three parts, all so made but for one of one to eight lowercase
+    `(Native Method)`, `(Native method)` or `(Unknown Source)` frame before its blank when the text
+    goes on with the rest of that tail, whatever follows the tail's `)`; a generated value of exactly
+    that shape is left too), identifier-like (at least three parts joined by one or more of `_`,
+    `-`, `.`, `/`, `\\`, `:` and `@`, each made of letters, digits, or letters followed by digits,
+    as a POSIX or Windows path of plain parts is), a file path that holds `/` or `\\`, splits so
+    into at least three parts, all so made but for one of one to eight lowercase
     ASCII letters and digits, and ends in a dot and one to five ASCII letters (`_file_path_like`, as
     `deploy/e2e-suites/smoke-run.yaml` is), a test name with a short prefix, as a whole value (one to
     eight ASCII letters, one to four digits and `_`, then a sentence of ASCII letters and digits in
