@@ -1,32 +1,21 @@
 """The opt-in stage that finds passwords by the character classes they mix, with no naming word.
 
-It is not among `default_rules()`, nor among `default_steps(model)`: its catch rate is known only
-for generated passwords that force its four character classes, and its false flags on real text are
-unmeasured. Add it to either list, as in `Redactor([*default_rules(), PasswordShapes()])` or
+It is not among `default_rules()`, nor among `default_steps(model)`: on ordinary issue and log text
+most of its findings are parts of paths, routes and calls. `LonePasswords`, in `default_rules()`,
+reports the same shape only where a value stands alone beside an account. Add this stage to either
+list, as in `Redactor([*default_rules(), PasswordShapes()])` or
 `Redactor([*default_steps(model), PasswordShapes()])`.
 """
 
-import string
-
-from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
-from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
-from secret_redactor.stages._candidates import Candidate
-from secret_redactor.stages._candidates import scored_form
-from secret_redactor.stages._candidates import token_candidates
-from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._password_shape import password_spans
 from secret_redactor.stages._text import TextView
 
 __all__ = ['PasswordShapes']
-
-_COUNTED_PUNCTUATION = frozenset(string.punctuation) - frozenset('.-_/:#@')
-"""The punctuation that completes the classes: every printable ASCII punctuation mark except the
-seven that file names, URLs, flags, identifiers, addresses, times and anchors are written with. A
-backslash counts."""
 
 
 class PasswordShapes:
@@ -104,36 +93,4 @@ class PasswordShapes:
         Returns:
             One `password` span per candidate that has the shape, left to right.
         """
-        view = TextView(text, self.placeholder)
-        spans: list[Span] = []
-        for token in token_candidates(view, self.naming_words):
-            found = [found for candidate in token.pieces if (found := self._tested(view, token.token, candidate))]
-            if not found and token.whole is not None:
-                whole = self._tested(view, token.token, token.whole)
-                found = [] if whole is None else [whole]
-            spans.extend(Span(*interval, Kind.PASSWORD) for interval in found)
-        return spans
-
-    def _tested(self, view: TextView, token: Interval, candidate: Candidate) -> Interval | None:
-        """Return the form of a candidate that has the shape: its value for an assignment, else the piece."""
-        text = view.text
-        if candidate.value is not None:
-            start, end = candidate.value
-        elif candidate.empty_value:
-            return None
-        else:
-            start, end = candidate.piece
-        start, end = scored_form(text, token, start, end, min_length=self.min_length)
-        value = text[start:end]
-        if (
-            len(value) >= self.min_length
-            and value.isascii()
-            and value.isprintable()
-            and any(character.islower() for character in value)
-            and any(character.isupper() for character in value)
-            and any(character.isdigit() for character in value)
-            and not _COUNTED_PUNCTUATION.isdisjoint(value)
-            and not is_inert(text, start, end)
-        ):
-            return start, end
-        return None
+        return password_spans(TextView(text, self.placeholder), self.naming_words, self.min_length)
