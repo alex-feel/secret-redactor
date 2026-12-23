@@ -782,6 +782,20 @@ class TestAnAssignmentInsideAPlainNamedValue:
         assert f'site-challenge={ID64}' not in redacted
 
 
+class TestAnIdInTheQueryOfARoute:
+    def test_after_a_segment_that_names_a_secret_it_stays_unmarked(self) -> None:
+        text = f'See {challenge_url(ID32)}\nGET /api/v1/secrets?ref={ID32}'
+        marks = marked(text)
+
+        assert (ID32, 'hex id') not in marks
+        assert (challenge_url(ID32), 'url part') in marks
+
+    def test_after_a_segment_that_names_no_secret_it_is_marked(self) -> None:
+        text = f'See {challenge_url(ID32)}\nGET /api/v1/items?challenge={ID32}'
+
+        assert (ID32, 'hex id') in marked(text)
+
+
 class TestTheStatedCosts:
     def test_a_session_id_inside_a_cookie_header_is_marked_when_a_url_shows_it(self) -> None:
         text = f'https://example.com/enroll/{ID40}\nCookie: sid={ID40}'

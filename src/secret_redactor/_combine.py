@@ -9,7 +9,8 @@ steps means union.
 One run protects the placeholders already in the text, runs each distinct stage once, clips every
 finding against the placeholders, evaluates the steps, clips again, merges overlapping and touching
 findings into regions, resolves one kind for each found value, and adds every free copy of a found
-value as a region of its own. The spans of a `by=` stage only mark characters, so they are used as
+value, the value of a region or of a single finding inside one whose first and last characters are
+letters or digits, as a region of its own. The spans of a `by=` stage only mark characters, so they are used as
 the stage returned them.
 """
 
@@ -281,8 +282,11 @@ def widen(step: Step) -> Combined:
     covers part of and never swallows the name the value belongs to. A command-line option at the
     start of a token, as `--password=VALUE` or `-Dpassword=VALUE`, splits into its name and value at
     the `=`, its dashes in neither, so a finding on the value never grows over the option. A token
-    splits at the first `=` of an assignment only, so in `--from-literal=password=VALUE` the value is
-    `password=VALUE`. A value that is a token of its own, as in `NAME: VALUE`, splits again when it
+    splits at the first `=` of an assignment only, so in `a=b=c` the value is `b=c`, except that an
+    option value that opens with an inner name that names a secret, as in
+    `--from-literal=password=VALUE`, splits into the inner name and its value, so a finding on the
+    value never grows over `password=`.
+    A value that is a token of its own, as in `NAME: VALUE`, splits again when it
     opens with a name and `=`, so a finding after that inner `=` grows to the part after it only. A
     finding that starts inside a shell command substitution that spans tokens and opens where a
     value can never takes its closing parenthesis, also when the step reported it, so a second pass
@@ -493,7 +497,7 @@ class Pipeline:
             for start, end in _cut(text, (piece.start, piece.end), protected)
         ]
         regions = self._merge(text, found)
-        regions += self._copies(text, protected, regions)
+        regions += self._copies(text, protected, regions, found)
         return Combination(tuple(sorted(regions, key=lambda region: region.start)), numbers)
 
     def _run(self, index: int, stage: Stage, text: str) -> list[_Piece]:
@@ -530,12 +534,32 @@ class Pipeline:
                 regions.append(Region(group[0].start, max(item.end for item in group), kind, stages))
         return regions
 
-    def _copies(self, text: str, protected: list[Interval], regions: list[Region]) -> list[Region]:
+    def _copies(self, text: str, protected: list[Interval], regions: list[Region], found: list[_Found]) -> list[Region]:
+        """Find the free copies of the found values.
+
+        The values are the texts of the regions, in the order of their starts, and then the text of
+        each single finding whose first and last characters are letters or digits, which counts where
+        it is shorter than its region. Such an inner value stands at its leftmost finding, the values
+        in the order of those findings, and takes its kind from the findings that give its text, chosen
+        as a region's kind is among them. The first entry of a text is kept, so where an inner value
+        equals a region's text, the region's kind is used. Values are searched longest first, and a
+        copy is taken only where it overlaps no placeholder, region or earlier copy.
+
+        Returns:
+            The copies, as regions that report no stage.
+        """
         values: dict[str, Region] = {}
         for region in sorted(regions, key=lambda region: region.start):
             value = text[region.start : region.end]
             if len(value) >= self._min_repeat_length:
                 values.setdefault(value, region)
+        inner: dict[str, list[_Found]] = {}
+        for item in sorted(found, key=lambda item: (item.start, item.end)):
+            if text[item.start].isalnum() and text[item.end - 1].isalnum():
+                inner.setdefault(text[item.start : item.end], []).append(item)
+        for value, items in inner.items():
+            if len(value) >= self._min_repeat_length:
+                values.setdefault(value, Region(items[0].start, items[0].end, min(items, key=_precedence).kind, ()))
         if not values:
             return []
         occupied = _Occupied(len(text), [*protected, *((region.start, region.end) for region in regions)])

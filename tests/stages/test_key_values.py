@@ -362,3 +362,15 @@ def test_a_relative_file_path_written_as_words_is_no_value(text: str) -> None:
 @pytest.mark.parametrize(('text', 'value'), [('DB_PASSWORD=' + PATH_PASSWORD, PATH_PASSWORD), ('token: dir/.env', 'dir/.env')])
 def test_a_relative_path_not_written_as_words_is_still_a_value(text: str, value: str) -> None:
     assert [found_value for found_value, _ in found(text)] == [value]
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('PASSWORD_PROMPT = "Enter password: "', []),
+        ('password_prompt: "Vault password: "', []),
+        ('PASSWORD_PROMPT = "Password (again): "', [('Password (again): ', Kind.PASSWORD)]),
+    ],
+)
+def test_a_quoted_prompt_under_a_secret_name_is_no_value(text: str, expected: list[tuple[str, str]]) -> None:
+    assert found(text) == expected

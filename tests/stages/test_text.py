@@ -377,7 +377,16 @@ def test_letters_joined_by_separators_fail(value: str) -> None:
 
 @pytest.mark.parametrize('method', ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
 @pytest.mark.parametrize(
-    'path', ['/api/v1/widgetsets/V2/gadgetrecords', '/api/v1/gadgets/1234', '/', 'C:/data/widgets', 'C:\\data\\widgets']
+    'path',
+    [
+        '/api/v1/widgetsets/V2/gadgetrecords',
+        '/api/v1/gadgets/1234',
+        '/',
+        'C:/data/widgets',
+        'C:\\data\\widgets',
+        '/api/{tenantId}/tokens/{tokenId}',
+        '/api/{tenantId}/',
+    ],
 )
 def test_an_http_method_one_space_and_a_path_fail(method: str, path: str) -> None:
     value = f'{method} {path}'
@@ -415,7 +424,8 @@ def test_a_value_that_is_neither_a_query_clause_nor_a_code_call_keeps_its_shape(
         'POST Xy7#mQ2!vL9p',
         'POST https://api.example.com/v1/widgets',
         'GET /api/v1/widgets?limit=10',
-        'GET /api/v1/widgets/{id}',
+        'GET /api/v1/widgets/{id:int}',
+        'GET /api/v1/widgets/v{version}',
         'GET /api/v1/widgets now',
         'POST ',
     ],
@@ -430,7 +440,8 @@ def test_a_value_that_is_neither_a_query_clause_nor_a_code_call_keeps_its_shape(
         'value that is no path',
         'URL',
         'path with a query',
-        'path with braces',
+        'template that holds a colon',
+        'template inside a segment',
         'path and another word',
         'nothing after the space',
     ],

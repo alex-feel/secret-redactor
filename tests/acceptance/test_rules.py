@@ -177,11 +177,11 @@ def test_a_plain_value_under_a_secret_name_with_blanks_around_the_equals_sign_is
     ('text', 'redacted'),
     [
         ('auth_token = get_token()', 'auth_token = get_token()'),
-        ('password = input("Password: ")', 'password = input("[redacted password 1]")'),
+        ('password = input("Password: ")', 'password = input("Password: ")'),
     ],
 )
 def test_a_call_under_a_secret_name_with_blanks_around_the_equals_sign_keeps_the_call(text: str, redacted: str) -> None:
-    """The rules page states that a call stays and that `Keywords` still reports the quoted prompt."""
+    """The rules page states that a call and a quoted prompt stay as written."""
     assert Redactor(default_rules()).redact(text) == redacted
 
 

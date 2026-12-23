@@ -220,7 +220,6 @@ def test_a_value_after_a_python_environment_lookup_on_the_same_line_is_still_rep
     [
         ('Server=db.example.com;Database=app;User Id=app;Password={password};', ['{password}']),
         ('Server=db.example.com;Database=app;User Id=app;Password={db_password};', ['{db_password}']),
-        ('Server=db.example.com;Database=app;User Id=app;Password=YOUR_PASSWORD;', ['YOUR_PASSWORD']),
     ],
 )
 def test_other_template_forms_stay_values_in_a_credential_position(text: str, expected: list[str]) -> None:

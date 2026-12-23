@@ -17,11 +17,13 @@ from secret_redactor._types import Span
 from secret_redactor.stages import Entropy
 from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
+from secret_redactor.stages import NamingWords
 from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import default_rules
 from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._positions import glued_name
+from secret_redactor.stages._positions import option_inner_name
 from secret_redactor.stages._positions import token_components
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import split_assignment
@@ -293,7 +295,12 @@ def test_password_shapes_does_not_count_the_equals_sign_of_an_option() -> None:
     [
         ('--password=V1xQ9z', ['password', 'V1xQ9z']),
         ('-Dpassword=V1xQ9z', ['Dpassword', 'V1xQ9z']),
-        ('--from-literal=password=V1xQ9z', ['from-literal', 'password=V1xQ9z']),
+        ('--from-literal=password=V1xQ9z', ['from-literal', 'password', 'V1xQ9z']),
+        ('--from-literal=password=', ['from-literal', 'password']),
+        ('--set=db.password=V1xQ9z', ['set', 'db.password', 'V1xQ9z']),
+        ('--from-literal=password=V1xQ9z=x', ['from-literal', 'password', 'V1xQ9z=x']),
+        ('--from-literal=username=V1xQ9z', ['from-literal', 'username=V1xQ9z']),
+        ('--a=b=password=V1xQ9z', ['a', 'b=password=V1xQ9z']),
         ('(--password=V1xQ9z)', ['--password=V1xQ9z)']),
         ('x=--y=z', ['x', '--y=z']),
         ('---password=V1xQ9z', ['---password=V1xQ9z']),
@@ -303,6 +310,105 @@ def test_password_shapes_does_not_count_the_equals_sign_of_an_option() -> None:
 )
 def test_widening_components_split_an_option_at_its_equals_sign(text: str, expected: list[str]) -> None:
     assert components(text) == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('--from-literal=password=x', 'password'),
+        ('-from-literal=pwd=x', 'pwd'),
+        ('--set=db.password=x', 'db.password'),
+        ('--from-literal=api-key=x', 'api-key'),
+        ('--from-literal=PASSWORD=x', 'PASSWORD'),
+        ('-Dapp.opts=password=x', 'password'),
+    ],
+)
+def test_the_inner_name_of_an_option_value_is_read_when_it_names_a_secret(text: str, expected: str) -> None:
+    inner = option_inner_name(text, text.index('='))
+
+    assert inner is not None
+    assert text[slice(*inner)] == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'separator'),
+    [
+        ('--from-literal=username=x', 14),
+        ('--a=b=password=x', 3),
+        ('--from-literal= password=x', 14),
+        ('--from-literal="password=x"', 14),
+        ('x--from-literal=password=x', 15),
+        ('(--from-literal=password=x)', 15),
+        ('---from-literal=password=x', 15),
+        ('--from-literal=password=x', 4),
+        ('--from-literal=password=x', 23),
+    ],
+)
+def test_no_inner_name_is_read_in_any_other_form_or_place(text: str, separator: int) -> None:
+    assert option_inner_name(text, separator) is None
+
+
+def test_url_credentials_reads_an_inner_password_or_pwd_as_the_password_option() -> None:
+    for text in ('tool --from-literal=password=ab1 run', 'tool --from-literal=pwd=ab1 run'):
+        assert [(text[s.start : s.end], s.kind) for s in UrlCredentials().detect(text)] == [('ab1', Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'tool --from-literal=password=$DB_PASS run',
+        'tool --from-literal=pwd=/srv/app run',
+        f'tool --from-literal=DB_PASSWORD={value(6)} run',
+        'tool --from-literal=username=ab1 run',
+    ],
+)
+def test_url_credentials_reads_no_other_inner_name_and_no_inert_or_path_value(text: str) -> None:
+    assert UrlCredentials().detect(text) == []
+
+
+def test_keywords_reads_the_value_after_a_secret_inner_name_as_the_value_slot() -> None:
+    text = f'kubectl create secret generic db --from-literal=password={value(6)}'
+
+    assert Keywords().detect(text) == []
+
+
+def test_keywords_takes_the_option_value_whole_under_an_inner_name_that_names_no_secret() -> None:
+    text = 'kubectl create secret generic db --from-literal=username=admin'
+
+    assert [text[s.start : s.end] for s in Keywords().detect(text)] == ['username=admin']
+
+
+def test_entropy_scores_the_value_after_a_secret_inner_name_alone() -> None:
+    secret = value(32)
+    text = f'tool --from-literal=api-key={secret} run'
+
+    assert [text[s.start : s.end] for s in Entropy().detect(text)] == [secret]
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('tool --from-literal=password=Xy7!pw12 run', ['Xy7!pw12']),
+        ('tool --from-literal=password=Xyab7pw12 run', []),
+        ('tool --from-literal=username=Xy7!pw12 run', ['username=Xy7!pw12']),
+    ],
+)
+def test_password_shapes_tests_the_value_after_a_secret_inner_name_and_counts_neither_equals_sign(
+    text: str, expected: list[str]
+) -> None:
+    assert [text[s.start : s.end] for s in PasswordShapes().detect(text)] == expected
+
+
+def test_only_the_built_in_naming_words_decide_an_inner_name_whatever_words_a_stage_was_built_with() -> None:
+    """A user's own word starts no inner assignment, while a built-in one does under a stage built with other words."""
+    keywords = Keywords(naming_words=NamingWords(kinds={'secret': ['flurb']}, identifiers={'secret': ['flurb']}))
+    own = value(6)
+    builtin = value(12)
+    own_text = f'flurb store --from-literal=flurb={own}'
+    builtin_text = f'flurb store --from-literal=password={builtin}'
+
+    assert [own_text[s.start : s.end] for s in keywords.detect(own_text)] == [f'flurb={own}']
+    assert [builtin_text[s.start : s.end] for s in keywords.detect(builtin_text)] == [builtin]
 
 
 class _Part:

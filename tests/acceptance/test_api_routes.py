@@ -162,7 +162,7 @@ def test_a_letters_only_segment_after_a_slash_holding_value_ends_the_value_and_s
 def test_a_value_under_a_query_name_that_names_a_secret_is_found_by_the_name() -> None:
     text = f'Open `/api/v2/session?api_key={RANDOM_28}` once.'
 
-    assert findings(text) == [(RANDOM_28, Kind.API_KEY, ('key-values', 'keywords'))]
+    assert findings(text) == [(RANDOM_28, Kind.API_KEY, ('key-values', 'keywords', 'entropy'))]
 
 
 @pytest.mark.parametrize(

@@ -205,7 +205,7 @@ def test_a_mark_or_closer_that_is_no_sentence_tail_stays_in_the_finding(
         ('sets showpassword: false.', f'sets showpassword: {PH}', ['false.']),
         ('sets showpassword: false. then restarts', f'sets showpassword: {PH} then restarts', ['false.']),
         ('token: ${NAME}.', 'token: [redacted token 1]', None),
-        ('password: example.', f'password: {PH}', None),
+        ('password: false.', f'password: {PH}', None),
         (f'«password: {P[:7]}». next', f'«password: {PH} next', [P[:7] + '».']),
     ],
 )
@@ -392,7 +392,7 @@ def test_a_veto_keeps_a_model_finding_on_a_stand_in_before_backticks() -> None:
         ('Пароль от архива: Sunshine. Спасибо', f'Пароль от архива: {PH}. Спасибо'),
         ('sets showpassword: false.', f'sets showpassword: {PH}'),
         ('token: ${NAME}.', 'token: [redacted token 1]'),
-        ('password: example.', f'password: {PH}'),
+        ('password: false.', f'password: {PH}'),
         (f'password: {P}! then log in', f'password: {PH} then log in'),
         (f'password: {P}) then', f'password: {PH} then'),
         (f'password: {P}, then', f'password: {PH} then'),

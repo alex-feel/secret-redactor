@@ -32,6 +32,7 @@ from secret_redactor.stages import _naming_values
 from secret_redactor.stages import _naming_words
 from secret_redactor.stages import _paths
 from secret_redactor.stages import _positions
+from secret_redactor.stages import _prompts
 from secret_redactor.stages import _records
 from secret_redactor.stages import _scopes
 from secret_redactor.stages import _setting_names
@@ -72,6 +73,7 @@ STAGE_MODULES = (
     _naming_words,
     _paths,
     _positions,
+    _prompts,
     _records,
     _scopes,
     _setting_names,

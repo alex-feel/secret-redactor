@@ -36,7 +36,9 @@ from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._connection import starts_documented_parameter
 from secret_redactor.stages._marks import span_tail_start
 from secret_redactor.stages._marks import strip_trailing_marks
+from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._paths import password_name_before_path
+from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import OPTION_DASHES
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._text import follows_option_dashes
@@ -268,9 +270,9 @@ def connection_value(view: TextView, start: int) -> Interval:
 
     The value follows the shared value end for parameters: a `;` or `&` ends it only where the next
     `name=value` parameter starts, a name that may hold spaces after a `;`, a value that opens with a
-    brace right after its `=` runs to its closing brace, or to a placeholder before it, and ends
-    there whatever follows it (`braced_values`), and a `,` ends it where the next parameter of the
-    Redis client form starts (`parameter_boundaries`). A `;` that ends the
+    brace right after its `=` runs to its closing brace and ends there whatever follows it
+    (`braced_values`), and a `,` ends it where the next parameter of the Redis client form starts
+    (`parameter_boundaries`). A `;` that ends the
     token, before whitespace, a quote, a backtick or the end of the text, closes the last parameter
     and is no part of the value (`closing_semicolon_end`). A `,` that ends the value before blanks
     and the next `NAME=` or `NAME :=`, as in `password=..., region=eu1`, separates two assignments of
@@ -371,7 +373,11 @@ def _option_position(view: TextView, token_start: int) -> Iterator[CredentialPos
     The option is one or two dashes, the name `password` or `pwd` in any letter case, and a glued
     `=` (`option_name_start`), so `--password=`, `-password=` and `--pwd=` are read as the bare
     `password=` at the start of a token is, while `--pass=`, `--db-password=` and `-Dpassword=` are
-    no such option. Its value follows the shared value end (`TextView.value_at`), without a final
+    no such option.
+    An option whose value opens with an inner `password=` or `pwd=` that starts an assignment of
+    its own (`option_inner_name`), as `--from-literal=password=VALUE` does, reads that inner name
+    as `--password=` is read.
+    Its value follows the shared value end (`TextView.value_at`), without a final
     `,` that separates it from the next assignment of a list (`list_comma_end`), never the
     connection-string one, so neither an `&` nor a `;` before a parameter name of one word ends a
     password, and a value that is a path as a whole is no password (`password_name_before_path`).
@@ -381,6 +387,11 @@ def _option_position(view: TextView, token_start: int) -> Iterator[CredentialPos
     text = view.text
     name_start = option_name_start(text, token_start, len(text))
     match = PASSWORD_PARAMETER.match(text, name_start) if name_start > token_start else None
+    if match is None and name_start > token_start:
+        option = _OPTION_NAME.match(text, name_start)
+        inner = option_inner_name(text, option.end()) if option is not None else None
+        if inner is not None:
+            match = PASSWORD_PARAMETER.fullmatch(text, inner[0], inner[1] + 1)
     if match is None:
         return
     start, end = view.value_at(match.end())
@@ -437,7 +448,10 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     holds an ASCII digit and passes the shared value-shape test) and of the headers in
     `CREDENTIAL_HEADERS`, bare, inside `-H "..."` or JSON-like, each running to a
     quote, backtick or whitespace, or to a `;` before it at which a parameter name of several words
-    starts (`TextView.value_end`). A value of any of these positions but the userinfo and the path
+    starts (`TextView.value_end`).
+    The value after an inner `password=` or `pwd=` that opens the value of another option, as in
+    `--from-literal=password=...`, is a position as the value of `--password=` is (`_option_position`).
+    A value of any of these positions but the userinfo and the path
     segment that opens with a stand-in that spans tokens runs to its closing bracket
     (`TextView.stand_in_end`), past the end of its token or URL, as `?token=<your token>&page=2`
     does, and every other value keeps clear of the brackets of such a stand-in
@@ -520,6 +534,49 @@ def attribute_names(view: TextView) -> list[Interval]:
         for match in _KEY_VALUE_ATTRIBUTES.finditer(view.text)
         if not view.overlaps_placeholder(match.start(), match.end())
     )
+
+
+_INNER_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?==)', re.ASCII)
+"""An identifier-like name with a glued `=` at the start of an option's value."""
+_OPTION_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*', re.ASCII)
+_OPTION_CHARACTER = re.compile(r'[A-Za-z0-9_.-]', re.ASCII)
+_BUILTIN_WORDS = NamingWords.builtin()
+"""The naming words that decide whether an option's inner name names a secret, whatever words a stage was built with."""
+
+
+def option_inner_name(text: str, separator: int) -> Interval | None:
+    """Return the inner name that opens the value of a command-line option, when it names a secret.
+
+    The `=` at `separator` ends the name of a command-line option at the start of a token
+    (`OPTION_DASHES`), as in `--from-literal=`, and the option's value opens with an identifier-like
+    name and a glued `=`, as in `--from-literal=password=VALUE`. When that inner name names a secret
+    by the built-in naming words (`secret_name_kind`), whatever words a stage was built with, it
+    starts an assignment of its own: the value is what follows its `=`, and the inner name is a
+    component of its own, so neither the option nor the inner name is swallowed by a finding on the
+    value. An inner `password=` or `pwd=` is also read as `--password=` is (`_option_position`).
+    An inner name that names no secret, as `username=` in `--from-literal=username=admin`, leaves
+    the option's value as it was, and a naming word before the option still takes that value whole.
+
+    Args:
+        text: The text holding the option.
+        separator: The offset of the `=` after the option's name.
+
+    Returns:
+        The inner name's interval, or `None` when the `=` ends no option name or the option's value
+        opens with no inner name that names a secret.
+    """
+    if text[separator : separator + 1] != '=':
+        return None
+    start = separator
+    while start > 0 and _OPTION_CHARACTER.match(text, start - 1) is not None:
+        start -= 1
+    name_start = option_name_start(text, start, separator + 1)
+    if name_start == start or _OPTION_NAME.fullmatch(text, name_start, separator) is None:
+        return None
+    inner = _INNER_NAME.match(text, separator + 1)
+    if inner is None or secret_name_kind(_BUILTIN_WORDS, inner.group()) is None:
+        return None
+    return inner.span()
 
 
 def glued_name(view: TextView, separator: int) -> Interval:
@@ -718,7 +775,10 @@ def token_components(view: TextView) -> list[Interval]:
     growing a finding to the components it shares a character with never swallows the name of the assignment or
     parameter it belongs to. Inside one token, the value of an assignment is split at no further
     `=`: a password may hold one, and a finding on part of such a value has to grow to all of it, so
-    in `a=b=c` the components are `a` and `b=c`. A value that is a token of its own, as in `NAME = VALUE`
+    in `a=b=c` the components are `a` and `b=c`, except that an inner name that opens the value of a
+    command-line option and names a secret starts an assignment of its own (`option_inner_name`), so
+    in `--from-literal=password=VALUE` the components are `from-literal`, `password` and `VALUE`.
+    A value that is a token of its own, as in `NAME = VALUE`
     and `NAME: VALUE`, is split as every token is, so in `conf: a=b` the components are `conf`, `a` and
     `b`, and in `Cookie: session=v` the cookie name stays a component of its own. A component ends
     before a sentence tail when the line goes on after it (`span_tail_start`): a period, or a
@@ -811,6 +871,10 @@ def _plain_components(view: TextView, curl_passwords: list[int], start: int, end
             continue
         name, (value_start, value_end) = split
         parts.append(name)
+        inner = option_inner_name(text, name[1]) if value_start == name[1] + 1 else None
+        if inner is not None and inner[1] < value_end:
+            parts.append(inner)
+            value_start = inner[1] + 1
         boundary = view.parameter_boundary(value_start, value_end)
         if boundary is None:
             parts.append((value_start, value_end))

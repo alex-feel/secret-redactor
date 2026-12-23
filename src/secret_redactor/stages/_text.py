@@ -33,6 +33,8 @@ from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._name_values import is_name
 from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._paths import is_relative_file_path
+from secret_redactor.stages._paths import is_template_path
+from secret_redactor.stages._prompts import is_prompt
 from secret_redactor.stages._scopes import is_scope
 from secret_redactor.stages._technical_values import is_column_definition
 from secret_redactor.stages._technical_values import is_http_status
@@ -89,9 +91,11 @@ def _is_method_and_path(text: str, start: int, end: int) -> bool:
     """Tell whether a value is an HTTP method word, one space and a path, as API documentation names an endpoint.
 
     The method is `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` or `OPTIONS` in capitals, and the
-    rest after its one space is a path by `is_path`, so `POST /api/v1/items` is such a value, while
-    a lowercase method, a second space, a URL after the method and a path with a query or braces,
-    which `is_path` rejects, are not.
+    rest after its one space is a path by `is_path` or a path whose segments may also be template
+    parameters in braces by `is_template_path`, so `POST /api/v1/items` and
+    `GET /api/{tenantId}/tokens` are such values, while a lowercase method, a second space, a URL
+    after the method, a path with a query, a template glued to other characters, such as
+    `v{version}`, and braces that hold another mark, such as `{id:int}`, are not.
 
     Args:
         text: The text holding the value.
@@ -102,7 +106,7 @@ def _is_method_and_path(text: str, start: int, end: int) -> bool:
         Whether the whole value is a method word, one space and a path.
     """
     method = _METHOD.match(text, start, end)
-    return method is not None and is_path(text, method.end(), end)
+    return method is not None and (is_path(text, method.end(), end) or is_template_path(text, method.end(), end))
 
 
 def shannon_entropy(value: str) -> float:
@@ -394,7 +398,7 @@ class TextView:
         self._stops = [match.start() for match in re.finditer(r'[\s`"\']', text)]
         self._newlines = _positions_of(text, '\n')
         self._quotes = {quote: _positions_of(text, quote) for quote in _QUOTES}
-        self._braced = _connection.braced_values(text)
+        self._braced = _connection.braced_values(text, self.placeholders)
         self._boundaries = _connection.parameter_boundaries(text, self._braced)
         self._spaced_names = [offset for offset in self._boundaries if _connection.starts_spaced_name(text, offset)]
         self.tokens: tuple[Interval, ...] = tuple(self._scan_tokens())
@@ -649,10 +653,10 @@ class TextView:
         string or a URL query, a `;` or `&` also ends the value, but only where it starts the next
         `name=value` parameter, so a password holding `&` or `;` comes back whole, and a value that
         opens with a brace runs to its closing brace, as the JDBC and ODBC drivers read it
-        (`braced_values`), blanks and `;` included, or to a placeholder before that brace. An
-        unquoted value that opens with a stand-in that spans tokens, as `<your api key>` does, runs
-        to its closing bracket on the same line (`stand_in_end`), whatever stands in it. Any other
-        value never runs into a placeholder.
+        (`braced_values`), blanks and `;` included; a `{` whose closing brace stands behind a
+        placeholder opens no such value. An unquoted value that opens with a stand-in that spans
+        tokens, as `<your api key>` does, runs to its closing bracket on the same line
+        (`stand_in_end`), whatever stands in it. Any other value never runs into a placeholder.
 
         Args:
             start: The offset where the value starts.
@@ -673,7 +677,7 @@ class TextView:
         if parameters and self.stand_in_end(start) is None:
             braced = self._braced.get(start)
             if braced is not None:
-                return start, min(braced, self._next_placeholder_start(start))
+                return start, braced
         end = self.value_end(start)
         if parameters and self.stand_in_end(start) is None:
             index = bisect_left(self._boundaries, start)
@@ -696,23 +700,29 @@ class TextView:
         A value is rejected when it is shorter than `min_length`, is inert (`is_inert`), touches a
         placeholder, is a CLI flag (`-` or `--`, then letters joined by `-`, with an optional
         `=value`), is a path (`is_path`: a POSIX path that starts with `/`, `./`, `../` or `~/`, or a
-        Windows drive path), is an HTTP method word in capitals, one space and such a path, as in `POST
-        /api/v1/items`, is a relative path to a file whose parts are written as words
+        Windows drive path), is an HTTP method word in capitals, one space and such a path or a path
+        whose segments may be template parameters in braces, as in `POST /api/v1/items` or
+        `GET /api/{tenantId}/tokens`, is a relative path to a file whose parts are written as words
         (`is_relative_file_path`), as `config/keys/server.pem`, is a query clause (`is_query_clause`),
         as `partition = 3 AND NOT enabled`, is a code call (`is_code_call`), as `get_token()` or the
         piece `uuid_in(md5(random()::text` a value end cuts, is an HTTP status code and the reason
         phrase registered for it or an earlier phrase of the HTTP specifications (`is_http_status`), as
         `401 Unauthorized`, is an SQL column definition (`is_column_definition`), as `api_key
-        VARCHAR(255) NOT NULL`, is a URL, or is a name (`is_name`): a value made only of letters joined
+        VARCHAR(255) NOT NULL`, is a URL, is a name (`is_name`): a value made only of letters joined
         by `-`, `_` or `.`; the same with a run of `,`, `;`, `)`, `]` and `}` glued after it, when the
         name holds `-`, `_` or `.`, as `settings.SECRET_KEY,`; or a value whose parts between dots open
         or end with `_` or join letters with `__`, with or without such a run, as `self._token`,
-        `__API_KEY__` or `self._password;`. A permission scope with an access word (`is_scope`), as
-        `read:org` or `chat:write`, is rejected as well. The flag and path clauses test the whole
-        value, never its first character alone, because a generated password may start with `-` or `/`.
-        Every clause reads only the given range, and every clause but the relative-path clause, the
-        query clause, the code call, the status line, the column definition, the name clause and the
-        scope, which read the whole range, stops at the first character that settles it.
+        `__API_KEY__` or `self._password;`, or is a quoted prompt (`is_prompt`): words of letters
+        joined by single blanks that end in a colon and a blank, between two equal quotes or backticks,
+        as the `Password: ` of `input("Password: ")`. A permission scope with an access word
+        (`is_scope`), as `read:org` or `chat:write`, is rejected as well. The flag and path clauses
+        test the whole value, never its first character alone, because a generated password may start
+        with `-` or `/`. Every clause but the prompt clause reads only the given range, and the prompt
+        clause reads the character before the range and the one at its end as well, the quotes a prompt
+        stands between; every clause but the method clause when the rest after the method word starts
+        with `/` and is no path by `is_path`, the relative-path clause, the query clause, the code
+        call, the status line, the column definition, the name clause and the scope, which read the
+        whole range, stops at the first character that settles it.
 
         Args:
             start: The offset of the value's first character.
@@ -760,6 +770,7 @@ class TextView:
             or starts_url(text, start, end)
             or is_name(text, start, end)
             or is_scope(text, start, end)
+            or is_prompt(text, start, end)
         )
 
     def url_containing(self, offset: int) -> Url | None:

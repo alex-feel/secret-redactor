@@ -50,7 +50,9 @@ def check_redaction(
     Two findings share a placeholder exactly when they replace the same text. Every occurrence of a
     found value of at least `min_repeat_length` characters that no letter or digit touches, but the
     letter of a one-letter option such as the `-p` of `-pVALUE`, overlaps a finding or an existing
-    placeholder, and a copy, a finding no stage made, is such an occurrence of a value some stage found.
+    placeholder, and a copy, a finding no stage made, is such an occurrence of a value some stage found,
+    either a finding's whole text or a part of it, shorter than it, that starts and ends with a letter
+    or digit.
 
     A copy is judged on the text of the run that made it, and a further run within a call reads the
     redactor's own output. A call made a further run exactly when a finding holds a `;` of the input
@@ -129,7 +131,12 @@ def check_redaction(
             at = text.find(value, at + 1)
     found_values = {text[f.start : f.end] for f in findings if f.stages}
     for copy in (f for f in findings if not f.stages):
-        assert text[copy.start : copy.end] in found_values
+        copied = text[copy.start : copy.end]
+        assert copied in found_values or (
+            copied[0].isalnum()
+            and copied[-1].isalnum()
+            and any(len(copied) < len(value) and copied in value for value in found_values)
+        )
         assert copy.end - copy.start >= min_repeat_length
         assert any(_leaves_left_side_free(read) for read in before(copy.start))
         side = after(copy.end)

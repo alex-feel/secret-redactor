@@ -4,7 +4,8 @@ A model reads context, and now and then it flags what only looks like a secret: 
 digest, the host and path of a link. The allowlist marks such shapes, and `veto(model, by=Allowlist())`
 removes their characters from the model's findings. It never marks a character a rule with its
 default settings could report: the credential positions, the token-shape matches, the values read
-after a naming word, read without the stop of `Keywords` at the end of a credential value, and the
+after a naming word, read without the stop of `Keywords` at the end of a credential value and
+after a naming word that is the last segment of a route before its query, and the
 value side of every assignment are cut out of every region it marks, computed by the same
 recognizers and the same value end the rule stages use, also in a token that a placeholder borders,
 where the rules report nothing, and so is every value the entropy rule reports with its default
@@ -19,8 +20,9 @@ or 64 digits glued to the colon, as a `comment marker`, unless the label names a
 id assigned to a name that names no secret outside an HTML comment is marked too when the same text
 also shows it where the stage marks it, in a URL, standing alone or as the id of such a marker,
 because the reader gets it there anyway; it stays unmarked wherever a rule could report it, where
-`Keywords` would read it but for its stop at the end of a credential value, and inside a value
-whose name names a secret. The value of a public verification record, the string a provider issues
+`Keywords` would read it but for its stop at the end of a credential value or but for the naming
+word being the last segment of a route before its query, and inside a value whose name names a
+secret. The value of a public verification record, the string a provider issues
 to be published so that it can check who controls a site or a domain, as in
 `example-site-verification=...`, is marked too, outside every HTML comment and with the same
 exclusions, and needs no second occurrence in the text. So is a count, two numbers of at most three
@@ -318,7 +320,8 @@ class Allowlist:
     passwords, `/bot<id>:<token>` path segments and credential header values), every token-shape
     match the token-shape stage keeps (`TokenShapes.matches`), which leaves out a match that stands
     in for a token, the values read after a naming word or a pair word with the default reach and length of
-    `Keywords` and without its stop at the end of a credential value, the value side of every
+    `Keywords` and without its stop at the end of a credential value, and after a naming word that
+    is the last segment of a route before its query, the value side of every
     assignment outside a URL, and every value `Entropy` reports with its default settings and the
     stage's naming words. A quoted argument of a call assigned to a name that names a secret for
     `KeyValues`, on the line of the call, is cut out too when it is a hex id of 32, 40 or 64
@@ -341,7 +344,8 @@ class Allowlist:
     record is the fifth: it is marked `verification record` and freed in its own assignment and in
     every assignment whose value holds it, as the shown hex id is, and every other exclusion still
     cuts it, so it stays unmarked after a naming word, where `Keywords` would read it but for its
-    stop at the end of a credential value, and where `Entropy` reports it, which happens only where
+    stop at the end of a credential value or but for the naming word being the last segment of a
+    route before its query, and where `Entropy` reports it, which happens only where
     its name and value stand in separate tokens. A record value that is also a hex id or a uuid is
     marked as a record alone, in every form, and a record mark shows no assigned hex id. A count
     is freed in the value of every assignment that holds it, under any name: under a name that names

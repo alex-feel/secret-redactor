@@ -1,7 +1,8 @@
 """Acceptance tests of what `Keywords` takes after a naming word when a separator is glued to another name.
 
 After a naming word, the value after the first `=`, `:` or `:=` within `max_gap` characters is the value
-slot, whichever name that separator is glued to, an option included. That reading finds a secret written
+slot, whichever name that separator is glued to, an option included; after an option whose value opens
+with an inner name that names a secret, the slot is the value after that inner name. That reading finds a secret written
 under a neutral name, and it costs a harmless value after another name's separator when that value
 passes the value-shape test. Every secret value is drawn at run time from a seeded maker.
 """
@@ -65,21 +66,28 @@ def test_a_secret_written_under_a_neutral_name_after_a_naming_word_is_replaced(t
 def test_a_harmless_value_after_another_names_separator_is_replaced_when_it_passes_the_shape_test(
     text: str, redacted: str
 ) -> None:
+    """A naming word takes the value after another name's separator, an option's whole value included.
+
+    After an option whose value opens with an inner name that names no secret, as `username=`, the
+    naming word before the option still takes the option's value whole.
+    """
     assert Redactor(default_rules()).redact(text) == redacted
 
 
-def test_a_value_that_opens_with_a_name_and_an_equals_sign_is_reported_with_that_name() -> None:
+def test_a_value_under_a_secret_inner_name_after_a_naming_word_keeps_that_name() -> None:
     literal = values()['literal']
     text = f'kubectl create secret generic db --from-literal=password={literal}'
 
     redaction = Redactor(default_rules()).redact_with_findings(text)
 
-    assert redaction.text == 'kubectl create secret generic db --from-literal=[redacted password 1]'
-    assert [text[f.start : f.end] for f in redaction.findings] == [f'password={literal}']
+    assert redaction.text == 'kubectl create secret generic db --from-literal=password=[redacted password 1]'
+    assert [text[f.start : f.end] for f in redaction.findings] == [literal]
 
 
-def test_a_longer_random_password_in_such_a_value_takes_the_option_with_it() -> None:
+def test_a_longer_random_password_under_a_secret_inner_name_keeps_the_option() -> None:
     long = values()['long']
     text = f'kubectl create secret generic db --from-literal=password={long}'
 
-    assert Redactor(default_rules()).redact(text) == 'kubectl create secret generic db [redacted password 1]'
+    redacted = Redactor(default_rules()).redact(text)
+
+    assert redacted == 'kubectl create secret generic db --from-literal=password=[redacted password 1]'

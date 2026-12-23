@@ -18,6 +18,7 @@ import tomllib
 from bisect import bisect_left
 from collections.abc import Iterable
 from collections.abc import Mapping
+from collections.abc import Sequence
 from importlib.resources import files
 
 from secret_redactor.stages._marks import sentence_tail_start
@@ -112,15 +113,25 @@ _PORTED_HOSTS = f'[A-Za-z0-9][A-Za-z0-9.:,-]*:[0-9]+(?=,{_NAME})'
 """A `host:port` list before a `,` and any parameter name."""
 _PORTLESS_HOST = f'(?:[A-Za-z0-9][A-Za-z0-9-]*\\.[A-Za-z0-9.-]*[A-Za-z0-9]|localhost)(?=,{_REDIS_NAME})'
 """A dotted host name or `localhost`, without a port, before a `,` and a StackExchange.Redis option name."""
-_HOST_LIST = re.compile(f'(?<![^\\s`"\'=])(?:{_PORTED_HOSTS}|{_PORTLESS_HOST})', re.ASCII)
+_DOTLESS_HOST = f'(?P<dotless>[A-Za-z0-9][A-Za-z0-9_-]*)(?=,{_REDIS_NAME})'
+"""A host name without a dot and without a port, before a `,` and a StackExchange.Redis option name."""
+_HOST_LIST = re.compile(f'(?<![^\\s`"\'=])(?:{_PORTED_HOSTS}|{_PORTLESS_HOST}|{_DOTLESS_HOST})', re.ASCII)
 """The host list that opens the Redis client form, at the start of a token or after `=`.
 
 It is a `host:port` list, or a host without a port, as in the form StackExchange.Redis documents,
-`contoso5.redis.cache.windows.net,ssl=true,password=...`. A host without a port opens the form only
-when it holds a dot or is `localhost` and the name after its `,` is a StackExchange.Redis option, so
-a `,` after a word, as in `tags=a,ssl=True` or `connect(host,ssl=True,...)`, starts no parameter. The
-costs: a host without a port and without a dot, as in `Redis=redis,password=...`, or one holding a
-`_`, opens no form, and a dotted value before such a name in other text, as in
+`contoso5.redis.cache.windows.net,ssl=true,password=...`, or a service name of a container network,
+as in `redis,password=...` or `redis_master,ssl=true,...`, where the client takes the default port.
+A host without a port opens the form only when the name after its `,` is a StackExchange.Redis
+option, so a `,` after a word before another name, as in `tags=a,b=c`, starts no parameter. A host
+without a dot other than `localhost` after `=` opens the form only when the name before that `=`
+starts its token, as `Redis` does in `Redis=redis,password=...` and `retry` does in
+`retry=3,password=...`, so the value of an item inside a comma list, as `3` in `mode=fast,retry=3,password=...` or `True` in
+`connect(host,ssl=True,password=...)`, opens none (`_assigned_to_token_start`). Other comma lists of
+settings open the form the same way, as mount options such as `username=svc,password=...,uid=1000`
+do. The costs: a word without a dot assigned to such a name before such an option in other text, as
+in `tags=a,ssl=True` or `secret=foo,name=bar`, opens the form, so the value before the `,` ends there
+and is read as it would be read written alone; a dotted host holding `_`, as in
+`cache_01.example.net,password=...`, opens none; and a dotted value before such an option, as in
 `timeout=1.5,password=...`, opens one.
 """
 
@@ -157,7 +168,7 @@ _BRACED_VALUE_START = re.compile(r'(?<=[A-Za-z0-9_.-]=)(?=\{(?!\{))', re.ASCII)
 _BRACED_VALUE_STOP = re.compile(r'[;&\s`"\']|$', re.ASCII)
 
 
-def braced_values(text: str) -> dict[int, int]:
+def braced_values(text: str, placeholders: Sequence[tuple[int, int]] = ()) -> dict[int, int]:
     """Find every value of a text that opens with a brace right after a name and its `=`, and where it ends.
 
     The JDBC and ODBC drivers document a value enclosed in braces for a value that holds a `;`, as in
@@ -165,18 +176,23 @@ def braced_values(text: str) -> dict[int, int]:
     value runs from its `{` to the first `}` on the same line that is not doubled, when what follows
     that `}` ends a parameter: a `;`, an `&`, whitespace, a quote, a backtick or the end of the text.
     A value that opens with `{{`, as a template stand-in such as `{{ db_password }}` does, opens no
-    braced value, and neither does a `{` inside an earlier braced value. Each character is read at
-    most twice.
+    braced value, and neither does a `{` inside an earlier braced value. A `{` whose closing brace
+    stands behind a placeholder opens no braced value either, because the redacted text cannot tell
+    whether that brace closed the value or the replaced text held its closer; the text behind such a
+    `{` is read as on a text without it. Each character is read at most twice.
 
     Args:
         text: The text.
+        placeholders: The placeholders of the text, sorted.
 
     Returns:
         The offset of each such value's `{`, with the offset just past its closing brace.
     """
+    starts = [start for start, _ in placeholders]
     found: dict[int, int] = {}
     scanned = 0
     line_end = -1
+    skipped_close = -1
     for match in _BRACED_VALUE_START.finditer(text):
         start = match.end()
         if start < scanned:
@@ -184,9 +200,13 @@ def braced_values(text: str) -> dict[int, int]:
         if start > line_end:
             line_end = text.find('\n', start)
             line_end = len(text) if line_end < 0 else line_end
-        close = _closing_brace(text, start, line_end)
+        close = skipped_close if start < skipped_close else _closing_brace(text, start, line_end)
         if close < 0:
             scanned = line_end
+            continue
+        index = bisect_left(starts, start)
+        if index < len(starts) and starts[index] < close:
+            skipped_close = close
             continue
         scanned = close + 1
         if _BRACED_VALUE_STOP.match(text, scanned) is not None:
@@ -210,14 +230,17 @@ def parameter_boundaries(text: str, braced: Mapping[int, int] | None = None) -> 
     A `;` or `&` is a boundary where `PARAMETER_BOUNDARY` matches, unless it stands inside a value
     enclosed in braces after a name and its `=` (`braced_values`). A `,` is one only in the Redis
     client form: after the host list that opens it (`_HOST_LIST`), a `host:port` list as in
-    `cache.example.net:6380,password=...,ssl=True` or a dotted host or `localhost` before an option
-    StackExchange.Redis documents as in `cache.example.net,ssl=true,password=...`, each `,` before a
-    `name=` up to the end of the token starts the next parameter. A comma anywhere else, as in
-    `tags=a,b=c` or `tags=a,ssl=True`, starts none.
+    `cache.example.net:6380,password=...,ssl=True` or a host without a port before an option
+    StackExchange.Redis documents as in `cache.example.net,ssl=true,password=...` or
+    `redis,password=...`, each `,` before a `name=` up to the end of the token starts the next
+    parameter. A comma anywhere else, as in `tags=a,b=c`, starts none.
 
     Args:
         text: The text.
         braced: The braced values of the text, as `braced_values` gives them, when the caller holds them already.
+            A caller that holds the placeholders of the text hands in the braced values read with them
+            (`braced_values(text, placeholders)`): without `braced`, the text is read as one that holds no
+            placeholder, so a `{` whose closer stands behind a placeholder hides the boundaries between the two.
 
     Returns:
         The offsets of the boundaries, sorted.
@@ -232,10 +255,29 @@ def parameter_boundaries(text: str, braced: Mapping[int, int] | None = None) -> 
             found.append(match.start())
     position = 0
     while (hosts := _HOST_LIST.search(text, position)) is not None:
+        if hosts['dotless'] is not None and not _assigned_to_token_start(text, hosts.start()):
+            position = hosts.end()
+            continue
         end = _token_end(text, hosts.end())
         found += [match.start() for match in _COMMA_PARAMETER.finditer(text, hosts.end(), end)]
         position = max(end, hosts.end() + 1)
     return sorted(found)
+
+
+def _assigned_to_token_start(text: str, start: int) -> bool:
+    """Tell whether a host at an offset opens its token or is assigned to a name that opens its token.
+
+    Returns:
+        Whether the host starts a token, or a `=` stands right before it and the name before that
+        `=` starts a token: at the start of the text, after whitespace, a quote or a backtick.
+    """
+    if start == 0 or text[start - 1] != '=':
+        return True
+    name_start = start - 1
+    while name_start > 0 and _is_name_character(text[name_start - 1]):
+        name_start -= 1
+    before = text[name_start - 1] if name_start > 0 else ' '
+    return name_start < start - 1 and (before.isspace() or before in _TOKEN_STOPS)
 
 
 def endpoint_lists(text: str) -> list[tuple[int, int]]:
