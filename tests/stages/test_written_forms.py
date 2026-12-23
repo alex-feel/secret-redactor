@@ -1,4 +1,4 @@
-"""Tests of the key templates, interface labels and generic casts the shared value-shape test rejects."""
+"""Tests of the written forms and the claim pair the shared value-shape test rejects."""
 
 import pytest
 
@@ -11,6 +11,7 @@ from secret_redactor.stages._written_forms import DEFAULT_MAX_LABEL_WORDS
 from secret_redactor.stages._written_forms import DEFAULT_MIN_LABEL_WORDS
 from secret_redactor.stages._written_forms import WrittenForms
 from secret_redactor.stages._written_forms import builtin_written_forms
+from secret_redactor.stages._written_forms import is_claim_pair
 from secret_redactor.stages._written_forms import is_interface_label
 from secret_redactor.stages._written_forms import is_key_template
 from secret_redactor.stages._written_forms import is_store_location
@@ -317,6 +318,115 @@ def test_every_form_returns_at_once_on_a_megabyte_of_repetition(unit: str) -> No
     assert not is_key_template(text, 0, len(text), max_length=len(text))
 
 
+# Claim pairs
+
+
+def pair(value: str) -> bool:
+    return is_claim_pair(value, 0, len(value))
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        'plc=shared',
+        'grant_type=client_credentials',
+        'role=admin-readers',
+        'role=admin.readers',
+        'role=admin_readers',
+        'role=admin',
+        'username=admin',
+        'tenant=northwind',
+        'a1=shared',
+        'user_2=shared',
+        'role_=admin',
+        'x=mangoTango',
+        'user=Summer',
+        'role=ADMIN',
+        'role=администратор',
+        'role=caf\u00e9',
+        'role=²abcdef',
+        'grant_type=password',
+        'kind=token',
+        'acr=mfa',
+    ],
+)
+def test_a_claim_pair_is_a_lowercase_name_and_a_word(value: str) -> None:
+    assert pair(value)
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        '1a=shared',
+        '_a=shared',
+        'APP_ENV=production',
+        'App=production',
+        'my-role=admin',
+        'роль=admin',
+        'passport=shared',
+        'keyword=shared',
+        'monkey=banana',
+        'author=shared',
+        'credit=shared',
+        'secretary=shared',
+        'pwdx=shared',
+        'tokens=shared',
+        'loginname=shared',
+        'login=letmein',
+        'role=admin2',
+        'role=admin--x',
+        'role=admin-.x',
+        'role=-admin',
+        'role=admin-',
+        'role=a=bcdef',
+        'role=a b',
+        'role=admin readers',
+        'role=cafe\u0301',
+        'user=alice@example.com',
+        'username=Xy7!pw12',
+        'scope=read/write',
+        'role="admin"',
+        'role=',
+        '(plc=shared)',
+        'plc=shared,',
+        'role=admin/readers',
+        'tenant=<name>',
+        'plc',
+        '',
+    ],
+)
+def test_other_values_are_no_claim_pair(value: str) -> None:
+    assert not pair(value)
+
+
+def test_a_claim_pair_is_read_in_its_range_alone() -> None:
+    text = 'the claim plc=shared is set'
+
+    assert is_claim_pair(text, 10, 20)
+    assert not is_claim_pair(text, 0, len(text))
+
+
+def test_a_claim_pair_has_no_length_bound() -> None:
+    value = 'role=' + 'a' * 215
+
+    assert len(value) == 220
+    assert pair(value)
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        ('a=' * (MEGABYTE // 2), False),
+        ('a=' + 'ab-' * (MEGABYTE // 3), False),
+        ('a=' + 'a-' * (MEGABYTE // 2), False),
+        ('a=' + 'a-' * (MEGABYTE // 2) + 'a', True),
+        ('a' * MEGABYTE, False),
+    ],
+)
+def test_a_claim_pair_returns_on_a_megabyte_of_repetition(text: str, expected: bool) -> None:
+    assert is_claim_pair(text, 0, len(text)) is expected
+
+
 # The forms of a stage
 
 
@@ -382,3 +492,22 @@ def test_the_value_shape_test_rejects_each_form(value: str) -> None:
     assert not TextView(text).is_value_shaped(start, end, min_length=1, forms=builtin_written_forms())
     assert has_value_shape(text, start, end, min_length=1, forms=off)
     assert TextView(text).is_value_shaped(start, end, min_length=1, forms=off)
+
+
+def test_the_value_shape_test_rejects_a_claim_pair_whatever_the_form_bound() -> None:
+    text = 'k=plc=shared'
+    start, end = 2, len(text)
+    off = WrittenForms.of(NamingWords.builtin(), max_form_length=0)
+
+    assert not builtin_written_forms().is_form(text, start, end)
+    for forms in (builtin_written_forms(), off):
+        assert not has_value_shape(text, start, end, min_length=1, forms=forms)
+        assert not TextView(text).is_value_shaped(start, end, min_length=1, forms=forms)
+
+
+def test_the_value_shape_test_passes_a_pair_with_a_digit_in_its_value() -> None:
+    text = 'k=role=admin2'
+    start, end = 2, len(text)
+
+    assert has_value_shape(text, start, end, min_length=1, forms=builtin_written_forms())
+    assert TextView(text).is_value_shaped(start, end, min_length=1, forms=builtin_written_forms())

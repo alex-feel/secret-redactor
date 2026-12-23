@@ -23,6 +23,7 @@ from secret_redactor.stages._technical_values import is_column_definition
 from secret_redactor.stages._technical_values import is_http_status
 from secret_redactor.stages._urls import starts_url
 from secret_redactor.stages._written_forms import WrittenForms
+from secret_redactor.stages._written_forms import is_claim_pair
 
 _FLAG = re.compile(r'--?[A-Za-z](?:[A-Za-z]|-(?=[A-Za-z]))*(?:=|\Z)', re.ASCII)
 """A command-line flag: `-` or `--`, then letters joined by single `-`, then `=` or the end of the value."""
@@ -122,15 +123,18 @@ def has_value_shape(
     blanks, one of them a one-word naming form of the calling stage, with one optional end mark, as
     `Enter new password`; a generic cast (`is_type_cast`), as `(List<String>)`; and a store
     location (`is_store_location`), two or more parts of ASCII lowercase letters joined by single
-    `/` with an optional `#field`, as `secret/data/app#field` or `application/json`. The flag and
-    path clauses test the whole value, never its first character alone, because a generated
-    password may start with `-` or `/`. Every clause but the prompt clause reads only the given
-    range, and the prompt clause reads the character before the range and the one at its end as
-    well, the quotes a prompt stands between; every clause but the method clause when the rest after
-    the method word starts with `/` and is no path by `is_path`, the relative-path clause, the query
-    clause, the code call, the status line, the column definition, the name clause, the scope and
-    the written forms, which read the whole range up to their form bound, stops at the first
-    character that settles it.
+    `/` with an optional `#field`, as `secret/data/app#field` or `application/json`. After them,
+    a value is rejected that is a claim pair (`is_claim_pair`): a lowercase ASCII name that holds
+    none of the eight secret fragments, `=` and letters of any alphabet joined by single `-`, `_`
+    or `.`, as `grant_type=client_credentials`. The flag and path clauses test the whole value,
+    never its first character alone, because a generated password may start with `-` or `/`.
+    Every clause but the prompt clause reads only the given range, and the prompt clause reads the
+    character before the range and the one at its end as well, the quotes a prompt stands between;
+    every clause but the method clause when the rest after the method word starts with `/` and is
+    no path by `is_path`, the relative-path clause, the query clause, the code call, the status
+    line, the column definition, the name clause, the scope, the written forms, which read the
+    whole range up to their form bound, and the claim pair, which reads the whole range and which
+    `max_form_length` does not bound, stops at the first character that settles it.
 
     Args:
         text: The text holding the value.
@@ -162,4 +166,5 @@ def has_value_shape(
         or is_scope(text, start, end)
         or is_prompt(text, start, end)
         or forms.is_form(text, start, end)
+        or is_claim_pair(text, start, end)
     )

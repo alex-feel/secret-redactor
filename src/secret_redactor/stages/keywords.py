@@ -103,7 +103,8 @@ class Keywords:
         min_label_words: The fewest words of an interface label the value-shape test rejects.
         max_label_words: The most words of an interface label the value-shape test rejects.
         max_form_length: The most characters of a written form, a store location, a key template,
-            an interface label or a generic cast, the value-shape test rejects.
+            an interface label or a generic cast, the value-shape test rejects; a claim pair is no
+            such form and has no bound.
     """
 
     name = 'keywords'
@@ -144,7 +145,8 @@ class Keywords:
                 an interface label or a generic cast, that the value-shape test leaves as written; a
                 longer value is read as before, and 0 turns the written forms off. Two hundred
                 characters hold every such form written text shows and keep the test from
-                reading a long value to its end.
+                reading a long value to its end. A claim pair, such as `plc=shared`, is not among
+                these forms: it has no bound, and this setting does not switch it.
             placeholder: The placeholder form the redactor uses.
 
         Raises:

@@ -7,7 +7,10 @@ label that names the secret, as "Enter new password", and a cast to a generic ty
 lowercase parts such as `secret/data/billing/ci-token`, is the fourth such shape. Each function
 tells whether a whole value has one such shape, and the shared value-shape test
 (`_value_shapes.has_value_shape`) rejects a value that does, with the bounds of `WrittenForms`
-the stage that calls it holds.
+the stage that calls it holds. A text also says which setting a token or secret carries, or which
+grant a client uses, so a claim pair such as `plc=shared` or `grant_type=client_credentials`
+(`is_claim_pair`) is no secret either; the value-shape test tests it beside the four forms, with
+no bound.
 """
 
 import re
@@ -24,6 +27,7 @@ __all__ = [
     'DEFAULT_MIN_LABEL_WORDS',
     'WrittenForms',
     'builtin_written_forms',
+    'is_claim_pair',
     'is_interface_label',
     'is_key_template',
     'is_store_location',
@@ -56,6 +60,15 @@ _CAST = re.compile(r'\(([a-z.]*)([A-Z][A-Za-z]*)(<[\w?,.<\[\]][\w?,.<>\[\]]*>|\[
 
 _LOCATION_MARKS = frozenset('-_.')
 """The single marks that may join the letters of one part of a store location."""
+
+_CLAIM_NAME = re.compile(r'[a-z][a-z0-9_]*=', re.ASCII)
+"""The name of a claim pair and its `=`: a lowercase ASCII letter, then ASCII lowercase letters, digits and `_`."""
+_CLAIM_RUN = re.compile(r'[^\W\d_]+')
+"""One run of letters of the value of a claim pair, of any alphabet and in either case."""
+_CLAIM_MARKS = frozenset('-_.')
+"""The single marks that may stand between two runs of letters of the value of a claim pair."""
+_SECRET_FRAGMENTS = ('pass', 'pwd', 'secret', 'token', 'key', 'auth', 'cred', 'login')
+"""The fragments a name of a claim pair holds none of, because a name holding one names a secret."""
 
 
 def is_key_template(text: str, start: int, end: int, *, max_length: int) -> bool:
@@ -217,6 +230,44 @@ def is_store_location(text: str, start: int, end: int, *, max_length: int) -> bo
     if len(parts) < 2 or (hashed and not _is_location_part(field)):
         return False
     return all(_is_location_part(part) for part in parts)
+
+
+def is_claim_pair(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is a claim pair, as `plc=shared`, `grant_type=client_credentials` or `username=admin`.
+
+    The whole value is a name, one `=` and a word. The name is an ASCII lowercase letter, then
+    ASCII lowercase letters, digits and `_`, and holds none of `pass`, `pwd`, `secret`, `token`,
+    `key`, `auth`, `cred` and `login` anywhere inside it, because a name holding one names a secret
+    and keeps its value a value. The word is runs of letters of any alphabet and in either case,
+    each joined to the next by exactly one of `-`, `_` and `.`, opening and ending with a letter.
+    So a token claim, an OAuth grant type and the `username=admin` of
+    `--from-literal=username=admin` are claim pairs, while a capital, a dash or a leading digit
+    in the name, a digit or any other mark in the word, two marks in a row, a mark at either end of
+    the word, a second `=` and an empty word keep the value. The function reads the range once,
+    in linear time, and so needs no length bound.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        Whether the whole value is such a pair.
+    """
+    name = _CLAIM_NAME.match(text, start, end)
+    if name is None or any(fragment in name.group() for fragment in _SECRET_FRAGMENTS):
+        return False
+    at = name.end()
+    while True:
+        run = _CLAIM_RUN.match(text, at, end)
+        if run is None:
+            return False
+        at = run.end()
+        if at == end:
+            return True
+        if text[at] not in _CLAIM_MARKS:
+            return False
+        at += 1
 
 
 @dataclass(frozen=True, slots=True)

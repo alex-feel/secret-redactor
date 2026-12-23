@@ -633,6 +633,13 @@ def test_the_form_bound_settles_a_store_location() -> None:
     assert found(text, Keywords(max_form_length=20)) == [('secret/data/app/token', Kind.SECRET)]
 
 
+def test_the_form_bound_leaves_a_claim_pair_on() -> None:
+    off = Keywords(max_form_length=0)
+
+    assert found('token: secret/data/app', off) == [('secret/data/app', Kind.TOKEN)]
+    assert found('token: role=admin-readers', off) == []
+
+
 def test_naming_words_are_a_setting() -> None:
     words = NamingWords(kinds={'password': ['kennwort']}, pairs=['zugang'], connectors=['ist'])
     stage = Keywords(naming_words=words)
