@@ -41,7 +41,7 @@ class Exclusions:
         Args:
             key_values: The key-value stage, the one the allowlist reads its names with.
             token_shapes: The token-shape stage whose matches are never marked.
-            naming_values: The values read after a naming word, with the default reach and length of `Keywords`.
+            naming_values: The values read after a naming word, with the default reach and length of `keywords.Keywords`.
             entropy: The entropy stage whose findings are never marked.
         """
         self._key_values = key_values
@@ -140,8 +140,8 @@ class Exclusions:
         `shown` (sorted, no two overlapping) is freed in every such plain-named value that holds it:
         in the value it is itself, in the value of an assignment it stands inside, as in
         `Body: site-challenge=id`, and behind the URL or the link a value opens with. It is a bare
-        hex id the text also shows where the stage marks it (`shown_hex_ids`), the value of a
-        public verification record (`verification_records`), a port value or an endpoint list
+        hex id the text also shows where the stage marks it (`_allowlist_regions.shown_hex_ids`), the value of a
+        public verification record (`_records.verification_records`), a port value or an endpoint list
         (`connection_parts`), or a setting name a reading hands over (`Allowlist._setting_names`); a value
         whose name names a secret frees none of them. Each count in `counts` (merged, sorted) is freed the same way in every
         plain-named value that holds it. The digest and the hex id are tested
