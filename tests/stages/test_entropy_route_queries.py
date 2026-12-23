@@ -6,7 +6,7 @@ from secret_redactor import ConfigurationError
 from secret_redactor import Kind
 from secret_redactor.stages import Entropy
 from secret_redactor.stages import NamingWords
-from secret_redactor.stages._text import shannon_entropy
+from secret_redactor.stages._value_shapes import shannon_entropy
 from tests.stages.route_values import DIGITS_40
 from tests.stages.route_values import HEX_40
 from tests.stages.route_values import PART_A

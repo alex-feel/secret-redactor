@@ -1,6 +1,6 @@
 """Shape tests for technical values: an HTTP status line and an SQL column definition.
 
-The shared value-shape test (`TextView.has_value_shape`) rejects a value one of these accepts.
+The shared value-shape test (`_value_shapes.has_value_shape`) rejects a value one of these accepts.
 """
 
 import re

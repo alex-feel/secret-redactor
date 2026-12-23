@@ -11,7 +11,7 @@ from secret_redactor.stages._inert import is_filler
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._positions import assignments
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import split_markdown
+from secret_redactor.stages._token_splits import split_markdown
 from secret_redactor.stages.private_keys import PrivateKeys
 
 __all__ = ['filler_values']

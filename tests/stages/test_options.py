@@ -26,7 +26,7 @@ from secret_redactor.stages._positions import glued_name
 from secret_redactor.stages._positions import option_inner_name
 from secret_redactor.stages._positions import token_components
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import split_assignment
+from secret_redactor.stages._token_splits import split_assignment
 
 SEED = 20261212
 

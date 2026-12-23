@@ -39,7 +39,9 @@ from secret_redactor.stages import _setting_names
 from secret_redactor.stages import _technical_values
 from secret_redactor.stages import _text
 from secret_redactor.stages import _token_shapes_data
+from secret_redactor.stages import _token_splits
 from secret_redactor.stages import _urls
+from secret_redactor.stages import _value_shapes
 from secret_redactor.stages import allowlist
 from secret_redactor.stages import auth_headers
 from secret_redactor.stages import default_rules
@@ -80,7 +82,9 @@ STAGE_MODULES = (
     _technical_values,
     _text,
     _token_shapes_data,
+    _token_splits,
     _urls,
+    _value_shapes,
     allowlist,
     auth_headers,
     entropy,

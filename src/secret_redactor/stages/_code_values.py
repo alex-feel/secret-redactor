@@ -3,7 +3,7 @@
 A query clause is a value with blanks made of capital SQL and boolean keywords, operators, calls,
 names, numbers and single-quoted literals, and a code call is a value without blanks that opens
 with a lowercase call or holds `()` or `::`. Settings, queries and code put both after secret names
-and naming words, so `TextView.has_value_shape` reads neither as a secret.
+and naming words, so `_value_shapes.has_value_shape` reads neither as a secret.
 """
 
 import re

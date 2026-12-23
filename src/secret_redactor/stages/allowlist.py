@@ -87,7 +87,7 @@ from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._positions import port_parameters
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import split_markdown
+from secret_redactor.stages._token_splits import split_markdown
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import jdbc_prefixes
 from secret_redactor.stages._urls import placeholders_between_colon_and_at

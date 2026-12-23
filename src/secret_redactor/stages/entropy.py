@@ -23,9 +23,9 @@ from secret_redactor.stages._records import one_piece
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import holds_unspaced_letter
-from secret_redactor.stages._text import shannon_entropy
-from secret_redactor.stages._text import split_assignment
+from secret_redactor.stages._token_splits import split_assignment
+from secret_redactor.stages._value_shapes import holds_unspaced_letter
+from secret_redactor.stages._value_shapes import shannon_entropy
 
 __all__ = ['Entropy']
 

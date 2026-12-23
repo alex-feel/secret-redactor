@@ -39,15 +39,16 @@ from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._paths import password_name_before_path
 from secret_redactor.stages._setting_names import secret_name_kind
-from secret_redactor.stages._text import OPTION_DASHES
 from secret_redactor.stages._text import TextView
-from secret_redactor.stages._text import follows_option_dashes
-from secret_redactor.stages._text import holds_unspaced_letter
-from secret_redactor.stages._text import option_name_start
-from secret_redactor.stages._text import split_assignment
-from secret_redactor.stages._text import split_markdown
+from secret_redactor.stages._token_splits import OPTION_DASHES
+from secret_redactor.stages._token_splits import follows_option_dashes
+from secret_redactor.stages._token_splits import option_name_start
+from secret_redactor.stages._token_splits import split_assignment
+from secret_redactor.stages._token_splits import split_markdown
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import find_url
+from secret_redactor.stages._value_shapes import has_value_shape
+from secret_redactor.stages._value_shapes import holds_unspaced_letter
 
 CREDENTIAL_PARAMETERS: Mapping[str, Kind] = MappingProxyType(
     {
@@ -327,8 +328,8 @@ def _header_positions(view: TextView) -> Iterator[CredentialPosition]:
         yield from _header_value(view, match, kind)
     for match in _VENDOR_AUTHORIZATION.finditer(text):
         for position in _header_value(view, match, VENDOR_SCHEMES[match['scheme'].lower()]):
-            if _holds_digit(text, position.start, position.end) and view.has_value_shape(
-                position.start, position.end, min_length=_VENDOR_SCHEME_MIN_LENGTH
+            if _holds_digit(text, position.start, position.end) and has_value_shape(
+                text, position.start, position.end, min_length=_VENDOR_SCHEME_MIN_LENGTH
             ):
                 yield position
     for match in _NAMED_HEADER.finditer(text):
