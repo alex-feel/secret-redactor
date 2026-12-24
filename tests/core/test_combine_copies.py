@@ -328,6 +328,18 @@ def test_an_inner_value_under_another_name_takes_its_copy() -> None:
     ]
 
 
+def test_a_value_under_its_own_name_only_inside_a_longer_finding_takes_its_copies() -> None:
+    """A value is named only by a region or a single finding that gives it, never by text inside a longer finding."""
+    assignment = f'{WORD}={WORD}'
+    text = f'Authorization: Bearer {assignment}\npwd={WORD}\nThe {WORD} is read.'
+    stages = [FakeStage('w', spans=[Span(22, 39, Kind.SECRET)]), FakeStage('s', spans=[Span(44, 52, Kind.PASSWORD)])]
+    assert regions_of(text, stages, 4) == [
+        (assignment, 22, 39, 'secret', ('w',)),
+        (WORD, 44, 52, 'password', ('s',)),
+        (WORD, 57, 65, 'password', ()),
+    ]
+
+
 def test_a_value_after_a_name_longer_than_the_window_takes_its_copies() -> None:
     """A control: a name that with its sign takes more than 80 characters is not read, as on every tree."""
     name = 'n' * (80 - len('_' + WORD)) + '_' + WORD
