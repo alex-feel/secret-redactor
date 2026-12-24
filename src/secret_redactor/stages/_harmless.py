@@ -518,7 +518,7 @@ _ADDRESS = re.compile(
 )
 """A mail address as it stands in a text: at the start of the text, right after `mailto:` or `MAILTO:`, or
 after a character that is none of an ASCII letter or digit, `.`, `_`, `%`, `+`, `-`, `/`, `@` and `:`."""
-_GLUED_AFTER = re.compile(r'[A-Za-z0-9_%+@-]')
+_GLUED_AFTER = re.compile(r'[_%+@-]')
 """A character after a run that refuses it: `_`, `%`, `+`, `@`, or a `-` the pattern did not take into the host."""
 
 
