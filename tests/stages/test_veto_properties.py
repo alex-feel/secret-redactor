@@ -28,6 +28,7 @@ from tests.helpers import FakeStage
 from tests.helpers import check_redaction
 from tests.helpers import tails_behind_placeholders
 from tests.stages import russian
+from tests.stages.address_values import address_lines
 from tests.stages.chat_texts import chat_texts
 
 SHAPES = builtin_token_shapes()
@@ -759,3 +760,24 @@ def test_the_drawn_setting_pairs_hold_marked_setting_names() -> None:
     kinds = set().union(*(assert_no_rule_reports_what_the_allowlist_marks_in_a_setting_pair(seed) for seed in range(100)))
 
     assert 'setting name' in kinds
+
+
+def address_kinds_marked_where_no_rule_reports(seed: int) -> set[str]:
+    text = address_lines(seed)
+    reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
+    spans = ALLOWLIST.detect(text)
+
+    assert {offset for span in spans for offset in range(span.start, span.end)}.isdisjoint(reported), text
+    return {span.kind for span in spans}
+
+
+@settings(max_examples=200, deadline=None)
+@given(seed=st.integers(0, 2**32))
+def test_no_rule_reports_what_the_allowlist_marks_of_a_mail_address(seed: int) -> None:
+    address_kinds_marked_where_no_rule_reports(seed)
+
+
+def test_the_drawn_address_lines_hold_both_address_marks() -> None:
+    kinds = set().union(*(address_kinds_marked_where_no_rule_reports(seed) for seed in range(100)))
+
+    assert {'no reply address', 'mail address'} <= kinds
