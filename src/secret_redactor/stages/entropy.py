@@ -13,6 +13,7 @@ from secret_redactor.stages._candidates import Candidate
 from secret_redactor.stages._candidates import read_candidate
 from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
+from secret_redactor.stages._harmless import image_reference
 from secret_redactor.stages._harmless import is_harmless
 from secret_redactor.stages._harmless import noreply_address
 from secret_redactor.stages._harmless import plain_address
@@ -137,6 +138,17 @@ class Entropy:
     name, so its value is never read as a route. The route is read without one unbalanced closer and
     one sentence mark after it (`strip_trailing_marks`), so its last piece ends before both.
 
+    A candidate, or else its value, that is a container image reference with a `/` in its name and
+    a tag, a digest or both, read without that punctuation, is read part by part when no shape
+    excludes it whole and its tag, if any, reads as a release name: no capital letter, and a `.` or
+    `-` or fewer than `random_tag_length` characters (`_image_reading`). Each part, the registry host
+    with its port, each path component, the tag and the digest, is scored alone as a route piece is,
+    and a part that passes is a finding of its own. The first part of a reference that is the value
+    of an assignment whose name is `code` or `sig` or names a secret, as in `TOKEN=<part>/app:v1.2.3`,
+    passes by the lower floor of a query value under such a name, the name being the text before the
+    `=` from the last `?` or `&` before it, or from the start of the text when there is none. A
+    reference with any other tag is scored whole.
+
     A form is scored without one trailing sentence mark or unbalanced closer before whitespace or
     the end of the text, unless that leaves it shorter than `min_length`, and with the token's
     leading `[` or `(` when that bracket is part of the value or leaving it out would make the form
@@ -152,10 +164,14 @@ class Entropy:
     file may be `SourceFile` or `r8-map-id-` and lowercase hexadecimal digits before the line, a file
     name with one dot and its line may follow a module, `@`, a version and `/`, and one JSON-escaped
     line break, `\\n` or `\\r\\n`, alone or followed by `\\tat`, may follow the frame;
-    a generated value of exactly that shape is left too), identifier-like (at least three parts joined by
-    one or more of `_`, `-`, `.`, `/`, `\\`, `:` and `@`, each made of letters, digits, or letters
-    followed by digits, as a POSIX or Windows path of plain parts is), a file path that holds `/` or
-    `\\`, splits so into at least three parts, all so made but for one of one to eight lowercase
+    a frame printed without a line is left too when its file has one dot (`(Sender.java)`) or a word
+    in angle brackets with or without a line stands for it (`(<generated>)`), and so is the part of a
+    `(Native Method)`, `(Native method)` or `(Unknown Source)` frame before its blank when the text
+    goes on with the rest of that tail, whatever follows the tail's `)`; a generated value of exactly
+    that shape is left too), identifier-like (at least three parts joined by one or more of `_`,
+    `-`, `.`, `/`, `\\`, `:` and `@`, each made of letters, digits, or letters followed by digits,
+    as a POSIX or Windows path of plain parts is), a file path that holds `/` or `\\`, splits so
+    into at least three parts, all so made but for one of one to eight lowercase
     ASCII letters and digits, and ends in a dot and one to five ASCII letters (`_file_path_like`, as
     `deploy/e2e-suites/smoke-run.yaml` is), a test name with a short prefix, as a whole value (one to
     eight ASCII letters, one to four digits and `_`, then a sentence of ASCII letters and digits in
@@ -201,15 +217,17 @@ class Entropy:
     Attributes:
         name: The stage name, `entropy`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
-        min_length: The shortest value scored. A query value under a code name in a route also
-            passes by the lower floor of `code_value_min_length`.
-        min_bits_per_char: The lowest entropy, in bits per character, of a value reported. A query
-            value under a code name in a route also passes by the lower floor of
-            `code_value_min_bits_per_char`.
+        min_length: The shortest value scored. A query value under a code name in a route, and
+            the first part of an image reference assigned to such a name, also pass by the lower
+            floor of `code_value_min_length`.
+        min_bits_per_char: The lowest entropy, in bits per character, of a value reported. Such a
+            query value or part also passes by the lower floor of `code_value_min_bits_per_char`.
         code_value_min_length: The shortest query value under a code name, `code`, `sig` or a name
-            that names a secret, that a route piece reports by the lower floor; such a value that
-            fails it is still judged by `min_length` and `min_bits_per_char`.
+            that names a secret, that a route piece reports by the lower floor, and so the shortest
+            such first part of an image reference; such a value that fails it is still judged by
+            `min_length` and `min_bits_per_char`.
         code_value_min_bits_per_char: The lowest entropy, in bits per character, of such a value.
+        random_tag_length: The length from which a plain lowercase image tag may be a random value.
         naming_words: The naming words that tell a setting or parameter name that names a secret, and
             whose record endings tell the name of a public verification record.
     """
@@ -224,6 +242,7 @@ class Entropy:
         min_bits_per_char: float = 4.0,
         code_value_min_length: int = 16,
         code_value_min_bits_per_char: float = 3.5,
+        random_tag_length: int = 16,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -236,25 +255,30 @@ class Entropy:
             min_length: The shortest value scored. Thirty-two characters is the length of the
                 shortest common generated keys and tokens, and below it ordinary long words,
                 identifiers and file names reach high entropy too often. A query value under a
-                code name in a route also passes by the lower floor of `code_value_min_length`.
+                code name in a route, and the first part of an image reference assigned to such a
+                name, also pass by the lower floor of `code_value_min_length`.
             min_bits_per_char: The lowest entropy reported, in bits per character. A random string of
                 32 or more characters drawn from letters, digits and punctuation scores well above 4,
-                while text, identifiers and hexadecimal ids score below it. A query value under a
-                code name in a route also passes by the lower floor of
-                `code_value_min_bits_per_char`.
+                while text, identifiers and hexadecimal ids score below it. Such a query value or
+                part also passes by the lower floor of `code_value_min_bits_per_char`.
             code_value_min_length: The shortest query value under a code name, `code`, `sig` or a
-                name that names a secret, that a route piece reports by the lower floor; such a
-                value that fails it is still judged by `min_length` and `min_bits_per_char`. Sixteen characters keeps short
+                name that names a secret, that a route piece reports by the lower floor, and so the
+                shortest such first part of an image reference; such a value that fails it is still
+                judged by `min_length` and `min_bits_per_char`. Sixteen characters keeps short
                 query values such as page numbers, sort keys and short ids out of the findings,
                 while a random code of that length is reported.
             code_value_min_bits_per_char: The lowest entropy, in bits per character, of such a
                 value. A random value of 16 letters and digits scores near 4, while a value that
                 repeats a few characters scores below 3.5.
+            random_tag_length: The length from which an image tag of lowercase letters and digits
+                with no `.` or `-` may be a random value, so the whole reference is scored as one
+                value; a shorter tag, or one with a `.` or `-`, reads as a release name and the
+                reference is scored part by part.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
-            ConfigurationError: When `min_length` or `code_value_min_length` is below 1, or
-                `min_bits_per_char` or `code_value_min_bits_per_char` is below 0.
+            ConfigurationError: When `min_length`, `code_value_min_length` or `random_tag_length`
+                is below 1, or `min_bits_per_char` or `code_value_min_bits_per_char` is below 0.
         """
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')
@@ -264,10 +288,13 @@ class Entropy:
             raise ConfigurationError('code_value_min_length must be at least 1')
         if code_value_min_bits_per_char < 0:
             raise ConfigurationError('code_value_min_bits_per_char must be at least 0')
+        if random_tag_length < 1:
+            raise ConfigurationError('random_tag_length must be at least 1')
         self.min_length = min_length
         self.min_bits_per_char = min_bits_per_char
         self.code_value_min_length = code_value_min_length
         self.code_value_min_bits_per_char = code_value_min_bits_per_char
+        self.random_tag_length = random_tag_length
         self.placeholder = placeholder
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
@@ -312,7 +339,7 @@ class Entropy:
         return spans
 
     def _candidate_findings(self, view: TextView, token: Interval, candidate: Candidate) -> list[Interval]:
-        """Return the findings of one candidate: each passing run or route piece, or what `_scored` gives otherwise.
+        """Return a candidate's findings: each passing run, piece of a route or image reference, else what `_scored` gives.
 
         A candidate that holds a letter of a script written without blanks is read run by run before
         any other reading, each run of printable ASCII characters read as a candidate of its own, with
@@ -320,7 +347,8 @@ class Entropy:
         other characters of such a candidate are never scored, so a sentence stays as written and a
         value glued to it passes or fails alone at the stage's floors and shape exclusions.
 
-        A piece of a route that is a query value under a code name passes by its own floor
+        A piece of a route that is a query value under a code name, and a part of an image reference
+        right after the `=` of an assignment under such a name, passes by its own floor
         (`_passing_piece`).
 
         Returns:
@@ -330,6 +358,8 @@ class Entropy:
         if runs is not None:
             return [found for run in runs for found in self._candidate_findings(view, run, read_candidate(view.text, *run))]
         pieces = _route_reading(view.text, candidate)
+        if pieces is None:
+            pieces = _image_reading(view.text, candidate, self.random_tag_length)
         if pieces is None:
             scored = self._scored(view, token, candidate)
             return [] if scored is None else [scored]
@@ -371,10 +401,12 @@ class Entropy:
         return split is not None and secret_name_kind(self.naming_words, text[slice(*split[0])]) is not None
 
     def _passing_piece(self, view: TextView, token: Interval, start: int, end: int) -> Interval | None:
-        """Return the form of a piece of a route that passes, with the lower floor of a query value under a code name.
+        """Return the form of a piece of a route or part of an image reference that passes, with the lower floor.
 
-        A query value whose parameter name, the text after the last `?` or `&` before its `=`, names
-        a secret for `KeyValues` or is `code` or `sig` in any letter case, passes, without one
+        A piece right after a `=` whose name, the text after the last `?` or `&` before that `=`, or
+        from the start of the text when there is none, names a secret for `KeyValues` or is `code`
+        or `sig` in any letter case, as a query value under such a name is and as the first part of
+        an image reference assigned to such a name is, passes, without one
         trailing sentence mark or unbalanced closer, at `code_value_min_length` characters with a
         letter and a digit and `code_value_min_bits_per_char` bits per character, with the same
         shapes excluded; every other piece, and such a value that fails that floor, passes as
@@ -437,6 +469,45 @@ def _excluded(text: str, start: int, end: int) -> bool:
         or plain_address(value)
         or _file_path_like(value)
     )
+
+
+def _release_tag(tag: str, random_tag_length: int) -> bool:
+    """Tell whether an image tag reads as a release name rather than a random value.
+
+    The tag holds no capital letter, and holds a `.` or `-` or is shorter than `random_tag_length`,
+    as `v1.8.2p2`, `20.11.1-alpine3b19` and `stable` are.
+
+    Returns:
+        Whether the tag reads as a release name.
+    """
+    return not any(character.isupper() for character in tag) and (len(tag) < random_tag_length or '.' in tag or '-' in tag)
+
+
+def _image_reading(text: str, candidate: Candidate, random_tag_length: int) -> list[Interval] | None:
+    """Return the parts of a candidate, or of its value, that reads as an image reference with a release tag.
+
+    The candidate's piece is tried first, then its value, each without the punctuation a sentence
+    puts after it (`strip_trailing_marks`); the first that is an image reference (`image_reference`)
+    decides. A reference excluded whole by its shape (`_excluded`), or one whose tag does not read as
+    a release name (`_release_tag`), is scored whole, as `registry.example.com/team/app:` and a tag of
+    16 random letters and digits is. Otherwise its parts are the registry host, each path component,
+    the tag and the digest, those present, left to right.
+
+    Returns:
+        The parts left to right, or `None` when the candidate is to be scored whole.
+    """
+    spans = [candidate.piece] if candidate.value is None else [candidate.piece, candidate.value]
+    for start, span_end in spans:
+        end = strip_trailing_marks(text, start, span_end)
+        reference = image_reference(text, start, end)
+        if reference is None:
+            continue
+        if _excluded(text, start, end) or (
+            reference.tag is not None and not _release_tag(text[slice(*reference.tag)], random_tag_length)
+        ):
+            return None
+        return [*reference.parts, *(part for part in (reference.tag, reference.digest) if part is not None)]
+    return None
 
 
 _ASCII_RUN = re.compile(r'[!-~]+')

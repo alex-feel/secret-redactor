@@ -84,15 +84,94 @@ def test_a_generated_value_that_only_holds_a_frame_is_still_replaced_whole() -> 
     assert findings(text) == [(value, Kind.SECRET, ('entropy',))]
 
 
-def test_a_frame_without_a_line_number_is_still_replaced() -> None:
-    frame = 'org.example.queue.Sender2.runOnce(Sender2.java)'
-    text = f'at {frame}'
-
-    assert findings(text) == [(frame, Kind.SECRET, ('entropy',))]
-
-
 HEAD = 'org.example.flowcontrol.internal.Scopes'
 """A made-up class name with its package parts."""
+
+
+def line_less_trace() -> str:
+    """Build a fenced trace that writes one frame of each form printed without a source line.
+
+    Returns:
+        The text of the trace, its fence closed with no line break after it.
+    """
+    frames = [
+        'java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)',
+        'org.example.queue.Sender2.runOnce(Unknown Source)',
+        'org.example.queue.Sender2.runOnce(Sender2.java)',
+        f'{HEAD}.launch2(<generated>)',
+    ]
+    return (
+        'The worker stopped:\n'
+        '```\n'
+        'java.lang.IllegalStateException: queue closed\n' + ''.join(f'\tat {frame}\n' for frame in frames) + '```'
+    )
+
+
+def test_a_frame_without_a_line_number_stays_as_written() -> None:
+    text = line_less_trace()
+    redactor = Redactor(default_rules())
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert redaction.findings == ()
+    assert redaction.text == text
+    assert redactor.redact(redaction.text) == text
+
+
+def test_a_native_frame_with_another_word_after_its_blank_is_still_replaced() -> None:
+    assert findings(f'at {HEAD}.invoke0(Native Code)') == [(f'{HEAD}.invoke0(Native', Kind.SECRET, ('entropy',))]
+
+
+def test_a_generated_value_written_as_a_frame_without_a_line_stays_with_the_rules_alone() -> None:
+    rng = random.Random(SEED + 3)
+    texts = [
+        f'at a.{synth.random_string(rng, synth.ALNUM, 32)}.b2(c.java)',
+        f'client.setToken2(<{synth.random_string(rng, synth.ALNUM, 32)}>)',
+        f'API_KEY=a.b2.{synth.random_string(rng, synth.ALNUM, 32)}(Sender.java)',
+    ]
+    redactor = Redactor(default_rules())
+
+    assert [redactor.redact(text) for text in texts] == texts
+
+
+def test_a_frame_shaped_value_without_a_line_in_a_credential_position_or_read_as_a_value_is_still_replaced() -> None:
+    rng = random.Random(SEED + 4)
+    redactor = Redactor(default_rules())
+    password = f'PASSWORD=a.b.{synth.random_string(rng, synth.ALNUM, 32)}(Sender.java)'
+    api_key = f'api_key: a.b2.{synth.random_string(rng, synth.ALNUM, 32)}(<generated>)'
+
+    assert redactor.redact(password) == 'PASSWORD=[redacted password 1]'
+    assert redactor.redact(api_key) == 'api_key: [redacted api key 1]'
+
+
+def test_a_second_pass_replaces_the_head_of_a_native_frame_once_its_glued_tail_was_replaced() -> None:
+    frames = [
+        f'{HEAD}.invoke0(Native Method)',
+        'org.example.queue.Sender2.runOnce(Sender2.java:62)',
+        'org.example.queue.Main.main(Main.java:12)',
+    ]
+    glued = ','.join(frames)
+    spaced = '[' + ', '.join(frames) + ']'
+    redactor = Redactor(default_rules())
+
+    first = redactor.redact(glued)
+
+    assert first == f'{HEAD}.invoke0(Native [redacted secret 1])'
+    assert redactor.redact(first) == '[redacted secret 2] [redacted secret 1])'
+    assert redactor.redact(spaced) == spaced
+    assert redactor.redact(redactor.redact(spaced)) == spaced
+
+
+@pytest.mark.model
+def test_the_default_pipeline_leaves_a_trace_of_frames_without_a_line_number_as_written(model_dir: Path) -> None:
+    """The model reads a frame by what stands around it, so the frames are given inside a trace."""
+    text = line_less_trace()
+
+    with Redactor.default(model_dir) as redactor:
+        redaction = redactor.redact_with_findings(text)
+
+    assert redaction.findings == ()
+    assert redaction.text == text
 
 
 def further_forms_trace(*, with_shrinker_id: bool) -> str:
@@ -148,6 +227,8 @@ def test_a_trace_in_a_json_string_stays_as_written() -> None:
         f'{HEAD}.send-(Scopes.kt:88)',
         f'{HEAD}.launch(Scopes.a.b.kt:3)',
         f'{HEAD}.launch2(Scopes.java:28)' + r'\n\t',
+        f'{HEAD}.launch2(<a.b>)',
+        f'{HEAD}.launch2(Scopes.k2)',
     ],
 )
 def test_a_value_just_outside_the_further_frame_forms_is_still_replaced(value: str) -> None:
