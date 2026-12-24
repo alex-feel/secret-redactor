@@ -192,13 +192,17 @@ class Entropy:
     `payments/billing-api-7d9f8c6b5d-x2k4p` is), an account's no-reply address or a mail address whose
     parts are words and digits (`noreply_address`, `plain_address`), bare or in one pair of angle
     brackets, or an inert value. The shape
-    is judged on the candidate as given, which leaves out the token's leading bracket, without the
-    punctuation a sentence puts after a value: one unbalanced closer and one sentence mark, in
+    is judged on the candidate as given, which leaves out a leading `[` or `(` of the token, without
+    the punctuation a sentence puts after a value: one unbalanced closer and one sentence mark, in
     either order, at the end of a token that whitespace or the end of the text follows
     (`strip_trailing_marks`); a token that a closing quote or backtick ends is judged with that
     punctuation, because a quoted value is the quoted text whole. So neither a mark or bracket that
-    the scored form keeps, as the closer of `(VALUE).` is kept, nor a leading bracket whose closer
-    comes later in the text makes a harmless shape a finding. A token that a placeholder borders
+    the scored form keeps, as the closer of `(VALUE).` is kept, nor a leading `[` or `(` whose closer
+    comes later in the text makes a harmless shape a finding. A candidate in `<...>` or `{...}` keeps
+    both brackets, its closer being balanced, and is judged with them, so only a shape that allows
+    them, as the mail addresses do, leaves it: `<payments/billing-api-7d9f8c6b5d-x2k4p>` is reported,
+    while a name in angle brackets of word characters, blanks, `.` and `-` alone is an inert value and
+    left as one. A token that a placeholder borders
     gives no candidate at all, and neither does a token that would hold the `=` of a parameter name
     that runs through a placeholder (`token_candidates`).
 
