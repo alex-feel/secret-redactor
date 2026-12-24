@@ -35,8 +35,10 @@ from secret_redactor.stages.token_shapes import TokenShapes
 class Exclusions:
     """The characters the allowlist never marks, read with the rule stages it is given.
 
-    They hold every finding of the entropy and lone-password stages, and the value side of every
-    assignment less what is freed there, the marked mail addresses among it.
+    They hold every credential position, every token-shape match, every value read after a naming
+    word, every finding of the entropy and lone-password stages, the quoted hex id arguments of a
+    call assigned to a name that names a secret, and the value side of every assignment less what
+    is freed there, the marked mail addresses among it (`excluded`).
     """
 
     def __init__(
