@@ -5,7 +5,8 @@ giving it: a path of a secret store such as `secret/data/billing/ci-token`, a se
 `kubernetes.io/tls` or a MIME type such as `application/json`. A value of two or more lowercase
 parts joined by single `/`, with an optional `#field`, comes back as written, while a digit, a
 capital, any other mark, a store path in brackets and every credential position keep their
-reading. The cost, a password of lowercase words joined by `/`, is pinned as such. Every
+reading; a store path in brackets that is a relative path to a file as well comes back as written.
+The cost, a password of lowercase words joined by `/`, is pinned as such. Every
 secret-like value is built from parts at run time, and every case asserts that a second call
 changes nothing.
 """
@@ -114,6 +115,18 @@ def test_a_value_outside_the_form_keeps_its_reading(value: str) -> None:
 )
 def test_brackets_glued_marks_and_credential_positions_keep_their_reading(text: str, value: str) -> None:
     assert_replaced(text, value)
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'token: (secret/data/app.json)',
+        'token: [secret/data/app.json]',
+        'the secret (prod/db/main.json) is read at start',
+    ],
+)
+def test_a_store_path_in_brackets_that_is_a_relative_file_path_comes_back_as_written(text: str) -> None:
+    assert redact(text) == text
 
 
 def test_the_form_bound_is_a_setting_of_the_stage() -> None:
