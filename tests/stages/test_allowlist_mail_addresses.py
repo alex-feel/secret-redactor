@@ -136,13 +136,16 @@ def test_a_plain_address_under_a_plain_name_is_marked(text: str) -> None:
         ('{"password": "team42@example.com"}', 'team42@example.com'),
         (f'Body: password={PLAIN}', PLAIN),
         (f'SMTP_PASSWORD = "{PLAIN}"', PLAIN),
-        (f'contact={PLAIN}&user=bob', PLAIN),
         (f'Contact:{PLAIN}', PLAIN),
         (f'GET /users/profile/{PLAIN} failed', PLAIN),
     ],
 )
 def test_a_plain_address_an_exclusion_cuts_or_the_scan_refuses_is_unmarked(text: str, address: str) -> None:
     assert unmarked(text, address)
+
+
+def test_a_plain_address_in_a_list_glued_from_plain_parts_is_marked() -> None:
+    assert address_marks(f'contact={PLAIN}&user=bob') == [(PLAIN, MAIL)]
 
 
 @pytest.mark.parametrize(

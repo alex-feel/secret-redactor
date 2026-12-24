@@ -47,17 +47,26 @@ def test_an_address_the_stage_judges_as_itself_gives_no_finding(text: str) -> No
     ('text', 'finding'),
     [
         (noreply(mixed_login(2, 40)), noreply(mixed_login(2, 40))),
-        (f'<<{ADDRESS}>>', f'<<{ADDRESS}>>'),
-        (f'<{ADDRESS} today', f'<{ADDRESS}'),
-        (f'<{ADDRESS}>-x', f'<{ADDRESS}>-x'),
-        (f'/{ADDRESS}', f'/{ADDRESS}'),
-        (f'{{{ADDRESS}}}', f'{{{ADDRESS}}}'),
-        (f'<mailto:{ADDRESS}>', f'<mailto:{ADDRESS}>'),
-        (f'{ADDRESS}- today', f'{ADDRESS}-'),
     ],
 )
 def test_a_token_that_holds_more_than_the_address_is_scored_as_before(text: str, finding: str) -> None:
     assert found(text) == [finding]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'<<{ADDRESS}>>',
+        f'<{ADDRESS} today',
+        f'<{ADDRESS}>-x',
+        f'/{ADDRESS}',
+        f'{{{ADDRESS}}}',
+        f'<mailto:{ADDRESS}>',
+        f'{ADDRESS}- today',
+    ],
+)
+def test_a_token_that_holds_the_address_glued_to_marks_and_plain_parts_is_left(text: str) -> None:
+    assert found(text) == []
 
 
 @pytest.mark.parametrize('line', reply_keys())

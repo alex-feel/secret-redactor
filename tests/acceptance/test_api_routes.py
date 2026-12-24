@@ -244,11 +244,6 @@ def test_an_absolute_path_with_a_lowercase_first_directory_is_read_as_a_route(
 @pytest.mark.parametrize(
     ('text', 'value'),
     [
-        (f'See `{HISTORY_ROUTE[1:]}` now.', HISTORY_ROUTE[1:]),
-        (
-            'Call `api.example.com/api/v2/gadgets/{gadgetKey}/parts/{partNumber}/{revisionTag}` to read it.',
-            'api.example.com/api/v2/gadgets/{gadgetKey}/parts/{partNumber}/{revisionTag}',
-        ),
         (f'The value /{PART_A}/{PART_B}/{PART_C} is here.', f'/{PART_A}/{PART_B}/{PART_C}'),
         (f'The value /{PART_A.lower()}x/{PART_B}/{PART_C} is here.', f'/{PART_A.lower()}x/{PART_B}/{PART_C}'),
         (f'Open `/апи/v2/download/{RANDOM_24}` once.', f'/апи/v2/download/{RANDOM_24}'),
@@ -262,8 +257,6 @@ def test_an_absolute_path_with_a_lowercase_first_directory_is_read_as_a_route(
         (f'Open `/api2/download/{RANDOM_24}` once.', f'/api2/download/{RANDOM_24}'),
     ],
     ids=[
-        'relative route',
-        'host without a scheme',
         'random first segment',
         'first segment with a digit',
         'first segment outside ASCII',
@@ -279,6 +272,18 @@ def test_an_absolute_path_with_a_lowercase_first_directory_is_read_as_a_route(
 )
 def test_a_token_without_the_route_shape_is_scored_whole(text: str, value: str) -> None:
     assert findings(text) == entropy_finding(value)
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'See `{HISTORY_ROUTE[1:]}` now.',
+        'Call `api.example.com/api/v2/gadgets/{gadgetKey}/parts/{partNumber}/{revisionTag}` to read it.',
+    ],
+    ids=['relative route', 'host without a scheme'],
+)
+def test_a_token_without_the_route_shape_glued_from_plain_parts_gives_no_finding(text: str) -> None:
+    assert findings(text) == []
 
 
 def test_a_route_after_a_scheme_and_a_host_gives_no_finding() -> None:

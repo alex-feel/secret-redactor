@@ -5,6 +5,7 @@ such as the service name `redis` of a container network, before a `,` and a docu
 """
 
 import random
+import re
 
 import pytest
 
@@ -85,15 +86,19 @@ def test_a_short_password_is_found(context: str) -> None:
 
 
 @pytest.mark.parametrize('context', sorted(CONTEXTS))
-def test_a_host_that_opens_no_form_goes_into_the_placeholder_with_the_password(context: str) -> None:
+def test_a_host_that_opens_no_form_goes_into_the_placeholder_only_where_the_entropy_rule_reports_the_token(
+    context: str,
+) -> None:
     redactor = Redactor(default_rules())
     for key in [generated_key(), *short_passwords()]:
         text = redacted(context, 'cache_01.example.net,password={key},ssl=True', key)
+        plain = re.fullmatch(r'[A-Za-z]+[0-9]*', key) is not None
+        form = 'cache_01.example.net,password=[redacted password 1]' if plain else '[redacted password 1]'
 
         redaction = redactor.redact_with_findings(text)
 
         check_redaction(text, redaction)
-        assert redaction.text == CONTEXTS[context].format(form='[redacted password 1]'), text
+        assert redaction.text == CONTEXTS[context].format(form=form), text
 
 
 @pytest.mark.parametrize('context', sorted(CONTEXTS))
