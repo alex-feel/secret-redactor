@@ -278,7 +278,7 @@ class Allowlist:
       same shape, so no rule reports it and a model finding on it is cut; it is freed in the value
       of an assignment whose name names no secret, and every other exclusion still cuts it, so it
       stays unmarked after a naming word, under a name that names a secret, where `Entropy` reports
-      the token, and inside a URL;
+      the token, inside a value `LonePasswords` reports, and inside a URL;
     - `mail address`: a mail address standing apart in the text outside every URL, bare or in angle
       brackets, whose parts, split at `-`, `_`, `.`, `@` and `+`, are letters, digits or letters
       followed by digits, a local part ending in `[bot]` included (`_harmless.plain_address`),
@@ -286,7 +286,7 @@ class Allowlist:
       shape, so no rule reports it and a model finding on it is cut; it is freed in the value of an
       assignment whose name names no secret, and every other exclusion still cuts it, so it stays
       unmarked after a naming word, under a name that names a secret, where `Entropy` reports the
-      token, and inside a URL;
+      token, inside a value `LonePasswords` reports, and inside a URL;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
       the end of the text, as in `ghp_...` and `(ghp_...)`;
