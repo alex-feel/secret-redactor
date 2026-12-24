@@ -314,7 +314,6 @@ class TestWholeValues:
     @pytest.mark.parametrize(
         'text',
         [
-            'alice@example.com',
             'deploy@buildbot',
             '/home/deploy@buildbot',
             '/stop@ExampleHelper',

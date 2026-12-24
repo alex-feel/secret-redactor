@@ -15,6 +15,8 @@ from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
 from secret_redactor.stages._harmless import image_reference
 from secret_redactor.stages._harmless import is_harmless
+from secret_redactor.stages._harmless import noreply_address
+from secret_redactor.stages._harmless import plain_address
 from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._marks import strip_trailing_marks
@@ -187,7 +189,9 @@ class Entropy:
     lowercase letter, and at least half their letters and digits are lowercase, and a generated
     value of exactly that shape is left too), the name of a Kubernetes workload or of a machine it runs
     on with the tail Kubernetes generates for it (`WORKLOAD_NAME`, as
-    `payments/billing-api-7d9f8c6b5d-x2k4p` is), or an inert value. The shape
+    `payments/billing-api-7d9f8c6b5d-x2k4p` is), an account's no-reply address or a mail address whose
+    parts are words and digits (`noreply_address`, `plain_address`), bare or in one pair of angle
+    brackets, or an inert value. The shape
     is judged on the candidate as given, which leaves out the token's leading bracket, without the
     punctuation a sentence puts after a value: one unbalanced closer and one sentence mark, in
     either order, at the end of a token that whitespace or the end of the text follows
@@ -452,7 +456,7 @@ class Entropy:
 
 
 def _excluded(text: str, start: int, end: int) -> bool:
-    """Tell whether a value is excluded by its shape: hex digits only, harmless, inert, identifier-like or a file path.
+    """Tell whether a value's shape excludes it: hex digits, harmless, inert, identifier-like, a mail address or a path.
 
     Returns:
         Whether the value is excluded.
@@ -463,6 +467,8 @@ def _excluded(text: str, start: int, end: int) -> bool:
         or is_inert(text, start, end)
         or is_harmless(text, start, end)
         or _identifier_like(value)
+        or noreply_address(value)
+        or plain_address(value)
         or _file_path_like(value)
     )
 

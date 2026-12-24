@@ -2,10 +2,12 @@
 
 The shapes are digests, uuids, files named by a uuid, package file names, stack frames, test names with a
 short prefix, .NET member paths with a compiler-generated name, names of Kubernetes workloads and machines,
-hex ids, chat commands addressed to a bot, header names and runs of box-drawing characters. Every shape
-but the run of box-drawing characters is written to match a whole value, so a secret that merely contains
-such a shape is not taken for one; the run is searched for anywhere in a text, and the allowlist decides
-itself which runs it marks.
+hex ids, chat commands addressed to a bot, header names, runs of box-drawing characters and two shapes of a
+mail address. Every shape but the run of box-drawing characters is written to match a whole value, so a
+secret that merely contains such a shape is not taken for one; the run is searched for anywhere in a text,
+and the allowlist decides itself which runs it marks. The mail addresses are searched for in a text too, by
+`mail_addresses`, which yields an address that stands apart where it starts and ends, so the part after the
+`=` of a list's bounce address is yielded on its own.
 `is_harmless` tests the digest, the uuid, the file named by a uuid, the package file name, the test name,
 the .NET member path, the workload name and the stack frame, the long values the entropy rule leaves
 alone, and also takes a stack frame followed by one JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`)
@@ -18,10 +20,13 @@ hash a `kubeadm join` command pins after `--discovery-token-ca-cert-hash` is no 
 `pinned_hash_values` searches a text for the option with that value, and the named-value readings
 drop a value that is that hash. `image_reference` reads a container image reference with a `/` in its
 name and a tag, a digest or both into its registry host, path components, tag and digest, for the
-readings that judge its parts rather than the whole reference.
+readings that judge its parts rather than the whole reference. `noreply_address` and `plain_address` test
+a value for the entropy rule, and `mail_addresses` finds the addresses of a text that either accepts, for
+the allowlist.
 """
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from secret_redactor._intervals import Interval
@@ -40,7 +45,10 @@ __all__ = [
     'ImageReference',
     'image_reference',
     'is_harmless',
+    'mail_addresses',
+    'noreply_address',
     'pinned_hash_values',
+    'plain_address',
 ]
 
 _STANDARD_HEADERS = (
@@ -519,3 +527,98 @@ def image_reference(text: str, start: int, end: int) -> ImageReference | None:
         parts.append((position, part_end))
         position = part_end + 1
     return ImageReference(tuple(parts), tag, digest)
+
+
+_LOGIN = r'[A-Za-z0-9_.](?:[A-Za-z0-9_.-]{0,37}[A-Za-z0-9_-])?'
+"""An account login: 1 to 39 ASCII letters, digits, `_`, `.` and `-`, not opening with `-` and, when longer
+than one character, not ending in `.`."""
+_NOREPLY_ADDRESS = re.compile(r'[0-9]+[+-]' + _LOGIN + r'(?:\[bot\])?@([A-Za-z0-9.-]*[A-Za-z0-9])')
+"""An account id of digits, `+` or `-`, a login, optionally `[bot]`, `@` and, captured, a host of ASCII
+letters, digits, `.` and `-` that ends in a letter or a digit; `noreply_address` tests the host's labels."""
+_NOREPLY_LABEL = 'noreply'
+
+_PLAIN_ADDRESS = re.compile(r'[A-Za-z0-9._+-]+(?:\[bot\])?@[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z0-9]')
+"""A mail address: a local part of ASCII letters, digits, `.`, `_`, `+` and `-`, optionally ending in `[bot]`,
+`@`, and a host whose first label is ASCII letters, digits and `-`, then a `.` and letters, digits, `.` and
+`-` that end in a letter or a digit."""
+_PLAIN_SEPARATORS = re.compile(r'[-_.@+]+')
+_PLAIN_PART = re.compile(r'[A-Za-z]+[0-9]*|[0-9]+')
+"""A part of a plain address: ASCII letters followed by optional ASCII digits, or ASCII digits alone."""
+_BOT_SUFFIX = '[bot]@'
+
+_ADDRESS = re.compile(
+    r'(?:(?<=mailto:)|(?<=MAILTO:)|(?<![A-Za-z0-9._%+\-/@:]))'
+    r'[A-Za-z0-9._+-]+(?:\[bot\])?@[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z0-9]'
+)
+"""A mail address as it stands in a text: at the start of the text, right after `mailto:` or `MAILTO:`, or
+after a character that is none of an ASCII letter or digit, `.`, `_`, `%`, `+`, `-`, `/`, `@` and `:`."""
+_GLUED_AFTER = re.compile(r'[_%+@-]')
+"""A character after a run that refuses it: `_`, `%`, `+`, `@`, or a `-` the pattern did not take into the host."""
+
+
+def _unbracketed(value: str) -> str | None:
+    """Return a value without one pair of angle brackets around it, or `None` when a bracket stands unpaired."""
+    if value.startswith('<') != value.endswith('>'):
+        return None
+    return value[1:-1] if value.startswith('<') else value
+
+
+def noreply_address(value: str) -> bool:
+    """Tell whether a value is an account's no-reply address, bare or in one pair of angle brackets.
+
+    Such an address is one or more ASCII digits, `+` or `-`, a login of 1 to 39 ASCII letters, digits,
+    `_`, `.` and `-` that does not open with `-` and, when longer than one character, does not end in
+    `.`, optionally `[bot]`, `@`, and a host of ASCII letters, digits, `.` and `-` ending in a letter or a
+    digit in which one whole label, not the last, is the lowercase word `noreply`, as in
+    `12345+jdoe@users.noreply.example.com`. The host is tested by its labels, so the test reads a value
+    in time linear in its length.
+
+    Returns:
+        Whether the value reads as such an address.
+    """
+    address = _unbracketed(value)
+    match = None if address is None else _NOREPLY_ADDRESS.fullmatch(address)
+    return match is not None and _NOREPLY_LABEL in match.group(1).split('.')[:-1]
+
+
+def plain_address(value: str) -> bool:
+    """Tell whether a value is a mail address whose parts are words and digits, bare or in one pair of angle brackets.
+
+    The value fullmatches a local part of ASCII letters, digits, `.`, `_`, `+` and `-`, optionally ending
+    in `[bot]` written in lowercase, `@`, and a host with a dot that ends in a letter or a digit, as in
+    `support+billing-issue-4821@help.example.com`; split at every run of `-`, `_`, `.`, `@` and `+`,
+    with the first `[bot]@` read as `@`, it gives at least three nonempty parts, each ASCII
+    letters followed by optional ASCII digits, or ASCII digits alone. So `alice@example.com` is one, while
+    `alice@example` (no dot in the host), `-@b.c` (two parts), `j0hn@example.com` (letters around digits),
+    `alice@2fa.example.com` (digits then letters) and a reply address whose key mixes letters and digits
+    are none.
+
+    Returns:
+        Whether the value reads as such an address.
+    """
+    address = _unbracketed(value)
+    if address is None or _PLAIN_ADDRESS.fullmatch(address) is None:
+        return False
+    parts = [part for part in _PLAIN_SEPARATORS.split(address.replace(_BOT_SUFFIX, '@', 1)) if part]
+    return len(parts) >= 3 and all(_PLAIN_PART.fullmatch(part) for part in parts)
+
+
+def mail_addresses(text: str) -> Iterator[Interval]:
+    """Yield the mail addresses of a text that stand apart and that `noreply_address` or `plain_address` accepts.
+
+    A run that reads as a mail address starts at the start of the text, right after `mailto:` or
+    `MAILTO:` written exactly so, or after a character that is none of an ASCII letter or digit, `.`, `_`,
+    `%`, `+`, `-`, `/`, `@` and `:`, and reaches as far as it can; it is refused when `_`, `%`, `+`, `@`, or
+    a `-` that no letter or digit follows, comes right after it, and it is yielded only when one of the two
+    tests accepts it whole. So a letter, `.`, `_`, `+` or `-` glued before an address belongs to the run,
+    and a letter or a digit glued after its host, or a `-` or `.` before one, makes a longer host. A URL's
+    userinfo, after `/` or `:`, an address glued after a colon and an address that is a segment of a route
+    or a path are no address here.
+
+    Yields:
+        The interval of each such address, without angle brackets around it.
+    """
+    for match in _ADDRESS.finditer(text):
+        run = match.group()
+        if _GLUED_AFTER.match(text, match.end()) is None and (noreply_address(run) or plain_address(run)):
+            yield match.span()
