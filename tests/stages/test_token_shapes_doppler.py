@@ -198,9 +198,17 @@ def test_a_prefix_and_a_class_name_of_42_is_replaced_whole() -> None:
     assert spans(f'use {value} now') == [(value, Kind.TOKEN)]
 
 
-def test_a_token_after_a_json_escaped_line_break_is_not_found_by_the_shape() -> None:
-    text = '{"note": "line one\\ndp.ct.' + class_tail(43) + '\\nline two"}'
+@pytest.mark.parametrize(
+    'layout',
+    ['{{"note": "line one\\n{}\\nline two"}}', '{{"note": "line one\\r\\n{}\\r\\nline two"}}', '{{"note": "a\\t{} b"}}'],
+)
+def test_a_token_after_a_json_escape_is_left_by_the_shape_and_found_by_entropy(layout: str) -> None:
+    value = f'dp.ct.{class_tail(43)}'
+    text = layout.format(value)
     assert spans(text) == []
+    found = entropy_found(text)
+    assert len(found) == 1
+    assert value in found[0]
 
 
 def test_a_token_whose_body_reads_as_a_class_name_is_harmless_to_entropy_and_found_by_its_shape() -> None:
