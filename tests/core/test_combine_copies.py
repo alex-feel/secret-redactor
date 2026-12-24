@@ -334,6 +334,7 @@ def test_a_log_with_a_distinct_value_on_every_line_is_combined_about_as_fast_as_
         own_values.append(seconds_to_combine_a_log(distinct))
 
     # The two logs have one length and one number of regions, so the machine, its load and the
-    # tracing of a coverage run slow both alike. A search of the whole text for every distinct value
-    # makes the log of distinct values many times slower than the log of one value.
-    assert min(own_values) < 3 * min(one_value)
+    # tracing of a coverage run slow both alike. The one-pass search takes up to about three times as
+    # long on the distinct values as on the one value, while a search of the whole text for every
+    # distinct value takes more than fifteen times as long at this size.
+    assert min(own_values) < 8 * min(one_value)
