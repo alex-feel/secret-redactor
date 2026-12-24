@@ -356,8 +356,9 @@ class Allowlist:
     words. A quoted argument of a call assigned to a name that names a secret for
     `KeyValues`, on the line of the call, is cut out too when it is a hex id of 32, 40 or 64
     digits, no filler and not itself the value of an assignment (`call_arguments`), so a model
-    finding on such a key stands. Under a name that names no secret for `KeyValues`, six values
-    are the exception: a URL value is judged part by part, as a URL
+    finding on such a key stands. So is every such argument `KeyValues` reports
+    (`KeyValues.argument_spans`), as every value a rule stage reports is. Under a name that names
+    no secret for `KeyValues`, six values are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
     alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,
     40 or 64 digits that the text also shows where the stage marks it, provided the assignment
@@ -397,8 +398,9 @@ class Allowlist:
     first four exclusions come from the same recognizers and the same value end the rule stages
     use, and they hold in a token that a placeholder borders too, where the rule stages report
     nothing, an assignment value apart from what the exceptions above free in it; the fifth is what
-    `Entropy` itself reports, the sixth what `LonePasswords` itself reports, and the last is read by
-    `call_arguments`, which no rule stage uses. So no part of a value the rule stages report with
+    `Entropy` itself reports, the sixth what `LonePasswords` itself reports, and the last two come
+    from the reader of quoted call arguments (`call_argument_records`), which `KeyValues` uses
+    too. So no part of a value the rule stages report with
     their default settings is ever marked. A `Keywords`, `Entropy` or `LonePasswords` step set to
     report more than its defaults keeps its own findings, because a veto
     cuts only the step it wraps.

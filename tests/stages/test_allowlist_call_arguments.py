@@ -36,6 +36,9 @@ def unmarked(text: str, value: str) -> bool:
         'secret = codecs.decode("{v}", "utf8")',
         'DB_PASSWORD = f("{v}")',
         'token = fetch(build= "{v}")',
+        'password = encrypt("{v}.',
+        'password = encrypt("{v})',
+        'password = getpass("{v}")',
     ],
 )
 def test_a_hex_argument_of_a_call_under_a_secret_name_is_not_marked(form: str, value: str) -> None:
@@ -63,8 +66,6 @@ def test_a_hex_argument_in_capitals_is_not_marked() -> None:
         'headers.set("Authorization", "{v}")',
         'token = Digest::SHA256.hexdigest("{v}")',
         'password = encrypt("{v}' + PLACEHOLDER + '")',
-        'password = encrypt("{v}.',
-        'password = encrypt("{v})',
     ],
 )
 def test_a_hex_argument_the_rule_does_not_reach_stays_a_hex_id(form: str) -> None:
@@ -77,8 +78,15 @@ def test_filler_passed_as_an_argument_keeps_its_hex_id_mark() -> None:
     assert (ZEROS, 'hex id') in marked(f'password = encrypt("{ZEROS}")')
 
 
-def test_a_uuid_argument_stays_a_uuid() -> None:
-    assert (UUID_ARGUMENT, 'uuid') in marked(f'password = encrypt("{UUID_ARGUMENT}")')
+def test_a_uuid_argument_the_rule_reports_is_unmarked() -> None:
+    text = f'password = encrypt("{UUID_ARGUMENT}")'
+
+    assert unmarked(text, UUID_ARGUMENT)
+
+
+@pytest.mark.parametrize('form', ['commit = fetch("{v}")', 'password = getpass("{v}")'])
+def test_a_uuid_argument_the_rule_does_not_report_stays_a_uuid(form: str) -> None:
+    assert (UUID_ARGUMENT, 'uuid') in marked(form.format(v=UUID_ARGUMENT))
 
 
 @pytest.mark.parametrize('keyword', ['build="{v}"', 'build = "{v}"'])

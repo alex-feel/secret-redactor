@@ -5,6 +5,7 @@ from itertools import pairwise
 import pytest
 
 from secret_redactor.stages._assignments import assignments
+from secret_redactor.stages._assignments import call_argument_records
 from secret_redactor.stages._assignments import call_arguments
 from secret_redactor.stages._text import TextView
 from tests.stages.allowlist_marks import hex_value
@@ -19,6 +20,21 @@ def arguments(text: str) -> list[str]:
     view = TextView(text)
     values = [item.value for item in assignments(view)]
     return [text[start:end] for start, end in call_arguments(view, values)]
+
+
+def records(text: str) -> list[str]:
+    view = TextView(text)
+    values = [item.value for item in assignments(view)]
+    return [text[slice(*record.argument)] for record in call_argument_records(view, values)]
+
+
+def calls(text: str) -> list[tuple[str, str, str]]:
+    view = TextView(text)
+    values = [item.value for item in assignments(view)]
+    return [
+        (text[slice(*record.value)], record.call, text[slice(*record.argument)])
+        for record in call_argument_records(view, values)
+    ]
 
 
 @pytest.mark.parametrize(
@@ -46,6 +62,28 @@ def arguments(text: str) -> list[str]:
 )
 def test_the_quoted_arguments_of_an_assigned_call_are_returned(text: str, expected: list[str]) -> None:
     assert arguments(text) == expected
+    assert arguments(text) == records(text)
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (f'password = encrypt("{V}")', [('encrypt', V)]),
+        (f'secret = os.environ.get("API_SECRET", "{V}")', [('os.environ.get', 'API_SECRET'), ('os.environ.get', V)]),
+        (f'password = f(g("{V}"))', [('g', V)]),
+        (f'password = encrypt(getpass("{V}"))', [('getpass', V)]),
+        (f'password = getpass(encrypt("{V}"))', [('encrypt', V)]),
+        (f'password = f(g("a"), "{V}")', [('g', 'a'), ('f', V)]),
+    ],
+)
+def test_each_argument_comes_with_the_innermost_call_it_is_passed_to(text: str, expected: list[tuple[str, str]]) -> None:
+    assert [(call, argument) for _, call, argument in calls(text)] == expected
+
+
+def test_each_argument_comes_with_the_assigned_value_whose_reading_returned_it() -> None:
+    text = f'password = encrypt("{V}") and token = decrypt("{W}")'
+
+    assert [value for value, _, _ in calls(text)] == ['encrypt(', 'decrypt(']
 
 
 @pytest.mark.parametrize(
@@ -74,6 +112,7 @@ def test_the_quoted_arguments_of_an_assigned_call_are_returned(text: str, expect
 )
 def test_an_argument_outside_the_read_list_is_not_returned(text: str, expected: list[str]) -> None:
     assert arguments(text) == expected
+    assert records(text) == expected
 
 
 def test_a_line_ends_at_a_line_feed_alone() -> None:
