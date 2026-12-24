@@ -7,8 +7,8 @@ exception: `telegram-bot-token` rewrites the rule `telegram-bot-api-token` and c
 are no gitleaks rule: `discord-webhook-url` is written from the URL form the provider publishes for its
 webhooks, and the seven `doppler-*` shapes from the token formats Doppler publishes (a type code between
 `dp.` and `.`, a service token's optional environment part, and 40 to 44 letters and digits, named
-`body`); the conversion rules below do not concern them, and each Doppler shape takes the guards of rule 4
-and rule 5.
+`body`); they are written for Python `re` directly rather than converted, and each Doppler shape carries
+the guards that rule 4 and rule 5 give an adapted pattern.
 
 Two shapes are rewritten to stand without a nearby naming word, which the gitleaks rules require and
 which tokens pasted in URLs and sentences lack: `telegram-bot-token` is `telegram-bot-api-token` without
