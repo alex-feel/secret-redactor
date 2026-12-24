@@ -126,6 +126,12 @@ def test_the_scan_yields_an_address_that_stands_apart_without_its_brackets(text:
     assert found(text) == [ADDRESS]
 
 
+def test_the_scan_yields_a_bot_account_no_reply_address_of_a_co_author_line() -> None:
+    bot_address = noreply('deploy-helper[bot]')
+
+    assert found(f'Co-authored-by: deploy-helper[bot] <{bot_address}>') == [bot_address]
+
+
 @pytest.mark.parametrize('text', [f'Contact:{ADDRESS}', f'/{ADDRESS}', f'x@{ADDRESS}', f'%{ADDRESS}', f'Mailto:{ADDRESS}'])
 def test_the_scan_yields_nothing_after_a_character_that_refuses_the_run(text: str) -> None:
     assert found(text) == []

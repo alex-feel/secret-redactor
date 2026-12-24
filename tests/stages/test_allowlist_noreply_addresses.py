@@ -14,6 +14,7 @@ from tests.helpers import FakeStage
 from tests.stages.address_values import ADDRESS
 from tests.stages.address_values import DIGIT_LOGIN
 from tests.stages.address_values import OLDER_FORM
+from tests.stages.address_values import noreply
 from tests.stages.address_values import reply_keys
 from tests.stages.allowlist_marks import marked
 from tests.stages.allowlist_marks import marked_characters
@@ -66,6 +67,12 @@ def test_an_address_that_stands_apart_is_marked_alone(text: str) -> None:
     address = DIGIT_LOGIN if DIGIT_LOGIN in text else ADDRESS
 
     assert address_marks(text) == [(address, NOREPLY)]
+
+
+def test_a_bot_account_no_reply_address_of_a_co_author_line_is_marked_alone() -> None:
+    bot_address = noreply('deploy-helper[bot]')
+
+    assert address_marks(f'Co-authored-by: deploy-helper[bot] <{bot_address}>') == [(bot_address, NOREPLY)]
 
 
 def test_both_occurrences_of_a_mailto_link_are_marked_and_the_target_keeps_its_mark() -> None:
