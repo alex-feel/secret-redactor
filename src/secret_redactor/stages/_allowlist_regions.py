@@ -1,11 +1,13 @@
 """The kinds the allowlist marks, and the readers of its harmless regions that need no rule stage: link
 targets, whole values, header names, list separators, the URLs behind a password placeholder, connection
-parts, assigned hex ids and the hex ids a text shows elsewhere.
+parts, assigned hex ids, the hex ids a text shows elsewhere, token counts and the link labels that are
+abbreviated commit ids.
 
 The allowlist cuts every region these readers return by its exclusions (`_allowlist_exclusions`).
 """
 
 import re
+from bisect import bisect_right
 from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Sequence
@@ -19,6 +21,7 @@ from secret_redactor._types import Span
 from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._assignments import port_parameters
 from secret_redactor.stages._candidates import link_targets
+from secret_redactor.stages._components import token_components
 from secret_redactor.stages._connection import endpoint_lists
 from secret_redactor.stages._harmless import BOT_COMMAND
 from secret_redactor.stages._harmless import DIGEST
@@ -29,6 +32,7 @@ from secret_redactor.stages._harmless import UUID
 from secret_redactor.stages._html_comments import html_comments
 from secret_redactor.stages._html_comments import inside_any
 from secret_redactor.stages._marks import strip_trailing_marks
+from secret_redactor.stages._setting_names import name_components
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._token_splits import split_markdown
 from secret_redactor.stages._urls import Url
@@ -49,6 +53,7 @@ BOX_DRAWING_KIND = 'box drawing'
 PROVIDER_PREFIX = 'provider prefix'
 RECORD = 'verification record'
 COUNT_KIND = 'count'
+TOKEN_COUNT_KIND = 'token count'
 FILLER_KIND = 'filler'
 PORT_KIND = 'port'
 ENDPOINTS_KIND = 'endpoints'
@@ -266,6 +271,81 @@ def shown_hex_ids(
                 shown.update(place for place in places.get(text[position:stop], ()) if place != (position, stop))
             position = stop
     return frozenset(shown)
+
+
+_COUNT_VALUE = re.compile(r'[0-9]{1,12}(?=[\])},;]*\Z)', re.ASCII)
+"""A count assigned whole: one to twelve digits, with only closers, `,` or `;` after them in the value."""
+
+
+def token_counts(view: TextView) -> list[Interval]:
+    """Return the digits of every count of model tokens assigned whole, sorted.
+
+    The name's last component is `tokens`, or its last two are `token count` or `token limit`
+    (`name_components`), as in `inputTokens`, `max_output_tokens` and `totalTokenCount`, the usage
+    and limit fields of model APIs; the value, as `assignments` ends it, is one to twelve ASCII
+    digits with only closers, `,` or `;` after them (`_COUNT_VALUE`). A count whose first digit lies
+    in a token component (`token_components`) that begins before the end of the name is left out,
+    as in `create(max_tokens=1843)`: a widened finding there holds the name and the number, and
+    cutting the number out of it would leave the name replaced beside the number in clear. The
+    components are read once and searched by bisection, so the work stays linear in the text.
+    """
+    text = view.text
+    components: list[Interval] | None = None
+    found: list[Interval] = []
+    for assignment in assignments(view):
+        words = name_components(text[assignment.name[0] : assignment.name[1]])
+        if not words or not (words[-1] == 'tokens' or words[-2:] in (['token', 'count'], ['token', 'limit'])):
+            continue
+        start, end = assignment.value
+        match = _COUNT_VALUE.match(text, start, end)
+        if match is None:
+            continue
+        if components is None:
+            components = token_components(view)
+        index = bisect_right(components, (match.start(), len(text))) - 1
+        if index >= 0 and components[index][1] > match.start() and components[index][0] < assignment.name[1]:
+            continue
+        found.append(match.span())
+    return sorted(found)
+
+
+_HEX_LABEL = re.compile(r'[0-9a-fA-F]{7,64}', re.ASCII)
+"""A link label of seven to sixty-four hex digits in either case, as an abbreviated commit id is."""
+
+_LABEL_OPENERS = ' \t\n('
+"""What may stand right before the `[` of such a label: a space, a tab, a line feed or `(`, so a link
+glued to a name, as in `NAME=[...]`, or to any other character keeps its label in that token."""
+
+
+def commit_labels(view: TextView) -> Iterator[Interval]:
+    """Yield the labels of Markdown links that repeat the start of the hex id their own target ends in.
+
+    The label is the whole text between `[` and `](` of a link (`link_targets`), seven to
+    sixty-four ASCII hex digits in either case (`_HEX_LABEL`), and its `[` starts the text or
+    follows a space, a tab, a line feed or `(` (`_LABEL_OPENERS`), no other character. The target
+    is read as its first run of characters other than whitespace, so a title is left out, cut
+    before the first `#`, then before the first `?`, and stripped of trailing `/`; its last path
+    segment, or the whole target where it holds no `/`, is a hex id (`HEX_ID`) that starts with the
+    label in any case, as in `[1a2b3c4d](https://git.example.com/app/-/tree/<40 digits>)`. The `[`
+    is looked for no further back than 65 characters before the `]`, so the work stays linear in
+    the text.
+    """
+    text = view.text
+    for middle, close in link_targets(view).items():
+        opener = text.rfind('[', max(0, middle - 65), middle)
+        if (
+            opener < 0
+            or (opener > 0 and text[opener - 1] not in _LABEL_OPENERS)
+            or not _HEX_LABEL.fullmatch(text, opener + 1, middle)
+        ):
+            continue
+        target = text[middle + 2 : close].split(maxsplit=1)
+        if not target:
+            continue
+        path = target[0].split('#', 1)[0].split('?', 1)[0].rstrip('/')
+        last = path.rsplit('/', 1)[-1]
+        if HEX_ID.fullmatch(last) is not None and last.lower().startswith(text[opener + 1 : middle].lower()):
+            yield opener + 1, middle
 
 
 def header_names(text: str) -> Iterator[Interval]:

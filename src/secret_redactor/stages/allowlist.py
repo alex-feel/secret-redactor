@@ -28,7 +28,10 @@ to be published so that it can check who controls a site or a domain, as in
 exclusions, and needs no second occurrence in the text. So is a count, two numbers of at most three
 digits joined as in `12 → 57` or `37 of 90`, or a percentage of at most three digits, standing as a
 word with no digit group right before or after it, and two numbers outside a chain of three numbers or
-more, under any assignment name, but for what a rule reports. A run of box-drawing characters, as in
+more, under any assignment name, but for what a rule reports. So are the digits of a whole assigned
+value of at most twelve digits under a name ending in `tokens`, `token count` or `token limit`, a
+usage or limit figure of a model API, as a `token count`, and the label of a Markdown link that is
+the start of the hex id its own target ends in, an abbreviated commit id, as a `hex id`. A run of box-drawing characters, as in
 the border of a table drawn in a terminal, is marked too, wherever no letter or digit touches it,
 whitespace or an end of the text stands on at least one side of it and no exclusion cuts it, outside
 every private key block and outside the parts of a URL the stage never marks. A dummy value of one
@@ -67,15 +70,18 @@ from secret_redactor.stages._allowlist_regions import PLACEHOLDER
 from secret_redactor.stages._allowlist_regions import PROVIDER_PREFIX
 from secret_redactor.stages._allowlist_regions import RECORD
 from secret_redactor.stages._allowlist_regions import SETTING_NAME_KIND
+from secret_redactor.stages._allowlist_regions import TOKEN_COUNT_KIND
 from secret_redactor.stages._allowlist_regions import URL_PART
 from secret_redactor.stages._allowlist_regions import UUID_KIND
 from secret_redactor.stages._allowlist_regions import assigned_hex_ids
+from secret_redactor.stages._allowlist_regions import commit_labels
 from secret_redactor.stages._allowlist_regions import connection_parts
 from secret_redactor.stages._allowlist_regions import header_names
 from secret_redactor.stages._allowlist_regions import list_separators
 from secret_redactor.stages._allowlist_regions import relative_link_targets
 from secret_redactor.stages._allowlist_regions import shown_hex_ids
 from secret_redactor.stages._allowlist_regions import subtract_all
+from secret_redactor.stages._allowlist_regions import token_counts
 from secret_redactor.stages._allowlist_regions import urls_behind_password_placeholders
 from secret_redactor.stages._allowlist_regions import whole_values
 from secret_redactor.stages._assignments import attribute_names
@@ -157,7 +163,11 @@ class Allowlist:
       `"(id)."`, keeps that punctuation and holds no hex id; a token is split at each `](`
       first, link or not, into the text before it, the text after it up to its closing `)` and the
       rest, and each piece is judged as a token, so any of them can be a hex id, and so can each
-      shape below; a hex id passed as a quoted argument of a call assigned to a name that names a
+      shape below; a link label of 7 to 64 hex digits whose `[` starts the text or follows a
+      space, a tab, a line feed or `(` is a hex id too when the last path segment of its own target
+      is a hex id that starts with it in any case, as in
+      `[1a2b3c4](https://git.example.com/app/commit/<40 digits>)` (`_allowlist_regions.commit_labels`);
+      a hex id passed as a quoted argument of a call assigned to a name that names a
       secret is not marked when it stands on the line of the call, is no filler and is no
       assignment of its own (see the exclusions below); a hex id inside a token is marked in one
       case: a bare hex id assigned to a
@@ -212,7 +222,17 @@ class Allowlist:
       two numbers joined are none in a chain of three numbers or more on their line, a digit and a
       joiner right before them or a joiner and a digit right after them, as in `2 → 4 → 8` and
       `3/40 → 5/40`, while a percentage keeps its own reading, so `30 → 60 → 90%` holds `90%`;
-      a lone number is never a count, because a PIN or a one-time code is one;
+      a lone number is never a count, because a PIN or a one-time code is one; the one exception by
+      name is a `token count`;
+    - `token count`: the digits of a whole assigned value of one to twelve digits, with only
+      closers, `,` or `;` after them, under a name whose last component is `tokens` or whose last
+      two are `token count` or `token limit` (`name_components`), as in `"prompt_tokens": 1843` and
+      `maxOutputTokens: 8192`, the usage and limit fields of the model APIs, where the value is a
+      token component apart from the name, so a value glued into one component with its name, as in
+      `create(max_tokens=1843)`, is none (`_allowlist_regions.token_counts`); it is freed as a count
+      is, and every other exclusion still cuts it, so it stays unmarked where `KeyValues` reports it,
+      as under `tokenLimit` for six characters or more; a lone number under any other name stays
+      unmarked;
     - `header name`: an HTTP header name in backticks, either an `X-` name or a standard one such
       as `Content-Type`, and the name of a header passed to `-H`; its value stays unmarked;
     - `box drawing`: every run of characters of the Unicode block Box Drawing, U+2500 to U+257F, as
@@ -301,8 +321,8 @@ class Allowlist:
     stop at the end of a credential value or but for the naming word being the last segment of a
     route before its query, and where `Entropy` reports it, which happens only where
     its name and value stand in separate tokens. A record value that is also a hex id or a uuid is
-    marked as a record alone, in every form, and a record mark shows no assigned hex id. A count
-    is freed in the value of every assignment that holds it, under any name: under a name that names
+    marked as a record alone, in every form, and a record mark shows no assigned hex id. A count or
+    a token count is freed in the value of every assignment that holds it, under any name: under a name that names
     a secret, less every character `KeyValues` reports in the text, and not at all where a
     placeholder keeps `KeyValues` from reading the assignment, as in
     `DB_PASSWORD: 52/714[redacted secret 1]`. A filler value is freed from the value side of its own
@@ -391,7 +411,9 @@ class Allowlist:
         (`shown_hex_ids`), it is read once more with those assigned ids marked too, each freed the
         same way. The ids that reading marks show no other id, and a record mark shows none, so no
         third reading is needed. The counts of the text (`_counts.counts`) are read once too, and
-        marked as `count` and freed in every assignment whose value holds them in both readings, and
+        marked as `count` and freed in every assignment whose value holds them in both readings; the
+        token counts (`token_counts`) are read once with them, freed as they are and marked as
+        `token count`; and
         so are the filler values of the text (`_fillers.filler_values`), marked as `filler`, and the
         setting names of the text (`_setting_names`), marked as `setting name` in both readings.
 
@@ -404,16 +426,17 @@ class Allowlist:
         view = TextView(text, self.placeholder)
         separators = list_separators(view)
         records = sorted(record.value for record in verification_records(view, self.naming_words))
-        counts = read_counts(view, self._private_keys)
+        tokens = token_counts(view)
+        counts = sorted([*read_counts(view, self._private_keys), *tokens])
         fillers = filler_values(view, self._private_keys)
         names = self._setting_names(view)
-        spans = self._spans(view, separators, frozenset(), records, counts, fillers, names)
+        spans = self._spans(view, separators, frozenset(), records, counts, fillers, names, frozenset(tokens))
         candidates = assigned_hex_ids(view, records)
         if candidates:
             marker_ids = [value for _, value in self._comment_markers(text)]
             shown = shown_hex_ids(text, candidates, spans, marker_ids)
             if shown:
-                spans = self._spans(view, separators, shown, records, counts, fillers, names)
+                spans = self._spans(view, separators, shown, records, counts, fillers, names, frozenset(tokens))
         return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
 
     def _spans(
@@ -425,12 +448,15 @@ class Allowlist:
         counts: Sequence[Interval],
         fillers: Sequence[Interval],
         names: Sequence[Interval] = (),
+        tokens: frozenset[Interval] = frozenset(),
     ) -> list[Span]:
         """Return the marked regions of a text, with the assigned hex ids in `shown` marked as `hex id` too.
 
         The record values in `records` (sorted) are marked as `verification record` and freed as the
-        shown hex ids are. The counts in `counts` (`_counts.counts`) are marked as `count` and freed
-        in every assigned value that holds them (`Exclusions._assigned_value`). The filler values in `fillers`
+        shown hex ids are. The counts in `counts` (`_counts.counts`, with the token counts) are marked
+        as `count`, except those also in `tokens`, which are marked as `token count`, and all are
+        freed in every assigned value that holds them (`Exclusions._assigned_value`). The filler
+        values in `fillers`
         (`_fillers.filler_values`) are marked as `filler`. The setting names in `names`
         (`_setting_names`) are marked as `setting name`, freed as the shown hex ids are and cut by
         every other exclusion.
@@ -438,7 +464,7 @@ class Allowlist:
         excluded = self._exclusions.excluded(view, shown, records, counts)
         spans = [
             Span(start, end, kind)
-            for region, kind in self._regions(view, separators, shown, records, counts, fillers)
+            for region, kind in self._regions(view, separators, shown, records, counts, fillers, tokens)
             for start, end in subtract(region, excluded)
         ]
         if names:
@@ -482,6 +508,7 @@ class Allowlist:
         records: Sequence[Interval] = (),
         counts: Sequence[Interval] = (),
         fillers: Sequence[Interval] = (),
+        tokens: frozenset[Interval] = frozenset(),
     ) -> Iterator[tuple[Interval, str]]:
         yield from ((placeholder, PLACEHOLDER) for placeholder in view.placeholders)
         for url in view.urls:
@@ -489,12 +516,13 @@ class Allowlist:
             yield from ((part, URL_PART) for part in subtract((url.start, url.end), kept))
         yield from ((separator, URL_PART) for separator in separators)
         yield from ((target, LINK_TARGET) for target in relative_link_targets(view))
+        yield from ((label, HEX) for label in commit_labels(view))
         taken = set(records)
         wholes = [whole for whole in whole_values(view) if whole[0] not in taken]
         yield from wholes
         yield from ((value, RECORD) for value in records)
         yield from ((marker, COMMENT_MARKER_KIND) for marker, _ in self._comment_markers(view.text))
-        yield from ((count, COUNT_KIND) for count in counts)
+        yield from ((count, TOKEN_COUNT_KIND if count in tokens else COUNT_KIND) for count in counts)
         yield from connection_parts(view)
         yield from ((prefix, URL_PART) for prefix in jdbc_prefixes(view.text, view.urls))
         yield from ((value, HEX) for value in sorted(shown))

@@ -6,6 +6,7 @@ side of every assignment less what the allowlist frees in it.
 from collections.abc import Sequence
 
 from secret_redactor._intervals import Interval
+from secret_redactor._intervals import intersect
 from secret_redactor._intervals import subtract
 from secret_redactor._intervals import union
 from secret_redactor.stages._allowlist_regions import connection_parts
@@ -61,8 +62,10 @@ class Exclusions:
         The assigned hex ids in `shown` and the record values in `records` are freed in every
         assignment whose value holds them, unless that assignment's name names a secret
         (`_assigned_value`), and so are the setting names a reading hands it in `shown`. The counts
-        in `counts` are freed in every assignment whose value holds them, under a name that names a
-        secret less every character `KeyValues` reports in the text.
+        and token counts in `counts` are freed in every assignment whose value holds them, under a
+        name that names a secret less every character `KeyValues` reports in the text. The freed
+        intervals and the counts are merged once and handed to every plain-named assignment as one
+        set, so the work stays linear in the text.
         The port values and endpoint lists of the text (`connection_parts`) are freed as the shown
         hex ids are. The `jdbc:` prefixes before the URLs of the text are left to the URL reading
         with the URLs, so an assigned value that opens with a JDBC URL leaves its prefix as it
@@ -87,6 +90,7 @@ class Exclusions:
             reported = union([(span.start, span.end) for span in self._key_values.detect(view.text)])
             secret_counts = subtract_all(plain_counts, reported)
             closed = ClosedTokens(view)
+        freed_plain = union([*freed, *plain_counts]) if plain_counts else freed
         found = assignments(view)
         assigned = {item.value for item in found}
         secret_values = [item.value for item in found if self._key_values.name_kind(view.text[slice(*item.name)]) is not None]
@@ -96,7 +100,7 @@ class Exclusions:
                 *(
                     part
                     for assignment in found
-                    for part in self._assigned_value(view, assignment, urls, links, freed, plain_counts, secret_counts, closed)
+                    for part in self._assigned_value(view, assignment, urls, links, freed_plain, secret_counts, closed)
                 ),
                 *(
                     argument
@@ -118,7 +122,6 @@ class Exclusions:
         urls: list[Interval],
         links: dict[int, int],
         shown: Sequence[Interval],
-        counts: Sequence[Interval] = (),
         secret_counts: Sequence[Interval] = (),
         closed: ClosedTokens | None = None,
     ) -> list[Interval]:
@@ -126,7 +129,8 @@ class Exclusions:
 
         A value that is filler as a whole (`is_filler`) has no such part, under any name. Otherwise,
         under a name that names a secret for `KeyValues`, that is the whole value less the counts in
-        `secret_counts`, the counts of the text less every character `KeyValues` reports in it; the
+        `secret_counts`, the counts and token counts of the text less every character `KeyValues`
+        reports in it, a set in normal form searched by bisection (`intersect`); the
         whole value stays when `closed`, the closed tokens of the text, holds the value or the
         token the name starts in (`ClosedTokens.reportable`), because a placeholder there keeps
         `KeyValues` from reading the assignment at all. Under any other
@@ -143,8 +147,9 @@ class Exclusions:
         hex id the text also shows where the stage marks it (`_allowlist_regions.shown_hex_ids`), the value of a
         public verification record (`_records.verification_records`), a port value or an endpoint list
         (`connection_parts`), or a setting name a reading hands over (`Allowlist._setting_names`); a value
-        whose name names a secret frees none of them. Each count in `counts` (merged, sorted) is freed the same way in every
-        plain-named value that holds it. The digest and the hex id are tested
+        whose name names a secret frees none of them. `excluded` merges the counts and token counts
+        of the text into `shown` once, so each is freed the same way in every plain-named value that
+        holds it. The digest and the hex id are tested
         without the punctuation a sentence puts after a value, one unbalanced closer and one
         sentence mark in either order before whitespace or the end of the text
         (`strip_trailing_marks`), as in `(set NAME=digest).`. A value that opens with a command
@@ -161,7 +166,7 @@ class Exclusions:
         if self._key_values.name_kind(text[assignment.name[0] : assignment.name[1]]) is not None:
             if (
                 closed is None
-                or not any(low < end and start < high for low, high in secret_counts)
+                or not intersect((start, end), secret_counts)
                 or not closed.reportable(start, end, [assignment.name[0]])
             ):
                 return [(start, end)]
@@ -176,7 +181,7 @@ class Exclusions:
                 parts = subtract((start, end), [(start, form_end)])
             else:
                 parts = [(start, end)]
-        return subtract_all(parts, union([*shown, *counts]) if counts else shown)
+        return subtract_all(parts, shown)
 
 
 def _opening_link_end(text: str, start: int, end: int, links: dict[int, int]) -> int | None:
