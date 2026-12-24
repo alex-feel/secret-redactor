@@ -113,6 +113,7 @@ def test_a_short_count_under_a_secret_naming_token_count_name_is_marked(text: st
         '<add key="MaxTokens"\n     value="{n}" />',
         '<!-- max_tokens: {n} -->',
         'Body: max_tokens={n}',
+        '{{"note": "[run](https://example.com/r/1) max_tokens={n}"}}',
         '(max_tokens={n})',
         '[max_tokens={n}]',
         '(max_tokens: {n})',
