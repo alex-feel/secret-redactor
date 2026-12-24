@@ -24,6 +24,7 @@ from secret_redactor.stages._assignments import assigned_value
 from secret_redactor.stages._assignments import glued_name
 from secret_redactor.stages._assignments import option_inner_name
 from secret_redactor.stages._credential_values import CredentialValues
+from secret_redactor.stages._harmless import image_reference
 from secret_redactor.stages._harmless import pinned_hash_values
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._marks import strip_trailing_marks
@@ -75,6 +76,38 @@ _WORD = re.compile(r'[^\W\d_](?:[-_.]?[^\W\d_])*')
 """Letters joined by `-`, `_` or `.`; Unicode letters, so a word in any alphabet is a word."""
 _TRACKER_KEY = re.compile(r'[A-Z][A-Z0-9_]+-[0-9]+', re.ASCII)
 """An issue-tracker reference: an uppercase project key, a hyphen and a number, as in `OPS-1234`."""
+_VERSION_TAG = re.compile(r'v?[0-9]+\.[0-9][0-9.]*(?:[a-z0-9.-]*|[A-Z0-9.-]*)', re.ASCII)
+"""A version tag: an optional `v`, digits, a dot and more digits and dots, then digits, `.`, `-` and letters of one case."""
+_IMAGE_OPENERS = frozenset(' \t\r\n`"\'=([{<,')
+"""The characters after which an image reference starts."""
+
+
+def _is_image_tag(text: str, word: Interval, colon: int) -> bool:
+    """Tell whether a `:` separates an image reference whose name holds a naming word from a version tag.
+
+    The reference runs from the character after the nearest opener before the `:` (`_IMAGE_OPENERS`),
+    or from the start of the text, to the first whitespace, backtick or quote after it, without the
+    sentence marks, closers and emphasis marks at its end. It is an image reference (`image_reference`)
+    whose tag starts right after this `:`, a part of its name holds the naming word and more than the
+    word, as `token-service` holds `token` and `secrets.example.com` holds `secrets`, and the tag is a
+    version (`_VERSION_TAG`), as in `registry.example.com/team/token-service:v0.10.2-ubi`.
+
+    Returns:
+        Whether the `:` separates such a reference from its version tag.
+    """
+    start = colon
+    while start > 0 and text[start - 1] not in _IMAGE_OPENERS:
+        start -= 1
+    end = colon + 1
+    while end < len(text) and not text[end].isspace() and text[end] not in _QUOTES:
+        end += 1
+    while end > colon + 1 and text[end - 1] in _CLOSING_MARKS:
+        end -= 1
+    reference = image_reference(text, start, end)
+    if reference is None or reference.tag is None or reference.tag[0] != colon + 1:
+        return False
+    holding = [part for part in reference.parts if part[0] <= word[0] and word[1] <= part[1]]
+    return holding not in ([], [word]) and _VERSION_TAG.fullmatch(text, *reference.tag) is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +182,37 @@ def _is_no_value(text: str, start: int, end: int) -> bool:
     while end > start and text[end - 1] in _CLOSING_MARKS:
         end -= 1
     return start == end or any(pattern.fullmatch(text, start, end) is not None for pattern in (_WORD, _TRACKER_KEY))
+
+
+_CHART_REFERENCE = re.compile(r'[a-z0-9](?:[a-z0-9-]*[a-z0-9])?/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?', re.ASCII)
+"""A chart reference: a repository name and a chart name joined by one `/`, each lowercase ASCII letters, digits and `-`."""
+_HELM_COMMAND = re.compile(
+    r'(?<![\w./-])helm[ \t]+(?:install|upgrade|template|pull|fetch|show|inspect)(?![\w-])[^;|&\n]*\Z',
+    re.ASCII,
+)
+"""A Helm command that takes a chart, up to the end of the searched stretch, with no `;`, `|`, `&` or line feed after it.
+
+`helm` must not follow a word character, `.`, `/` or `-`, so a Helm binary called by its path, as
+`/usr/local/bin/helm`, gives no such command.
+"""
+
+
+def _is_chart_reference(text: str, start: int, end: int) -> bool:
+    """Tell whether a token is a chart reference inside a Helm command that takes a chart.
+
+    The token, without the sentence marks, closers and emphasis marks at its end, is a chart
+    reference (`_CHART_REFERENCE`), and a Helm command that takes a chart stands before it on its
+    line (`_HELM_COMMAND`), as in `helm install my-secret example-repo/app-chart`.
+
+    Returns:
+        Whether the token is such a chart reference.
+    """
+    while end > start and text[end - 1] in _CLOSING_MARKS:
+        end -= 1
+    if _CHART_REFERENCE.fullmatch(text, start, end) is None:
+        return False
+    line_start = text.rfind('\n', 0, start) + 1
+    return _HELM_COMMAND.search(text[line_start:start]) is not None
 
 
 def _is_path_value(view: TextView, start: int) -> bool:
@@ -279,13 +343,17 @@ class NamingValues:
     has the shape of a secret (`has_value_shape`), because the word after a naming word is
     usually the next word of the sentence; only its part before `](` is judged, and a word or a
     tracker key such as `OPS-1234` is no candidate, judged by its core without the punctuation
-    around it. The shape test reads the token with its leading openers, but a token in brackets
-    whose inside is a path or a relative path to a file written as words (`is_bracketed_path`), as
-    in `(~/.config/gh/hosts.yml)` or `(keys/deploy.pem)`, is never read:
+    around it. Neither is a lowercase `repo/chart` inside a Helm command that takes a chart
+    (`_is_chart_reference`). The shape test reads the token with its leading openers, but a token
+    in brackets whose inside is a path or a relative path to a file written as words
+    (`is_bracketed_path`), as in `(~/.config/gh/hosts.yml)` or `(keys/deploy.pem)`, is never read:
     it is the value slot with nothing to read where the token as written would have been the value,
     and otherwise no candidate. A token of the third form that is no candidate does not end the
     search. The earliest candidate is the value slot: it is read when it
-    has the shape of a secret, and otherwise the occurrence gives nothing. After a pair word, such
+    has the shape of a secret, and otherwise the occurrence gives nothing. A `:` that separates an
+    image reference whose name holds the naming word, in a part that holds more than the word, from a
+    version tag gives no value, and the occurrence gives nothing (`_is_image_tag`), as in
+    `registry.example.com/team/token-service:v0.10.2-ubi`. After a pair word, such
     as `creds` or `login`, the password of `USER:PASSWORD` or `USER / PASSWORD` is read when it has
     the shape of a secret; a pair word that a `-` and a character other than a blank follow, as in
     `login-service:0.0.1-SNAPSHOT`, is part of a hyphenated name and reads no pair, while a `-`
@@ -362,7 +430,7 @@ class NamingValues:
                 if credentials is None:
                     credentials = CredentialValues(view, match.re, min_repeat_length=min_repeat_length)
                 bound = credentials.bound(*match.span())
-            slot = self._value_slot(view, match.end(), bound)
+            slot = self._value_slot(view, match.span(), bound)
             if slot is not None and intersect(slot, pinned) != [slot]:
                 values.append(NamingValue(*slot, self._naming_kinds[(match.lastindex or 1) - 1], match.span()))
         for match in self._pairs.finditer(text) if self._pairs else ():
@@ -380,14 +448,15 @@ class NamingValues:
         index = bisect_left(view.placeholders, (position, position))
         return min(end, view.placeholders[index][0]) if index < len(view.placeholders) else end
 
-    def _value_slot(self, view: TextView, position: int, bound: int | None) -> Interval | None:
+    def _value_slot(self, view: TextView, word: Interval, bound: int | None) -> Interval | None:
+        position = word[1]
         limit = self._window_end(view, position)
         if bound is not None:
             limit = min(limit, bound)
         direct = self._direct_value(view, position, limit)
         if direct is not None:
             return direct if direct[0] < direct[1] else None
-        return self._delimited_value(view, position, limit)
+        return self._delimited_value(view, word, limit)
 
     def _direct_value(self, view: TextView, position: int, limit: int) -> Interval | None:
         """Return the unquoted token right after a naming word or its connector, when it is a candidate.
@@ -395,7 +464,8 @@ class NamingValues:
         The token ends where an unquoted value ends (`TextView.value_end`), so before a `;` at which
         a parameter name of several words starts. A token holding Markdown link syntax `](` is the
         end of a link label glued to its target, so only the part before `](` is judged. That part is
-        no candidate when its core is a word or a tracker key (`_is_no_value`), and otherwise when it
+        no candidate when its core is a word or a tracker key (`_is_no_value`) or it is a chart
+        reference in a Helm command (`_is_chart_reference`), and otherwise when it
         has no shape of a secret, judged with its leading openers. A token in brackets whose inside
         is a path or a relative path to a file written as words (`is_bracketed_path`), as in the prompt
         `save the key (/home/me/.ssh/id_rsa): my_key`, is never a value: where the token as written
@@ -419,14 +489,14 @@ class NamingValues:
         link = text.find('](', start, value_end)
         if link >= 0:
             value_end = link
-        if _is_no_value(text, start, value_end):
+        if _is_no_value(text, start, value_end) or _is_chart_reference(text, start, value_end):
             return None
         end = trailing_mark_end(text, start, value_end, min_length=self.min_length)
         if is_bracketed_path(text, start, value_end):
             return (start, start) if self._checked(view, start, end) is not None else None
         return self._checked(view, start, end)
 
-    def _delimited_value(self, view: TextView, position: int, limit: int) -> Interval | None:
+    def _delimited_value(self, view: TextView, word: Interval, limit: int) -> Interval | None:
         """Return the earliest quoted value or value after a separator, when it has the shape of a secret.
 
         A separator or quote inside a URL, a Markdown link target or a stand-in that spans tokens
@@ -457,7 +527,9 @@ class NamingValues:
         as in `<input name="password" value="...">`, still names the value after it there. A quoted
         or backticked value right after a label word of the naming words, such as `username` in
         ``token `...`, username `...` ``, with one or more blanks or tabs and nothing else between,
-        is the label's: it is passed over, and the search goes on within the same reach.
+        is the label's: it is passed over, and the search goes on within the same reach. The `:`
+        between an image reference that holds the naming word and its version tag (`_is_image_tag`)
+        gives no value, so the occurrence yields nothing.
 
         After a value shorter than `min_length`, of letters and digits alone (`is_symbol`), glued
         to a separator that is glued to the naming word, where the next named field of a list
@@ -467,6 +539,7 @@ class NamingValues:
         with nothing otherwise.
         """
         text = view.text
+        position = word[1]
         at = position
         closer = view.substitution_closer(position)
         hex_only = False
@@ -508,6 +581,8 @@ class NamingValues:
             if length and _is_drive_colon(view, at):
                 at = view.value_end(at)
                 continue
+            if length and text[at] == ':' and _is_image_tag(text, word, at):
+                return None
             if length:
                 name = glued_name(view, at)
                 value_from = _skip_blanks(text, at + length)
