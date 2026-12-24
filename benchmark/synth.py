@@ -270,6 +270,13 @@ RECIPES: dict[str, Recipe] = {
     'age-secret-key': (Run(BECH32, 58),),
     '1password-service-account-token': (Run(BASE64, 250, 300),),
     'jwt': (Run(ALNUM, 17, 40), '.ey', Run(ALNUM, 17, 60), '.', Run(WORD_DASH, 20, 50)),
+    'doppler-cli-token': (Run(ALNUM, 40, 44),),
+    'doppler-personal-token': (Run(ALNUM, 40, 44),),
+    'doppler-service-token': (Choice(('', 'dev.', 'prd.', 'dev_personal.')), Run(ALNUM, 40, 44)),
+    'doppler-service-account-token': (Run(ALNUM, 40, 44),),
+    'doppler-service-account-identity-token': (Run(ALNUM, 40, 44),),
+    'doppler-scim-token': (Run(ALNUM, 40, 44),),
+    'doppler-audit-token': (Run(ALNUM, 40, 44),),
     'telegram-bot-token': (Run(DIGITS, 8, 10), ':A', Run(WORD_DASH, 34)),
     'mailgun-private-api-token': (Run(LOWER_HEX, 32),),
 }

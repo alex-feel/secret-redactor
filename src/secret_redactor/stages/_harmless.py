@@ -1,7 +1,8 @@
 """Recognizers of values that look like a secret but are none.
 
 The shapes are digests, uuids, files named by a uuid, package file names, stack frames, test names with a
-short prefix, .NET member paths with a compiler-generated name, names of Kubernetes workloads and machines,
+short prefix, .NET member paths with a compiler-generated name, qualified class names, names of Kubernetes
+workloads and machines,
 hex ids, chat commands addressed to a bot, header names, runs of box-drawing characters and two shapes of a
 mail address. Every shape but the run of box-drawing characters is written to match a whole value, so a
 secret that merely contains such a shape is not taken for one; the run is searched for anywhere in a text,
@@ -9,13 +10,15 @@ and the allowlist decides itself which runs it marks. The mail addresses are sea
 `mail_addresses`, which yields an address that stands apart where it starts and ends, so the part after the
 `=` of a list's bounce address is yielded on its own.
 `is_harmless` tests the digest, the uuid, the file named by a uuid, the package file name, the test name,
-the .NET member path, the workload name and the stack frame, the long values the entropy rule leaves
-alone, and also takes a stack frame followed by one JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`)
-for harmless, and a frame without a source line in four printed forms: a file with one dot, as in
-`(Sender.java)`, a word in angle brackets, as in `(<generated>)`, and the part before the blank of a
+the .NET member path, the qualified class name, the workload name and the stack frame, the long values the
+entropy rule leaves alone, and also takes a stack frame followed by one JSON-escaped line break (`\\n` or
+`\\r\\n`, alone or followed by `\\tat`) for harmless, and a frame without a source line in four printed
+forms: a file with one dot, as in `(Sender.java)`, a word in angle brackets, as in `(<generated>)`, and the
+part before the blank of a
 `(Native Method)`, `(Native method)` or `(Unknown Source)` frame when the text goes on with the rest,
 whatever follows the tail's `)`; the allowlist uses
-every shape but the file named by a uuid, the stack frame, the test name and the .NET member path. The
+every shape but the file named by a uuid, the stack frame, the test name, the .NET member path and the
+qualified class name. The
 hash a `kubeadm join` command pins after `--discovery-token-ca-cert-hash` is no secret either:
 `pinned_hash_values` searches a text for the option with that value, and the named-value readings
 drop a value that is that hash. `image_reference` reads a container image reference with a `/` in its
@@ -432,13 +435,18 @@ def _dotnet_member(text: str, start: int, end: int) -> bool:
     return rest is not None and (rest['type'] is None or _class_name(rest['type']))
 
 
-_SHAPES = (DIGEST, UUID, _UUID_FILE, PACKAGE_FILE, STACK_FRAME, _FRAME_WITHOUT_LINE, _GENERATED_CODE_FRAME, WORKLOAD_NAME)
+_QUALIFIED_NAME = re.compile(r'(?P<package>[a-z][a-z0-9_.]*)\.(?P<name>[A-Z][A-Za-z0-9]*)', re.ASCII)
+"""A qualified class name as Java writes it, as in `org.northwind.protocol.cart.ProtoCartv1ItemAddReq`."""
+
+_PACKAGE_PART = re.compile(r'[a-z][a-z0-9_]*', re.ASCII)
+"""A package name: lowercase ASCII letters, digits and `_`, opening with a letter."""
 
 
-def is_harmless(text: str, start: int, end: int) -> bool:
-    """Tell whether a value is a digest, a uuid, a file named by a uuid, a package file name, a test name with a
-    short prefix, a .NET member path with a compiler-generated name, the name of a workload or machine with its
-    generated tail, or a stack frame as the JVM prints it, as a whole.
+def _qualified_name(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is a qualified class name: two or more package names and a class name in Pascal case.
+
+    Each package name is lowercase ASCII letters, digits and `_` and opens with a letter; the names are joined by
+    single dots, and a dot joins the class name (`_class_name`), as in `io.northwind.codec.http2.Http2FrameCodec`.
 
     Args:
         text: The text holding the value.
@@ -446,16 +454,41 @@ def is_harmless(text: str, start: int, end: int) -> bool:
         end: The offset just past the value.
 
     Returns:
-        Whether one of the harmless shapes, the test name or the .NET member path matches the whole value, the
-        stack frame matches it up to a JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`),
-        or the value is the part of a `(Native Method)`, `(Native method)` or `(Unknown Source)` frame before its
-        blank and the text goes on with the rest of that tail.
+        Whether the value reads as a qualified class name.
+    """
+    match = _QUALIFIED_NAME.fullmatch(text, start, end)
+    if match is None:
+        return False
+    parts = match['package'].split('.')
+    return len(parts) >= 2 and all(_PACKAGE_PART.fullmatch(part) for part in parts) and _class_name(match['name'])
+
+
+_SHAPES = (DIGEST, UUID, _UUID_FILE, PACKAGE_FILE, STACK_FRAME, _FRAME_WITHOUT_LINE, _GENERATED_CODE_FRAME, WORKLOAD_NAME)
+
+
+def is_harmless(text: str, start: int, end: int) -> bool:
+    """Tell whether a value is a digest, a uuid, a file named by a uuid, a package file name, a test name with a
+    short prefix, a .NET member path with a compiler-generated name, a qualified class name, the name of a workload
+    or machine with its generated tail, or a stack frame as the JVM prints it, as a whole.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        Whether one of the harmless shapes, the test name, the .NET member path or the qualified class name matches
+        the whole value, the stack frame matches it up to a JSON-escaped line break (`\\n` or `\\r\\n`, alone or
+        followed by `\\tat`), or the value is the part of a `(Native Method)`, `(Native method)` or
+        `(Unknown Source)` frame before its blank and the text goes on with the rest of that tail.
     """
     if any(shape.fullmatch(text, start, end) is not None for shape in _SHAPES):
         return True
     if _test_name(text, start, end):
         return True
     if _dotnet_member(text, start, end):
+        return True
+    if _qualified_name(text, start, end):
         return True
     frame = STACK_FRAME.match(text, start, end)
     if frame is not None and text[frame.end() : end] in _ESCAPED_LINE_ENDINGS:
