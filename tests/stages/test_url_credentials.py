@@ -200,6 +200,75 @@ def test_a_comma_password_outside_a_redis_host_list_is_no_position() -> None:
     assert found('mode=fast,tags=a,password=Xy7!pw') == []
 
 
+@pytest.mark.parametrize(
+    'text',
+    [
+        'https://maps.example.com/api/geocode/json?address=Main+St&key=MAPS_API_KEY',
+        'https://api.example.com/v1/items?api_key=API_KEY_HERE&page=2',
+        'https://example.com/cb#access_token=REPLACE_ME&state=x',
+        'https://example.com/x?password=MY_PASS',
+        'https://example.com/x?signature=SIGNATURE_VALUE',
+        'https://example.com/x?key=A_B',
+        'https://example.com/x?key=AB_CD_EF_GH_IJ_KL_MN_OP_QR',
+        'redis://:CACHE_PASSWORD@cache.example.com:6379',
+        'postgresql://app:DB_PASSWORD@db.example.com:5432/orders',
+        'https://user:API_KEY_HERE@example.com/x?token=MY_TOKEN',
+    ],
+)
+def test_a_capitals_stand_in_in_a_url_credential_position_is_not_reported(text: str) -> None:
+    assert UrlCredentials().detect(text) == []
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        'TOKEN',
+        'APIKEY',
+        'API_KEY_2',
+        'API_KEY2',
+        'KEY1_KEY2',
+        'API__KEY',
+        '_API_KEY',
+        'API_KEY_',
+        'API-KEY',
+        'API.KEY',
+        'Api_Key',
+        'api_key',
+        '\u041a\u041b\u042e\u0427_\u0410\u041f\u0418',
+        '\u00c9T\u00c9_KEY',
+        'API%5FKEY_HERE',
+        '%41PI_KEY',
+        'API_KEY_HERE.',
+        'API_KEY_HERE,',
+        'API_KEY_HERE)',
+    ],
+)
+def test_a_value_outside_the_capitals_bound_is_still_reported(value: str) -> None:
+    assert found(f'https://example.com/x?key={value}') == [(value, Kind.API_KEY)]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'Server=db.example.com;Password=DB_PASSWORD;',
+        'password=DB_PASSWORD',
+        'mysql --password=DB_PASSWORD app',
+        'curl -u admin:DB_PASSWORD https://example.com',
+        'redis://cache.example.net:6380;password=DB_PASSWORD',
+    ],
+)
+def test_a_capitals_value_in_another_credential_position_is_still_reported(text: str) -> None:
+    assert found(text) == [('DB_PASSWORD', Kind.PASSWORD)]
+
+
+def test_a_capitals_value_read_twice_is_still_reported_by_its_connection_string_reading() -> None:
+    assert set(found('https://example.com/a?x=1;password=DB_PASSWORD')) == {('DB_PASSWORD', Kind.PASSWORD)}
+
+
+def test_a_stand_in_beside_a_value_is_left_alone_and_the_value_reported() -> None:
+    assert found('https://example.com/x?signature=SIGNATURE_VALUE&X-Amz-Signature=0') == [('0', Kind.SECRET)]
+
+
 @settings(max_examples=200, deadline=None)
 @given(chat_texts())
 def test_nothing_is_reported_beside_a_placeholder(text: str) -> None:

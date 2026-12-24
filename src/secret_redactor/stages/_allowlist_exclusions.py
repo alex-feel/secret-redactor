@@ -22,7 +22,9 @@ from secret_redactor.stages._harmless import HEX_ID
 from secret_redactor.stages._inert import is_filler
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_values import NamingValues
+from secret_redactor.stages._positions import URL_STAND_IN_SOURCES
 from secret_redactor.stages._positions import credential_positions
+from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._urls import jdbc_prefixes
 from secret_redactor.stages._urls import starts_url
@@ -35,10 +37,11 @@ from secret_redactor.stages.token_shapes import TokenShapes
 class Exclusions:
     """The characters the allowlist never marks, read with the rule stages it is given.
 
-    They hold every credential position, every token-shape match, every value read after a naming
-    word, every finding of the entropy and lone-password stages, the quoted hex id arguments of a
-    call assigned to a name that names a secret, and the value side of every assignment less what
-    is freed there, the marked mail addresses among it (`excluded`).
+    They hold every credential position but a URL userinfo password or a credential-named query or
+    fragment value that is a capitals stand-in, every token-shape match, every value read after a
+    naming word, every finding of the entropy and lone-password stages, the quoted hex id arguments
+    of a call assigned to a name that names a secret, and the value side of every assignment less
+    what is freed there, the marked mail addresses among it (`excluded`).
     """
 
     def __init__(
@@ -86,6 +89,9 @@ class Exclusions:
         with a JDBC URL leaves its prefix as it leaves its URL. A quoted argument of a call assigned
         to a name that names a secret for `KeyValues` (`call_arguments`) is never marked when it is a
         hex id of 32, 40 or 64 digits as a whole, no filler and not itself the value of an assignment.
+        A URL userinfo password or a credential-named query or fragment value that is a capitals
+        stand-in (`is_url_stand_in`) is no exclusion, so the URL reading marks it, unless its own
+        value runs on past it, as up to the `)` that closes a command substitution.
         """
         urls = union(
             [
@@ -110,7 +116,13 @@ class Exclusions:
         secret_values = [item.value for item in found if self._key_values.name_kind(view.text[slice(*item.name)]) is not None]
         return union(
             [
-                *((position.start, position.end) for position in credential_positions(view)),
+                *(
+                    (position.start, position.end)
+                    for position in credential_positions(view)
+                    if not (
+                        position.source in URL_STAND_IN_SOURCES and is_url_stand_in(view.text, position.start, position.end)
+                    )
+                ),
                 *(
                     part
                     for assignment in found
