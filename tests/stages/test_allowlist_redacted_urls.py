@@ -123,6 +123,12 @@ class TestUrlBehindARedactedPassword:
 
         assert reported_behind_placeholders(text) == [value]
 
+    @pytest.mark.parametrize('parameter', ['key=MAPS_API_KEY', 'token=API_TOKEN_HERE', 'password=MY_PASS'])
+    def test_a_capitals_stand_in_behind_the_url_is_marked(self, parameter: str) -> None:
+        text = assert_marked_as_in_the_raw_text(f'https://user:{{p}}@example.com/x?page=2&{parameter}#top')
+
+        assert reported_behind_placeholders(text) == []
+
     def test_a_connection_parameter_value_behind_the_url_is_still_reported(self) -> None:
         value = hex_value(41, 64)
         text = assert_marked_as_in_the_raw_text(f'jdbc:sqlserver://app:{{p}}@db.example.com:1433;user=app;accountKey={value}')

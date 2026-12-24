@@ -20,6 +20,8 @@ PAGE = '\n'.join(
     [
         GEOCODING.format(value='MAPS_API_KEY'),
         'curl https://api.example.com/v1/items?api_key=API_KEY_HERE&page=2',
+        'curl https://api.example.com/v1/me?token=API_TOKEN_HERE',
+        'login at https://example.com/x?user=admin&password=MY_PASS',
         'open https://example.com/cb#access_token=REPLACE_ME&state=x in the browser',
         'REDIS_URL=redis://:CACHE_PASSWORD@cache.example.com:6379',
         'DATABASE_URL=postgresql://app:DB_PASSWORD@db.example.com:5432/orders',
@@ -98,6 +100,15 @@ def test_the_neighbors_of_a_url_stand_in_stay_replaced(text: str, expected: str)
     assert redacted_twice(rules(), text) == expected
 
 
+def test_a_rule_finding_on_a_copy_of_a_url_stand_in_takes_the_url_occurrence_with_it() -> None:
+    text = 'Server=db.example.com;Password=DB_PASSWORD; or postgresql://app:DB_PASSWORD@db.example.com/orders'
+
+    expected = (
+        'Server=db.example.com;Password=[redacted password 1]; or postgresql://app:[redacted password 1]@db.example.com/orders'
+    )
+    assert redacted_twice(rules(), text) == expected
+
+
 def test_a_naming_word_after_a_stand_in_still_reads_its_value() -> None:
     text = f'Call https://api.example.com/v1?api_key=MAPS_API_KEY and keep MAPS_API_KEY token {generated_value()} safe'
 
@@ -123,6 +134,9 @@ def test_a_stand_in_after_an_access_token_user_changes_only_the_placeholder_word
         (GEOCODING.format(value='MAPS_API_KEY'), 'MAPS_API_KEY'),
         (GEOCODING.format(value='MAPS_API_KEY'), 'key=MAPS_API_KEY'),
         ('REDIS_URL=redis://:CACHE_PASSWORD@cache.example.com:6379', 'CACHE_PASSWORD'),
+        ('curl https://api.example.com/v1/me?token=API_TOKEN_HERE', 'API_TOKEN_HERE'),
+        ('login at https://example.com/x?user=admin&password=MY_PASS', 'MY_PASS'),
+        ('open https://example.com/cb#token=API_TOKEN_HERE in the browser', 'API_TOKEN_HERE'),
     ],
 )
 def test_a_model_finding_on_a_url_stand_in_is_cut_by_the_allowlist(text: str, value: str) -> None:
