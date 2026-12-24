@@ -6,8 +6,10 @@ from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._inert import is_inert
+from secret_redactor.stages._positions import URL_STAND_IN_SOURCES
 from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import credential_positions
+from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._text import TextView
 
 __all__ = ['UrlCredentials']
@@ -24,7 +26,7 @@ _SOURCES = frozenset(
 
 
 class UrlCredentials:
-    """Finds credentials by their position: a value there is a credential whatever it looks like.
+    """Finds credentials by their position: a value there is a credential whatever it looks like, but for a stand-in.
 
     The positions are the password of a URL userinfo (`scheme://user:...@host`), a URL query or
     fragment value whose parameter name names a credential (`?token=...`), the `password=`, `pwd=` or
@@ -39,6 +41,9 @@ class UrlCredentials:
     is reported in a token that a placeholder borders, nor anchors there: such a value, URL,
     connection-string parameter, option, `curl` or flag is the rest of a token whose other part a
     placeholder replaced.
+    A userinfo password or a credential-named query or fragment value made of ASCII capital letters
+    in two or more parts joined by single `_`, such as `YOUR_API_KEY` or `API_KEY_HERE`, stands in
+    for one too (`is_url_stand_in`).
 
     Attributes:
         name: The stage name, `url-credentials`.
@@ -81,5 +86,6 @@ class UrlCredentials:
             if position.source in _SOURCES
             and position.end - position.start >= self.min_length
             and not is_inert(text, position.start, position.end)
+            and not (position.source in URL_STAND_IN_SOURCES and is_url_stand_in(text, position.start, position.end))
             and closed.reportable(position.start, position.end, position.anchors)
         ]
