@@ -6,7 +6,7 @@ exact text of such a value that the redactor replaces as a copy once a rule repo
 alone: no stand-in, at least `min_repeat_length` characters long, with no letter or digit touching
 it but the letter of a one-letter option such as the `-p` of `-pVALUE` (`free_occurrences`),
 overlapping no placeholder, and, for a value that stands under its own name at one of its credential
-positions (`under_own_name`), as in `password=password`, only right after such an option. Whether a
+positions (`under_own_name`), as in `X-Api-Key: X-Api-Key`, only right after such an option. Whether a
 finding covers the value plays no part, so an occurrence counts also where the value is replaced only
 as part of a longer finding; the redactor replaces that occurrence as well when a stage reports the
 value alone inside the longer finding and its first and last characters are letters or digits, and

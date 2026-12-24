@@ -316,7 +316,7 @@ class NamingValues:
     of a one-letter option, as in `-pVALUE`, overlapping no placeholder, as `secret` in
     `{"value": "ab12-secret-9x"}` after `X-API-Key: ab12-secret-9x` (`CredentialValues`), while a
     value that stands under its own name at one of its credential positions, as in
-    `password=password`, has such a copy only right after a one-letter option; it counts
+    `X-Api-Key: X-Api-Key`, has such a copy only right after a one-letter option; it counts
     also where the value is replaced only as part of a longer finding, where the redactor replaces the
     occurrence too when a stage reports the value alone inside that finding and its first and last
     characters are letters or digits, and otherwise leaves it as written. Such an occurrence counts

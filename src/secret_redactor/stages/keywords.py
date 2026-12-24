@@ -37,7 +37,7 @@ class Keywords:
     `min_repeat_length` characters long, no letter or digit touching it but the letter of a
     one-letter option, as in `-pVALUE`, with another character beside the word (`NamingValues`);
     a value that stands under its own name at one of its credential positions, as in
-    `password=password`, has such a copy only right after a one-letter option; where the value is
+    `X-Api-Key: X-Api-Key`, has such a copy only right after a one-letter option; where the value is
     replaced only as part of a longer finding,
     the occurrence still stops the word, and it stays as written unless a stage of the pipeline
     reports the value alone inside that finding and the value starts and ends with a letter or
