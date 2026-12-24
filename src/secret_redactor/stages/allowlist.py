@@ -11,7 +11,8 @@ recognizers and the same value end the rule stages use, also in a token that a p
 where the rules report nothing, and so is every value the entropy rule or the lone-password rule
 reports with its default settings. A URL userinfo password or a query or fragment value under a
 name of `CREDENTIAL_PARAMETERS` that is a capitals stand-in, as `YOUR_API_KEY`, is no credential
-position here and is marked with its URL, because no rule reports it. A hex id of 32, 40 or 64
+position here and is marked with its URL, because no rule reports it, unless the URL reading's own
+value runs on past it, as up to the `)` that closes a command substitution. A hex id of 32, 40 or 64
 digits passed as a quoted argument of a call assigned to a
 name that names a secret is never marked either when it stands on the line of the call, is no
 filler and is no assignment of its own, so a model finding on such a key stands. Under a name that
@@ -156,7 +157,9 @@ class Allowlist:
       connection parameters such as `;user=app` and the values of credential-named parameters are
       never marked, but a URL userinfo password or a query or fragment value under a name of
       `CREDENTIAL_PARAMETERS` that is a capitals stand-in, as `YOUR_API_KEY`, is no credential
-      position here and is marked with its URL, because no rule reports it; a URL whose userinfo
+      position here and is marked with its URL, because no rule reports it, unless the URL
+      reading's own value runs on past it, as up to the `)` that closes a command substitution; a
+      URL whose userinfo
       password is a placeholder, as a first pass leaves it, is
       read as the raw URL is, so its host, port, path and parameters behind the placeholder are
       marked the same way; and the `jdbc:` prefix, with at most one subprotocol word, right before
@@ -305,7 +308,8 @@ class Allowlist:
     passwords, `/bot<id>:<token>` path segments and credential header values; a URL userinfo
     password or a query or fragment value under a name of `CREDENTIAL_PARAMETERS` that is a
     capitals stand-in, as `YOUR_API_KEY`, is no credential position here and is marked with its
-    URL, because no rule reports it), every token-shape
+    URL, because no rule reports it, unless the URL reading's own value runs on past it, as up to
+    the `)` that closes a command substitution), every token-shape
     match the token-shape stage keeps (`TokenShapes.matches`), which leaves out a match that stands
     in for a token, the values read after a naming word or a pair word with the default reach and length of
     `Keywords` and without its stop at the end of a credential value, and after a naming word that
