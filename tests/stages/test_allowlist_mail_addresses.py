@@ -75,6 +75,7 @@ def lone(text: str) -> list[str]:
         (f'NOTIFY_EMAIL={DATED}', DATED),
         (f'{{"author_email": "{PLAIN}"}}', PLAIN),
         (f'Body: author_email={PLAIN}', PLAIN),
+        (f'"contact": "[team page](https://example.com/team) {PLAIN}"', PLAIN),
         (f'Contact:<{PLAIN}>', PLAIN),
         (f'write to {DIGIT_TAG}', DIGIT_TAG),
         (f'write to {LETTERS_THEN_DIGITS_TAG}', LETTERS_THEN_DIGITS_TAG),
@@ -93,6 +94,7 @@ def test_a_plain_address_that_stands_apart_is_marked_as_a_mail_address(text: str
         (f'Co-authored-by: Jane Doe <{ADDRESS}>', ADDRESS),
         (f'Co-authored-by: Jane Doe <{DIGIT_LOGIN}>', DIGIT_LOGIN),
         (f'Co-authored-by: Jane Doe <{noreply(mixed_login(3, 30))}>', noreply(mixed_login(3, 30))),
+        (f'"author": "[profile](https://example.com/u/7) {ADDRESS}"', ADDRESS),
     ],
 )
 def test_an_account_no_reply_address_is_marked_with_its_own_kind(text: str, address: str) -> None:
