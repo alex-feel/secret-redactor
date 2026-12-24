@@ -64,8 +64,8 @@ def test_a_version_shaped_password_after_such_a_name_comes_back_as_written() -> 
 @pytest.mark.parametrize(
     'text',
     [
-        'helm install my-secret example-repo/app-chart',
-        'helm upgrade --install my-token example-repo/app-chart --namespace ops',
+        'helm install my-secret example-repo/app2-chart',
+        'helm upgrade --install my-token example-repo/app2-chart --namespace ops',
     ],
 )
 def test_a_chart_reference_in_a_helm_command_comes_back_as_written(text: str) -> None:
@@ -73,7 +73,11 @@ def test_a_chart_reference_in_a_helm_command_comes_back_as_written(text: str) ->
 
 
 def test_a_chart_shaped_value_outside_a_helm_command_keeps_its_placeholder() -> None:
-    assert redact('the secret example-repo/app-chart') == 'the secret [redacted secret 1]'
+    assert redact('the secret example-repo/app2-chart') == 'the secret [redacted secret 1]'
+
+
+def test_a_chart_shaped_value_of_lowercase_letters_alone_comes_back_as_written_outside_a_helm_command() -> None:
+    assert redact('the secret example-repo/app-chart') == 'the secret example-repo/app-chart'
 
 
 @pytest.mark.parametrize(
