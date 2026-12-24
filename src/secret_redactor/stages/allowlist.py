@@ -437,10 +437,12 @@ class Allowlist:
             token_shapes: The token shapes; the built-in table when omitted. Give the same shapes
                 the `TokenShapes` stage of the pipeline uses.
             max_token_count_length: The most digits of a whole assigned value marked as a
-                `token count`; 0 turns that mark off.
+                `token count`; 0 turns that mark off. Twelve digits take in a usage count and a
+                limit counted in tokens, while a millisecond timestamp has thirteen.
             min_hex_label_length: The fewest hex digits of a link label marked as a `hex id`
                 because its own target ends in a hex id that starts with it; above 64, the most
-                digits of a hex id, no label is marked that way.
+                digits of a hex id, no label is marked that way. Seven hex digits are the shortest
+                form Git abbreviates a commit id to by default.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
