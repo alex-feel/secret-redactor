@@ -1,11 +1,11 @@
 """Where values occur in a text with no letter or digit touching them: the copies a redactor replaces.
 
 The redactor replaces every such occurrence of a found value of at least `min_repeat_length`
-characters, but of a value that stands under its own name, as in `password=password`, only the
-occurrences right after such an option, and the `Keywords` stage reads the same occurrences of a
-credential value, so both use this one search. A one-letter command-line option such as `-p` in
-`mysql -pVALUE` is no glue: the letter belongs to the option, not to the value. The copy step and
-`Keywords` ask this module whether an occurrence stands right after such an option.
+characters, and the `Keywords` stage reads the same occurrences of a credential value, so both use
+this one search. A one-letter command-line option such as `-p` in `mysql -pVALUE` is no glue: the
+letter belongs to the option, not to the value. Of a value that stands under its own name, as in
+`password=password`, the redactor replaces only the occurrences right after such an option, so the
+copy step and `Keywords` ask this module whether an occurrence stands right after one.
 """
 
 import re
