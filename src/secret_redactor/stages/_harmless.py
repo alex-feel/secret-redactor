@@ -510,7 +510,7 @@ _PLAIN_ADDRESS = re.compile(r'[A-Za-z0-9._+-]+(?:\[bot\])?@[A-Za-z0-9-]+\.[A-Za-
 """A mail address: a local part of ASCII letters, digits, `.`, `_`, `+` and `-`, optionally ending in `[bot]`,
 `@`, and a host whose first label is ASCII letters, digits and `-`, then a `.` and letters, digits, `.` and
 `-` that end in a letter or a digit."""
-_PLAIN_SEPARATORS = re.compile(r'[-_./\\:@+]+')
+_PLAIN_SEPARATORS = re.compile(r'[-_.@+]+')
 _PLAIN_PART = re.compile(r'[A-Za-z]+[0-9]*|[0-9]+')
 """A part of a plain address: ASCII letters followed by optional ASCII digits, or ASCII digits alone."""
 _BOT_SUFFIX = '[bot]@'
@@ -555,8 +555,8 @@ def plain_address(value: str) -> bool:
 
     The value fullmatches a local part of ASCII letters, digits, `.`, `_`, `+` and `-`, optionally ending
     in `[bot]` written in lowercase, `@`, and a host with a dot that ends in a letter or a digit, as in
-    `support+billing-issue-4821@help.example.com`; split at every run of `-`, `_`, `.`, `/`, `\\`, `:`,
-    `@` and `+`, with the first `[bot]@` read as `@`, it gives at least three nonempty parts, each ASCII
+    `support+billing-issue-4821@help.example.com`; split at every run of `-`, `_`, `.`, `@` and `+`,
+    with the first `[bot]@` read as `@`, it gives at least three nonempty parts, each ASCII
     letters followed by optional ASCII digits, or ASCII digits alone. So `alice@example.com` is one, while
     `alice@example` (no dot in the host), `-@b.c` (two parts), `j0hn@example.com` (letters around digits),
     `alice@2fa.example.com` (digits then letters) and a reply address whose key mixes letters and digits
