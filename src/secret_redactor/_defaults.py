@@ -7,6 +7,7 @@ from secret_redactor._occurrences import DEFAULT_MIN_REPEAT_LENGTH
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._stage import Stage
+from secret_redactor._stand_in import StandIn
 from secret_redactor.stages._default_rules import default_rules
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages.allowlist import Allowlist
@@ -23,9 +24,11 @@ def default_steps(
 ) -> list[Step]:
     """Build the default steps around a model stage.
 
-    The first step is the model, widened to the token components it shares a character with and
-    vetoed by the `Allowlist`, so the model never masks a harmless shape such as a link target, a
-    commit id or the host of a URL. The built-in rule stages of `default_rules()` follow in their
+    The first step is the model. It reads a text that holds placeholders twice, as written and through
+    `StandIn` with a stand-in word in place of each placeholder, the reading as written deciding inside
+    a token a placeholder borders. Its findings are widened to the token components they share a
+    character with and vetoed by the `Allowlist`, so the model never masks a harmless shape such as a
+    link target, a commit id or the host of a URL. The built-in rule stages of `default_rules()` follow in their
     default order. The opt-in `PasswordShapes` stage is not among them; `LonePasswords`, among the rule
     stages, reports its shape only for a value that stands alone beside an account.
 
@@ -44,6 +47,9 @@ def default_steps(
         A new list of steps with new rule and allowlist stages.
     """
     return [
-        veto(widen(model), by=Allowlist(naming_words=naming_words, placeholder=placeholder)),
+        veto(
+            widen(StandIn(model, placeholder=placeholder)),
+            by=Allowlist(naming_words=naming_words, placeholder=placeholder),
+        ),
         *default_rules(placeholder=placeholder, naming_words=naming_words, min_repeat_length=min_repeat_length),
     ]
