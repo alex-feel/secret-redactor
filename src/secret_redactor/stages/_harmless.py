@@ -4,7 +4,10 @@ The shapes are digests, uuids, files named by a uuid, package file names, stack 
 short prefix, .NET member paths with a compiler-generated name, hex ids, chat commands addressed to a bot,
 header names, runs of box-drawing characters and two shapes of a mail address. Every shape but the run of
 box-drawing characters is written to match a whole value, so a secret that merely contains such a shape is
-not taken for one; the run is searched for anywhere in a text, and the allowlist decides itself which runs it marks.
+not taken for one; the run is searched for anywhere in a text, and the allowlist decides itself which runs it
+marks. The mail addresses are searched for in a text too, by `mail_addresses`, which yields an address that
+stands apart where it starts and ends, so the part after the `=` of a list's bounce address is yielded on
+its own.
 `is_harmless` tests the digest, the uuid, the file named by a uuid, the package file name, the test name,
 the .NET member path and the stack frame, the long values the entropy rule leaves alone, and also takes a
 stack frame followed by one JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`)
