@@ -9,7 +9,11 @@ after a naming word that is the last segment of a route before its query, and th
 value side of every assignment are cut out of every region it marks, computed by the same
 recognizers and the same value end the rule stages use, also in a token that a placeholder borders,
 where the rules report nothing, and so is every value the entropy rule or the lone-password rule
-reports with its default settings. A hex id of 32, 40 or 64 digits passed as a quoted argument of a call assigned to a
+reports with its default settings. A URL userinfo password or a query or fragment value under a
+name of `CREDENTIAL_PARAMETERS` that is a capitals stand-in, as `YOUR_API_KEY`, is no credential
+position here and is marked with its URL, because no rule reports it, unless the URL reading's own
+value runs on past it, as up to the `)` that closes a command substitution. A hex id of 32, 40 or 64
+digits passed as a quoted argument of a call assigned to a
 name that names a secret is never marked either when it stands on the line of the call, is no
 filler and is no assignment of its own, so a model finding on such a key stands. Under a name that
 names no secret, a URL value is judged part by part,
@@ -93,6 +97,7 @@ from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._positions import credential_parameter_kind
+from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._urls import Url
@@ -150,7 +155,12 @@ class Allowlist:
       `;` or `,` that joins the URLs of a list; a user made only of letters joined by `-`, `_` or
       `.`, such as `deploy`, is marked too, while any other user, the password, the values of
       connection parameters such as `;user=app` and the values of credential-named parameters are
-      never marked; a URL whose userinfo password is a placeholder, as a first pass leaves it, is
+      never marked, but a URL userinfo password or a query or fragment value under a name of
+      `CREDENTIAL_PARAMETERS` that is a capitals stand-in, as `YOUR_API_KEY`, is no credential
+      position here and is marked with its URL, because no rule reports it, unless the URL
+      reading's own value runs on past it, as up to the `)` that closes a command substitution; a
+      URL whose userinfo
+      password is a placeholder, as a first pass leaves it, is
       read as the raw URL is, so its host, port, path and parameters behind the placeholder are
       marked the same way; and the `jdbc:` prefix, with at most one subprotocol word, right before
       a URL's scheme (`_urls.jdbc_prefixes`);
@@ -295,7 +305,11 @@ class Allowlist:
 
     Every marked region is cut down by the exclusions: the credential positions (URL userinfo
     passwords, credential-named query and fragment values, connection-string passwords, `curl -u`
-    passwords, `/bot<id>:<token>` path segments and credential header values), every token-shape
+    passwords, `/bot<id>:<token>` path segments and credential header values; a URL userinfo
+    password or a query or fragment value under a name of `CREDENTIAL_PARAMETERS` that is a
+    capitals stand-in, as `YOUR_API_KEY`, is no credential position here and is marked with its
+    URL, because no rule reports it, unless the URL reading's own value runs on past it, as up to
+    the `)` that closes a command substitution), every token-shape
     match the token-shape stage keeps (`TokenShapes.matches`), which leaves out a match that stands
     in for a token, the values read after a naming word or a pair word with the default reach and length of
     `Keywords` and without its stop at the end of a credential value, and after a naming word that
@@ -545,15 +559,21 @@ class Allowlist:
         They are the password; the user, unless it is made only of letters joined by `-`, `_` or
         `.` as a name is, because people pass a token as the user, alone or before a fixed word as
         the password; the values of connection parameters; and the values of query and fragment
-        parameters whose name names a credential.
+        parameters whose name names a credential. A password, or a value under a name of
+        `CREDENTIAL_PARAMETERS`, that is a capitals stand-in (`is_url_stand_in`) is no hole.
         """
-        if url.password is not None:
+        if url.password is not None and not is_url_stand_in(text, *url.password):
             yield url.password
         if url.user is not None and not is_word(text, *url.user):
             yield url.user
         yield from (parameter.value for parameter in url.parameters if parameter.value is not None)
         for parameter in (*url.query, *url.fragment_parameters):
-            if parameter.value is not None and self._names_credential(text[parameter.name[0] : parameter.name[1]]):
+            if parameter.value is None:
+                continue
+            name = text[parameter.name[0] : parameter.name[1]]
+            if self._names_credential(name) and not (
+                credential_parameter_kind(name) is not None and is_url_stand_in(text, *parameter.value)
+            ):
                 yield parameter.value
 
     def _box_drawing_runs(self, view: TextView) -> list[Interval]:

@@ -20,6 +20,7 @@ from tests.helpers import FakeStage
 from tests.stages.allowlist_marks import ALLOWLIST
 from tests.stages.allowlist_marks import hex_value
 from tests.stages.allowlist_marks import marked
+from tests.stages.allowlist_marks import marked_characters
 from tests.stages.allowlist_marks import token
 from tests.stages.allowlist_marks import unmarked_runs
 from tests.stages.code_values import HEX_40
@@ -175,12 +176,87 @@ class TestUrlParts:
 
         assert unmarked_runs(placed.text) == [password]
 
-    def test_a_credential_query_value_is_never_marked(self) -> None:
+    def test_a_credential_query_value_that_stands_in_for_nothing_is_never_marked(self) -> None:
         secret = hex_value(4, 32)
 
         for name in ('token', 'access_token', 'db_password', 'clientSecret', 'API_KEY', 'sig'):
             assert unmarked_runs(f'https://example.com/cb?page=2&{name}={secret}&sort=asc') == [secret], name
             assert unmarked_runs(f'https://example.com/cb#state=1&{name}={secret}') == [secret], name
+
+    @pytest.mark.parametrize(
+        'text',
+        [
+            'https://maps.example.com/api/geocode/json?address=Main+St&key=MAPS_API_KEY',
+            'https://api.example.com/v1/items?api_key=API_KEY_HERE&page=2',
+            'https://example.com/cb#access_token=REPLACE_ME&state=x',
+            'https://example.com/x?password=MY_PASS',
+            'https://example.com/x?signature=SIGNATURE_VALUE',
+            'https://example.com/x?key=A_B',
+            'https://example.com/x?key=AB_CD_EF_GH_IJ_KL_MN_OP_QR',
+            'redis://:CACHE_PASSWORD@cache.example.com:6379',
+            'postgresql://app:DB_PASSWORD@db.example.com:5432/orders',
+            'https://user:API_KEY_HERE@example.com/x?token=MY_TOKEN',
+            'https://maps.example.com/api/geocode/json?address=Main+St&key=YOUR_API_KEY',
+            'redis://:YOUR_PASSWORD@cache.example.com:6379',
+        ],
+    )
+    def test_a_capitals_stand_in_in_a_url_credential_position_is_marked_with_its_url(self, text: str) -> None:
+        assert unmarked_runs(text) == []
+
+    @pytest.mark.parametrize(
+        'text',
+        [
+            'https://example.com/cb#access_token=REPLACE_ME&state=x',
+            'https://example.com/x?key=A_B',
+            'redis://:CACHE_PASSWORD@cache.example.com:6379',
+            'postgresql://app:DB_PASSWORD@db.example.com:5432/orders',
+            'https://user:API_KEY_HERE@example.com/x?token=MY_TOKEN',
+        ],
+    )
+    def test_a_url_with_a_capitals_stand_in_is_one_url_part(self, text: str) -> None:
+        assert marked(text) == [(text, 'url part')]
+
+    @pytest.mark.parametrize(
+        ('text', 'expected'),
+        [
+            ('https://example.com/x?key=API_KEY_2', ['API_KEY_2']),
+            ('https://example.com/x?key=TOKEN', ['TOKEN']),
+            ('https://example.com/x?key=API_KEY_HERE.', ['API_KEY_HERE.']),
+            ('https://example.com/a?x=1;password=DB_PASSWORD', ['DB_PASSWORD']),
+            ('redis://cache.example.net:6380;password=DB_PASSWORD', ['DB_PASSWORD']),
+            ('https://example.com/x?db_password=DB_PASS_HERE', ['DB_PASS_HERE']),
+            (
+                'API_URL_SECRET=https://example.com/x?key=API_KEY_HERE',
+                ['API_URL_SECRET=https://example.com/x?key=API_KEY_HERE'],
+            ),
+        ],
+    )
+    def test_a_capitals_value_the_rule_still_reads_or_another_exclusion_cuts_stays_unmarked(
+        self, text: str, expected: list[str]
+    ) -> None:
+        assert unmarked_runs(text) == expected
+
+    @pytest.mark.parametrize(
+        'text', ['Server=db.example.com;Password=DB_PASSWORD;', 'curl -u admin:DB_PASSWORD https://example.com']
+    )
+    def test_a_capitals_value_in_another_credential_position_stays_unmarked(self, text: str) -> None:
+        start = text.index('DB_PASSWORD')
+
+        assert marked_characters(text).isdisjoint(range(start, start + len('DB_PASSWORD')))
+
+    @pytest.mark.parametrize(
+        'frame', ['https://user:{}@example.com/x', 'https://example.com/x?key={}', 'https://example.com/cb#token={}']
+    )
+    def test_a_capitals_stand_in_that_is_also_filler_is_a_url_part(self, frame: str) -> None:
+        text = frame.format('KEY_' + 'A' * 16)
+
+        assert marked(text) == [(text, 'url part')]
+
+    def test_a_stand_in_ending_a_url_inside_a_command_substitution_stays_unmarked(self) -> None:
+        url = 'https://auth.example.com/token?key=MAPS_API_KEY'
+
+        assert marked(f'echo $(curl -s {url})') == [('https://auth.example.com/token?key=', 'url part')]
+        assert marked(f'echo $(curl -s "{url}")') == [(url, 'url part')]
 
     def test_connection_parameters_of_a_url_leave_their_values_unmarked(self) -> None:
         secret = hex_value(5, 64)

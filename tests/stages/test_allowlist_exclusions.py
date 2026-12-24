@@ -244,7 +244,7 @@ class TestExclusions:
             '-H "Private-Token: {value}"',
         ],
     )
-    def test_a_credential_position_is_never_marked(self, template: str) -> None:
+    def test_a_credential_position_that_stands_in_for_nothing_is_never_marked(self, template: str) -> None:
         value = hex_value(16)
         text = template.format(value=value)
         start = text.index(value)
