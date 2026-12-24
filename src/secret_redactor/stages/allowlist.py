@@ -39,7 +39,10 @@ the start of the hex id its own target ends in, an abbreviated commit id, as a `
 box-drawing characters, as in
 the border of a table drawn in a terminal, is marked too, wherever no letter or digit touches it,
 whitespace or an end of the text stands on at least one side of it and no exclusion cuts it, outside
-every private key block and outside the parts of a URL the stage never marks. A dummy value of one
+every private key block and outside the parts of a URL the stage never marks. The name a Kubernetes
+controller gives a workload or a machine, words and the generated tail it draws, as in
+`payments/billing-api-...`, is marked too as a token of its own, because the entropy rule leaves it,
+unless an exclusion cuts it. A dummy value of one
 letter or digit repeated sixteen times or more, alone or after up to three short labels, or a uuid
 of one repeated hexadecimal digit, is marked `filler` under any name, because no rule reports it,
 outside the credential positions and every private key block. A mail address of word and digit parts
@@ -208,6 +211,16 @@ class Allowlist:
       a token with no naming word before it is marked too, so a model finding on it is cut, and a
       longer token with a piece of the command form keeps that piece visible when a model finds the
       token and no rule reports it;
+    - `workload name`: the name of a Kubernetes workload or of a machine it runs on with the tail
+      Kubernetes generates for it (`WORKLOAD_NAME`), as in `payments/billing-api-7d9f8c6b5d-x2k4p`,
+      as a token of its own or a piece of one, set apart as a hex id is; `Entropy` leaves such a
+      name, so a model finding on it is cut, but where it reports the name with its brackets, as a
+      namespaced name in `<...>` alone or any long name in `{...}` alone, the name stays unmarked;
+      the mark has no length floor, so it also marks a short name the entropy rule never reports;
+      a name a rule reads as a value, as after `password=`, stays unmarked, and so does a name
+      inside a larger token piece, as in `{pod="..."}`, or the value of an assignment, as after
+      `pod=` or `name:`, so a model finding there stays and the redactor then replaces every
+      other occurrence of that name as a copy, a marked one included;
     - `comment marker`: the marker a tool leaves in an HTML comment, `<!-- label:id -->` on one
       line with nothing else in the comment, a label of two lowercase words joined by `-`, such as
       `review-state`, the id of 32 or 64 digits glued to the colon, and blanks after `<!--` and
