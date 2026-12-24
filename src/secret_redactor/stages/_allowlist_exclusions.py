@@ -169,7 +169,7 @@ class Exclusions:
         harmless parts and never its credential positions; a value that opens with a Markdown link
         (`_opening_link_end`, over the link syntax `links` holds) is judged as the same link
         standing alone, its label and target marked or left as they are there, while what follows
-        the link's `)` is never marked, a shown hex id and a count apart; a value that is a prefixed digest,
+        the link's `)` is never marked, the intervals of `shown` apart; a value that is a prefixed digest,
         such as `sha256:...` or `app@sha256:...`, is no secret; any other value, a bare hex id or
         uuid that is no filler included, is never marked, because a secret has that shape too. Each interval in
         `shown` (sorted, no two overlapping) is freed in every such plain-named value that holds it:
