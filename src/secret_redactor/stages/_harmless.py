@@ -555,8 +555,9 @@ def plain_address(value: str) -> bool:
     `support+billing-issue-4821@help.example.com`; split at every run of `-`, `_`, `.`, `/`, `\\`, `:`,
     `@` and `+`, with the first `[bot]@` read as `@`, it gives at least three nonempty parts, each ASCII
     letters followed by optional ASCII digits, or ASCII digits alone. So `alice@example.com` is one, while
-    `alice@example` (two parts), `j0hn@example.com` (letters around digits), `alice@2fa.example.com`
-    (digits then letters) and a reply address whose key mixes letters and digits are none.
+    `alice@example` (no dot in the host), `-@b.c` (two parts), `j0hn@example.com` (letters around digits),
+    `alice@2fa.example.com` (digits then letters) and a reply address whose key mixes letters and digits
+    are none.
 
     Returns:
         Whether the value reads as such an address.

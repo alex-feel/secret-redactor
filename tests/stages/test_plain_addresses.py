@@ -17,11 +17,12 @@ MEGABYTE = 1 << 20
 def test_three_parts_make_a_plain_address_and_two_do_not() -> None:
     assert plain_address('a@b.c')
     assert plain_address('alice@example.com')
-    assert not plain_address('alice@example')
+    assert not plain_address('-@b.c')
 
 
 def test_a_host_needs_a_dot() -> None:
     assert not plain_address('alice@localhost')
+    assert not plain_address('alice@example')
 
 
 def test_a_part_of_letters_then_digits_is_plain() -> None:
