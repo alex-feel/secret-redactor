@@ -26,6 +26,7 @@ from secret_redactor.stages._harmless import HEADER_NAME
 from secret_redactor.stages._harmless import HEX_ID
 from secret_redactor.stages._harmless import PACKAGE_FILE
 from secret_redactor.stages._harmless import UUID
+from secret_redactor.stages._harmless import WORKLOAD_NAME
 from secret_redactor.stages._html_comments import html_comments
 from secret_redactor.stages._html_comments import inside_any
 from secret_redactor.stages._marks import strip_trailing_marks
@@ -54,6 +55,7 @@ PORT_KIND = 'port'
 ENDPOINTS_KIND = 'endpoints'
 SETTING_NAME_KIND = 'setting name'
 PLACEHOLDER = 'placeholder'
+WORKLOAD_NAME_KIND = 'workload name'
 
 _WHOLE_VALUES = (
     (HEX_ID, HEX),
@@ -61,6 +63,7 @@ _WHOLE_VALUES = (
     (UUID, UUID_KIND),
     (PACKAGE_FILE, PACKAGE_FILE_KIND),
     (BOT_COMMAND, BOT_COMMAND_KIND),
+    (WORKLOAD_NAME, WORKLOAD_NAME_KIND),
 )
 """The shapes a whole token piece is tested against, with the kind each marks."""
 
@@ -201,7 +204,7 @@ def _relative(text: str, start: int, end: int) -> Iterator[Interval]:
 
 
 def whole_values(view: TextView) -> Iterator[tuple[Interval, str]]:
-    """Yield the token pieces that are a hex id, a digest, a uuid, a package file name or a bot command as a whole.
+    """Yield the token pieces that are a whole hex id, digest, uuid, package file name, bot command or workload name.
 
     A piece is a token split at Markdown link syntax, without the `[` or `(` it opens with; one
     more opening `<` or `{` is set aside. The piece is tested without the punctuation a sentence
