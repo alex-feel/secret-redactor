@@ -69,6 +69,7 @@ def test_a_page_of_capitals_stand_ins_in_url_credential_positions_comes_back_wit
         '"https://example.com/x?key=API_KEY_HERE"',
         '`https://example.com/x?key=API_KEY_HERE`',
         '[docs](https://example.com/x?key=API_KEY_HERE)',
+        'echo $(curl -s https://example.com/x?key=API_KEY_HERE)',
     ],
 )
 def test_a_stand_in_its_copy_and_a_quoted_or_linked_url_come_back_as_written(text: str) -> None:
@@ -150,12 +151,24 @@ def test_a_model_finding_on_a_url_stand_in_is_cut_by_the_allowlist(text: str, va
             'API_KEY_HERE',
             'API_URL_SECRET=https://example.com/x?key=[redacted secret 1]',
         ),
+        (
+            'echo $(curl -s https://auth.example.com/token?key=MAPS_API_KEY)',
+            'MAPS_API_KEY',
+            'echo $(curl -s https://auth.example.com/token?key=[redacted secret 1])',
+        ),
     ],
 )
 def test_a_model_finding_on_a_capitals_value_the_allowlist_still_leaves_open_stands(
     text: str, value: str, expected: str
 ) -> None:
     assert redacted_twice(with_model(value), text) == expected
+
+
+def test_a_model_finding_on_a_bare_copy_of_a_url_stand_in_takes_the_url_occurrence_with_it() -> None:
+    text = 'https://example.com/x?key=API_KEY_HERE see also API_KEY_HERE in the docs'
+
+    expected = 'https://example.com/x?key=[redacted secret 1] see also [redacted secret 1] in the docs'
+    assert redacted_twice(with_model('API_KEY_HERE'), text) == expected
 
 
 def test_a_stand_in_password_is_marked_while_a_random_token_beside_it_stays_replaced() -> None:

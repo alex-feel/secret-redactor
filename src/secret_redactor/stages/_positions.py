@@ -8,7 +8,8 @@ password of a `curl -u` argument, the token segment of a
 recognizers find, and the allowlist never vetoes a character of them, so both sides see the same
 positions. A URL userinfo password or a query or fragment value under a name of
 `CREDENTIAL_PARAMETERS` that is a capitals stand-in (`is_url_stand_in`) is the exception: no rule
-stage reports it, and the allowlist marks it with its URL.
+stage reports it, and the allowlist marks it with its URL unless the URL reading's own value runs
+on past it, as up to the `)` that closes a command substitution.
 
 Every recognizer treats placeholders as hard delimiters: it never anchors inside one, and no value
 it reports reaches into one. A credential position names the offsets it anchored at, so the rule
@@ -181,7 +182,7 @@ class CredentialPosition:
 
 
 def is_url_stand_in(text: str, start: int, end: int) -> bool:
-    """Tell whether a URL userinfo password or credential-named query value stands in for a credential.
+    """Tell whether a URL userinfo password or credential-named query or fragment value stands in for a credential.
 
     Such a value is ASCII capital letters in two or more parts joined by single `_`, as documentation
     writes the place of a key, `?key=YOUR_API_KEY`, or of a password, `https://user:YOUR_PASSWORD@host`.

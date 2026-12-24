@@ -244,6 +244,20 @@ class TestUrlParts:
 
         assert marked_characters(text).isdisjoint(range(start, start + len('DB_PASSWORD')))
 
+    @pytest.mark.parametrize(
+        'frame', ['https://user:{}@example.com/x', 'https://example.com/x?key={}', 'https://example.com/cb#token={}']
+    )
+    def test_a_capitals_stand_in_that_is_also_filler_is_a_url_part(self, frame: str) -> None:
+        text = frame.format('KEY_' + 'A' * 16)
+
+        assert marked(text) == [(text, 'url part')]
+
+    def test_a_stand_in_ending_a_url_inside_a_command_substitution_stays_unmarked(self) -> None:
+        url = 'https://auth.example.com/token?key=MAPS_API_KEY'
+
+        assert marked(f'echo $(curl -s {url})') == [('https://auth.example.com/token?key=', 'url part')]
+        assert marked(f'echo $(curl -s "{url}")') == [(url, 'url part')]
+
     def test_connection_parameters_of_a_url_leave_their_values_unmarked(self) -> None:
         secret = hex_value(5, 64)
 
