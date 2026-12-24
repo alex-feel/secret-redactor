@@ -34,6 +34,7 @@ from secret_redactor.stages import _marks
 from secret_redactor.stages import _name_values
 from secret_redactor.stages import _naming_values
 from secret_redactor.stages import _naming_words
+from secret_redactor.stages import _next_field
 from secret_redactor.stages import _password_shape
 from secret_redactor.stages import _paths
 from secret_redactor.stages import _positions
@@ -48,6 +49,7 @@ from secret_redactor.stages import _token_splits
 from secret_redactor.stages import _url_bounds
 from secret_redactor.stages import _urls
 from secret_redactor.stages import _value_shapes
+from secret_redactor.stages import _written_forms
 from secret_redactor.stages import allowlist
 from secret_redactor.stages import auth_headers
 from secret_redactor.stages import default_rules
@@ -60,6 +62,7 @@ from secret_redactor.stages import password_shapes
 from secret_redactor.stages import private_keys
 from secret_redactor.stages import token_shapes
 from secret_redactor.stages import url_credentials
+from secret_redactor.stages._written_forms import builtin_written_forms
 from tests.stages.pattern_lint import lint_violations
 
 STAGE_MODULES = (
@@ -84,6 +87,7 @@ STAGE_MODULES = (
     _name_values,
     _naming_values,
     _naming_words,
+    _next_field,
     _password_shape,
     _paths,
     _positions,
@@ -98,6 +102,7 @@ STAGE_MODULES = (
     _url_bounds,
     _urls,
     _value_shapes,
+    _written_forms,
     allowlist,
     auth_headers,
     entropy,
@@ -265,7 +270,7 @@ def test_the_rule_module_patterns_are_seen_by_the_lint() -> None:
 
 
 def test_the_naming_word_matchers_pass_the_shape_lint() -> None:
-    search = _naming_values.NamingValues(NamingWords.builtin(), max_gap=40, min_length=8)
+    search = _naming_values.NamingValues(NamingWords.builtin(), max_gap=40, min_length=8, forms=builtin_written_forms())
 
     for matcher in (search._naming, search._pairs, search._connectors, search._labels):
         assert matcher is not None

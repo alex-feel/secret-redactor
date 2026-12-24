@@ -201,9 +201,9 @@ def test_a_command_inside_a_substitution_is_read_as_the_same_command_alone(comma
 
 
 def test_a_harmless_word_after_a_naming_word_inside_the_command_is_replaced_as_without_the_substitution() -> None:
-    text = 'curl -H "X-Api-Key: $(vault kv get -field=key secret/app)" https://example.com/v1/x'
+    text = 'curl -H "X-Api-Key: $(vault kv get -field=key secret/app2)" https://example.com/v1/x'
 
-    assert redacted('vault kv get -field=key secret/app') == 'vault kv get -field=key [redacted secret 1]'
+    assert redacted('vault kv get -field=key secret/app2') == 'vault kv get -field=key [redacted secret 1]'
     assert redacted(text) == 'curl -H "X-Api-Key: $(vault kv get -field=key [redacted secret 1])" https://example.com/v1/x'
 
 

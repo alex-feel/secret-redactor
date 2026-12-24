@@ -40,6 +40,13 @@ patterns = [
   # or two digits or the letter x, such as P2, P12 or Px; it is compared in its letter case. The
   # cost: a real password of exactly that shape, as A1, is not reported.
   '(?-i:[A-Z](?:[0-9]{1,2}|x))',
+  # a symbol for a password of one capital letter, one lowercase letter and one or two digits, such
+  # as Pw1 or Pa12; it is compared in its letter case. The cost: a real password of exactly that
+  # shape, as Ab1, is not reported.
+  '(?-i:[A-Z][a-z][0-9]{1,2})',
+  # a symbol for a password of two capital letters, such as PA or PB; it is compared in its letter
+  # case. The cost: a real password of exactly two capital letters, as KQ, is not reported.
+  '(?-i:[A-Z]{2})',
   # one word in square brackets, such as [REDACTED], [MASKED], [hidden] or [пароль]: letters of any
   # alphabet in any case, joined by single -, _ or . as a word is; a digit, a blank or any other mark
   # inside makes it a value. The cost: a password of letters alone written in square brackets is

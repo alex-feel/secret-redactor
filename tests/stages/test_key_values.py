@@ -103,7 +103,7 @@ def test_a_blank_on_one_side_of_the_equals_sign_makes_no_assignment(text: str) -
     assert found(text) == []
 
 
-@pytest.mark.parametrize(('text', 'value'), [('secret_name = "prod/db/main"', 'prod/db/main')])
+@pytest.mark.parametrize(('text', 'value'), [('secret_name = "prod/db/main2"', 'prod/db/main2')])
 def test_a_plain_value_under_a_secret_name_is_reported(text: str, value: str) -> None:
     assert [found_value for found_value, _ in found(text)] == [value]
 
@@ -266,6 +266,39 @@ def test_min_length_is_a_setting() -> None:
     assert found('PASSWORD=abc12', KeyValues(min_length=5)) == [('abc12', Kind.PASSWORD)]
     with pytest.raises(ConfigurationError):
         KeyValues(min_length=0)
+
+
+def test_the_written_form_bounds_are_settings() -> None:
+    label = 'new_password = "Reset password"'
+    template = 'CACHE_KEY = "{tenant}:{orderId}:lock"'
+
+    assert found(label) == []
+    assert found(label, KeyValues(min_label_words=3)) == [('Reset password', Kind.PASSWORD)]
+    assert found(label, KeyValues(min_label_words=1, max_label_words=1)) == [('Reset password', Kind.PASSWORD)]
+    assert found(template) == []
+    assert found(template, KeyValues(max_form_length=20)) == [('{tenant}:{orderId}:lock', Kind.SECRET)]
+    assert found(template, KeyValues(max_form_length=0)) == [('{tenant}:{orderId}:lock', Kind.SECRET)]
+    with pytest.raises(ConfigurationError, match='max_form_length must be at least 0'):
+        KeyValues(max_form_length=-1)
+    with pytest.raises(ConfigurationError, match='min_label_words must be at least 1'):
+        KeyValues(min_label_words=0)
+    with pytest.raises(ConfigurationError, match='max_label_words must be at least min_label_words'):
+        KeyValues(min_label_words=3, max_label_words=2)
+
+
+def test_the_form_bound_settles_a_store_location() -> None:
+    text = 'SECRET_PATH=secret/data/app/token'
+
+    assert found(text) == []
+    assert found(text, KeyValues(max_form_length=21)) == []
+    assert found(text, KeyValues(max_form_length=20)) == [('secret/data/app/token', Kind.SECRET)]
+
+
+def test_the_form_bound_leaves_a_claim_pair_on() -> None:
+    off = KeyValues(max_form_length=0)
+
+    assert found('token: secret/data/app', off) == [('secret/data/app', Kind.TOKEN)]
+    assert found('token: role=admin-readers', off) == []
 
 
 def test_naming_words_are_a_setting() -> None:

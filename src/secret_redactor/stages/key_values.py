@@ -13,6 +13,10 @@ from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._paths import is_bracketed_path
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._written_forms import DEFAULT_MAX_FORM_LENGTH
+from secret_redactor.stages._written_forms import DEFAULT_MAX_LABEL_WORDS
+from secret_redactor.stages._written_forms import DEFAULT_MIN_LABEL_WORDS
+from secret_redactor.stages._written_forms import WrittenForms
 
 __all__ = ['KeyValues']
 
@@ -42,9 +46,9 @@ class KeyValues:
     connection-string one for a connection-string parameter, and must pass the shared value-shape
     test, whose inert clause reads it without its sentence tail, and the span ends before that tail
     when spaces or tabs and more text follow it directly on its line; a value assigned with `=` or
-    `:=` keeps its tail for both (`named_value_ends`). A value in brackets whose inside is a path
-    (`is_bracketed_path`), bare, quoted or backticked, as in `TOKEN_FILE=(/etc/app/token.txt)`, is
-    no value. The
+    `:=` keeps its tail for both (`named_value_ends`). A value in brackets whose inside is a path or
+    a relative path to a file written as words (`is_bracketed_path`), bare, quoted or backticked, as
+    in `TOKEN_FILE=(/etc/app/token.txt)` or `TOKEN_FILE=(keys/deploy.pem)`, is no value. The
     kind is the kind of the last naming word in the name, the longer match first: an identifier
     word names the kind it is listed under, a two-component form the kind of the form, a
     component ending in `password` the kind of the identifier word `password`, and `key` on its own
@@ -60,6 +64,11 @@ class KeyValues:
         placeholder: The placeholder form whose placeholders are hard delimiters.
         min_length: The shortest value reported.
         naming_words: The naming words whose identifier words and forms qualify a name.
+        min_label_words: The fewest words of an interface label the value-shape test rejects.
+        max_label_words: The most words of an interface label the value-shape test rejects.
+        max_form_length: The most characters of a written form (a store location, a key template,
+            an interface label or a generic cast) the value-shape test rejects; a claim pair is no
+            such form and has no bound.
     """
 
     name = 'key-values'
@@ -69,6 +78,9 @@ class KeyValues:
         *,
         naming_words: NamingWords | None = None,
         min_length: int = 6,
+        min_label_words: int = DEFAULT_MIN_LABEL_WORDS,
+        max_label_words: int = DEFAULT_MAX_LABEL_WORDS,
+        max_form_length: int = DEFAULT_MAX_FORM_LENGTH,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -78,15 +90,37 @@ class KeyValues:
             min_length: The shortest value reported. Six characters keep out the short settings,
                 flags and switches that configuration assigns to secret-named keys, such as `on`,
                 `0600` or `auto`, while a real credential is longer.
+            min_label_words: The fewest words of an interface label, such as `Reset password`,
+                that the value-shape test leaves as written. Two words name an action on a secret
+                in localization files and support issues, while a single word is a value.
+            max_label_words: The most words of such a label. Eight words cover the labels written
+                text shows, and a longer phrase holding a naming word keeps its reading.
+            max_form_length: The most characters of a written form (a store location, a key
+                template, an interface label or a generic cast) that the value-shape test leaves as
+                written; a longer value is none of these forms and is judged by the other clauses
+                of the test, and 0 turns the written forms off. Two hundred
+                characters hold every such form written text shows and keep the test from
+                reading a long value to its end. A claim pair, such as `plc=shared`, is not among
+                these forms: it has no bound, and this setting does not switch it.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
-            ConfigurationError: When `min_length` is below 1.
+            ConfigurationError: When `min_length` or `min_label_words` is below 1, `max_label_words`
+                below `min_label_words` or `max_form_length` below 0.
         """
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
+        self._forms = WrittenForms.of(
+            self.naming_words,
+            min_label_words=min_label_words,
+            max_label_words=max_label_words,
+            max_form_length=max_form_length,
+        )
         self.min_length = min_length
+        self.min_label_words = min_label_words
+        self.max_label_words = max_label_words
+        self.max_form_length = max_form_length
         self.placeholder = placeholder
 
     def name_kind(self, name: str) -> str | None:
@@ -124,6 +158,8 @@ class KeyValues:
                 continue
             kind = self.name_kind(text[name_start:name_end])
             inert_end, span_end = named_value_ends(text, start, end, min_length=self.min_length)
-            if kind is not None and view.is_value_shaped(start, end, min_length=self.min_length, inert_end=inert_end):
+            if kind is not None and view.is_value_shaped(
+                start, end, min_length=self.min_length, forms=self._forms, inert_end=inert_end
+            ):
                 spans.append(Span(start, span_end, kind))
         return spans

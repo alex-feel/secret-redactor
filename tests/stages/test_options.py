@@ -373,9 +373,9 @@ def test_keywords_reads_the_value_after_a_secret_inner_name_as_the_value_slot() 
 
 
 def test_keywords_takes_the_option_value_whole_under_an_inner_name_that_names_no_secret() -> None:
-    text = 'kubectl create secret generic db --from-literal=username=admin'
+    text = 'kubectl create secret generic db --from-literal=username=Admin7x'
 
-    assert [text[s.start : s.end] for s in Keywords().detect(text)] == ['username=admin']
+    assert [text[s.start : s.end] for s in Keywords().detect(text)] == ['username=Admin7x']
 
 
 def test_entropy_scores_the_value_after_a_secret_inner_name_alone() -> None:

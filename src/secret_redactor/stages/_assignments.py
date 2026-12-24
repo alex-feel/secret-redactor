@@ -223,7 +223,7 @@ def option_inner_name(text: str, separator: int) -> Interval | None:
     starts an assignment of its own: the value is what follows its `=`, and the inner name is a
     component of its own, so neither the option nor the inner name is swallowed by a finding on the
     value. An inner `password=` or `pwd=` is also read as `--password=` is (`_positions._option_position`).
-    An inner name that names no secret, as `username=` in `--from-literal=username=admin`, leaves
+    An inner name that names no secret, as `username=` in `--from-literal=username=Admin7x`, leaves
     the option's value as it was, and a naming word before the option still takes that value whole.
 
     Args:

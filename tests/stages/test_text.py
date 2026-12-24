@@ -10,6 +10,7 @@ from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._written_forms import builtin_written_forms
 from tests.stages.text_reading import PLACEHOLDER
 from tests.stages.text_reading import interval_of
 from tests.stages.text_reading import texts
@@ -256,7 +257,7 @@ MEGABYTE = 1 << 20
 def test_every_scan_finishes_on_a_megabyte_of_repetition(unit: str) -> None:
     text = unit * (MEGABYTE // len(unit))
     view = TextView(text)
-    shaped = sum(view.is_value_shaped(start, end, min_length=1) for start, end in view.tokens)
+    shaped = sum(view.is_value_shaped(start, end, min_length=1, forms=builtin_written_forms()) for start, end in view.tokens)
 
     assert sum(end - start for start, end in view.tokens) <= len(text)
     assert shaped <= len(view.tokens)

@@ -35,6 +35,7 @@ from secret_redactor.stages._text import TextView
 from secret_redactor.stages._token_splits import option_name_start
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._value_shapes import has_value_shape
+from secret_redactor.stages._written_forms import builtin_written_forms
 
 CREDENTIAL_PARAMETERS: Mapping[str, Kind] = MappingProxyType(
     {
@@ -224,7 +225,7 @@ def _header_positions(view: TextView) -> Iterator[CredentialPosition]:
     for match in _VENDOR_AUTHORIZATION.finditer(text):
         for position in _header_value(view, match, VENDOR_SCHEMES[match['scheme'].lower()]):
             if _holds_digit(text, position.start, position.end) and has_value_shape(
-                text, position.start, position.end, min_length=_VENDOR_SCHEME_MIN_LENGTH
+                text, position.start, position.end, min_length=_VENDOR_SCHEME_MIN_LENGTH, forms=builtin_written_forms()
             ):
                 yield position
     for match in _NAMED_HEADER.finditer(text):

@@ -38,6 +38,9 @@ def found(stage: Keywords | KeyValues, text: str) -> list[str]:
         'token = (/etc/app/token.txt)',
         'token: "(/etc/app/token.txt)"',
         'token: `(/etc/app/token.txt)`',
+        'copy the key (keys/dev.pem) here',
+        'token: (keys/dev.pem).',
+        'save the key [keys/sa.json].',
     ],
 )
 def test_keywords_reports_no_path_in_brackets_after_a_naming_word_or_a_separator(text: str) -> None:
@@ -52,6 +55,11 @@ def test_keywords_reads_on_past_a_bracketed_path_shorter_than_min_length(text: s
 def test_keywords_reads_nothing_after_a_bracketed_path_that_holds_the_value_slot() -> None:
     """The bracketed path is the token that would have been the value, so it holds the value slot with nothing to read."""
     assert found(Keywords(), 'password (/tmp/x): ' + VALUE) == []
+    assert found(Keywords(), 'password (conf/app.ini): ' + VALUE) == []
+
+
+def test_keywords_reports_a_bracketed_relative_path_not_read_as_words_as_the_value() -> None:
+    assert found(Keywords(), 'password (dir/.env): ' + VALUE) == ['(dir/.env)']
 
 
 def test_keywords_reports_a_bracketed_path_with_text_glued_after_the_closer_whole() -> None:
@@ -81,6 +89,9 @@ def test_keywords_reports_a_quoted_bracketed_path_after_the_naming_word(text: st
         '"token": "(/etc/app/token.txt)"',
         'TOKEN="(/etc/app/token.txt)"',
         'TOKEN=`(/etc/app/token.txt)`',
+        'TOKEN_FILE=(keys/dev.pem)',
+        'API_TOKEN=[keys/sa.json]',
+        'token: "(config\\token.txt)"',
     ],
 )
 def test_key_values_reports_no_path_in_brackets_under_a_secret_name(text: str) -> None:
@@ -90,8 +101,9 @@ def test_key_values_reports_no_path_in_brackets_under_a_secret_name(text: str) -
 @pytest.mark.parametrize(
     ('text', 'value'),
     [
-        ('token: (keys/dev.pem)', '(keys/dev.pem)'),
+        ('token: (dir/.env)', '(dir/.env)'),
         ('password: (' + VALUE + ').', '(' + VALUE + ').'),
+        ('token: ((keys/dev.pem))', '((keys/dev.pem))'),
         ('token: ((/etc/app/token.txt))', '((/etc/app/token.txt))'),
     ],
 )

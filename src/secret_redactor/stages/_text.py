@@ -26,6 +26,7 @@ from secret_redactor.stages._token_splits import split_markdown
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import urls_in_piece
 from secret_redactor.stages._value_shapes import has_value_shape
+from secret_redactor.stages._written_forms import WrittenForms
 
 _TOKEN = re.compile(r'[^\s`"\']+')
 """A token: a maximal run of characters other than whitespace, backticks and quotes."""
@@ -479,7 +480,9 @@ class TextView:
         line_end = self._newlines[newline] if newline < len(self._newlines) else len(self.text)
         return positions[index] if positions[index] < line_end else None
 
-    def is_value_shaped(self, start: int, end: int, *, min_length: int, inert_end: int | None = None) -> bool:
+    def is_value_shaped(
+        self, start: int, end: int, *, min_length: int, forms: WrittenForms, inert_end: int | None = None
+    ) -> bool:
         """Tell whether a value has the shape of a secret: it touches no placeholder (`touches_placeholder`) and passes
         every clause of the shared value-shape test (`has_value_shape`).
 
@@ -487,13 +490,14 @@ class TextView:
             start: The offset of the value's first character.
             end: The offset just past the value.
             min_length: The shortest value the rule accepts.
+            forms: The written forms of the calling stage (`has_value_shape`).
             inert_end: Where the inert clause stops reading, when not at `end` (`has_value_shape`).
 
         Returns:
             Whether the value passes every clause.
         """
         return not self.touches_placeholder(start, end) and has_value_shape(
-            self.text, start, end, min_length=min_length, inert_end=inert_end
+            self.text, start, end, min_length=min_length, forms=forms, inert_end=inert_end
         )
 
     def url_containing(self, offset: int) -> Url | None:
