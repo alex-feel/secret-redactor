@@ -20,7 +20,7 @@ that run in its span. A quoted value ends at its quote.
 `bracketed_core` reads the inside of a value written in brackets, `(` or `[` with its matching
 closer at the end of the value or right before one sentence mark that ends it, as in
 `(~/.ssh/id_ed25519):`; the readings after a naming word and under a setting name leave a value
-whose inside is a path (`is_bracketed_path`).
+whose inside is a path or a relative path to a file written as words (`is_bracketed_path`).
 
 `named_value_ends` decides where a value after a separator or under a setting name ends: the inert
 test reads it without its sentence tail, and its span ends before the tail only when one or more

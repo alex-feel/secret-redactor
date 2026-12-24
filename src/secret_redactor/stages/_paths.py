@@ -3,15 +3,19 @@
 `is_path` is the path clause of the value-shape test: it tells a whole value that is a POSIX path
 or a Windows drive path from a value that only starts like one. `is_relative_file_path` is the
 relative-path clause of the same test: it tells a relative path to a file whose directory parts and
-file name are written as words, as people name them, from a generated value of that shape.
+file name are written as words, as people name them, from a generated value of that shape. The
+same test also judges a relative path by the store-location form of its written forms
+(`_written_forms.is_store_location`), which takes lowercase parts, with or without a dotted
+ending, so the two clauses overlap on a lowercase path to a file such as `keys/deploy.pem`.
 `password_name_before_path` uses `is_path` to read a token such as `PWD=/home/runner/work/app` as
 the shell's working directory rather than as a connection-string password.
 `is_drive_path_before_line_reference` tells a drive path that a line reference ends, as in
 `C:\\src\\App\\Auth.cs:line 57`, which the reading after a naming word keeps whole while `is_path`
-rejects it for its second `:`. `is_bracketed_path` tells a value in
-brackets whose inside is such a path, which the readings after a naming word and under a setting
-name leave. `is_template_path` tells a POSIX path whose segments may also be template parameters
-in braces, which the method clause of the value-shape test takes after an HTTP method word.
+rejects it for its second `:`. `is_bracketed_path` tells a value in one pair of brackets whose
+inside is a path, such a drive path or such a relative path to a file, which the readings after a
+naming word and under a setting name leave. `is_template_path` tells a POSIX path whose segments
+may also be template parameters in braces, which the method clause of the value-shape test takes
+after an HTTP method word.
 """
 
 import re
@@ -140,7 +144,8 @@ def is_path(text: str, start: int, end: int) -> bool:
     written as a base letter and combining marks, as macOS writes `й` and `ё` in file names, counts
     as that letter. A network share (`\\\\server\\share`) is no path, because a random secret can
     have its shape, and a relative path is no path either: the value-shape test judges it by
-    `is_relative_file_path`, which takes it only when its parts are written as words. The clause
+    `is_relative_file_path`, which takes it only when its parts are written as words, and by the
+    store-location form (`_written_forms.is_store_location`). The clause
     tests the whole value, never its first character alone, because a generated password may start
     with `/`.
 
@@ -262,10 +267,12 @@ def is_bracketed_path(text: str, start: int, end: int) -> bool:
 
     The value opens with `(` or `[` and ends with the matching closer, or with that closer and one
     sentence mark after it, and the inside holds neither bracket of the pair and at least one
-    character (`bracketed_core`). The inside is a path by `is_path` or a Windows drive path that one
-    line reference ends (`is_drive_path_before_line_reference`), so `(/home/me/.ssh/id_ed25519):`
-    and `[C:\\src\\app\\auth.js:57:12]` are such values, while a relative path in brackets, as in
-    `(keys/dev.pem)`, and a path in two pairs of brackets, as in `((/etc/app/token.txt))`, are not.
+    character (`bracketed_core`). The inside is a path by `is_path`, a Windows drive path that one
+    line reference ends (`is_drive_path_before_line_reference`) or a relative path to a file whose
+    parts are written as words (`is_relative_file_path`), so `(/home/me/.ssh/id_ed25519):`,
+    `[C:\\src\\app\\auth.js:57:12]` and `(keys/dev.pem)` are such values, while a relative path whose
+    parts are not written as words, as in `(dir/.env)`, and a path in two pairs of brackets, as in
+    `((/etc/app/token.txt))`, are not.
 
     Args:
         text: The text holding the value.
@@ -276,4 +283,6 @@ def is_bracketed_path(text: str, start: int, end: int) -> bool:
         Whether the value is a path written in one pair of brackets.
     """
     core = bracketed_core(text, start, end)
-    return core is not None and (is_path(text, *core) or is_drive_path_before_line_reference(text, *core))
+    return core is not None and (
+        is_path(text, *core) or is_drive_path_before_line_reference(text, *core) or is_relative_file_path(text, *core)
+    )

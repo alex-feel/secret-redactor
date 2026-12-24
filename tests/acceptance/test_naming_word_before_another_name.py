@@ -57,7 +57,7 @@ def test_a_secret_written_under_a_neutral_name_after_a_naming_word_is_replaced(t
     ('text', 'redacted'),
     [
         (
-            'kubectl create secret generic db-user-pass --from-literal=username=admin',
+            'kubectl create secret generic db-user-pass --from-literal=username=Admin7x',
             'kubectl create secret generic db-user-pass --from-literal=[redacted secret 1]',
         ),
         ('password changed for user=alice@example.com', 'password changed for user=[redacted password 1]'),

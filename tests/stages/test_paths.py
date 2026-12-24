@@ -11,6 +11,7 @@ from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._paths import is_relative_file_path
 from secret_redactor.stages._paths import is_template_path
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._written_forms import builtin_written_forms
 from tests.stages import russian
 
 NGUYEN = 'nguy\u1ec5n'
@@ -41,7 +42,7 @@ def test_a_path_with_letters_and_digits_of_another_alphabet_fails(path: str) -> 
     view = TextView(path)
 
     assert is_path(path, 0, len(path))
-    assert not view.is_value_shaped(0, len(path), min_length=1)
+    assert not view.is_value_shaped(0, len(path), min_length=1, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize('name', [russian.ANDREY, NGUYEN])
@@ -129,6 +130,10 @@ def test_a_value_that_is_no_drive_path_before_one_line_reference_is_none(value: 
         '[C:\\src\\app\\auth.js:57:12]',
         f'(/home/{russian.IVAN.lower()}/.ssh/id_rsa)',
         '(' + SLASHED + ')',
+        '(keys/dev.pem)',
+        '[keys/sa.json]',
+        '(config\\token.txt).',
+        '[k8s/secrets/db-password.yaml]:',
     ],
 )
 def test_a_value_in_brackets_whose_inside_is_a_path_is_a_bracketed_path(value: str) -> None:
@@ -140,8 +145,12 @@ def test_a_value_in_brackets_whose_inside_is_a_path_is_a_bracketed_path(value: s
 @pytest.mark.parametrize(
     'value',
     [
-        '(keys/dev.pem)',
         '(\\\\server\\share\\key.txt)',
+        '(dir/.env)',
+        '[iOS/keys.json]',
+        '(' + GEN + ')',
+        '((keys/dev.pem))',
+        '(keys/dev.pem)x',
         '(letmein)',
         '(' + RANDOM_VALUE + ')',
         '(/u/x9K2mQ+7pL4)',

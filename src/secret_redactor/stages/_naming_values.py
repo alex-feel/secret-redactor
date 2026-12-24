@@ -30,11 +30,15 @@ from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._marks import trailing_mark_end
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._next_field import is_hex
+from secret_redactor.stages._next_field import is_symbol
+from secret_redactor.stages._next_field import opens_next_field
 from secret_redactor.stages._paths import is_bracketed_path
 from secret_redactor.stages._paths import is_drive_path_before_line_reference
 from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._value_shapes import has_value_shape
+from secret_redactor.stages._written_forms import WrittenForms
 
 __all__ = ['DEFAULT_MAX_GAP', 'DEFAULT_MIN_LENGTH', 'NamingValue', 'NamingValues']
 
@@ -329,15 +333,20 @@ class NamingValues:
     unless the token without it is shorter than `min_length`: then the character stays, so a value
     one character short of `min_length` is read with the mark after it. Words may stand between the
     naming word and a value of the first two forms, and such a value shorter than `min_length` is no
-    candidate. A quoted value right after a label word, such as `username` or `login`, with one or
-    more blanks between, is the label's and no candidate either. A token of the third form is a
+    candidate. After a short own value of letters and digits glued to a separator glued to the
+    naming word, where the next named field of a list starts right after it (`opens_next_field`),
+    only a later value of hexadecimal digits alone that holds a digit is read (`is_hex`), and the
+    first later value of `min_length` or more of any other form ends the search with nothing. A
+    quoted value right after a label word, such as `username` or `login`, with one or more blanks
+    between, is the label's and no candidate either. A token of the third form is a
     candidate only when it
     has the shape of a secret (`has_value_shape`), because the word after a naming word is
     usually the next word of the sentence; only its part before `](` is judged, and a word or a
     tracker key such as `OPS-1234` is no candidate, judged by its core without the punctuation
     around it. Neither is a lowercase `repo/chart` inside a Helm command that takes a chart
-    (`_is_chart_reference`). The shape test reads the token with its leading openers, but a token in brackets
-    whose inside is a path (`is_bracketed_path`), as in `(~/.config/gh/hosts.yml)`, is never read:
+    (`_is_chart_reference`). The shape test reads the token with its leading openers, but a token
+    in brackets whose inside is a path or a relative path to a file written as words
+    (`is_bracketed_path`), as in `(~/.config/gh/hosts.yml)` or `(keys/deploy.pem)`, is never read:
     it is the value slot with nothing to read where the token as written would have been the value,
     and otherwise no candidate. A token of the third form that is no candidate does not end the
     search. The earliest candidate is the value slot: it is read when it
@@ -363,19 +372,23 @@ class NamingValues:
         naming_words: The naming words, pair words, connector words and label words.
         max_gap: How far after a naming word a value may start.
         min_length: The shortest value read.
+        forms: The written forms the value-shape test rejects, with the label words and bounds of
+            the stage that reads.
     """
 
-    def __init__(self, naming_words: NamingWords, *, max_gap: int, min_length: int) -> None:
+    def __init__(self, naming_words: NamingWords, *, max_gap: int, min_length: int, forms: WrittenForms) -> None:
         """Compile the word matchers.
 
         Args:
             naming_words: The naming words, pair words, connector words and label words.
             max_gap: How many characters after a naming word a value may start.
             min_length: The shortest value read.
+            forms: The written forms the value-shape test rejects (`has_value_shape`).
         """
         self.naming_words = naming_words
         self.max_gap = max_gap
         self.min_length = min_length
+        self.forms = forms
         self._naming = _words_matcher(naming_words.kinds, capture=True)
         self._naming_kinds = [naming_words.kinds[form] for form in _ordered(naming_words.kinds)]
         self._pairs = _words_matcher(naming_words.pairs)
@@ -454,7 +467,7 @@ class NamingValues:
         no candidate when its core is a word or a tracker key (`_is_no_value`) or it is a chart
         reference in a Helm command (`_is_chart_reference`), and otherwise when it
         has no shape of a secret, judged with its leading openers. A token in brackets whose inside
-        is a path (`is_bracketed_path`), as in the prompt
+        is a path or a relative path to a file written as words (`is_bracketed_path`), as in the prompt
         `save the key (/home/me/.ssh/id_rsa): my_key`, is never a value: where the token as written
         would have been the value, the empty interval at its start marks the value slot with
         nothing to read, and otherwise, as for `(/tmp)` in `password (/tmp): ...`, it is no
@@ -502,8 +515,9 @@ class NamingValues:
         names no secret leaves the value after the option's `=` as it is.
         The shape test reads a value after a
         separator as written, an opening bracket included, but a value of at least `min_length`
-        characters in brackets whose inside is a path (`is_bracketed_path`), bare, quoted or
-        backticked, as in `token: (/etc/app/token.txt).`, is the value slot with nothing to read;
+        characters in brackets whose inside is a path or a relative path to a file written as words
+        (`is_bracketed_path`), bare, quoted or backticked, as in `token: (/etc/app/token.txt).` or
+        `token: (keys/deploy.pem)`, is the value slot with nothing to read;
         only its inert clause reads the value without its sentence tail, and the value ends before
         that tail when spaces or tabs and more text follow it directly on its line, except a value
         assigned with `=` or `:=`, which keeps its tail for both (`named_value_ends`). An HTML
@@ -516,11 +530,19 @@ class NamingValues:
         is the label's: it is passed over, and the search goes on within the same reach. The `:`
         between an image reference that holds the naming word and its version tag (`_is_image_tag`)
         gives no value, so the occurrence yields nothing.
+
+        After a value shorter than `min_length`, of letters and digits alone (`is_symbol`), glued
+        to a separator that is glued to the naming word, where the next named field of a list
+        starts right after it (`opens_next_field`), the search reads only a value of hexadecimal
+        digits alone that holds a digit (`is_hex`): the first later quoted value or value after a
+        separator of `min_length` or more is returned when it has that form and ends the search
+        with nothing otherwise.
         """
         text = view.text
         position = word[1]
         at = position
         closer = view.substitution_closer(position)
+        hex_only = False
         while at < limit:
             url = view.url_containing(at)
             if url is not None:
@@ -548,6 +570,8 @@ class NamingValues:
                     continue
                 if closed and not (at > 0 and text[at - 1].isalnum()):
                     if end - start >= self.min_length:
+                        if hex_only and not is_hex(text, start, end):
+                            return None
                         return self._checked(view, start, end)
                     at = end + 1
                     continue
@@ -566,11 +590,23 @@ class NamingValues:
                 if inner is not None:
                     name, value_from = inner, inner[1] + 1
                 start, end = assigned_value(view, name, value_from)
+                if (
+                    at == position
+                    and start == at + length
+                    and start < end < start + self.min_length
+                    and is_symbol(text, start, end)
+                    and opens_next_field(text, end)
+                ):
+                    hex_only = True
                 if end - start >= self.min_length:
                     if is_bracketed_path(text, start, end):
                         return None
                     inert_end, span_end = named_value_ends(text, start, end, min_length=self.min_length)
-                    if not has_value_shape(view.text, start, end, min_length=self.min_length, inert_end=inert_end):
+                    if not has_value_shape(
+                        view.text, start, end, min_length=self.min_length, forms=self.forms, inert_end=inert_end
+                    ):
+                        return None
+                    if hex_only and not is_hex(text, start, end):
                         return None
                     return start, span_end
                 at += length
@@ -579,7 +615,8 @@ class NamingValues:
         return None
 
     def _checked(self, view: TextView, start: int, end: int) -> Interval | None:
-        return (start, end) if has_value_shape(view.text, start, end, min_length=self.min_length) else None
+        shaped = has_value_shape(view.text, start, end, min_length=self.min_length, forms=self.forms)
+        return (start, end) if shaped else None
 
     def _pair_value(self, view: TextView, position: int) -> Interval | None:
         text = view.text

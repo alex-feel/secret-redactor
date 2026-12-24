@@ -84,10 +84,11 @@ def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
     or `example123`, where the word opens the value or follows `_`, `-` or `.`, `your` is followed
     by `_`, `-` or `.`, and `example`, `sample`, `dummy`, `fake` and `placeholder` end the value or
     meet a digit, `_`, `-` or `.`, and the words `changeme`, `null`, `none`, `true` and `false`, all without regard to case.
-    A step symbol, one ASCII capital letter followed by one or two digits or by a lowercase `x`, as
-    `P2`, `P12` or `Px`, is inert too, compared in its letter case. A name in angle
-    brackets, a reference in double braces, with or without a `$` in front, and a command
-    substitution may hold spaces, as in `<your api key>`, and the key of `os.environ[...]` may be
+    A step symbol is inert too, compared in its letter case: one ASCII capital letter followed by
+    one or two digits or by a lowercase `x`, as `P2`, `P12` or `Px`; one ASCII capital letter, one
+    ASCII lowercase letter and one or two digits, as `Pw1` or `Pq12`; or two ASCII capital letters,
+    as `PA` or `PB`. A name in angle brackets, a reference in double braces, with or without a `$`
+    in front, and a command substitution may hold spaces, as in `<your api key>`, and the key of `os.environ[...]` may be
     quoted, as in `os.environ['DB_PASSWORD']`, but holds no whitespace.
 
     Args:

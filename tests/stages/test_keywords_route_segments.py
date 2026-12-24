@@ -7,6 +7,7 @@ from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._written_forms import builtin_written_forms
 from tests.stages.route_segment_values import HEX32
 from tests.stages.route_segment_values import QUERY
 from tests.stages.route_segment_values import QUERY_VALUE
@@ -161,7 +162,9 @@ def test_a_pair_word_as_the_last_segment_keeps_its_reading(text: str) -> None:
 class TestTheArgumentOfFind:
     @staticmethod
     def read(text: str, **arguments: bool) -> list[str]:
-        values = NamingValues(NamingWords.builtin(), max_gap=40, min_length=8).find(TextView(text), **arguments)
+        values = NamingValues(NamingWords.builtin(), max_gap=40, min_length=8, forms=builtin_written_forms()).find(
+            TextView(text), **arguments
+        )
         return [text[value.start : value.end] for value in values]
 
     def test_by_default_the_query_after_a_naming_segment_is_read(self) -> None:

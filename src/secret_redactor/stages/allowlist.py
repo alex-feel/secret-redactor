@@ -97,6 +97,7 @@ from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import jdbc_prefixes
+from secret_redactor.stages._written_forms import WrittenForms
 from secret_redactor.stages.entropy import Entropy
 from secret_redactor.stages.key_values import KeyValues
 from secret_redactor.stages.lone_passwords import LonePasswords
@@ -386,7 +387,12 @@ class Allowlist:
         self.token_shapes = builtin_token_shapes() if token_shapes is None else tuple(token_shapes)
         token_shape_stage = TokenShapes(self.token_shapes, placeholder=placeholder)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
-        naming_values = NamingValues(self.naming_words, max_gap=DEFAULT_MAX_GAP, min_length=DEFAULT_MIN_LENGTH)
+        naming_values = NamingValues(
+            self.naming_words,
+            max_gap=DEFAULT_MAX_GAP,
+            min_length=DEFAULT_MIN_LENGTH,
+            forms=WrittenForms.of(self.naming_words),
+        )
         self._key_values = KeyValues(naming_words=self.naming_words, placeholder=placeholder)
         entropy = Entropy(naming_words=self.naming_words, placeholder=placeholder)
         self._private_keys = PrivateKeys(placeholder=placeholder)

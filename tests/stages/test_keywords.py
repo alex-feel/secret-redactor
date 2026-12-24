@@ -18,6 +18,7 @@ from secret_redactor.stages import default_rules
 from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._written_forms import builtin_written_forms
 from tests.stages import russian
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
 from tests.stages.chat_texts import chat_texts
@@ -298,7 +299,9 @@ def test_a_separator_with_no_word_glued_to_it_names_no_connection_string_paramet
 def test_a_placeholder_ends_the_name_glued_to_a_separator() -> None:
     form = PlaceholderFormat('<{kind} {n}-')
     text = f'x <token 1-password={NAMED};'
-    values = NamingValues(NamingWords.builtin(), max_gap=40, min_length=8).find(TextView(text, form))
+    values = NamingValues(NamingWords.builtin(), max_gap=40, min_length=8, forms=builtin_written_forms()).find(
+        TextView(text, form)
+    )
 
     assert [text[value.start : value.end] for value in values] == [NAMED]
 
@@ -600,6 +603,41 @@ def test_out_of_range_settings_are_configuration_errors() -> None:
         Keywords(min_length=0)
     assert found(f'password:`{VALUE}`', Keywords(max_gap=0)) == [(VALUE, Kind.PASSWORD)]
     assert found(f'password :`{VALUE}`', Keywords(max_gap=0)) == []
+    with pytest.raises(ConfigurationError, match='max_form_length must be at least 0'):
+        Keywords(max_form_length=-1)
+    with pytest.raises(ConfigurationError, match='min_label_words must be at least 1'):
+        Keywords(min_label_words=0)
+    with pytest.raises(ConfigurationError, match='max_label_words must be at least min_label_words'):
+        Keywords(max_label_words=1)
+
+
+def test_the_written_form_bounds_are_settings() -> None:
+    template = 'key "{tenant}:{orderId}:lock"'
+    label = 'password: "Enter new password"'
+
+    assert found(template) == []
+    assert found(template, Keywords(max_form_length=20)) == [('{tenant}:{orderId}:lock', Kind.SECRET)]
+    assert found(template, Keywords(max_form_length=0)) == [('{tenant}:{orderId}:lock', Kind.SECRET)]
+    assert found(label) == []
+    assert found(label, Keywords(max_label_words=2)) == [('Enter new password', Kind.PASSWORD)]
+    assert found(label, Keywords(min_label_words=3, max_label_words=3)) == []
+    assert found(label, Keywords(min_label_words=4, max_label_words=4)) == [('Enter new password', Kind.PASSWORD)]
+    assert found('password: "Reset password"', Keywords(min_label_words=1)) == []
+
+
+def test_the_form_bound_settles_a_store_location() -> None:
+    text = 'secret path: secret/data/app/token'
+
+    assert found(text) == []
+    assert found(text, Keywords(max_form_length=21)) == []
+    assert found(text, Keywords(max_form_length=20)) == [('secret/data/app/token', Kind.SECRET)]
+
+
+def test_the_form_bound_leaves_a_claim_pair_on() -> None:
+    off = Keywords(max_form_length=0)
+
+    assert found('token: secret/data/app', off) == [('secret/data/app', Kind.TOKEN)]
+    assert found('token: role=admin-readers', off) == []
 
 
 def test_naming_words_are_a_setting() -> None:

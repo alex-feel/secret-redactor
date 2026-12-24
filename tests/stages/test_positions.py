@@ -26,6 +26,7 @@ from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._written_forms import builtin_written_forms
 from tests.stages import russian
 from tests.stages.position_reading import PLACEHOLDER
 from tests.stages.position_reading import assigned
@@ -539,7 +540,7 @@ def test_every_recognizer_finishes_on_a_megabyte_of_repetition(unit: str) -> Non
 
     assert all(position.end <= len(text) for position in credential_positions(view))
     found_assignments = assignments(view)
-    shaped = sum(view.is_value_shaped(*item.value, min_length=1) for item in found_assignments)
+    shaped = sum(view.is_value_shaped(*item.value, min_length=1, forms=builtin_written_forms()) for item in found_assignments)
 
     assert all(item.value[1] <= len(text) for item in found_assignments)
     assert all(end <= len(text) for _, end in attribute_names(view))

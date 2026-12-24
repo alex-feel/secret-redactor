@@ -22,6 +22,8 @@ from secret_redactor.stages._scopes import is_scope
 from secret_redactor.stages._technical_values import is_column_definition
 from secret_redactor.stages._technical_values import is_http_status
 from secret_redactor.stages._urls import starts_url
+from secret_redactor.stages._written_forms import WrittenForms
+from secret_redactor.stages._written_forms import is_claim_pair
 
 _FLAG = re.compile(r'--?[A-Za-z](?:[A-Za-z]|-(?=[A-Za-z]))*(?:=|\Z)', re.ASCII)
 """A command-line flag: `-` or `--`, then letters joined by single `-`, then `=` or the end of the value."""
@@ -86,7 +88,9 @@ def shannon_entropy(value: str) -> float:
     return -sum(count / length * math.log2(count / length) for count in Counter(value).values())
 
 
-def has_value_shape(text: str, start: int, end: int, *, min_length: int, inert_end: int | None = None) -> bool:
+def has_value_shape(
+    text: str, start: int, end: int, *, min_length: int, forms: WrittenForms, inert_end: int | None = None
+) -> bool:
     """Tell whether a value has the shape of a secret, by every clause of the shared value-shape test.
 
     A stage that judges what is harmless reads the values a rule would report beside a
@@ -97,8 +101,9 @@ def has_value_shape(text: str, start: int, end: int, *, min_length: int, inert_e
     POSIX path that starts with `/`, `./`, `../` or `~/`, or a Windows drive path), is an HTTP method
     word in capitals, one space and such a path or a path whose segments may be template parameters
     in braces, as in `POST /api/v1/items` or `GET /api/{tenantId}/tokens`, is a relative path to a
-    file whose parts are written as words (`is_relative_file_path`), as `config/keys/server.pem`, is
-    a query clause (`is_query_clause`), as `partition = 3 AND NOT enabled`, is a code call
+    file whose parts are written as words (`is_relative_file_path`), as `config/keys/server.pem`,
+    while a relative path of lowercase parts, with or without an extension, is also a store
+    location (below), is a query clause (`is_query_clause`), as `partition = 3 AND NOT enabled`, is a code call
     (`is_code_call`), as `get_token()` or the piece `uuid_in(md5(random()::text` a value end cuts, is
     an HTTP status code and the reason phrase registered for it or an earlier phrase of the HTTP
     specifications (`is_http_status`), as `401 Unauthorized`, is an SQL column definition
@@ -109,20 +114,32 @@ def has_value_shape(text: str, start: int, end: int, *, min_length: int, inert_e
     such a run, as `self._token`, `__API_KEY__` or `self._password;`, or is a quoted prompt
     (`is_prompt`): words of letters joined by single blanks that end in a colon and a blank, between
     two equal quotes or backticks, as the `Password: ` of `input("Password: ")`. A permission scope
-    with an access word (`is_scope`), as `read:org` or `chat:write`, is rejected as well. The flag
-    and path clauses test the whole value, never its first character alone, because a generated
-    password may start with `-` or `/`. Every clause but the prompt clause reads only the given
-    range, and the prompt clause reads the character before the range and the one at its end as
-    well, the quotes a prompt stands between; every clause but the method clause when the rest after
-    the method word starts with `/` and is no path by `is_path`, the relative-path clause, the query
-    clause, the code call, the status line, the column definition, the name clause and the scope,
-    which read the whole range, stops at the first character that settles it.
+    with an access word (`is_scope`), as `read:org` or `chat:write`, is rejected as well. Last come
+    the written forms of `forms` (`WrittenForms.is_form`), none of them longer than its
+    `max_form_length`: a key template (`is_key_template`), placeholders and lowercase words joined
+    by single marks with at least one placeholder, as `user:{id}:lock`; an interface label
+    (`is_interface_label`), `min_label_words` to `max_label_words` words of letters joined by single
+    blanks, one of them a one-word naming form of the calling stage, with one optional end mark, as
+    `Enter new password`; a generic cast (`is_type_cast`), as `(List<String>)`; and a store
+    location (`is_store_location`), two or more parts of ASCII lowercase letters joined by single
+    `/` with an optional `#field`, as `secret/data/app#field` or `application/json`. After them,
+    a value is rejected that is a claim pair (`is_claim_pair`): a lowercase ASCII name that holds
+    none of the eight secret fragments, `=` and letters of any alphabet joined by single `-`, `_`
+    or `.`, as `grant_type=client_credentials`, with no length bound. The flag and path clauses test the whole value,
+    never its first character alone, because a generated password may start with `-` or `/`.
+    Every clause but the prompt clause reads only the given range, and the prompt clause reads the
+    character before the range and the one at its end as well, the quotes a prompt stands between;
+    every clause but the method clause when the rest after the method word starts with `/` and is
+    no path by `is_path`, the relative-path clause, the query clause, the code call, the status
+    line, the column definition, the name clause, the scope and the written forms, which read the
+    whole range up to their form bound, stops at the first character that settles it.
 
     Args:
         text: The text holding the value.
         start: The offset of the value's first character.
         end: The offset just past the value.
         min_length: The shortest value the rule accepts.
+        forms: The written forms of the calling stage, with its label words and bounds.
         inert_end: Where the inert clause stops reading, when not at `end`: a value read after
             a separator or under a setting name is judged inert without its sentence tail,
             unless it is assigned with `=` or `:=` (`named_value_ends`), while every other
@@ -146,4 +163,6 @@ def has_value_shape(text: str, start: int, end: int, *, min_length: int, inert_e
         or is_name(text, start, end)
         or is_scope(text, start, end)
         or is_prompt(text, start, end)
+        or forms.is_form(text, start, end)
+        or is_claim_pair(text, start, end)
     )

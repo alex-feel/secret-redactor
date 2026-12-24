@@ -11,6 +11,10 @@ from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._written_forms import DEFAULT_MAX_FORM_LENGTH
+from secret_redactor.stages._written_forms import DEFAULT_MAX_LABEL_WORDS
+from secret_redactor.stages._written_forms import DEFAULT_MIN_LABEL_WORDS
+from secret_redactor.stages._written_forms import WrittenForms
 
 __all__ = ['Keywords']
 
@@ -49,7 +53,11 @@ class Keywords:
     password one character short of `min_length` is found with the mark after it, and an inert
     value of that length, as `${NAME},`, is a value with its mark. Words may stand between the
     naming word and a value of the first two forms, and such a
-    value shorter than `min_length` is no candidate. A quoted value right after a label word, such
+    value shorter than `min_length` is no candidate. After a short own value of letters and digits
+    glued to a separator glued to the naming word, where the next named field of a list starts right
+    after it (`opens_next_field`), only a later value of hexadecimal digits alone that holds a digit
+    is reported (`is_hex`), and the first later value of `min_length` or more of any other form ends
+    the search with nothing. A quoted value right after a label word, such
     as `username` or `login`, with one or more blanks between, is the label's and no candidate
     either. A value after a separator takes the
     connection-string value end when the word glued to the separator, the assignment name, is a
@@ -82,9 +90,11 @@ class Keywords:
     `the password file (C:\\Users\\me\\db.txt), see`, stays as written. A path that is itself the
     value, the token right after the naming word or its connector or the value after a separator,
     is judged by the value-shape test as written, line reference included, unless it stands in
-    brackets: a value in brackets whose inside is a path or a drive path that one line reference
-    ends (`is_bracketed_path`) is not reported, while a quoted or backticked value right after the
-    naming word or some words after it is judged as written, opening bracket included.
+    brackets: a value in one pair of brackets whose inside is a path, a drive path that one line
+    reference ends or a relative path to a file whose parts are written as words, as in
+    `token: (keys/deploy.pem)` (`is_bracketed_path`), is not reported, while a quoted or
+    backticked value right after the naming word or some words after it is judged as written,
+    opening bracket included.
 
     Attributes:
         name: The stage name, `keywords`.
@@ -94,6 +104,11 @@ class Keywords:
         min_length: The shortest value reported.
         min_repeat_length: The shortest other occurrence of a credential value that ends the search
             after a naming word inside it.
+        min_label_words: The fewest words of an interface label the value-shape test rejects.
+        max_label_words: The most words of an interface label the value-shape test rejects.
+        max_form_length: The most characters of a written form (a store location, a key template,
+            an interface label or a generic cast) the value-shape test rejects; a claim pair is no
+            such form and has no bound.
     """
 
     name = 'keywords'
@@ -105,6 +120,9 @@ class Keywords:
         max_gap: int = DEFAULT_MAX_GAP,
         min_length: int = DEFAULT_MIN_LENGTH,
         min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
+        min_label_words: int = DEFAULT_MIN_LABEL_WORDS,
+        max_label_words: int = DEFAULT_MAX_LABEL_WORDS,
+        max_form_length: int = DEFAULT_MAX_FORM_LENGTH,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -122,11 +140,24 @@ class Keywords:
                 `min_repeat_length`, so the stage stops exactly at the copies the redactor replaces and
                 a second pass reads what the first read; a redactor refuses a stage set lower than
                 itself.
+            min_label_words: The fewest words of an interface label, such as `Reset password`,
+                that the value-shape test leaves as written. Two words name an action on a secret
+                in localization files and support issues, while a single word is a value.
+            max_label_words: The most words of such a label. Eight words cover the labels written
+                text shows, and a longer phrase holding a naming word keeps its reading.
+            max_form_length: The most characters of a written form (a store location, a key
+                template, an interface label or a generic cast) that the value-shape test leaves as
+                written; a longer value is none of these forms and is judged by the other clauses
+                of the test, and 0 turns the written forms off. Two hundred
+                characters hold every such form written text shows and keep the test from
+                reading a long value to its end. A claim pair, such as `plc=shared`, is not among
+                these forms: it has no bound, and this setting does not switch it.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
             ConfigurationError: When `max_gap` is below 0, or `min_length` or `min_repeat_length` is
-                below 1.
+                below 1, or `min_label_words` is below 1, `max_label_words` below `min_label_words`
+                or `max_form_length` below 0.
         """
         if max_gap < 0:
             raise ConfigurationError('max_gap must be at least 0')
@@ -138,8 +169,17 @@ class Keywords:
         self.max_gap = max_gap
         self.min_length = min_length
         self.min_repeat_length = min_repeat_length
+        forms = WrittenForms.of(
+            self.naming_words,
+            min_label_words=min_label_words,
+            max_label_words=max_label_words,
+            max_form_length=max_form_length,
+        )
+        self.min_label_words = min_label_words
+        self.max_label_words = max_label_words
+        self.max_form_length = max_form_length
         self.placeholder = placeholder
-        self._values = NamingValues(self.naming_words, max_gap=max_gap, min_length=min_length)
+        self._values = NamingValues(self.naming_words, max_gap=max_gap, min_length=min_length, forms=forms)
 
     def detect(self, text: str, /) -> list[Span]:
         """Find the values after naming words and pair words in a text.

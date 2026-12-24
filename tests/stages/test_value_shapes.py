@@ -9,6 +9,7 @@ from hypothesis import strategies as st
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._value_shapes import has_value_shape
 from secret_redactor.stages._value_shapes import shannon_entropy
+from secret_redactor.stages._written_forms import builtin_written_forms
 from tests.stages.code_values import CODE_CALLS
 from tests.stages.code_values import NO_CODE_CALLS
 from tests.stages.code_values import NO_QUERY_CLAUSES
@@ -38,14 +39,14 @@ def test_value_shaped_values_pass(value: str) -> None:
     text = f'k={value}'
     view = TextView(text)
 
-    assert view.is_value_shaped(2, len(text), min_length=6)
+    assert view.is_value_shaped(2, len(text), min_length=6, forms=builtin_written_forms())
 
 
 def test_value_shorter_than_min_length_fails() -> None:
     view = TextView('k=Xy7#mQ')
 
-    assert not view.is_value_shaped(2, 8, min_length=7)
-    assert view.is_value_shaped(2, 8, min_length=6)
+    assert not view.is_value_shaped(2, 8, min_length=7, forms=builtin_written_forms())
+    assert view.is_value_shaped(2, 8, min_length=6, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize(
@@ -64,21 +65,21 @@ def test_value_shorter_than_min_length_fails() -> None:
 def test_inert_value_fails(value: str) -> None:
     view = TextView(value)
 
-    assert not view.is_value_shaped(0, len(value), min_length=1)
+    assert not view.is_value_shaped(0, len(value), min_length=1, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize('flag', ['--verbose', '-v', '--dry-run', '--output-file=report.txt', '-o=Xy7#mQ2!'])
 def test_cli_flag_fails(flag: str) -> None:
     view = TextView(flag)
 
-    assert not view.is_value_shaped(0, len(flag), min_length=1)
+    assert not view.is_value_shaped(0, len(flag), min_length=1, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize('value', ['--dry--run', '-verbose-', '--a-=x', '---v', '-9v'])
 def test_dashes_that_join_no_two_letters_make_no_flag(value: str) -> None:
     view = TextView(value)
 
-    assert view.is_value_shaped(0, len(value), min_length=1)
+    assert view.is_value_shaped(0, len(value), min_length=1, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize(
@@ -97,7 +98,7 @@ def test_dashes_that_join_no_two_letters_make_no_flag(value: str) -> None:
 def test_path_fails(path: str) -> None:
     view = TextView(path)
 
-    assert not view.is_value_shaped(0, len(path), min_length=1)
+    assert not view.is_value_shaped(0, len(path), min_length=1, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize(
@@ -113,14 +114,14 @@ def test_path_fails(path: str) -> None:
 def test_value_starting_like_a_path_with_other_characters_passes(value: str) -> None:
     view = TextView(value)
 
-    assert view.is_value_shaped(0, len(value), min_length=1)
+    assert view.is_value_shaped(0, len(value), min_length=1, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize('value', ['keys/sa.json', 'config\\token.txt', 'config/keys/server.pem', 'src/.../app.ts'])
 def test_relative_file_path_fails(value: str) -> None:
     view = TextView(value)
 
-    assert not view.is_value_shaped(0, len(value), min_length=1)
+    assert not view.is_value_shaped(0, len(value), min_length=1, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize(
@@ -129,7 +130,7 @@ def test_relative_file_path_fails(value: str) -> None:
 def test_relative_path_that_is_not_written_as_words_passes(value: str) -> None:
     view = TextView(value)
 
-    assert view.is_value_shaped(0, len(value), min_length=1)
+    assert view.is_value_shaped(0, len(value), min_length=1, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize(
@@ -145,7 +146,7 @@ def test_relative_path_that_is_not_written_as_words_passes(value: str) -> None:
 def test_url_fails(url: str) -> None:
     view = TextView(url)
 
-    assert not view.is_value_shaped(0, len(url), min_length=1)
+    assert not view.is_value_shaped(0, len(url), min_length=1, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize(
@@ -155,7 +156,7 @@ def test_url_fails(url: str) -> None:
 def test_letters_joined_by_separators_fail(value: str) -> None:
     view = TextView(value)
 
-    assert not view.is_value_shaped(0, len(value), min_length=1)
+    assert not view.is_value_shaped(0, len(value), min_length=1, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize('method', ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'])
@@ -175,23 +176,23 @@ def test_an_http_method_one_space_and_a_path_fail(method: str, path: str) -> Non
     value = f'{method} {path}'
     view = TextView(value)
 
-    assert not view.is_value_shaped(0, len(value), min_length=1)
+    assert not view.is_value_shaped(0, len(value), min_length=1, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize('value', QUERY_CLAUSES + CODE_CALLS)
 def test_a_query_clause_or_a_code_call_fails(value: str) -> None:
     view = TextView(value)
 
-    assert not view.is_value_shaped(0, len(value), min_length=1)
-    assert not has_value_shape(view.text, 0, len(value), min_length=1)
+    assert not view.is_value_shaped(0, len(value), min_length=1, forms=builtin_written_forms())
+    assert not has_value_shape(view.text, 0, len(value), min_length=1, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize('value', NO_QUERY_CLAUSES + NO_CODE_CALLS)
 def test_a_value_that_is_neither_a_query_clause_nor_a_code_call_keeps_its_shape(value: str) -> None:
     view = TextView(value)
 
-    assert view.is_value_shaped(0, len(value), min_length=1)
-    assert has_value_shape(view.text, 0, len(value), min_length=1)
+    assert view.is_value_shaped(0, len(value), min_length=1, forms=builtin_written_forms())
+    assert has_value_shape(view.text, 0, len(value), min_length=1, forms=builtin_written_forms())
 
 
 @pytest.mark.parametrize(
@@ -232,7 +233,7 @@ def test_a_value_that_is_neither_a_query_clause_nor_a_code_call_keeps_its_shape(
 def test_a_value_that_is_no_method_one_space_and_a_path_passes(value: str) -> None:
     view = TextView(value)
 
-    assert view.is_value_shaped(0, len(value), min_length=1)
+    assert view.is_value_shaped(0, len(value), min_length=1, forms=builtin_written_forms())
 
 
 def test_value_touching_a_placeholder_fails() -> None:
@@ -240,8 +241,8 @@ def test_value_touching_a_placeholder_fails() -> None:
     view = TextView(text)
     start, end = interval_of(text, PLACEHOLDER)
 
-    assert not view.is_value_shaped(0, start, min_length=1)
-    assert not view.is_value_shaped(end, len(text), min_length=1)
+    assert not view.is_value_shaped(0, start, min_length=1, forms=builtin_written_forms())
+    assert not view.is_value_shaped(end, len(text), min_length=1, forms=builtin_written_forms())
 
 
 def test_value_shape_reads_only_the_given_range() -> None:
@@ -255,21 +256,21 @@ def test_the_inert_clause_reads_a_value_up_to_the_given_inert_end() -> None:
     view = TextView('password: <password>. next')
     start, end = interval_of(view.text, '<password>.')
 
-    assert not has_value_shape(view.text, start, end, min_length=1, inert_end=end - 1)
-    assert has_value_shape(view.text, start, end, min_length=1)
+    assert not has_value_shape(view.text, start, end, min_length=1, forms=builtin_written_forms(), inert_end=end - 1)
+    assert has_value_shape(view.text, start, end, min_length=1, forms=builtin_written_forms())
 
 
 def test_every_other_clause_reads_the_value_with_its_tail() -> None:
     view = TextView('password: Sunshine. next')
     start, end = interval_of(view.text, 'Sunshine.')
 
-    assert has_value_shape(view.text, start, end, min_length=1, inert_end=end - 1)
-    assert view.is_value_shaped(start, end, min_length=1, inert_end=end - 1)
+    assert has_value_shape(view.text, start, end, min_length=1, forms=builtin_written_forms(), inert_end=end - 1)
+    assert view.is_value_shaped(start, end, min_length=1, forms=builtin_written_forms(), inert_end=end - 1)
 
 
 def view_shapes(text: str, part: str) -> bool:
     start, end = interval_of(text, part)
-    return TextView(text).is_value_shaped(start, end, min_length=1)
+    return TextView(text).is_value_shaped(start, end, min_length=1, forms=builtin_written_forms())
 
 
 # Shannon entropy
