@@ -273,21 +273,25 @@ def shown_hex_ids(
     return frozenset(shown)
 
 
-_COUNT_VALUE = re.compile(r'[0-9]{1,12}(?=[\])},;]*\Z)', re.ASCII)
-"""A count assigned whole: one to twelve digits, with only closers, `,` or `;` after them in the value."""
+DEFAULT_MAX_TOKEN_COUNT_LENGTH = 12
+"""The most digits of a token count, unless a caller sets another bound."""
+
+_COUNT_VALUE = re.compile(r'[0-9]+(?=[\])},;]*\Z)', re.ASCII)
+"""A count assigned whole: digits with only closers, `,` or `;` after them in the value; `token_counts` bounds how many."""
 
 
-def token_counts(view: TextView) -> list[Interval]:
+def token_counts(view: TextView, *, max_length: int = DEFAULT_MAX_TOKEN_COUNT_LENGTH) -> list[Interval]:
     """Return the digits of every count of model tokens assigned whole, sorted.
 
     The name's last component is `tokens`, or its last two are `token count` or `token limit`
     (`name_components`), as in `inputTokens`, `max_output_tokens` and `totalTokenCount`, the usage
-    and limit fields of model APIs; the value, as `assignments` ends it, is one to twelve ASCII
+    and limit fields of model APIs; the value, as `assignments` ends it, is one to `max_length` ASCII
     digits with only closers, `,` or `;` after them (`_COUNT_VALUE`). A count whose first digit lies
     in a token component (`token_components`) that begins before the end of the name is left out,
     as in `create(max_tokens=1843)`: a widened finding there holds the name and the number, and
     cutting the number out of it would leave the name replaced beside the number in clear. The
-    components are read once and searched by bisection, so the work stays linear in the text.
+    components are read once and searched by bisection, so the work stays linear in the text. A
+    `max_length` of 0 marks nothing.
     """
     text = view.text
     components: list[Interval] | None = None
@@ -298,7 +302,7 @@ def token_counts(view: TextView) -> list[Interval]:
             continue
         start, end = assignment.value
         match = _COUNT_VALUE.match(text, start, end)
-        if match is None:
+        if match is None or match.end() - match.start() > max_length:
             continue
         if components is None:
             components = token_components(view)
@@ -309,18 +313,22 @@ def token_counts(view: TextView) -> list[Interval]:
     return sorted(found)
 
 
-_HEX_LABEL = re.compile(r'[0-9a-fA-F]{7,64}', re.ASCII)
-"""A link label of seven to sixty-four hex digits in either case, as an abbreviated commit id is."""
+DEFAULT_MIN_HEX_LABEL_LENGTH = 7
+"""The fewest hex digits of a link label that is an abbreviated commit id, unless a caller sets another bound."""
+
+_HEX_LABEL = re.compile(r'[0-9a-fA-F]{1,64}', re.ASCII)
+"""A link label of one to sixty-four hex digits in either case; `commit_labels` sets the fewest, and no hex
+id a target ends in has more."""
 
 _LABEL_OPENERS = ' \t\n('
 """What may stand right before the `[` of such a label: a space, a tab, a line feed or `(`, so a link
 glued to a name, as in `NAME=[...]`, or to any other character keeps its label in that token."""
 
 
-def commit_labels(view: TextView) -> Iterator[Interval]:
+def commit_labels(view: TextView, *, min_length: int = DEFAULT_MIN_HEX_LABEL_LENGTH) -> Iterator[Interval]:
     """Yield the labels of Markdown links that repeat the start of the hex id their own target ends in.
 
-    The label is the whole text between `[` and `](` of a link (`link_targets`), seven to
+    The label is the whole text between `[` and `](` of a link (`link_targets`), `min_length` to
     sixty-four ASCII hex digits in either case (`_HEX_LABEL`), and its `[` starts the text or
     follows a space, a tab, a line feed or `(` (`_LABEL_OPENERS`), no other character. The target
     is read as its first run of characters other than whitespace, so a title is left out, cut
@@ -328,7 +336,7 @@ def commit_labels(view: TextView) -> Iterator[Interval]:
     segment, or the whole target where it holds no `/`, is a hex id (`HEX_ID`) that starts with the
     label in any case, as in `[1a2b3c4d](https://git.example.com/app/-/tree/<40 digits>)`. The `[`
     is looked for no further back than 65 characters before the `]`, so the work stays linear in
-    the text.
+    the text. A `min_length` above 64 marks nothing.
     """
     text = view.text
     for middle, close in link_targets(view).items():
@@ -336,6 +344,7 @@ def commit_labels(view: TextView) -> Iterator[Interval]:
         if (
             opener < 0
             or (opener > 0 and text[opener - 1] not in _LABEL_OPENERS)
+            or middle - opener - 1 < min_length
             or not _HEX_LABEL.fullmatch(text, opener + 1, middle)
         ):
             continue

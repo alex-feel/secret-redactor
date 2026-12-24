@@ -13,6 +13,7 @@ from secret_redactor import Kind
 from secret_redactor import Redactor
 from secret_redactor import veto
 from secret_redactor import widen
+from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages import Allowlist
 from secret_redactor.stages import KeyValues
 from secret_redactor.stages import default_rules
@@ -344,3 +345,75 @@ def seconds_to_detect_plain_lines() -> float:
 @pytest.mark.parametrize('line', [f'"prompt_tokens": {N},\n', f'tokenLimit: {N}\n', 'tally: 12/57\n'])
 def test_many_counts_in_assigned_values_are_read_about_as_fast_as_plain_lines(line: str) -> None:
     assert seconds_to_detect(line * LINES) < SLOWDOWN * seconds_to_detect_plain_lines()
+
+
+@functools.cache
+def allowlist(max_token_count_length: int) -> Allowlist:
+    return Allowlist(max_token_count_length=max_token_count_length)
+
+
+def counts_under(stage: Allowlist, text: str) -> list[str]:
+    return [value for value, kind in marked(text, stage) if kind == TOKEN_COUNT]
+
+
+def test_the_most_digits_of_a_token_count_is_twelve_by_default() -> None:
+    assert Allowlist().max_token_count_length == 12
+
+
+@pytest.mark.parametrize('bound', [None, 12], ids=['default', 'twelve'])
+def test_twelve_digits_are_a_token_count_and_thirteen_are_not_by_default(bound: int | None) -> None:
+    stage = Allowlist() if bound is None else allowlist(bound)
+    twelve, thirteen = number(12, 5), number(13, 5)
+
+    assert counts_under(stage, f'max_tokens: {twelve}') == [twelve]
+    assert not counts_under(stage, f'max_tokens: {thirteen}')
+
+
+@pytest.mark.parametrize(('bound', 'longest'), [(13, 13), (4, 4)])
+def test_the_most_digits_of_a_token_count_can_be_set(bound: int, longest: int) -> None:
+    stage = allowlist(bound)
+    marked_value, unmarked_value = number(longest, 6), number(longest + 1, 6)
+
+    assert counts_under(stage, f'max_tokens: {marked_value}') == [marked_value]
+    assert not counts_under(stage, f'max_tokens: {unmarked_value}')
+
+
+def test_no_digit_bound_turns_the_token_count_mark_off_and_leaves_counts_marked() -> None:
+    stage = allowlist(0)
+    usage = f'{{"usage": {{"prompt_tokens": {number(4, 7)}, "completion_tokens": {number(3, 7)}}}}}'
+
+    assert not counts_under(stage, f'max_tokens: {number(1)}')
+    assert not counts_under(stage, f'max_tokens: {N}')
+    assert not counts_under(stage, usage)
+    assert marked(f'max_tokens: {N}\ntally: 12/57', stage) == [('12/57', 'count')]
+
+
+@pytest.mark.parametrize(
+    'template',
+    [
+        'client.create(max_tokens={n}, model=m)',
+        'create(max_tokens={n})',
+        'f(max_tokens={n}, temperature=0)',
+        '{{max_tokens={n}}}',
+        'a=max_tokens={n}',
+        'opts,max_tokens={n}',
+    ],
+)
+def test_a_larger_digit_bound_leaves_a_count_glued_to_its_name_unmarked(template: str) -> None:
+    text = template.format(n=N)
+
+    assert not counts_under(allowlist(13), text), text
+    assert digits_unmarked(text, N), text
+
+
+def test_a_larger_digit_bound_leaves_a_value_key_values_reports_unmarked() -> None:
+    value = number(4, 4)
+    text = f'"totalTokenCount": {value}}}}}'
+
+    assert not counts_under(allowlist(13), text)
+    assert key_values_reports(text, value)
+
+
+def test_a_negative_digit_bound_is_refused() -> None:
+    with pytest.raises(ConfigurationError, match=r'^max_token_count_length must be at least 0$'):
+        Allowlist(max_token_count_length=-1)

@@ -12,6 +12,8 @@ from hypothesis import settings
 from hypothesis import strategies as st
 
 from benchmark import synth
+from secret_redactor.errors import ConfigurationError
+from secret_redactor.stages import Allowlist
 from secret_redactor.stages import default_rules
 from secret_redactor.stages._allowlist_regions import commit_labels
 from secret_redactor.stages._candidates import link_targets
@@ -203,3 +205,67 @@ def test_the_label_reading_on_many_links_takes_about_as_long_as_the_link_reading
     view = many_links()
 
     assert fewest_seconds(commit_labels, view) < SLOWDOWN * fewest_seconds(link_targets, view)
+
+
+@functools.cache
+def allowlist(min_hex_label_length: int) -> Allowlist:
+    return Allowlist(min_hex_label_length=min_hex_label_length)
+
+
+def link(label: str, target: str = f'{REPO}/commit/{ID}') -> str:
+    return f'Fixed in [{label}]({target}).'
+
+
+def label_marked_by(stage: Allowlist, text: str, label: str) -> bool:
+    start = text.index(f'[{label}]') + 1
+    return (label, 'hex id') in marked(text, stage) and set(range(start, start + len(label))) <= marked_characters(text, stage)
+
+
+def test_the_fewest_hex_digits_of_a_commit_label_is_seven_by_default() -> None:
+    assert Allowlist().min_hex_label_length == 7
+
+
+@pytest.mark.parametrize('bound', [None, 7], ids=['default', 'seven'])
+def test_seven_hex_digits_are_a_commit_label_and_six_are_not_by_default(bound: int | None) -> None:
+    stage = Allowlist() if bound is None else allowlist(bound)
+
+    assert label_marked_by(stage, link(ID[:7]), ID[:7])
+    assert not label_marked_by(stage, link(ID[:6]), ID[:6])
+
+
+@pytest.mark.parametrize(('bound', 'shortest'), [(6, 6), (8, 8)])
+def test_the_fewest_hex_digits_of_a_commit_label_can_be_set(bound: int, shortest: int) -> None:
+    stage = allowlist(bound)
+
+    assert label_marked_by(stage, link(ID[:shortest]), ID[:shortest])
+    assert not label_marked_by(stage, link(ID[: shortest - 1]), ID[: shortest - 1])
+
+
+def test_a_bound_above_sixty_four_turns_the_commit_label_reading_off() -> None:
+    stage = allowlist(65)
+    whole = f'[{ID}]({REPO}/commit/{ID})'
+
+    assert not label_marked_by(stage, link(SHORT), SHORT)
+    assert not label_marked_by(stage, link(LONG[:63], f'{REPO}/blob/{LONG}'), LONG[:63])
+    assert label_marked_by(stage, whole, ID)
+
+
+def test_a_bound_of_sixty_four_marks_only_a_whole_sixty_four_digit_label() -> None:
+    stage = allowlist(64)
+
+    assert label_marked_by(stage, f'([{LONG}]({REPO}/blob/{LONG}))', LONG)
+    assert not label_marked_by(stage, f'([{LONG[:63]}]({REPO}/blob/{LONG}))', LONG[:63])
+
+
+def test_the_label_reader_takes_the_fewest_digits_it_is_given() -> None:
+    view = TextView(link(ID[:6]))
+    label = (len('Fixed in ['), len('Fixed in [') + 6)
+
+    assert label in list(commit_labels(view, min_length=6))
+    assert label not in list(commit_labels(view))
+
+
+@pytest.mark.parametrize('bound', [0, -1])
+def test_a_hex_digit_bound_below_one_is_refused(bound: int) -> None:
+    with pytest.raises(ConfigurationError, match=r'^min_hex_label_length must be at least 1$'):
+        Allowlist(min_hex_label_length=bound)

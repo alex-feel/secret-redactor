@@ -29,9 +29,10 @@ exclusions, and needs no second occurrence in the text. So is a count, two numbe
 digits joined as in `12 → 57` or `37 of 90`, or a percentage of at most three digits, standing as a
 word with no digit group right before or after it, and two numbers outside a chain of three numbers or
 more, under any assignment name, but for what a rule reports. So are the digits of a whole assigned
-value of at most twelve digits under a name ending in `tokens`, `token count` or `token limit`, a
-usage or limit figure of a model API, as a `token count`, and the label of a Markdown link that is
-the start of the hex id its own target ends in, an abbreviated commit id, as a `hex id`. A run of box-drawing characters, as in
+value of at most twelve digits by default under a name ending in `tokens`, `token count` or `token limit`,
+a usage or limit figure of a model API, as a `token count`, and the label of a Markdown link that is
+the start of the hex id its own target ends in, an abbreviated commit id, as a `hex id`. A run of
+box-drawing characters, as in
 the border of a table drawn in a terminal, is marked too, wherever no letter or digit touches it,
 whitespace or an end of the text stands on at least one side of it and no exclusion cuts it, outside
 every private key block and outside the parts of a URL the stage never marks. A dummy value of one
@@ -58,10 +59,13 @@ from secret_redactor._occurrences import glued
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
+from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._allowlist_exclusions import Exclusions
 from secret_redactor.stages._allowlist_regions import BOX_DRAWING_KIND
 from secret_redactor.stages._allowlist_regions import COMMENT_MARKER_KIND
 from secret_redactor.stages._allowlist_regions import COUNT_KIND
+from secret_redactor.stages._allowlist_regions import DEFAULT_MAX_TOKEN_COUNT_LENGTH
+from secret_redactor.stages._allowlist_regions import DEFAULT_MIN_HEX_LABEL_LENGTH
 from secret_redactor.stages._allowlist_regions import FILLER_KIND
 from secret_redactor.stages._allowlist_regions import HEADER_NAME_KIND
 from secret_redactor.stages._allowlist_regions import HEX
@@ -163,7 +167,7 @@ class Allowlist:
       `"(id)."`, keeps that punctuation and holds no hex id; a token is split at each `](`
       first, link or not, into the text before it, the text after it up to its closing `)` and the
       rest, and each piece is judged as a token, so any of them can be a hex id, and so can each
-      shape below; a link label of 7 to 64 hex digits whose `[` starts the text or follows a
+      shape below; a link label of 7 (`min_hex_label_length`) to 64 hex digits whose `[` starts the text or follows a
       space, a tab, a line feed or `(` is a hex id too when the last path segment of its own target
       is a hex id that starts with it in any case, as in
       `[1a2b3c4](https://git.example.com/app/commit/<40 digits>)` (`_allowlist_regions.commit_labels`);
@@ -224,7 +228,7 @@ class Allowlist:
       `3/40 → 5/40`, while a percentage keeps its own reading, so `30 → 60 → 90%` holds `90%`;
       a lone number is never a count, because a PIN or a one-time code is one; the one exception by
       name is a `token count`;
-    - `token count`: the digits of a whole assigned value of one to twelve digits, with only
+    - `token count`: the digits of a whole assigned value of one to twelve (`max_token_count_length`) digits, with only
       closers, `,` or `;` after them, under a name whose last component is `tokens` or whose last
       two are `token count` or `token limit` (`name_components`), as in `"prompt_tokens": 1843` and
       `maxOutputTokens: 8192`, the usage and limit fields of the model APIs, where the value is a
@@ -353,6 +357,8 @@ class Allowlist:
         naming_words: The naming words whose values and identifier words are never marked and whose
             record endings name the public verification records it marks.
         token_shapes: The token shapes whose matches are never marked and whose prefixes are.
+        max_token_count_length: The most digits of a token count.
+        min_hex_label_length: The fewest hex digits of a commit-id link label.
     """
 
     name = 'allowlist'
@@ -363,6 +369,8 @@ class Allowlist:
         *,
         naming_words: NamingWords | None = None,
         token_shapes: Sequence[TokenShape] | None = None,
+        max_token_count_length: int = DEFAULT_MAX_TOKEN_COUNT_LENGTH,
+        min_hex_label_length: int = DEFAULT_MIN_HEX_LABEL_LENGTH,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -373,8 +381,23 @@ class Allowlist:
                 pipeline use.
             token_shapes: The token shapes; the built-in table when omitted. Give the same shapes
                 the `TokenShapes` stage of the pipeline uses.
+            max_token_count_length: The most digits of a whole assigned value marked as a
+                `token count`; 0 turns that mark off.
+            min_hex_label_length: The fewest hex digits of a link label marked as a `hex id`
+                because its own target ends in a hex id that starts with it; above 64, the most
+                digits of a hex id, no label is marked that way.
             placeholder: The placeholder form the redactor uses.
+
+        Raises:
+            ConfigurationError: When `max_token_count_length` is below 0 or `min_hex_label_length`
+                is below 1.
         """
+        if max_token_count_length < 0:
+            raise ConfigurationError('max_token_count_length must be at least 0')
+        if min_hex_label_length < 1:
+            raise ConfigurationError('min_hex_label_length must be at least 1')
+        self.max_token_count_length = max_token_count_length
+        self.min_hex_label_length = min_hex_label_length
         self.placeholder = placeholder
         self.token_shapes = builtin_token_shapes() if token_shapes is None else tuple(token_shapes)
         token_shape_stage = TokenShapes(self.token_shapes, placeholder=placeholder)
@@ -426,7 +449,7 @@ class Allowlist:
         view = TextView(text, self.placeholder)
         separators = list_separators(view)
         records = sorted(record.value for record in verification_records(view, self.naming_words))
-        tokens = token_counts(view)
+        tokens = token_counts(view, max_length=self.max_token_count_length)
         counts = sorted([*read_counts(view, self._private_keys), *tokens])
         fillers = filler_values(view, self._private_keys)
         names = self._setting_names(view)
@@ -516,7 +539,7 @@ class Allowlist:
             yield from ((part, URL_PART) for part in subtract((url.start, url.end), kept))
         yield from ((separator, URL_PART) for separator in separators)
         yield from ((target, LINK_TARGET) for target in relative_link_targets(view))
-        yield from ((label, HEX) for label in commit_labels(view))
+        yield from ((label, HEX) for label in commit_labels(view, min_length=self.min_hex_label_length))
         taken = set(records)
         wholes = [whole for whole in whole_values(view) if whole[0] not in taken]
         yield from wholes
