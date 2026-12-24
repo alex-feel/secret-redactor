@@ -1,16 +1,16 @@
 """Recognizers of values that look like a secret but are none.
 
 The shapes are digests, uuids, files named by a uuid, package file names, stack frames, test names with a
-short prefix, .NET member paths with a compiler-generated name, hex ids, chat commands addressed to a bot,
-header names, runs of box-drawing characters and two shapes of a mail address. Every shape but the run of
-box-drawing characters is written to match a whole value, so a secret that merely contains such a shape is
-not taken for one; the run is searched for anywhere in a text, and the allowlist decides itself which runs it
-marks. The mail addresses are searched for in a text too, by `mail_addresses`, which yields an address that
-stands apart where it starts and ends, so the part after the `=` of a list's bounce address is yielded on
-its own.
+short prefix, .NET member paths with a compiler-generated name, names of Kubernetes workloads and machines,
+hex ids, chat commands addressed to a bot, header names, runs of box-drawing characters and two shapes of a
+mail address. Every shape but the run of box-drawing characters is written to match a whole value, so a
+secret that merely contains such a shape is not taken for one; the run is searched for anywhere in a text,
+and the allowlist decides itself which runs it marks. The mail addresses are searched for in a text too, by
+`mail_addresses`, which yields an address that stands apart where it starts and ends, so the part after the
+`=` of a list's bounce address is yielded on its own.
 `is_harmless` tests the digest, the uuid, the file named by a uuid, the package file name, the test name,
-the .NET member path and the stack frame, the long values the entropy rule leaves alone, and also takes a
-stack frame followed by one JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`)
+the .NET member path, the workload name and the stack frame, the long values the entropy rule leaves
+alone, and also takes a stack frame followed by one JSON-escaped line break (`\\n` or `\\r\\n`, alone or followed by `\\tat`)
 for harmless, and a frame without a source line in four printed forms: a file with one dot, as in
 `(Sender.java)`, a word in angle brackets, as in `(<generated>)`, and the part before the blank of a
 `(Native Method)`, `(Native method)` or `(Unknown Source)` frame when the text goes on with the rest,
@@ -41,6 +41,7 @@ __all__ = [
     'PACKAGE_FILE',
     'STACK_FRAME',
     'UUID',
+    'WORKLOAD_NAME',
     'ImageReference',
     'image_reference',
     'is_harmless',
@@ -228,6 +229,36 @@ _SPACED_TAIL_FRAME_HEAD = re.compile(_FRAME_HEAD + r'\((?:Native(?= [Mm]ethod\))
 `(Unknown Source)` with or without `:` and a line, up to `(Native` or `(Unknown`; the rest of the tail
 must follow in the text, and what stands after its `)` is not read."""
 
+_GENERATED = '[bcdfghjklmnpqrstvwxz2456789]'
+"""A character of the alphabet Kubernetes draws generated name suffixes from (`k8s.io/apimachinery/pkg/util/rand`)."""
+_TEMPLATE_HASH = '[4-9bcdf]{6,10}'
+"""A pod-template hash: the decimal form of a 32-bit hash with each digit mapped into that alphabet, so only
+`4` to `9`, `b`, `c`, `d` and `f` occur; six or more of them, as all but about one in forty thousand hashes have."""
+_LETTERED_HASH = '(?=[4-9]{0,9}[bcdf])[4-9bcdf]{6,10}'
+"""A pod-template hash that holds at least one of `b`, `c`, `d` and `f`, as all but about one hash in 95 does,
+so that words and then six to ten digits alone are no such name."""
+_FIRST_WORD = '[a-z]{1,63}(?:[0-9]{1,61}[a-z]{1,61})?[0-9]{0,61}'
+_WORD = '(?:[a-z]{1,63}(?:[0-9]{1,61}[a-z]{1,61})?[0-9]{0,61}|[0-9]{1,63})'
+
+WORKLOAD_NAME = re.compile(
+    r'(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?/)?'
+    rf'(?:{_FIRST_WORD}(?:-{_WORD})*-(?:{_TEMPLATE_HASH}-{_GENERATED}{{5}}|{_LETTERED_HASH})'
+    rf'|{_FIRST_WORD}(?:-{_WORD})+-{_GENERATED}{{5}}(?:-{_GENERATED}{{5}})?)',
+    re.ASCII,
+)
+"""The name of a Kubernetes workload or of a machine it runs on, with the generated tail Kubernetes gives it.
+
+An optional namespace and `/` (`payments/`), then words joined by `-`: lowercase ASCII letters with
+optional digits after them and at most one run of digits between them, as in `k8s` and `e2e`, or
+digits alone, the first word starting with a letter; then the generated tail:
+a pod-template hash, alone as a ReplicaSet name ends, where it holds at least one of `b`, `c`, `d` and `f`,
+or followed by a five-character suffix as a Deployment pod ends; or, after at least two words, one
+five-character suffix, as a DaemonSet, Job or CronJob pod ends (the scheduled minute of a CronJob is a
+word of digits), or two of them, as the name of a machine created from a generated machine set ends.
+The suffixes and the hash are drawn from an alphabet without vowels, so no word of a language ends a
+name of this shape by chance.
+"""
+
 BOT_COMMAND = re.compile(r'/[A-Za-z0-9_]{1,32}@[A-Za-z][A-Za-z0-9_]{1,28}(?i:bot)', re.ASCII)
 """A chat command addressed to a bot, as in `/stop@ExampleHelperBot`.
 
@@ -401,13 +432,13 @@ def _dotnet_member(text: str, start: int, end: int) -> bool:
     return rest is not None and (rest['type'] is None or _class_name(rest['type']))
 
 
-_SHAPES = (DIGEST, UUID, _UUID_FILE, PACKAGE_FILE, STACK_FRAME, _FRAME_WITHOUT_LINE, _GENERATED_CODE_FRAME)
+_SHAPES = (DIGEST, UUID, _UUID_FILE, PACKAGE_FILE, STACK_FRAME, _FRAME_WITHOUT_LINE, _GENERATED_CODE_FRAME, WORKLOAD_NAME)
 
 
 def is_harmless(text: str, start: int, end: int) -> bool:
     """Tell whether a value is a digest, a uuid, a file named by a uuid, a package file name, a test name with a
-    short prefix, a .NET member path with a compiler-generated name, or a stack frame as the JVM prints it, as a
-    whole.
+    short prefix, a .NET member path with a compiler-generated name, the name of a workload or machine with its
+    generated tail, or a stack frame as the JVM prints it, as a whole.
 
     Args:
         text: The text holding the value.
