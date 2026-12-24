@@ -6,7 +6,10 @@ connection-string password, the value of a command-line option named `password` 
 password of a `curl -u` argument, the token segment of a
 `/bot<id>:<token>` URL path, and an authorization header value. The rule stages report what these
 recognizers find, and the allowlist never vetoes a character of them, so both sides see the same
-positions.
+positions. A URL userinfo password or a query or fragment value under a name of
+`CREDENTIAL_PARAMETERS` that is a capitals stand-in (`is_url_stand_in`) is the exception: no rule
+stage reports it, and the allowlist marks it with its URL unless the URL reading's own value runs
+on past it, as up to the `)` that closes a command substitution.
 
 Every recognizer treats placeholders as hard delimiters: it never anchors inside one, and no value
 it reports reaches into one. A credential position names the offsets it anchored at, so the rule
@@ -176,6 +179,28 @@ class CredentialPosition:
     kind: Kind
     source: CredentialSource
     anchors: tuple[int, ...] = field(compare=False)
+
+
+def is_url_stand_in(text: str, start: int, end: int) -> bool:
+    """Tell whether a URL userinfo password or credential-named query or fragment value stands in for a credential.
+
+    Such a value is ASCII capital letters in two or more parts joined by single `_`, as documentation
+    writes the place of a key, `?key=YOUR_API_KEY`, or of a password, `https://user:YOUR_PASSWORD@host`.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+
+    Returns:
+        Whether the whole value, split at every `_`, gives two or more parts that each hold only `A` to `Z`.
+    """
+    parts = text[start:end].split('_')
+    return len(parts) > 1 and all(part.isascii() and part.isalpha() and part.isupper() for part in parts)
+
+
+URL_STAND_IN_SOURCES = frozenset({CredentialSource.USERINFO, CredentialSource.QUERY})
+"""The sources of the credential positions where `is_url_stand_in` applies."""
 
 
 def credential_parameter_kind(name: str) -> Kind | None:

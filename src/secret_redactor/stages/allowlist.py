@@ -8,8 +8,12 @@ after a naming word, read without the stop of `Keywords` at the end of a credent
 after a naming word that is the last segment of a route before its query, and the
 value side of every assignment are cut out of every region it marks, computed by the same
 recognizers and the same value end the rule stages use, also in a token that a placeholder borders,
-where the rules report nothing, and so is every value the entropy rule reports with its default
-settings. A hex id of 32, 40 or 64 digits passed as a quoted argument of a call assigned to a
+where the rules report nothing, and so is every value the entropy rule or the lone-password rule
+reports with its default settings. A URL userinfo password or a query or fragment value under a
+name of `CREDENTIAL_PARAMETERS` that is a capitals stand-in, as `YOUR_API_KEY`, is no credential
+position here and is marked with its URL, because no rule reports it, unless the URL reading's own
+value runs on past it, as up to the `)` that closes a command substitution. A hex id of 32, 40 or 64
+digits passed as a quoted argument of a call assigned to a
 name that names a secret is never marked either when it stands on the line of the call, is no
 filler and is no assignment of its own, so a model finding on such a key stands. Under a name that
 names no secret, a URL value is judged part by part,
@@ -38,7 +42,10 @@ whitespace or an end of the text stands on at least one side of it and no exclus
 every private key block and outside the parts of a URL the stage never marks. A dummy value of one
 letter or digit repeated sixteen times or more, alone or after up to three short labels, or a uuid
 of one repeated hexadecimal digit, is marked `filler` under any name, because no rule reports it,
-outside the credential positions and every private key block. The port of a key-value connection
+outside the credential positions and every private key block. A mail address of word and digit parts
+and an account's no-reply address, as a commit trailer writes it, are marked wherever they stand apart
+outside a URL, because the entropy rule leaves them, and in the value of an assignment whose name names
+no secret. The port of a key-value connection
 string beside a documented parameter, the host list that opens a Redis connection string and the
 `jdbc:` prefix of a JDBC URL are marked too, because no rule reports them, except inside the value
 of an assignment whose name names a secret. The name of the
@@ -82,6 +89,7 @@ from secret_redactor.stages._allowlist_regions import commit_labels
 from secret_redactor.stages._allowlist_regions import connection_parts
 from secret_redactor.stages._allowlist_regions import header_names
 from secret_redactor.stages._allowlist_regions import list_separators
+from secret_redactor.stages._allowlist_regions import marked_addresses
 from secret_redactor.stages._allowlist_regions import relative_link_targets
 from secret_redactor.stages._allowlist_regions import shown_hex_ids
 from secret_redactor.stages._allowlist_regions import subtract_all
@@ -99,6 +107,7 @@ from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._positions import credential_parameter_kind
+from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._urls import Url
@@ -106,6 +115,7 @@ from secret_redactor.stages._urls import jdbc_prefixes
 from secret_redactor.stages._written_forms import WrittenForms
 from secret_redactor.stages.entropy import Entropy
 from secret_redactor.stages.key_values import KeyValues
+from secret_redactor.stages.lone_passwords import LonePasswords
 from secret_redactor.stages.private_keys import PrivateKeys
 from secret_redactor.stages.token_shapes import TokenShape
 from secret_redactor.stages.token_shapes import TokenShapes
@@ -155,7 +165,12 @@ class Allowlist:
       `;` or `,` that joins the URLs of a list; a user made only of letters joined by `-`, `_` or
       `.`, such as `deploy`, is marked too, while any other user, the password, the values of
       connection parameters such as `;user=app` and the values of credential-named parameters are
-      never marked; a URL whose userinfo password is a placeholder, as a first pass leaves it, is
+      never marked, but a URL userinfo password or a query or fragment value under a name of
+      `CREDENTIAL_PARAMETERS` that is a capitals stand-in, as `YOUR_API_KEY`, is no credential
+      position here and is marked with its URL, because no rule reports it, unless the URL
+      reading's own value runs on past it, as up to the `)` that closes a command substitution; a
+      URL whose userinfo
+      password is a placeholder, as a first pass leaves it, is
       read as the raw URL is, so its host, port, path and parameters behind the placeholder are
       marked the same way; and the `jdbc:` prefix, with at most one subprotocol word, right before
       a URL's scheme (`_urls.jdbc_prefixes`);
@@ -288,6 +303,25 @@ class Allowlist:
       `key=`, stays unmarked, in a token that a placeholder borders too; a name that names no
       secret, and a name in any other form, as in `NAME=...`, the reversed order or `name="..."`,
       are not marked;
+    - `no reply address`: an account's no-reply address, as code hosts write it for a commit author,
+      digits, `+` or `-`, a login of 1 to 39 characters, optionally `[bot]`, `@` and a host with a
+      `noreply` label (`_harmless.noreply_address`), standing apart in the text outside every URL,
+      bare or in angle brackets: at its start, after a character that is no ASCII letter or digit
+      and none of `.`, `_`, `%`, `+`, `-`, `/`, `@` and `:`, or right after `mailto:` or `MAILTO:`,
+      with none of `_`, `%`, `+` and `@` right after it and no `-` there unless a letter or a digit
+      follows that `-` (`_harmless.mail_addresses`), marked without its brackets; `Entropy` leaves the
+      same shape, so no rule reports it and a model finding on it is cut; it is freed in the value
+      of an assignment whose name names no secret, and every other exclusion still cuts it, so it
+      stays unmarked after a naming word, under a name that names a secret, where `Entropy` reports
+      the token, inside a value `LonePasswords` reports, and inside a URL;
+    - `mail address`: a mail address standing apart in the text outside every URL, bare or in angle
+      brackets, whose parts, split at `-`, `_`, `.`, `@` and `+`, are letters, digits or letters
+      followed by digits, a local part ending in `[bot]` included (`_harmless.plain_address`),
+      marked without its brackets, unless it is a `no reply address`; `Entropy` leaves the same
+      shape, so no rule reports it and a model finding on it is cut; it is freed in the value of an
+      assignment whose name names no secret, and every other exclusion still cuts it, so it stays
+      unmarked after a naming word, under a name that names a secret, where `Entropy` reports the
+      token, inside a value `LonePasswords` reports, and inside a URL;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
       the end of the text, as in `ghp_...` and `(ghp_...)`;
@@ -295,16 +329,21 @@ class Allowlist:
 
     Every marked region is cut down by the exclusions: the credential positions (URL userinfo
     passwords, credential-named query and fragment values, connection-string passwords, `curl -u`
-    passwords, `/bot<id>:<token>` path segments and credential header values), every token-shape
+    passwords, `/bot<id>:<token>` path segments and credential header values; a URL userinfo
+    password or a query or fragment value under a name of `CREDENTIAL_PARAMETERS` that is a
+    capitals stand-in, as `YOUR_API_KEY`, is no credential position here and is marked with its
+    URL, because no rule reports it, unless the URL reading's own value runs on past it, as up to
+    the `)` that closes a command substitution), every token-shape
     match the token-shape stage keeps (`TokenShapes.matches`), which leaves out a match that stands
     in for a token, the values read after a naming word or a pair word with the default reach and length of
     `Keywords` and without its stop at the end of a credential value, and after a naming word that
     is the last segment of a route before its query, the value side of every
-    assignment outside a URL, and every value `Entropy` reports with its default settings and the
-    stage's naming words. A quoted argument of a call assigned to a name that names a secret for
+    assignment outside a URL, every value `Entropy` reports with its default settings and the
+    stage's naming words, and every value `LonePasswords` reports with its default settings and those
+    words. A quoted argument of a call assigned to a name that names a secret for
     `KeyValues`, on the line of the call, is cut out too when it is a hex id of 32, 40 or 64
     digits, no filler and not itself the value of an assignment (`call_arguments`), so a model
-    finding on such a key stands. Under a name that names no secret for `KeyValues`, five values
+    finding on such a key stands. Under a name that names no secret for `KeyValues`, six values
     are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
     alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,
@@ -325,7 +364,9 @@ class Allowlist:
     stop at the end of a credential value or but for the naming word being the last segment of a
     route before its query, and where `Entropy` reports it, which happens only where
     its name and value stand in separate tokens. A record value that is also a hex id or a uuid is
-    marked as a record alone, in every form, and a record mark shows no assigned hex id. A count or
+    marked as a record alone, in every form, and a record mark shows no assigned hex id. A mail
+    address the stage marks, of either kind, is the sixth: it is freed in the value of every
+    assignment that holds it, as the shown hex id is, unless that assignment's name names a secret. A count or
     a token count is freed in the value of every assignment that holds it, under any name: under a name that names
     a secret, less every character `KeyValues` reports in the text, and not at all where a
     placeholder keeps `KeyValues` from reading the assignment, as in
@@ -343,9 +384,10 @@ class Allowlist:
     first four exclusions come from the same recognizers and the same value end the rule stages
     use, and they hold in a token that a placeholder borders too, where the rule stages report
     nothing, an assignment value apart from what the exceptions above free in it; the fifth is what
-    `Entropy` itself reports, and the last is read by `call_arguments`, which no rule stage uses. So no
-    part of a value the rule stages report with their default settings is ever marked. A `Keywords`
-    or `Entropy` step set to report more than its defaults keeps its own findings, because a veto
+    `Entropy` itself reports, the sixth what `LonePasswords` itself reports, and the last is read by
+    `call_arguments`, which no rule stage uses. So no part of a value the rule stages report with
+    their default settings is ever marked. A `Keywords`, `Entropy` or `LonePasswords` step set to
+    report more than its defaults keeps its own findings, because a veto
     cuts only the step it wraps.
 
     The stage sets `veto_only`, so a redactor accepts it only as the `by=` of a veto.
@@ -377,8 +419,8 @@ class Allowlist:
 
         Args:
             naming_words: The naming words; the built-in English and Russian words when omitted.
-                Give the same words the `Keywords`, `KeyValues` and `Entropy` stages of the
-                pipeline use.
+                Give the same words the `Keywords`, `KeyValues`, `Entropy` and `LonePasswords`
+                stages of the pipeline use.
             token_shapes: The token shapes; the built-in table when omitted. Give the same shapes
                 the `TokenShapes` stage of the pipeline uses.
             max_token_count_length: The most digits of a whole assigned value marked as a
@@ -412,7 +454,11 @@ class Allowlist:
         entropy = Entropy(naming_words=self.naming_words, placeholder=placeholder)
         self._private_keys = PrivateKeys(placeholder=placeholder)
         self._exclusions = Exclusions(
-            key_values=self._key_values, token_shapes=token_shape_stage, naming_values=naming_values, entropy=entropy
+            key_values=self._key_values,
+            token_shapes=token_shape_stage,
+            naming_values=naming_values,
+            entropy=entropy,
+            lone_passwords=LonePasswords(naming_words=self.naming_words, placeholder=placeholder),
         )
         sensitive = {prefix for shape in self.token_shapes if not _ignores_case(shape) for prefix in shape.prefixes}
         insensitive = {prefix for shape in self.token_shapes if _ignores_case(shape) for prefix in shape.prefixes}
@@ -551,6 +597,7 @@ class Allowlist:
         yield from ((value, HEX) for value in sorted(shown))
         yield from ((name, HEADER_NAME_KIND) for name in header_names(view.text))
         yield from ((run, BOX_DRAWING_KIND) for run in self._box_drawing_runs(view))
+        yield from marked_addresses(view)
         if fillers:
             marked_as_id = {*taken, *shown, *(value for value, kind in wholes if kind in {HEX, UUID_KIND})}
             yield from ((filler, FILLER_KIND) for filler in fillers if filler not in marked_as_id)
@@ -563,15 +610,21 @@ class Allowlist:
         They are the password; the user, unless it is made only of letters joined by `-`, `_` or
         `.` as a name is, because people pass a token as the user, alone or before a fixed word as
         the password; the values of connection parameters; and the values of query and fragment
-        parameters whose name names a credential.
+        parameters whose name names a credential. A password, or a value under a name of
+        `CREDENTIAL_PARAMETERS`, that is a capitals stand-in (`is_url_stand_in`) is no hole.
         """
-        if url.password is not None:
+        if url.password is not None and not is_url_stand_in(text, *url.password):
             yield url.password
         if url.user is not None and not is_word(text, *url.user):
             yield url.user
         yield from (parameter.value for parameter in url.parameters if parameter.value is not None)
         for parameter in (*url.query, *url.fragment_parameters):
-            if parameter.value is not None and self._names_credential(text[parameter.name[0] : parameter.name[1]]):
+            if parameter.value is None:
+                continue
+            name = text[parameter.name[0] : parameter.name[1]]
+            if self._names_credential(name) and not (
+                credential_parameter_kind(name) is not None and is_url_stand_in(text, *parameter.value)
+            ):
                 yield parameter.value
 
     def _box_drawing_runs(self, view: TextView) -> list[Interval]:

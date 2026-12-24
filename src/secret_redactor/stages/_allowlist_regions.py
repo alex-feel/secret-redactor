@@ -1,7 +1,7 @@
 """The kinds the allowlist marks, and the readers of its harmless regions that need no rule stage: link
 targets, whole values, header names, list separators, the URLs behind a password placeholder, connection
-parts, assigned hex ids, the hex ids a text shows elsewhere, token counts and the link labels that are
-abbreviated commit ids.
+parts, mail addresses, assigned hex ids, the hex ids a text shows elsewhere, token counts and the link
+labels that are abbreviated commit ids.
 
 The allowlist cuts every region these readers return by its exclusions (`_allowlist_exclusions`).
 """
@@ -29,6 +29,8 @@ from secret_redactor.stages._harmless import HEADER_NAME
 from secret_redactor.stages._harmless import HEX_ID
 from secret_redactor.stages._harmless import PACKAGE_FILE
 from secret_redactor.stages._harmless import UUID
+from secret_redactor.stages._harmless import mail_addresses
+from secret_redactor.stages._harmless import noreply_address
 from secret_redactor.stages._html_comments import html_comments
 from secret_redactor.stages._html_comments import inside_any
 from secret_redactor.stages._marks import strip_trailing_marks
@@ -59,6 +61,8 @@ PORT_KIND = 'port'
 ENDPOINTS_KIND = 'endpoints'
 SETTING_NAME_KIND = 'setting name'
 PLACEHOLDER = 'placeholder'
+NOREPLY_KIND = 'no reply address'
+MAIL_KIND = 'mail address'
 
 _WHOLE_VALUES = (
     (HEX_ID, HEX),
@@ -130,6 +134,25 @@ def connection_parts(view: TextView) -> list[tuple[Interval, str]]:
     return [
         *((port, PORT_KIND) for port in port_parameters(view.text, assignments(view))),
         *(((start, end), ENDPOINTS_KIND) for start, end in endpoint_lists(view.text) if view.url_containing(start) is None),
+    ]
+
+
+def marked_addresses(view: TextView) -> list[tuple[Interval, str]]:
+    """Return the mail addresses of a text that stand apart outside every URL, each with its kind.
+
+    The addresses are those `mail_addresses` yields; one that shares a character with a URL of the
+    text is left to the URL reading, which is found by looking up the URL that holds the address's
+    first or last character (`TextView.url_containing`): every URL holds `://` and no address holds
+    `:` or `/`, so no URL lies wholly inside an address. An address `noreply_address` accepts is a
+    `no reply address`, also when `plain_address` accepts it too, because one address is one region
+    and that kind names the narrower reason; every other is a `mail address`. Both kinds are freed in
+    the value of every assignment that holds them unless that assignment's name names a secret.
+    """
+    text = view.text
+    return [
+        ((start, end), NOREPLY_KIND if noreply_address(text[start:end]) else MAIL_KIND)
+        for start, end in mail_addresses(text)
+        if view.url_containing(start) is None and view.url_containing(end - 1) is None
     ]
 
 
