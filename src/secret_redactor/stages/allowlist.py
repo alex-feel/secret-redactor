@@ -189,8 +189,9 @@ class Allowlist:
       token and no rule reports it;
     - `workload name`: the name of a Kubernetes workload or of a machine it runs on with the tail
       Kubernetes generates for it (`WORKLOAD_NAME`), as in `payments/billing-api-7d9f8c6b5d-x2k4p`,
-      as a token of its own or a piece of one, set apart as a hex id is; `Entropy` reports no such
-      name, so a model finding on it is cut; the mark has no length floor, so it also marks a short
+      as a token of its own or a piece of one, set apart as a hex id is; `Entropy` leaves such a name, so a
+      model finding on it is cut, but where it reports the name with a bracket around it, as in `<...>`
+      alone, the name stays unmarked; the mark has no length floor, so it also marks a short
       name the entropy rule never reports; a name a rule reads as a value, as after `password=`,
       stays unmarked, and so does a name inside a larger token piece, as in `{pod="..."}`, or the
       value of an assignment, as after `pod=` or `name:`, so a model finding there stays and the

@@ -119,6 +119,7 @@ READINGS = (
     ('billing-api-987654-45678', True),
     ('falcon-ridge-45670', False),
     ('ridge-45678', False),
+    ('qwhzr-plmtk', False),
     ('qwhzr-plmtk-vbnsd', True),
     (GROUPED_KEY, True),
 )
@@ -268,6 +269,7 @@ def workload_marks(text: str) -> list[str]:
         f'see <{NAMESPACED}> now',
         'dbadmin / falcon-ridge-987654',
         'your ticket-987654 is open',
+        'my recovery code qwhzr-plmtk now',
     ],
 )
 def test_the_allowlist_leaves_a_name_in_a_larger_piece_an_assignment_or_a_rule_position_unmarked(text: str) -> None:
