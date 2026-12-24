@@ -1,0 +1,109 @@
+"""Tests of the reading of a value written right after a name that equals it.
+
+Every value is a plain word or is built from parts at run time.
+"""
+
+import pytest
+
+from secret_redactor.stages._own_names import under_own_name
+from secret_redactor.stages._own_names import value_core
+
+URL_USER = 'https://' + 'token:token' + '@example.com/'
+
+
+def own(text: str, value: str) -> bool:
+    """Read the last occurrence of a value in a text.
+
+    Returns:
+        Whether that occurrence stands under its own name.
+    """
+    start = text.rindex(value)
+    return under_own_name(text, start, start + len(value))
+
+
+UNDER_ITS_OWN_NAME = {
+    'equals sign': ('password=password', 'password'),
+    'after a semicolon': ('Server=db;Password=Password;', 'Password'),
+    'colon and equals sign': ('pwd:=pwd', 'pwd'),
+    'quoted name and arrow': ("'password' => password", 'password'),
+    'option with blanks around the sign': ('--password = password', 'password'),
+    'quoted name and quoted value': ('"password": "password"', 'password'),
+    'quoted name glued to the sign': ('"password"="password"', 'password'),
+    'last part of a dotted name': ('config.password=password', 'password'),
+    'one dash and a blank': ('-password password', 'password'),
+    'two dashes and a blank': ('--password password', 'password'),
+    'query parameter': ('https://example.com/login?user=app&password=password', 'password'),
+    'name with an underscore': ('api_key=apikey', 'apikey'),
+    'attribute with blanks': ('self.token = token', 'token'),
+    'longer name with an underscore': ('db_password=dbpassword', 'dbpassword'),
+    'value with a trailing comma': ('Password=Password,', 'Password,'),
+    'header name': ('X-Api-Key: X-Api-Key:', 'X-Api-Key:'),
+    'URL user name that names a secret': (URL_USER, 'token'),
+    'name in another alphabet': ('пароль=пароль', 'пароль'),
+}
+
+NOT_UNDER_ITS_OWN_NAME = {
+    'another value': ('pwd:=pwd1', 'pwd1'),
+    'a longer value': ('password=xpassword', 'xpassword'),
+    'glued to the name': ('passwordpassword', 'password'),
+    'name inside a hyphenated word': ('x-password=password', 'password'),
+    'value under another name': ('password: secret', 'secret'),
+    'name that names no secret': ('user=user', 'user'),
+    'URL user name that names no secret': ('root:root@', 'root'),
+    'pair of plain words': ('admin:admin', 'admin'),
+    'option value under another name': ('--password=root', 'root'),
+    'value of marks only': ('password=_-_', '_-_'),
+    'a blank without dashes': ('password password', 'password'),
+}
+
+
+@pytest.mark.parametrize(('text', 'value'), UNDER_ITS_OWN_NAME.values(), ids=UNDER_ITS_OWN_NAME.keys())
+def test_a_value_right_after_a_name_equal_to_it_that_names_a_secret_stands_under_its_own_name(text: str, value: str) -> None:
+    assert own(text, value)
+
+
+@pytest.mark.parametrize(('text', 'value'), NOT_UNDER_ITS_OWN_NAME.values(), ids=NOT_UNDER_ITS_OWN_NAME.keys())
+def test_a_value_after_another_name_or_no_name_does_not_stand_under_its_own_name(text: str, value: str) -> None:
+    assert not own(text, value)
+
+
+def long_name(length: int) -> str:
+    """Build a name of a given length that ends in `_password`.
+
+    Returns:
+        The name.
+    """
+    return 'n' * (length - len('_password')) + '_password'
+
+
+@pytest.mark.parametrize(('length', 'expected'), [(79, True), (80, False)])
+def test_a_name_with_its_sign_is_read_within_eighty_characters(length: int, expected: bool) -> None:
+    name = long_name(length)
+    assert own(name + '=' + name, name) is expected
+
+
+@pytest.mark.parametrize(('length', 'expected'), [(76, True), (77, False)])
+def test_a_quote_before_a_name_may_stand_outside_the_window(length: int, expected: bool) -> None:
+    name = long_name(length)
+    assert own('{"' + name + '": "' + name + '"}', name) is expected
+
+
+@pytest.mark.parametrize(('length', 'expected'), [(77, True), (78, False)])
+def test_the_dashes_of_an_option_name_must_stand_inside_the_window(length: int, expected: bool) -> None:
+    name = long_name(length)
+    assert own('run --' + name + ' ' + name, name) is expected
+
+
+@pytest.mark.parametrize(
+    ('value', 'core'),
+    [
+        ('password,', 'password'),
+        ('(password)', 'password'),
+        ('"Pass_Word"', 'password'),
+        ('_db-password_', 'dbpassword'),
+        ('X-Api-Key:', 'xapikey'),
+        ('_-_', ''),
+    ],
+)
+def test_the_core_of_a_value_drops_its_edge_marks_and_folds_case_underscores_and_dashes(value: str, core: str) -> None:
+    assert value_core(value) == core

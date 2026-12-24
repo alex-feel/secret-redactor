@@ -313,7 +313,9 @@ class NamingValues:
     of; and it is every other occurrence in the same text of the exact text of such a value that the
     redactor replaces as a copy of that value with the given `min_repeat_length` once a rule reports
     the value alone: no stand-in, at least that long, no letter or digit touching it but the letter
-    of a one-letter option, as in `-pVALUE`, overlapping no placeholder, as `secret` in
+    of a one-letter option, as in `-pVALUE`, overlapping no placeholder, and not a value that stands
+    under its own name at one of its credential positions, as in `password=password`, unless the
+    occurrence stands right after a one-letter option, as `secret` in
     `{"value": "ab12-secret-9x"}` after `X-API-Key: ab12-secret-9x` (`CredentialValues`); it counts
     also where the value is replaced only as part of a longer finding, where the redactor replaces the
     occurrence too when a stage reports the value alone inside that finding and its first and last

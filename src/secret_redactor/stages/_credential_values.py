@@ -4,13 +4,14 @@ A credential value is the value of a credential position (`credential_positions`
 length and whether or not it is a stand-in, and every other occurrence in the same text of the
 exact text of such a value that the redactor replaces as a copy once a rule reports the value
 alone: no stand-in, at least `min_repeat_length` characters long, with no letter or digit touching
-it but the letter of a one-letter option such as the `-p` of `-pVALUE` (`free_occurrences`), and
-overlapping no placeholder. Whether a finding covers the value plays no part, so an
-occurrence counts also where the value is replaced only as part of a longer finding; the redactor
-replaces that occurrence as well when a stage reports the value alone inside the longer finding and
-its first and last characters are letters or digits, and otherwise leaves it as written. Only a
-value that, read alone, holds a naming word beside another character can hold a word in such an
-occurrence, so only those values are searched for.
+it but the letter of a one-letter option such as the `-p` of `-pVALUE` (`free_occurrences`),
+overlapping no placeholder, and, for a value that stands under its own name at one of its credential
+positions (`under_own_name`), as in `password=password`, only right after such an option. Whether a
+finding covers the value plays no part, so an occurrence counts also where the value is replaced only
+as part of a longer finding; the redactor replaces that occurrence as well when a stage reports the
+value alone inside the longer finding and its first and last characters are letters or digits, and
+otherwise leaves it as written. Only a value that, read alone, holds a naming word beside another
+character can hold a word in such an occurrence, so only those values are searched for.
 """
 
 import re
@@ -20,8 +21,10 @@ from collections.abc import Iterable
 from itertools import accumulate
 
 from secret_redactor._intervals import Interval
+from secret_redactor._occurrences import after_option_letter
 from secret_redactor._occurrences import free_occurrences
 from secret_redactor.stages._inert import is_inert
+from secret_redactor.stages._own_names import under_own_name
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
 
@@ -78,11 +81,14 @@ class CredentialValues:
         values = {
             text[start:end] for start, end in positions if end - start >= min_repeat_length and not is_inert(text, start, end)
         }
+        named = {text[start:end] for start, end in positions if under_own_name(text, start, end)}
         occurrences = [
             (at, at + len(value))
             for value, starts in free_occurrences(text, (value for value in values if _holds_word(naming, value))).items()
             for at in starts
-            if (at, at + len(value)) not in positions and not view.overlaps_placeholder(at, at + len(value))
+            if (at, at + len(value)) not in positions
+            and not view.overlaps_placeholder(at, at + len(value))
+            and (value not in named or after_option_letter(text, at))
         ]
         self._positions = _Intervals(positions)
         self._occurrences = _Intervals(occurrences)

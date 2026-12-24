@@ -1,15 +1,18 @@
 """Where values occur in a text with no letter or digit touching them: the copies a redactor replaces.
 
 The redactor replaces every such occurrence of a found value of at least `min_repeat_length`
-characters, and the `Keywords` stage reads the same occurrences of a credential value, so both use
-this one search. A one-letter command-line option such as `-p` in `mysql -pVALUE` is no glue: the
-letter belongs to the option, not to the value.
+characters, but of a value that stands under its own name, as in `password=password`, only the
+occurrences right after such an option, and the `Keywords` stage reads the same occurrences of a
+credential value, so both use this one search. A one-letter command-line option such as `-p` in
+`mysql -pVALUE` is no glue: the letter belongs to the option, not to the value. The copy step and
+`Keywords` ask this module whether an occurrence stands right after such an option.
 """
 
 import re
 from collections.abc import Iterable
+from string import ascii_letters
 
-__all__ = ['DEFAULT_MIN_REPEAT_LENGTH', 'free_occurrences', 'glued']
+__all__ = ['DEFAULT_MIN_REPEAT_LENGTH', 'after_option_letter', 'free_occurrences', 'glued']
 
 DEFAULT_MIN_REPEAT_LENGTH = 4
 """The shortest found value whose other free occurrences the redactor replaces, unless a caller sets another."""
@@ -72,3 +75,15 @@ def free_occurrences(text: str, values: Iterable[str]) -> dict[str, list[int]]:
             if starts is not None and not (end < len(text) and text[end].isalnum()):
                 starts.append(at)
     return found
+
+
+def after_option_letter(text: str, at: int) -> bool:
+    """Tell whether an offset stands right after a one-letter option such as `-p` at a token start.
+
+    Returns:
+        Whether `-` and one ASCII letter stand right before `at`, the `-` at the start of the text or
+        after whitespace or an opening quote or bracket.
+    """
+    if at < 2 or text[at - 2] != '-' or text[at - 1] not in ascii_letters:
+        return False
+    return at == 2 or text[at - 3].isspace() or text[at - 3] in _OPTION_OPENERS
