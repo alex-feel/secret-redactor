@@ -10,6 +10,8 @@ from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
@@ -130,6 +132,7 @@ class Keywords:
         max_label_words: int = DEFAULT_MAX_LABEL_WORDS,
         max_form_length: int = DEFAULT_MAX_FORM_LENGTH,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -162,6 +165,9 @@ class Keywords:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
                 password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
                 redactor refuses other ones.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, compared without regard to case; it must be the redactor's
+                `mark_kind_words`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
@@ -189,6 +195,7 @@ class Keywords:
         self.max_label_words = max_label_words
         self.max_form_length = max_form_length
         self.placeholder = placeholder
+        self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.client_ports = client_ports_setting(client_ports)
         self._values = NamingValues(self.naming_words, max_gap=max_gap, min_length=min_length, forms=forms)
 
@@ -201,7 +208,7 @@ class Keywords:
         Returns:
             One span per value found, sorted by start.
         """
-        view = TextView(text, self.placeholder, client_ports=self.client_ports)
+        view = TextView(text, self.placeholder, client_ports=self.client_ports, mark_kind_words=self.mark_kind_words)
         closed = ClosedTokens(view)
         spans = {
             Span(value.start, value.end, value.kind)

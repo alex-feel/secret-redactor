@@ -1,6 +1,7 @@
 """The stage that finds long random-looking values by their Shannon entropy."""
 
 import re
+from collections.abc import Collection
 
 from secret_redactor._intervals import Interval
 from secret_redactor._intervals import intersect
@@ -19,6 +20,9 @@ from secret_redactor.stages._entropy_shapes import GluedBounds
 from secret_redactor.stages._entropy_shapes import excluded
 from secret_redactor.stages._entropy_shapes import identifier_like_segment
 from secret_redactor.stages._harmless import image_reference
+from secret_redactor.stages._inert import InertValues
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
@@ -218,6 +222,7 @@ class Entropy:
         random_tag_length: int = 16,
         glued_min_worded_share: float = DEFAULT_GLUED_MIN_WORDED_SHARE,
         glued_min_mean_part_length: int = DEFAULT_GLUED_MIN_MEAN_PART_LENGTH,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -259,6 +264,9 @@ class Entropy:
                 code, markup and lists are names, six characters or more on average in all but the
                 shortest, while the marks of a random value cut it into parts of two to four
                 characters.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, compared without regard to case; it must be the redactor's
+                `mark_kind_words`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
@@ -290,6 +298,7 @@ class Entropy:
         self.glued_min_mean_part_length = glued_min_mean_part_length
         self._glued = GluedBounds(glued_min_worded_share, glued_min_mean_part_length)
         self.placeholder = placeholder
+        self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
     def detect(self, text: str, /) -> list[Span]:
@@ -306,7 +315,7 @@ class Entropy:
         Returns:
             One span per value found, sorted by start.
         """
-        view = TextView(text, self.placeholder)
+        view = TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words)
         found = self._findings(view)
         records = one_piece(view, verification_records(view, self.naming_words))
         if not records:
@@ -316,7 +325,7 @@ class Entropy:
         for record in records:
             start, end = record.name[0], record.value[1]
             blanked[start:end] = ' ' * (end - start)
-        rescored = self._findings(TextView(''.join(blanked), self.placeholder))
+        rescored = self._findings(TextView(''.join(blanked), self.placeholder, mark_kind_words=self.mark_kind_words))
         kept = [span for span in found if not intersect((span.start, span.end), region)]
         kept += (span for span in rescored if intersect((span.start, span.end), region) == [(span.start, span.end)])
         return sorted(kept, key=lambda span: (span.start, span.end))
@@ -353,7 +362,7 @@ class Entropy:
             return [found for run in runs for found in self._candidate_findings(view, run, read_candidate(view.text, *run))]
         pieces = _route_reading(view.text, candidate)
         if pieces is None:
-            pieces = _image_reading(view.text, candidate, self.random_tag_length, self._glued)
+            pieces = _image_reading(view.text, candidate, self.random_tag_length, self._glued, view.inert)
         if pieces is None:
             scored = self._scored(view, token, candidate)
             return [] if scored is None else [scored]
@@ -379,7 +388,7 @@ class Entropy:
         value_start, value_end = candidate.value
         value_end = strip_trailing_marks(text, value_start, value_end)
         value_entropy = shannon_entropy(text[value_start:value_end])
-        if excluded(text, value_start, value_end, self._glued) or value_entropy < self.min_bits_per_char:
+        if excluded(text, value_start, value_end, self._glued, view.inert) or value_entropy < self.min_bits_per_char:
             return None
         whole = self._passing(view, token, *candidate.piece)
         if whole is not None and self._names_secret(text, candidate):
@@ -416,7 +425,7 @@ class Entropy:
                 value = text[start:shape_end]
                 if (
                     len(value) >= self.code_value_min_length
-                    and not excluded(text, start, shape_end, self._glued)
+                    and not excluded(text, start, shape_end, self._glued, view.inert)
                     and any(character.isalpha() for character in value)
                     and any(character.isdigit() for character in value)
                     and shannon_entropy(value) >= self.code_value_min_bits_per_char
@@ -440,7 +449,7 @@ class Entropy:
             return None
         value = text[start:end]
         if (
-            excluded(text, shape_start, shape_end, self._glued)
+            excluded(text, shape_start, shape_end, self._glued, view.inert)
             or not any(character.isalpha() for character in value)
             or not any(character.isdigit() for character in value)
         ):
@@ -460,12 +469,14 @@ def _release_tag(tag: str, random_tag_length: int) -> bool:
     return not any(character.isupper() for character in tag) and (len(tag) < random_tag_length or '.' in tag or '-' in tag)
 
 
-def _image_reading(text: str, candidate: Candidate, random_tag_length: int, glued: GluedBounds) -> list[Interval] | None:
+def _image_reading(
+    text: str, candidate: Candidate, random_tag_length: int, glued: GluedBounds, inert: InertValues
+) -> list[Interval] | None:
     """Return the parts of a candidate, or of its value, that reads as an image reference with a release tag.
 
     The candidate's piece is tried first, then its value, each without the punctuation a sentence
     puts after it (`strip_trailing_marks`); the first that is an image reference (`image_reference`)
-    decides. A reference excluded whole by its shape (`excluded`, with the stage's glued bounds), or
+    decides. A reference excluded whole by its shape (`excluded`, with the stage's glued bounds and inert test), or
     one whose tag does not read as a release name (`_release_tag`), is scored whole, as
     `registry.example.com/team/app:` and a tag of 16 random letters and digits is. Otherwise its
     parts are the registry host, each path component, the tag and the digest, those present, left
@@ -480,7 +491,7 @@ def _image_reading(text: str, candidate: Candidate, random_tag_length: int, glue
         reference = image_reference(text, start, end)
         if reference is None:
             continue
-        if excluded(text, start, end, glued) or (
+        if excluded(text, start, end, glued, inert) or (
             reference.tag is not None and not _release_tag(text[slice(*reference.tag)], random_tag_length)
         ):
             return None

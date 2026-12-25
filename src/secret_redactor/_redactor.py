@@ -26,6 +26,8 @@ from secret_redactor.errors import RedactorClosedError
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import skip_semicolons
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages.newmean import NewmeanStage
 
@@ -124,6 +126,7 @@ class Redactor:
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
     ) -> None:
         """Build a redactor.
 
@@ -131,7 +134,9 @@ class Redactor:
         stages share a name, one stage both finds and vetoes, a veto-only stage finds, a stage
         recognizes another placeholder form, a stage's `min_repeat_length` attribute is lower than
         the redactor's, a stage's `client_ports` attribute differs from the redactor's, `client_ports`
-        is no collection of digit strings, or `min_repeat_length` is below 1.
+        is no collection of digit strings, a stage's `mark_kind_words` attribute differs from the
+        redactor's, `mark_kind_words` is no collection of words of ASCII letters and digits, or
+        `min_repeat_length` is below 1.
 
         Args:
             steps: The pipeline: stages, and steps built with `veto`, `confirm` and `widen`, whose
@@ -144,9 +149,17 @@ class Redactor:
                 not a password, as a collection of digit strings. Every stage among the steps that
                 reads credential positions takes the same value, as
                 `default_rules(client_ports=...)` gives it.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, as a collection of words of ASCII letters and digits. Every stage
+                among the steps that reads the inert test takes the same value, as
+                `default_rules(mark_kind_words=...)` gives it.
         """
         self._pipeline = Pipeline(
-            steps, placeholder=placeholder, min_repeat_length=min_repeat_length, client_ports=client_ports
+            steps,
+            placeholder=placeholder,
+            min_repeat_length=min_repeat_length,
+            client_ports=client_ports,
+            mark_kind_words=mark_kind_words,
         )
         self._placeholder = placeholder
         self._owned: list[SupportsClose] = []
@@ -158,6 +171,7 @@ class Redactor:
         model_dir: str | os.PathLike[str],
         *,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         sensitivity: float = 0.0,
         naming_words: NamingWords | None = None,
@@ -173,6 +187,9 @@ class Redactor:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port,
                 not a password, as a collection of digit strings, given to `default_steps` and to
                 the redactor.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a
+                collection of words of ASCII letters and digits, given to `default_steps` and to the
+                redactor.
             placeholder: The form of the placeholders the redactor writes and protects.
             sensitivity: The model's threshold setting, passed to `NewmeanStage` unchanged.
             naming_words: The naming words, passed to `default_steps` unchanged; the built-in English
@@ -182,9 +199,16 @@ class Redactor:
             A redactor that owns its model stage.
         """
         client_ports = client_ports_setting(client_ports)
+        mark_kind_words = mark_kind_words_setting(mark_kind_words)
         model = NewmeanStage(model_dir, sensitivity=sensitivity)
-        steps = default_steps(model, placeholder=placeholder, naming_words=naming_words, client_ports=client_ports)
-        redactor = cls(steps, placeholder=placeholder, client_ports=client_ports)
+        steps = default_steps(
+            model,
+            placeholder=placeholder,
+            naming_words=naming_words,
+            client_ports=client_ports,
+            mark_kind_words=mark_kind_words,
+        )
+        redactor = cls(steps, placeholder=placeholder, client_ports=client_ports, mark_kind_words=mark_kind_words)
         redactor._take_ownership(model)
         return redactor
 

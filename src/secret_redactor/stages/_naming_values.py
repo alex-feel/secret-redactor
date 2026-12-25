@@ -26,6 +26,7 @@ from secret_redactor.stages._assignments import option_inner_name
 from secret_redactor.stages._credential_values import CredentialValues
 from secret_redactor.stages._harmless import image_reference
 from secret_redactor.stages._harmless import pinned_hash_values
+from secret_redactor.stages._inert_tokens import inert_token_end
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._marks import trailing_mark_end
@@ -455,25 +456,21 @@ class NamingValues:
         limit = self._window_end(view, position)
         if bound is not None:
             limit = min(limit, bound)
-        direct = self._direct_value(view, position, limit)
-        if direct is not None:
-            return direct if direct[0] < direct[1] else None
-        return self._delimited_value(view, word, limit)
+        start = self._token_start(view, position, limit)
+        if start is not None:
+            direct = self._direct_value(view, start)
+            if direct is not None:
+                return direct if direct[0] < direct[1] else None
+        inert_end = None if start is None else inert_token_end(view, start, min_length=self.min_length)
+        return self._delimited_value(view, word, limit, position if inert_end is None else inert_end)
 
-    def _direct_value(self, view: TextView, position: int, limit: int) -> Interval | None:
-        """Return the unquoted token right after a naming word or its connector, when it is a candidate.
+    def _token_start(self, view: TextView, position: int, limit: int) -> int | None:
+        """Return where the unquoted token right after a naming word or its connector starts.
 
-        The token ends where an unquoted value ends (`TextView.value_end`), so before a `;` at which
-        a parameter name of several words starts. A token holding Markdown link syntax `](` is the
-        end of a link label glued to its target, so only the part before `](` is judged. That part is
-        no candidate when its core is a word or a tracker key (`_is_no_value`) or it is a chart
-        reference in a Helm command (`_is_chart_reference`), and otherwise when it
-        has no shape of a secret, judged with its leading openers. A token in brackets whose inside
-        is a path or a relative path to a file written as words (`is_bracketed_path`), as in the prompt
-        `save the key (/home/me/.ssh/id_rsa): my_key`, is never a value: where the token as written
-        would have been the value, the empty interval at its start marks the value slot with
-        nothing to read, and otherwise, as for `(/tmp)` in `password (/tmp): ...`, it is no
-        candidate and the search goes on.
+        The token is the one `_direct_value` judges: one or more blanks after the word, then
+        optionally a connector word and one or more blanks after it, all before `limit`. There is
+        none when no blank follows the word or the connector, the limit is reached, or a quote or a
+        separator (`_separator_length`) stands at the start.
         """
         text = view.text
         start = _skip_blanks(text, position)
@@ -487,6 +484,25 @@ class NamingValues:
             start = after
         if text[start] in _QUOTES or _separator_length(text, start):
             return None
+        return start
+
+    def _direct_value(self, view: TextView, start: int) -> Interval | None:
+        """Return the unquoted token that starts at `start`, when it is a candidate.
+
+        The token starts where `_token_start` says, right after a naming word or its connector.
+        The token ends where an unquoted value ends (`TextView.value_end`), so before a `;` at which
+        a parameter name of several words starts. A token holding Markdown link syntax `](` is the
+        end of a link label glued to its target, so only the part before `](` is judged. That part is
+        no candidate when its core is a word or a tracker key (`_is_no_value`) or it is a chart
+        reference in a Helm command (`_is_chart_reference`), and otherwise when it
+        has no shape of a secret, judged with its leading openers. A token in brackets whose inside
+        is a path or a relative path to a file written as words (`is_bracketed_path`), as in the prompt
+        `save the key (/home/me/.ssh/id_rsa): my_key`, is never a value: where the token as written
+        would have been the value, the empty interval at its start marks the value slot with
+        nothing to read, and otherwise, as for `(/tmp)` in `password (/tmp): ...`, it is no
+        candidate and the search goes on.
+        """
+        text = view.text
         value_end = view.value_end(start)
         link = text.find('](', start, value_end)
         if link >= 0:
@@ -498,7 +514,7 @@ class NamingValues:
             return (start, start) if self._checked(view, start, end) is not None else None
         return self._checked(view, start, end)
 
-    def _delimited_value(self, view: TextView, word: Interval, limit: int) -> Interval | None:
+    def _delimited_value(self, view: TextView, word: Interval, limit: int, scan_from: int) -> Interval | None:
         """Return the earliest quoted value or value after a separator, when it has the shape of a secret.
 
         A separator or quote inside a URL, a Markdown link target or a stand-in that spans tokens
@@ -539,10 +555,14 @@ class NamingValues:
         digits alone that holds a digit (`is_hex`): the first later quoted value or value after a
         separator of `min_length` or more is returned when it has that form and ends the search
         with nothing otherwise.
+
+        The search starts at `scan_from`: the naming word's end, or the end of an inert token right
+        after it (`inert_token_end`), as `[REDACTED:password]` in `password [REDACTED:password]: value`,
+        so a colon or an `=` inside such a token is no separator.
         """
         text = view.text
         position = word[1]
-        at = position
+        at = scan_from
         closer = view.substitution_closer(position)
         hex_only = False
         while at < limit:
@@ -605,7 +625,13 @@ class NamingValues:
                         return None
                     inert_end, span_end = named_value_ends(text, start, end, min_length=self.min_length)
                     if not has_value_shape(
-                        view.text, start, end, min_length=self.min_length, forms=self.forms, inert_end=inert_end
+                        view.text,
+                        start,
+                        end,
+                        min_length=self.min_length,
+                        forms=self.forms,
+                        inert=view.inert,
+                        inert_end=inert_end,
                     ):
                         return None
                     if hex_only and not is_hex(text, start, end):
@@ -617,7 +643,7 @@ class NamingValues:
         return None
 
     def _checked(self, view: TextView, start: int, end: int) -> Interval | None:
-        shaped = has_value_shape(view.text, start, end, min_length=self.min_length, forms=self.forms)
+        shaped = has_value_shape(view.text, start, end, min_length=self.min_length, forms=self.forms, inert=view.inert)
         return (start, end) if shaped else None
 
     def _pair_value(self, view: TextView, position: int) -> Interval | None:

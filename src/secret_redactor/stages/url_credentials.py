@@ -9,7 +9,8 @@ from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import ClosedTokens
-from secret_redactor.stages._inert import is_inert
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._positions import URL_STAND_IN_SOURCES
 from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import credential_positions
@@ -63,6 +64,7 @@ class UrlCredentials:
         *,
         min_length: int = 1,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -73,6 +75,9 @@ class UrlCredentials:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
                 password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
                 redactor refuses other ones.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, compared without regard to case; it must be the redactor's
+                `mark_kind_words`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
@@ -83,6 +88,7 @@ class UrlCredentials:
             raise ConfigurationError('min_length must be at least 1')
         self.min_length = min_length
         self.placeholder = placeholder
+        self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.client_ports = client_ports_setting(client_ports)
 
     def detect(self, text: str, /) -> list[Span]:
@@ -94,14 +100,14 @@ class UrlCredentials:
         Returns:
             One span per credential, sorted by start.
         """
-        view = TextView(text, self.placeholder, client_ports=self.client_ports)
+        view = TextView(text, self.placeholder, client_ports=self.client_ports, mark_kind_words=self.mark_kind_words)
         closed = ClosedTokens(view)
         return [
             Span(position.start, position.end, position.kind)
             for position in credential_positions(view)
             if position.source in _SOURCES
             and position.end - position.start >= self.min_length
-            and not is_inert(text, position.start, position.end)
+            and not view.inert.is_inert(text, position.start, position.end)
             and not (position.source in URL_STAND_IN_SOURCES and is_url_stand_in(text, position.start, position.end))
             and closed.reportable(position.start, position.end, position.anchors)
         ]

@@ -1,6 +1,7 @@
 """The stage that finds values assigned to names that name a secret, such as `DB_PASSWORD=...`."""
 
 import re
+from collections.abc import Collection
 
 from secret_redactor._intervals import Interval
 from secret_redactor._intervals import intersect
@@ -14,6 +15,8 @@ from secret_redactor.stages._assignments import call_argument_records
 from secret_redactor.stages._assignments import is_named_argument
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._harmless import pinned_hash_values
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._paths import is_bracketed_path
@@ -94,6 +97,7 @@ class KeyValues:
         min_label_words: int = DEFAULT_MIN_LABEL_WORDS,
         max_label_words: int = DEFAULT_MAX_LABEL_WORDS,
         max_form_length: int = DEFAULT_MAX_FORM_LENGTH,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -115,6 +119,9 @@ class KeyValues:
                 characters hold every such form written text shows and keep the test from
                 reading a long value to its end. A claim pair, such as `plc=shared`, is not among
                 these forms: it has no bound, and this setting does not switch it.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, compared without regard to case; it must be the redactor's
+                `mark_kind_words`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
@@ -135,6 +142,7 @@ class KeyValues:
         self.max_label_words = max_label_words
         self.max_form_length = max_form_length
         self.placeholder = placeholder
+        self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
 
     def name_kind(self, name: str) -> str | None:
         """Return the kind a setting name names, when it names a secret.
@@ -156,7 +164,7 @@ class KeyValues:
         Returns:
             One span per value and per reported quoted call argument (`argument_spans`), sorted by start.
         """
-        view = TextView(text, self.placeholder)
+        view = TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words)
         closed = ClosedTokens(view)
         pinned = pinned_hash_values(text)
         found = assignments(view)
@@ -188,7 +196,7 @@ class KeyValues:
         Returns:
             One span per reported argument, in the order the arguments stand.
         """
-        view = TextView(text, self.placeholder)
+        view = TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words)
         return self._argument_spans(view, ClosedTokens(view), pinned_hash_values(text), assignments(view))
 
     def _argument_spans(

@@ -12,7 +12,7 @@ from collections import Counter
 
 from secret_redactor.stages._code_values import is_code_call
 from secret_redactor.stages._code_values import is_query_clause
-from secret_redactor.stages._inert import is_inert
+from secret_redactor.stages._inert import InertValues
 from secret_redactor.stages._name_values import is_name
 from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._paths import is_relative_file_path
@@ -89,14 +89,21 @@ def shannon_entropy(value: str) -> float:
 
 
 def has_value_shape(
-    text: str, start: int, end: int, *, min_length: int, forms: WrittenForms, inert_end: int | None = None
+    text: str,
+    start: int,
+    end: int,
+    *,
+    min_length: int,
+    forms: WrittenForms,
+    inert: InertValues,
+    inert_end: int | None = None,
 ) -> bool:
     """Tell whether a value has the shape of a secret, by every clause of the shared value-shape test.
 
     A stage that judges what is harmless reads the values a rule would report beside a
     placeholder too, so it tests the shape of a value apart from where it stands.
 
-    A value is rejected when it is shorter than `min_length`, is inert (`is_inert`), is a CLI flag
+    A value is rejected when it is shorter than `min_length`, is inert (`inert`), is a CLI flag
     (`-` or `--`, then letters joined by `-`, with an optional `=value`), is a path (`is_path`: a
     POSIX path that starts with `/`, `./`, `../` or `~/`, or a Windows drive path), is an HTTP method
     word in capitals, one space and such a path or a path whose segments may be template parameters
@@ -140,6 +147,7 @@ def has_value_shape(
         end: The offset just past the value.
         min_length: The shortest value the rule accepts.
         forms: The written forms of the calling stage, with its label words and bounds.
+        inert: The inert test of the calling stage, with its mark kind words (`InertValues`).
         inert_end: Where the inert clause stops reading, when not at `end`: a value read after
             a separator or under a setting name is judged inert without its sentence tail,
             unless it is assigned with `=` or `:=` (`named_value_ends`), while every other
@@ -150,7 +158,7 @@ def has_value_shape(
     """
     return not (
         end - start < min_length
-        or is_inert(text, start, end if inert_end is None else inert_end)
+        or inert.is_inert(text, start, end if inert_end is None else inert_end)
         or _FLAG.match(text, start, end) is not None
         or is_path(text, start, end)
         or is_relative_file_path(text, start, end)

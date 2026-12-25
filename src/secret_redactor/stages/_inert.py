@@ -2,18 +2,21 @@
 
 The inert values ship as `data/inert_values.toml`: whole words, patterns of a whole value, patterns
 of filler written in place of a generated value, and the patterns of the stand-ins that may span
-tokens because they may hold a character that ends a token. Filler is one ASCII letter or digit in
-one case repeated sixteen times or more, alone or after at most three labels of one to ten letters
-each ending in `_`, `.` or `-`, or a uuid of one repeated hexadecimal digit in one case;
-`is_filler` tests a value against those forms alone. Four of the stand-ins may hold spaces: a name
-in angle brackets such as `<your api key>`, a template reference in double braces such as
-`{{ secrets.token }}`, a GitHub Actions expression such as `${{ secrets.GITHUB_TOKEN }}`, and a
-shell command substitution, also with make's `$$` in front, that holds no parenthesis but those of
-a nested `$(NAME)` reference, such as `$(gcloud auth print-access-token)`, which stands for the
-command's output. A Python environment lookup such as
-`os.environ['DB_PASSWORD']` may hold quotes in its key. `is_inert` tests a value against all of
-them; `find_stand_ins` finds the stand-ins of the forms that may span tokens, so the readers of a
-value can read such a stand-in whole before they test it. A match that holds no character that
+tokens because they may hold a character that ends a token; the words a kind in another redaction
+tool's mark may be made of come from the setting `mark_kind_words` (`InertValues`). Filler is one
+ASCII letter or digit in one case repeated sixteen times or more, alone or after at most three
+labels of one to ten letters each ending in `_`, `.` or `-`, or a uuid of one repeated hexadecimal
+digit in one case; `is_filler` tests a value against those forms alone. Five of the stand-ins may
+hold spaces: a name in angle brackets such as `<your api key>`, a template reference in double
+braces such as `{{ secrets.token }}`, a GitHub Actions expression such as
+`${{ secrets.GITHUB_TOKEN }}`, a shell command substitution, also with make's `$$` in front, that
+holds no parenthesis but those of a nested `$(NAME)` reference, such as
+`$(gcloud auth print-access-token)`, which stands for the command's output, and an ERB tag that
+reads an environment variable, such as `<%= ENV['DB_PASSWORD'] %>`, which may hold quotes as well.
+A Python environment lookup such as `os.environ['DB_PASSWORD']` may hold quotes in its key.
+`InertValues.is_inert` tests a value against all of them; `find_stand_ins` finds the stand-ins of
+the forms that may span tokens, so the readers of a value can read such a stand-in whole before
+they test it. A match that holds no character that
 ends a token, as `os.environ[NAME]` with an unquoted key or `<password>`, is one token, and the
 readers take it as they take any value of one token (`TextView.stand_ins`).
 """
@@ -21,16 +24,19 @@ readers take it as they take any value of one token (`TextView.stand_ins`).
 import re
 import tomllib
 from collections.abc import Iterator
+from functools import cache
 from importlib.resources import files
 
-__all__ = ['find_stand_ins', 'is_filler', 'is_inert']
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+
+__all__ = ['DEFAULT_INERT_VALUES', 'InertValues', 'find_stand_ins', 'inert_values', 'is_filler']
 
 
 def _alternation(patterns: list[str]) -> re.Pattern[str]:
     return re.compile('|'.join(f'(?:{pattern})' for pattern in patterns), re.IGNORECASE)
 
 
-def _load() -> tuple[frozenset[str], int, re.Pattern[str], re.Pattern[str], re.Pattern[str], re.Pattern[str]]:
+def _load() -> tuple[frozenset[str], int, list[str], list[str], re.Pattern[str], re.Pattern[str], re.Pattern[str]]:
     source = (files('secret_redactor') / 'data' / 'inert_values.toml').read_text(encoding='utf-8')
     data = tomllib.loads(source)
     words = frozenset(str(word).casefold() for word in data['words'])
@@ -41,14 +47,15 @@ def _load() -> tuple[frozenset[str], int, re.Pattern[str], re.Pattern[str], re.P
     return (
         words,
         max(len(word) for word in words),
-        _alternation([*patterns, *spaced]),
+        patterns,
+        spaced,
         _alternation(spaced),
         _alternation(hidden),
         _alternation(filler),
     )
 
 
-_WORDS, _LONGEST_WORD, _PATTERN, _SPACED_PATTERN, _HIDDEN_PATTERN, _FILLER_PATTERN = _load()
+_WORDS, _LONGEST_WORD, _PATTERNS, _SPACED, _SPACED_PATTERN, _HIDDEN_PATTERN, _FILLER_PATTERN = _load()
 _HIDDEN_GROUPS = _HIDDEN_PATTERN.groups
 """The number of forms that hide their tokens from the candidate scan.
 
@@ -58,51 +65,112 @@ rest to the command substitution, whose tokens after the first are candidates; `
 holds the first kind alone."""
 
 
-def is_inert(text: str, start: int = 0, end: int | None = None) -> bool:
-    """Tell whether a value stands in for a secret rather than being one.
+def _mark_pattern(words: frozenset[str]) -> str:
+    """Return the pattern of another tool's redaction mark whose kind is made of the given words.
 
-    The inert values ship as package data in `data/inert_values.toml`: empty and masked values such
-    as `***` and `xxxx`, a value masked in part, among letters, digits and `_ . - + / = :`, that
-    holds a run of three or more `*` or a run of `x` with no letter beside it that is eight long or
-    more or four long or more beside one of those marks, with at most 8 such characters on either
-    side besides the digit or mark that touches a run of `x`, as `abcd****wxyz` or `7f3a...xxxx`,
-    `...`, a name in angle brackets, shell and template references such as
-    `${...}`, `$VAR`, `{{...}}` and the GitHub Actions expression `${{...}}`, a shell command
-    substitution `$(...)` that holds no line break and no parenthesis but those of a nested
-    reference `$(NAME)`, `%s` and `%(...)s`, `os.environ[...]`, a JSONPath field path in braces
-    such as `{.data.token}` or `{.items[0].metadata.name}` that holds only letters, digits, `_`,
-    `.`, `-`, `\\`, `[`, `]` and `*` after its `{.`, filler as `is_filler` reads it, such as
-    `0000000000000000`, `test_0000000000000000` or `00000000-0000-0000-0000-000000000000`, each
-    shell reference and command substitution also with make's `$$` in front, as in `$$NAME`,
-    `$${NAME}` and `$$(...)`, a reference `$(NAME)`, `${NAME}` or `$NAME` followed by a path under
-    it, also with make's `$$` in front, as in `$(CONFIG_DIR)/keys/app.pem`, a Windows reference
-    `%NAME%`, one word in square brackets, letters of any alphabet joined by single `-`, `_` or
-    `.`, such as `[REDACTED]` or `[MASKED]`, a name built on a placeholder word, of letters `a` to
-    `z` (with the four letters outside ASCII that fold into them without regard to case: the long
-    s U+017F, the Kelvin sign U+212A, the dotless i U+0131 and the capital I with a dot U+0130),
-    digits, `_`, `.` and `-` alone, with or without a digit, as `YOUR_PASSWORD`, `your_api_key_123`
-    or `example123`, where the word opens the value or follows `_`, `-` or `.`, `your` is followed
-    by `_`, `-` or `.`, and `example`, `sample`, `dummy`, `fake` and `placeholder` end the value or
-    meet a digit, `_`, `-` or `.`, and the words `changeme`, `null`, `none`, `true` and `false`, all without regard to case.
-    A step symbol is inert too, compared in its letter case: one ASCII capital letter followed by
-    one or two digits or by a lowercase `x`, as `P2`, `P12` or `Px`; one ASCII capital letter, one
-    ASCII lowercase letter and one or two digits, as `Pw1` or `Pq12`; or two ASCII capital letters,
-    as `PA` or `PB`. A name in angle brackets, a reference in double braces, with or without a `$`
-    in front, and a command substitution may hold spaces, as in `<your api key>`, and the key of `os.environ[...]` may be
-    quoted, as in `os.environ['DB_PASSWORD']`, but holds no whitespace.
-
-    Args:
-        text: The text holding the value.
-        start: The offset of the value's first character.
-        end: The offset just past the value; the end of the text when omitted.
+    A kind is one to four of the words, joined by single `-`, `_`, `.` or `:`; the mark is `[REDACTED:`
+    kind `]`, `<REDACTED:` kind `>`, or a run of two or more `*`, `REDACTED`, optionally `:` and a
+    kind, and a run of two or more `*`. With no words, only the mark without a kind is left. The words
+    are ordered longest first, then alphabetically, so the pattern text is the same for equal sets.
 
     Returns:
-        Whether `text[start:end]` is an inert value.
+        The pattern, to be compiled without regard to case.
     """
-    stop = len(text) if end is None else end
-    if stop - start <= _LONGEST_WORD and text[start:stop].casefold() in _WORDS:
-        return True
-    return _PATTERN.fullmatch(text, start, stop) is not None
+    if not words:
+        return r'\*{2,}redacted\*{2,}'
+    word = '(?:' + '|'.join(re.escape(each) for each in sorted(words, key=lambda each: (-len(each), each))) + ')'
+    kind = f'{word}(?:[-_.:]{word}){{0,3}}'
+    return rf'\[redacted:{kind}\]|<redacted:{kind}>|\*{{2,}}redacted(?::{kind})?\*{{2,}}'
+
+
+class InertValues:
+    """The inert-value test, with the mark kinds of one `mark_kind_words` setting.
+
+    Attributes:
+        mark_kind_words: The words a kind in another tool's redaction mark may be made of.
+    """
+
+    __slots__ = ('_pattern', 'mark_kind_words')
+
+    def __init__(self, mark_kind_words: frozenset[str]) -> None:
+        """Compile the test.
+
+        Args:
+            mark_kind_words: The checked mark kind words (`mark_kind_words_setting`).
+        """
+        self.mark_kind_words = mark_kind_words
+        self._pattern = _alternation([*_PATTERNS, _mark_pattern(mark_kind_words), *_SPACED])
+
+    def is_inert(self, text: str, start: int = 0, end: int | None = None) -> bool:
+        """Tell whether a value stands in for a secret rather than being one.
+
+        The inert values ship as package data in `data/inert_values.toml`: empty and masked values such
+        as `***` and `xxxx`, a value masked in part, among letters, digits and `_ . - + / = :`, that
+        holds a run of three or more `*` or a run of `x` with no letter beside it that is eight long or
+        more or four long or more beside one of those marks, with at most 8 such characters on either
+        side besides the digit or mark that touches a run of `x`, as `abcd****wxyz` or `7f3a...xxxx`,
+        `...`, a name in angle brackets, shell and template references such as
+        `${...}`, `$VAR`, `{{...}}` and the GitHub Actions expression `${{...}}`, a shell command
+        substitution `$(...)` that holds no line break and no parenthesis but those of a nested
+        reference `$(NAME)`, `%s` and `%(...)s`, `os.environ[...]`, a JSONPath field path in braces
+        such as `{.data.token}` or `{.items[0].metadata.name}` that holds only letters, digits, `_`,
+        `.`, `-`, `\\`, `[`, `]` and `*` after its `{.`, filler as `is_filler` reads it, such as
+        `0000000000000000`, `test_0000000000000000` or `00000000-0000-0000-0000-000000000000`, each
+        shell reference and command substitution also with make's `$$` in front, as in `$$NAME`,
+        `$${NAME}` and `$$(...)`, a reference `$(NAME)`, `${NAME}` or `$NAME` followed by a path under
+        it, also with make's `$$` in front, as in `$(CONFIG_DIR)/keys/app.pem`, a Windows reference
+        `%NAME%`, one word in square brackets, letters of any alphabet joined by single `-`, `_` or
+        `.`, such as `[REDACTED]` or `[MASKED]`, a name built on a placeholder word, of letters `a` to
+        `z` (with the four letters outside ASCII that fold into them without regard to case: the long
+        s U+017F, the Kelvin sign U+212A, the dotless i U+0131 and the capital I with a dot U+0130),
+        digits, `_`, `.` and `-` alone, with or without a digit, as `YOUR_PASSWORD`, `your_api_key_123`
+        or `example123`, where the word opens the value or follows `_`, `-` or `.`, `your` is followed
+        by `_`, `-` or `.`, and `example`, `sample`, `dummy`, `fake` and `placeholder` end the value or
+        meet a digit, `_`, `-` or `.`, a PowerShell reference with a scope or a variable drive, as
+        `$env:DB_PASSWORD` or `$script:ApiKey`, a cmd reference read with delayed expansion, as
+        `!DB_PASSWORD!`, an Azure Resource Manager template expression, as
+        `[parameters('adminPassword')]` or `[variables('dbPassword')]`, a Symfony environment variable
+        parameter, as `%env(DB_PASSWORD)%`, a Grafana configuration variable, as `$__env{DB_PASSWORD}`,
+        `$__file{...}` or `$__vault{...}`, an ERB tag that reads an environment variable and holds
+        nothing else, as `<%= ENV['DB_PASSWORD'] %>`, another redaction tool's mark, as
+        `[REDACTED:password]`, `<redacted:api-key>` or `***REDACTED:token***`, whose kind is one to four
+        words of `mark_kind_words` joined by single `-`, `_`, `.` or `:`, and `REDACTED` alone between
+        runs of two or more `*`, and the words `changeme`, `null`, `none`, `true`, `false` and
+        `redacted`, all without regard to case.
+        A step symbol is inert too, compared in its letter case: one ASCII capital letter followed by
+        one or two digits or by a lowercase `x`, as `P2`, `P12` or `Px`; one ASCII capital letter, one
+        ASCII lowercase letter and one or two digits, as `Pw1` or `Pq12`; or two ASCII capital letters,
+        as `PA` or `PB`. A name in angle brackets, a reference in double braces, with or without a `$`
+        in front, and a command substitution may hold spaces, as in `<your api key>`, the key of
+        `os.environ[...]` may be quoted, as in `os.environ['DB_PASSWORD']`, but holds no whitespace,
+        and an ERB tag may hold both, as in `<%= ENV.fetch("DB_PASSWORD", nil) %>`.
+
+        Args:
+            text: The text holding the value.
+            start: The offset of the value's first character.
+            end: The offset just past the value; the end of the text when omitted.
+
+        Returns:
+            Whether `text[start:end]` is an inert value.
+        """
+        stop = len(text) if end is None else end
+        if stop - start <= _LONGEST_WORD and text[start:stop].casefold() in _WORDS:
+            return True
+        return self._pattern.fullmatch(text, start, stop) is not None
+
+
+@cache
+def inert_values(mark_kind_words: frozenset[str]) -> InertValues:
+    """Return the inert-value test of a set of mark kind words, one shared object per distinct set.
+
+    Returns:
+        The test, compiled once for each distinct set.
+    """
+    return InertValues(mark_kind_words)
+
+
+DEFAULT_INERT_VALUES = inert_values(DEFAULT_MARK_KIND_WORDS)
+"""The inert-value test with the built-in mark kind words."""
 
 
 def is_filler(text: str, start: int = 0, end: int | None = None) -> bool:
@@ -131,9 +199,9 @@ def find_stand_ins(text: str) -> Iterator[tuple[int, int, int, bool]]:
     """Find the stand-ins of the forms that may span tokens, each on one line.
 
     The forms are those of two kinds in the inert data: the `spaced_patterns`, a name in angle
-    brackets, a reference in double braces, with or without a `$` in front, and a Python
-    environment lookup, which hide their tokens from the candidate scan, and the
-    `substitution_patterns`, a shell command substitution, with one `$` or make's `$$`, that holds
+    brackets, a reference in double braces, with or without a `$` in front, a Python environment
+    lookup and an ERB tag that reads an environment variable, which hide their tokens from the
+    candidate scan, and the `substitution_patterns`, a shell command substitution, with one `$` or make's `$$`, that holds
     no parenthesis but those of a nested `$(NAME)`, whose tokens
     after the first are candidates (`TextView.hiding_stand_in`). Each pattern
     holds one group, around what stands between the brackets, which tells where the closing bracket

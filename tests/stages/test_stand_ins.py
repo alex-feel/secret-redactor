@@ -35,11 +35,13 @@ from secret_redactor.stages import default_rules
 from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._candidates import token_candidates
 from secret_redactor.stages._components import token_components
+from secret_redactor.stages._inert import DEFAULT_INERT_VALUES
 from secret_redactor.stages._inert import find_stand_ins
-from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
 from tests.stages import russian
+
+is_inert = DEFAULT_INERT_VALUES.is_inert
 
 WORDS = (
     'your',
@@ -232,7 +234,7 @@ def test_the_data_names_the_forms_that_may_span_tokens_by_whether_their_inside_i
     spaced = [*data['spaced_patterns'], *data['substitution_patterns']]
 
     assert set(data) == {'words', 'patterns', 'filler_patterns', 'spaced_patterns', 'substitution_patterns'}
-    assert len(data['spaced_patterns']) == 3
+    assert len(data['spaced_patterns']) == 4
     assert data['substitution_patterns'] == ['\\$\\$?\\(((?:[^()\\n]|\\$\\([A-Za-z_][A-Za-z0-9_]{0,63}\\))*)\\)']
     assert all(isinstance(pattern, str) for pattern in spaced)
     assert all(re.compile(pattern).groups == 1 for pattern in spaced)
@@ -247,6 +249,7 @@ def test_the_data_names_the_forms_that_may_span_tokens_by_whether_their_inside_i
         ('x ${{ a b }}', [(2, 12, 10, False)]),
         ('a${{ b c }}', [(1, 11, 9, False)]),
         ("os.environ['AB'] x", [(0, 16, 15, False)]),
+        ("password: <%= ENV['DB_PASSWORD'] %> next", [(10, 35, 33, False)]),
         ('x $(cat a b) $(c', [(2, 12, 11, True)]),
         ('$(echo $(cat f))', [(7, 15, 14, True)]),
         ('$((1+2))', []),

@@ -7,10 +7,14 @@ list, as in `Redactor([*default_rules(), PasswordShapes()])` or
 `Redactor([*default_steps(model), PasswordShapes()])`.
 """
 
+from collections.abc import Collection
+
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._password_shape import password_spans
 from secret_redactor.stages._text import TextView
@@ -61,6 +65,7 @@ class PasswordShapes:
         *,
         naming_words: NamingWords | None = None,
         min_length: int = 8,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Configure the stage.
@@ -73,6 +78,9 @@ class PasswordShapes:
             min_length: The shortest password the stage reports. NIST SP 800-63B-4 lets a service
                 accept passwords as short as eight characters, and only together with a second
                 factor; below that, ordinary short strings mix the four classes more often.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, compared without regard to case; it must be the redactor's
+                `mark_kind_words`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
@@ -82,6 +90,7 @@ class PasswordShapes:
             raise ConfigurationError('min_length must be at least 1')
         self.min_length = min_length
         self.placeholder = placeholder
+        self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
     def detect(self, text: str, /) -> list[Span]:
@@ -93,4 +102,8 @@ class PasswordShapes:
         Returns:
             One `password` span per candidate that has the shape, left to right.
         """
-        return password_spans(TextView(text, self.placeholder), self.naming_words, self.min_length)
+        return password_spans(
+            TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words),
+            self.naming_words,
+            self.min_length,
+        )

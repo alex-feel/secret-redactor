@@ -9,7 +9,9 @@ from secret_redactor._types import Kind
 from secret_redactor.stages import TokenShape
 from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import builtin_token_shapes
-from secret_redactor.stages._inert import is_inert
+from secret_redactor.stages._inert import DEFAULT_INERT_VALUES
+
+is_inert = DEFAULT_INERT_VALUES.is_inert
 
 SHAPES = {shape.id: shape for shape in builtin_token_shapes()}
 BUILT_IN = TokenShapes()

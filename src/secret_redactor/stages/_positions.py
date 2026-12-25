@@ -34,7 +34,6 @@ from secret_redactor.stages._assignments import list_comma_end
 from secret_redactor.stages._assignments import option_inner_name
 from secret_redactor.stages._assignments import separates_parameters
 from secret_redactor.stages._connection import PASSWORD_PARAMETER
-from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._paths import password_name_before_path
 from secret_redactor.stages._text import TextView
@@ -280,7 +279,12 @@ def _header_positions(view: TextView) -> Iterator[CredentialPosition]:
     for match in _VENDOR_AUTHORIZATION.finditer(text):
         for position in _header_value(view, match, VENDOR_SCHEMES[match['scheme'].lower()]):
             if _holds_digit(text, position.start, position.end) and has_value_shape(
-                text, position.start, position.end, min_length=_VENDOR_SCHEME_MIN_LENGTH, forms=builtin_written_forms()
+                text,
+                position.start,
+                position.end,
+                min_length=_VENDOR_SCHEME_MIN_LENGTH,
+                forms=builtin_written_forms(),
+                inert=view.inert,
             ):
                 yield position
     for match in _NAMED_HEADER.finditer(text):
@@ -456,7 +460,7 @@ def _glued_value(view: TextView, at: int) -> tuple[int, int] | None:
         if text[at - 3 : at - 2] == glued or text[at + 1 : at + 2].isspace() or close < 0 or '\n' in text[at + 1 : close]:
             return None
     stand_in = _GLUED_STAND_IN.match(text, at)
-    if stand_in is not None and is_inert(text, *stand_in.span()):
+    if stand_in is not None and view.inert.is_inert(text, *stand_in.span()):
         return None
     start, end = view.value_at(at)
     end = _through_stand_in(view, start, end)

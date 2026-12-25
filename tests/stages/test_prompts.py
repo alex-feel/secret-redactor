@@ -2,6 +2,7 @@
 
 import pytest
 
+from secret_redactor.stages._inert import DEFAULT_INERT_VALUES
 from secret_redactor.stages._prompts import is_prompt
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._value_shapes import has_value_shape
@@ -188,7 +189,7 @@ def test_a_value_that_opens_with_a_blank_or_a_colon_is_no_prompt(words: str) -> 
 def test_the_value_shape_test_rejects_a_quoted_prompt(value: str) -> None:
     view = TextView(value)
     start, end = inside(value)
-    assert not has_value_shape(view.text, start, end, min_length=1, forms=builtin_written_forms())
+    assert not has_value_shape(view.text, start, end, min_length=1, forms=builtin_written_forms(), inert=DEFAULT_INERT_VALUES)
     assert not view.is_value_shaped(start, end, min_length=1, forms=builtin_written_forms())
 
 
@@ -196,5 +197,5 @@ def test_the_value_shape_test_rejects_a_quoted_prompt(value: str) -> None:
 def test_the_value_shape_test_keeps_a_value_outside_the_bound(value: str) -> None:
     view = TextView(value)
     start, end = inside(value)
-    assert has_value_shape(view.text, start, end, min_length=1, forms=builtin_written_forms())
+    assert has_value_shape(view.text, start, end, min_length=1, forms=builtin_written_forms(), inert=DEFAULT_INERT_VALUES)
     assert view.is_value_shaped(start, end, min_length=1, forms=builtin_written_forms())

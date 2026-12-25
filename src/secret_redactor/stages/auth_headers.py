@@ -8,7 +8,8 @@ from secret_redactor._types import Span
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import ClosedTokens
-from secret_redactor.stages._inert import is_inert
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
@@ -37,7 +38,11 @@ class AuthHeaders:
     name = 'auth-headers'
 
     def __init__(
-        self, *, client_ports: Collection[str] = DEFAULT_CLIENT_PORTS, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER
+        self,
+        *,
+        client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
+        placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the placeholder form.
 
@@ -45,9 +50,13 @@ class AuthHeaders:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
                 password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
                 redactor refuses other ones.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, compared without regard to case; it must be the redactor's
+                `mark_kind_words`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
         """
         self.placeholder = placeholder
+        self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.client_ports = client_ports_setting(client_ports)
 
     def detect(self, text: str, /) -> list[Span]:
@@ -59,12 +68,12 @@ class AuthHeaders:
         Returns:
             One span per header value, sorted by start.
         """
-        view = TextView(text, self.placeholder, client_ports=self.client_ports)
+        view = TextView(text, self.placeholder, client_ports=self.client_ports, mark_kind_words=self.mark_kind_words)
         closed = ClosedTokens(view)
         return [
             Span(position.start, position.end, position.kind)
             for position in credential_positions(view)
             if position.source is CredentialSource.HEADER
-            and not is_inert(text, position.start, position.end)
+            and not view.inert.is_inert(text, position.start, position.end)
             and closed.reportable(position.start, position.end, position.anchors)
         ]

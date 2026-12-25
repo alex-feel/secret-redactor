@@ -135,10 +135,21 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
     given: list[NamingWords | None] = []
 
     def recording_steps(
-        model: Stage, *, placeholder: PlaceholderFormat, naming_words: NamingWords | None, client_ports: Collection[str]
+        model: Stage,
+        *,
+        placeholder: PlaceholderFormat,
+        naming_words: NamingWords | None,
+        client_ports: Collection[str],
+        mark_kind_words: Collection[str],
     ) -> list[Step]:
         given.append(naming_words)
-        return default_steps(model, placeholder=placeholder, naming_words=naming_words, client_ports=client_ports)
+        return default_steps(
+            model,
+            placeholder=placeholder,
+            naming_words=naming_words,
+            client_ports=client_ports,
+            mark_kind_words=mark_kind_words,
+        )
 
     monkeypatch.setattr(_redactor, 'default_steps', recording_steps)
     with Redactor.default(tmp_path, naming_words=words) as redactor:
@@ -165,6 +176,21 @@ def test_the_default_redactor_refuses_client_ports_that_are_no_collection_of_dig
 def test_the_default_redactor_leaves_the_client_ports_it_is_given(tmp_path: Path) -> None:
     with Redactor.default(tmp_path, client_ports=['3307']) as redactor:
         assert redactor.redact('mysql -h db -u root -p3307') == 'mysql -h db -u root -p3307'
+
+
+@pytest.mark.parametrize('words', ['token', 5, ['api-key'], [1]], ids=['single string', 'number', 'dash', 'no string'])
+def test_the_default_redactor_refuses_malformed_mark_kind_words_before_it_loads_the_model(
+    tmp_path: Path, words: Collection[str]
+) -> None:
+    with pytest.raises(ConfigurationError, match='mark_kind_words'):
+        Redactor.default(tmp_path, mark_kind_words=words)
+
+
+@pytest.mark.usefixtures('vendor')
+def test_the_default_redactor_leaves_the_marks_of_the_mark_kind_words_it_is_given(tmp_path: Path) -> None:
+    with Redactor.default(tmp_path, mark_kind_words=['mytool']) as redactor:
+        assert redactor.redact('PASSWORD=[REDACTED:mytool]') == 'PASSWORD=[REDACTED:mytool]'
+        assert redactor.redact('PASSWORD=[REDACTED:password]') == 'PASSWORD=[redacted password 1]'
 
 
 @pytest.mark.usefixtures('vendor')
