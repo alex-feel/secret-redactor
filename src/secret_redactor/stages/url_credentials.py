@@ -1,9 +1,13 @@
-"""The stage that finds credentials by their place in URLs, connection strings and `curl -u` arguments."""
+"""The stage that finds credentials by their place in URLs, connection strings, `curl -u` arguments and client commands."""
+
+from collections.abc import Collection
 
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
+from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
+from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._positions import URL_STAND_IN_SOURCES
@@ -20,6 +24,7 @@ _SOURCES = frozenset(
         CredentialSource.QUERY,
         CredentialSource.CONNECTION_STRING,
         CredentialSource.CURL_USER,
+        CredentialSource.CLIENT_PASSWORD,
         CredentialSource.BOT_PATH,
     }
 )
@@ -32,8 +37,8 @@ class UrlCredentials:
     fragment value whose parameter name names a credential (`?token=...`), the `password=`, `pwd=` or
     `user password=` value of a connection string, the value of a command-line option named
     `password` or `pwd` (`--password=...`, `-password=...`, `--pwd=...`) unless it is a path as a
-    whole, the password of a `curl -u USER:...` argument, and the token of a `/bot<id>:<token>` URL
-    path segment.
+    whole, the password of a `curl -u USER:...` argument, the password glued to the `-p` of a MySQL or
+    MariaDB client (`mysql -u app -p...`), and the token of a `/bot<id>:<token>` URL path segment.
     An option whose value opens with an inner `password=` or `pwd=`, as `--from-literal=password=...`
     does, gives the value after that inner name the same way.
     A value that stands in for a secret, such as
@@ -53,21 +58,32 @@ class UrlCredentials:
 
     name = 'url-credentials'
 
-    def __init__(self, *, min_length: int = 1, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER) -> None:
+    def __init__(
+        self,
+        *,
+        min_length: int = 1,
+        client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
+    ) -> None:
         """Set the stage up.
 
         Args:
             min_length: The shortest value reported. The default reports every value, because the
                 position alone makes it a credential and a short password is still a password.
+            client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
+                password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
+                redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
-            ConfigurationError: When `min_length` is below 1.
+            ConfigurationError: When `min_length` is below 1 or `client_ports` is no collection of
+                digit strings.
         """
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')
         self.min_length = min_length
         self.placeholder = placeholder
+        self.client_ports = client_ports_setting(client_ports)
 
     def detect(self, text: str, /) -> list[Span]:
         """Find the credentials in a text.
@@ -78,7 +94,7 @@ class UrlCredentials:
         Returns:
             One span per credential, sorted by start.
         """
-        view = TextView(text, self.placeholder)
+        view = TextView(text, self.placeholder, client_ports=self.client_ports)
         closed = ClosedTokens(view)
         return [
             Span(position.start, position.end, position.kind)

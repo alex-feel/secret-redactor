@@ -19,6 +19,9 @@ _NAME_BEFORE = re.compile(
 `=`, `:`, `:=` or `=>` with blanks and an opening quote around it, or an option of one or two dashes
 and blanks."""
 
+_PASSWORD_FLAG_BEFORE = re.compile(r'(?<![^\s`"\'])-p(?:\\?["\'])?\Z')
+"""A `-p` password flag that opens a token, with an opening quote, right before a value glued to it."""
+
 _QUOTES = '"\''
 _BLANKS = ' \t'
 _SIGNS = ':=>'
@@ -92,7 +95,9 @@ def under_own_name(text: str, start: int, end: int) -> bool:
     the characters other than letters and digits at the value's ends, as in `password=password`,
     `PASSWORD: password`, `api_key=apikey`, `self.token = token` and `--password password`; the
     name must hold a built-in naming or identifier word, so a URL user name before a password equal
-    to it (`root:root@`) is no such name. A name of any length is read.
+    to it (`root:root@`) is no such name. A name of any length is read. A value glued to a `-p` flag
+    that opens a token, as in `mysql -u root -ppassword`, stands under the flag's name when it is the
+    word `password`, the flag's long name.
 
     Returns:
         Whether the name right before `text[start:end]` equals the value.
@@ -100,5 +105,7 @@ def under_own_name(text: str, start: int, end: int) -> bool:
     core = value_core(text[start:end])
     if not core:
         return False
+    if _PASSWORD_FLAG_BEFORE.search(text, max(0, start - 4), start) is not None:
+        return core == 'password'
     match = _NAME_BEFORE.search(text, _name_floor(text, start, len(core)), start)
     return match is not None and _folded(match['name']) == core and any(word in core for word in _SECRET_WORDS)

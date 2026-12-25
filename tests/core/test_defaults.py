@@ -4,6 +4,7 @@ A fake stage stands in for the model, so these tests need no model files.
 """
 
 import random
+from collections.abc import Collection
 from typing import ClassVar
 
 import pytest
@@ -22,6 +23,7 @@ from secret_redactor.stages import Allowlist
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import default_rules
+from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from tests.helpers import FakeStage
 
 FORM = PlaceholderFormat('<<{kind}:{n}>>')
@@ -138,9 +140,13 @@ class RecordingAllowlist(Allowlist):
     built: ClassVar[list[Allowlist]] = []
 
     def __init__(
-        self, *, naming_words: NamingWords | None = None, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER
+        self,
+        *,
+        naming_words: NamingWords | None = None,
+        client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
-        super().__init__(naming_words=naming_words, placeholder=placeholder)
+        super().__init__(naming_words=naming_words, client_ports=client_ports, placeholder=placeholder)
         RecordingAllowlist.built.append(self)
 
 

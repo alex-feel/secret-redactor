@@ -110,6 +110,43 @@ def test_a_name_longer_than_its_value_is_no_such_name(length: int) -> None:
     assert not own(long_name(length + len('password')) + '=password', 'password')
 
 
+AFTER_A_PASSWORD_FLAG = {
+    'flag': 'mysql -u root -ppassword',
+    'quote before the flag': '"-p\'password',
+    'quote after the flag': 'mysql -p"password',
+    'escaped double quote': 'mysql -p\\"password',
+    'escaped single quote': "mysql -p\\'password",
+    'capital letter': 'mysql -pPassword',
+    'another tool': 'sshpass -ppassword',
+}
+
+
+@pytest.mark.parametrize('text', AFTER_A_PASSWORD_FLAG.values(), ids=AFTER_A_PASSWORD_FLAG.keys())
+def test_the_word_password_glued_to_a_p_flag_at_a_token_start_stands_under_the_flags_name(text: str) -> None:
+    value = text[text.index('-p') + 2 :].lstrip('\\"\'')
+    assert own(text, value)
+
+
+NOT_AFTER_A_PASSWORD_FLAG = {
+    'another naming word': ('mysql -psecret', 'secret'),
+    'pass': ('mysql -ppass', 'pass'),
+    'passwd': ('mysql -ppasswd', 'passwd'),
+    'token': ('mysql -ptoken', 'token'),
+    'no token start': ('x-ppassword', 'password'),
+}
+
+
+@pytest.mark.parametrize(('text', 'value'), NOT_AFTER_A_PASSWORD_FLAG.values(), ids=NOT_AFTER_A_PASSWORD_FLAG.keys())
+def test_another_word_after_a_p_flag_or_a_flag_inside_a_word_stands_under_no_name(text: str, value: str) -> None:
+    """Controls on both trees."""
+    assert not own(text, value)
+
+
+def test_the_word_password_after_a_p_flag_and_a_blank_stands_under_no_name() -> None:
+    """A control on both trees."""
+    assert not own('mysql -p password', 'password')
+
+
 class CountedText(str):
     """A text that counts the characters read from it one at a time."""
 

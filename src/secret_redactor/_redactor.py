@@ -7,6 +7,7 @@ of each call local, so one redactor may serve any number of threads and tasks wh
 import asyncio
 import os
 from bisect import bisect_right
+from collections.abc import Collection
 from collections.abc import Sequence
 from typing import Self
 
@@ -22,6 +23,8 @@ from secret_redactor._stage import SupportsClose
 from secret_redactor._types import Finding
 from secret_redactor._types import Redaction
 from secret_redactor.errors import RedactorClosedError
+from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
+from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import skip_semicolons
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages.newmean import NewmeanStage
@@ -120,13 +123,15 @@ class Redactor:
         *,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
+        client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
     ) -> None:
         """Build a redactor.
 
         Building raises `ConfigurationError` when the steps are empty or malformed, two different
         stages share a name, one stage both finds and vetoes, a veto-only stage finds, a stage
         recognizes another placeholder form, a stage's `min_repeat_length` attribute is lower than
-        the redactor's, or `min_repeat_length` is below 1.
+        the redactor's, a stage's `client_ports` attribute differs from the redactor's, `client_ports`
+        is no collection of digit strings, or `min_repeat_length` is below 1.
 
         Args:
             steps: The pipeline: stages, and steps built with `veto`, `confirm` and `widen`, whose
@@ -135,8 +140,14 @@ class Redactor:
             min_repeat_length: The shortest found value whose other free occurrences are replaced too.
                 A `Keywords` stage among the steps takes the same value, as
                 `default_rules(min_repeat_length=...)` gives it.
+            client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port,
+                not a password, as a collection of digit strings. Every stage among the steps that
+                reads credential positions takes the same value, as
+                `default_rules(client_ports=...)` gives it.
         """
-        self._pipeline = Pipeline(steps, placeholder=placeholder, min_repeat_length=min_repeat_length)
+        self._pipeline = Pipeline(
+            steps, placeholder=placeholder, min_repeat_length=min_repeat_length, client_ports=client_ports
+        )
         self._placeholder = placeholder
         self._owned: list[SupportsClose] = []
         self._closed = False
@@ -146,6 +157,7 @@ class Redactor:
         cls,
         model_dir: str | os.PathLike[str],
         *,
+        client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         sensitivity: float = 0.0,
         naming_words: NamingWords | None = None,
@@ -158,6 +170,9 @@ class Redactor:
 
         Args:
             model_dir: A directory holding the pinned model files, as `fetch_model` writes them.
+            client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port,
+                not a password, as a collection of digit strings, given to `default_steps` and to
+                the redactor.
             placeholder: The form of the placeholders the redactor writes and protects.
             sensitivity: The model's threshold setting, passed to `NewmeanStage` unchanged.
             naming_words: The naming words, passed to `default_steps` unchanged; the built-in English
@@ -166,9 +181,10 @@ class Redactor:
         Returns:
             A redactor that owns its model stage.
         """
+        client_ports = client_ports_setting(client_ports)
         model = NewmeanStage(model_dir, sensitivity=sensitivity)
-        steps = default_steps(model, placeholder=placeholder, naming_words=naming_words)
-        redactor = cls(steps, placeholder=placeholder)
+        steps = default_steps(model, placeholder=placeholder, naming_words=naming_words, client_ports=client_ports)
+        redactor = cls(steps, placeholder=placeholder, client_ports=client_ports)
         redactor._take_ownership(model)
         return redactor
 

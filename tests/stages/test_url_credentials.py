@@ -269,6 +269,37 @@ def test_a_stand_in_beside_a_value_is_left_alone_and_the_value_reported() -> Non
     assert found('https://example.com/x?signature=SIGNATURE_VALUE&X-Amz-Signature=0') == [('0', Kind.SECRET)]
 
 
+GLUED = 'Xy7' + 'kQ2'
+
+
+def test_the_password_glued_to_a_clients_p_is_reported_as_a_password() -> None:
+    assert found(f'mysql -u app -p{GLUED} shop') == [(GLUED, Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize('stand_in', ['$DB_PASS', '%DB_PASS%', 'YOUR_PASSWORD'])
+def test_a_stand_in_glued_to_a_clients_p_is_not_reported(stand_in: str) -> None:
+    """A control on both trees."""
+    assert found(f'mysql -u app -p{stand_in} shop') == []
+
+
+@pytest.mark.parametrize('flag', ['-p', '--password='])
+def test_a_stand_in_with_a_mark_glued_after_it_is_reported_after_the_flag_as_after_the_option(flag: str) -> None:
+    """The option form is a control on both trees."""
+    assert found(f'mysql -u app {flag}${{DB_PASS}}, shop') == [('${DB_PASS},', Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize('flag', ['-p', '--password='])
+def test_a_capitals_value_after_the_flag_is_reported_as_after_the_option(flag: str) -> None:
+    """The option form is a control on both trees."""
+    assert found(f'mysql -u app {flag}DB_PASSWORD shop') == [('DB_PASSWORD', Kind.PASSWORD)]
+
+
+def test_the_client_ports_are_a_setting_of_digit_strings() -> None:
+    assert UrlCredentials(client_ports=['3307']).client_ports == frozenset({'3307'})
+    with pytest.raises(ConfigurationError, match='client_ports'):
+        UrlCredentials(client_ports=['33a6'])
+
+
 @settings(max_examples=200, deadline=None)
 @given(chat_texts())
 def test_nothing_is_reported_beside_a_placeholder(text: str) -> None:

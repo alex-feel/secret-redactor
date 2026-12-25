@@ -89,6 +89,35 @@ def test_a_connection_password_inside_a_url_is_its_own_component(text: str) -> N
     assert (position.start, position.end) in token_components(view)
 
 
+GLUED = 'Xy7' + 'kQ2'
+CURL_PASSWORD = 'Pq4' + 'wZ8'
+
+
+def test_the_p_of_a_client_splits_from_its_glued_password() -> None:
+    assert components(f'mysql -u app -p{GLUED} shop') == ['mysql', '-u', 'app', '-p', GLUED, 'shop']
+
+
+def test_a_client_password_and_a_curl_password_on_one_line_both_split() -> None:
+    text = f'curl -u admin:{CURL_PASSWORD} https://example.com/ && mysql -u app -p{GLUED}'
+    parts = components(text)
+
+    assert parts[:4] == ['curl', '-u', 'admin', CURL_PASSWORD]
+    assert parts[-2:] == ['-p', GLUED]
+
+
+def test_a_client_port_stays_one_component_unless_the_view_leaves_no_port() -> None:
+    text = 'mysql -h db -p3306'
+    view = TextView(text, client_ports=frozenset())
+
+    assert components(text)[-1] == '-p3306'
+    assert [text[start:end] for start, end in token_components(view)][-2:] == ['-p', '3306']
+
+
+def test_the_p_of_another_command_stays_one_component() -> None:
+    """A control on both trees."""
+    assert components(f'sshpass -p{GLUED} ssh host')[1] == f'-p{GLUED}'
+
+
 def test_bot_path_segment_is_one_component() -> None:
     token = generated_bot_token(2)
 

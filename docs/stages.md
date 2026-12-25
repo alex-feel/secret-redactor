@@ -40,10 +40,11 @@ A stage that raises fails the call the same way: the exception becomes a `StageE
 
 ## Optional attributes
 
-Three attributes change how the redactor treats a stage. The redactor reads them from the object, so the library never needs to import your stage's class.
+Four attributes change how the redactor treats a stage. The redactor reads them from the object, so the library never needs to import your stage's class.
 
 - **`placeholder`.** A stage that recognizes placeholders, for example to skip text that is already redacted, exposes the `PlaceholderFormat` it recognizes. The redactor refuses the stage when its form differs from the redactor's own, because both sides must recognize the same placeholders.
 - **`min_repeat_length`.** A stage whose reading depends on which copies of a found value the redactor replaces, as the built-in `Keywords` does, exposes the shortest length it counts; those copies leave out the other occurrences of a value under its own name but one right after a one-letter option ([Placeholders](placeholders.md#copies-of-a-found-value)). The redactor refuses the stage when that is lower than its own `min_repeat_length`, because a second pass could then change the text ([Placeholders](placeholders.md#a-second-pass)); an equal or higher value is accepted.
+- **`client_ports`.** A stage that reads credential positions, as the built-in `UrlCredentials` does, exposes the client ports it leaves ([Rules](rules.md#urlcredentials)); the redactor refuses the stage when they differ from its own `client_ports`, because every reader of the positions must read the same ones.
 - **`veto_only`.** A stage that sets `veto_only = True` marks harmless regions for a `veto`. The redactor refuses it as a finding step.
 
 ## Resources

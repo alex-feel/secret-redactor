@@ -18,6 +18,7 @@ from secret_redactor.stages import _allowlist_regions
 from secret_redactor.stages import _anchors
 from secret_redactor.stages import _assignments
 from secret_redactor.stages import _candidates
+from secret_redactor.stages import _client_ports
 from secret_redactor.stages import _closed_tokens
 from secret_redactor.stages import _code_values
 from secret_redactor.stages import _components
@@ -73,6 +74,7 @@ STAGE_MODULES = (
     _anchors,
     _assignments,
     _candidates,
+    _client_ports,
     _closed_tokens,
     _code_values,
     _components,

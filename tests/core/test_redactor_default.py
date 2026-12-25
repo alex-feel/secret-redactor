@@ -1,6 +1,7 @@
 """Tests of `Redactor.default`, with the newmean-pii package replaced by a double so no model files are needed."""
 
 import random
+from collections.abc import Collection
 from dataclasses import dataclass
 from dataclasses import field
 from pathlib import Path
@@ -133,9 +134,11 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
     words = NamingWords.builtin().merged(GERMAN)
     given: list[NamingWords | None] = []
 
-    def recording_steps(model: Stage, *, placeholder: PlaceholderFormat, naming_words: NamingWords | None) -> list[Step]:
+    def recording_steps(
+        model: Stage, *, placeholder: PlaceholderFormat, naming_words: NamingWords | None, client_ports: Collection[str]
+    ) -> list[Step]:
         given.append(naming_words)
-        return default_steps(model, placeholder=placeholder, naming_words=naming_words)
+        return default_steps(model, placeholder=placeholder, naming_words=naming_words, client_ports=client_ports)
 
     monkeypatch.setattr(_redactor, 'default_steps', recording_steps)
     with Redactor.default(tmp_path, naming_words=words) as redactor:
@@ -147,6 +150,21 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
     ]
     assert given == [words]
     assert given[0] is words
+
+
+@pytest.mark.usefixtures('vendor')
+@pytest.mark.parametrize('ports', ['3306', ['33a6']], ids=['single string', 'letter'])
+def test_the_default_redactor_refuses_client_ports_that_are_no_collection_of_digit_strings(
+    tmp_path: Path, ports: Collection[str]
+) -> None:
+    with pytest.raises(ConfigurationError, match='client_ports'):
+        Redactor.default(tmp_path, client_ports=ports)
+
+
+@pytest.mark.usefixtures('vendor')
+def test_the_default_redactor_leaves_the_client_ports_it_is_given(tmp_path: Path) -> None:
+    with Redactor.default(tmp_path, client_ports=['3307']) as redactor:
+        assert redactor.redact('mysql -h db -u root -p3307') == 'mysql -h db -u root -p3307'
 
 
 @pytest.mark.usefixtures('vendor')

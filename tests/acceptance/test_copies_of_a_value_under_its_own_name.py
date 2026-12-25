@@ -63,7 +63,7 @@ def test_the_copy_right_after_a_one_letter_option_is_replaced(line: str) -> None
     assert redacted_twice(text) == f'{WORD}={PASSWORD_1}\n' + line.replace(WORD, PASSWORD_1)
 
 
-REUSED = [f'export PG{WORD.upper()}={WORD}', f'mysql -u root -p {WORD} app', f"mysql -u root -p'{WORD}' app"]
+REUSED = [f'export PG{WORD.upper()}={WORD}', f'mysql -u root -p {WORD} app']
 
 
 @pytest.mark.parametrize('line', REUSED)
@@ -71,6 +71,12 @@ def test_the_word_written_again_as_a_password_in_another_form_stays_as_written(l
     """The stated cost: a reuse of the word in another form is no copy of the value under its own name."""
     text = f'{WORD}={WORD}\n{line}'
     assert redacted_twice(text) == f'{WORD}={PASSWORD_1}\n{line}'
+
+
+def test_the_word_written_again_glued_to_a_clients_p_is_replaced_by_the_client_password_position() -> None:
+    """The reuse glued to the `-p` of a MySQL client is no copy but a client password found where it stands."""
+    text = f"{WORD}={WORD}\nmysql -u root -p'{WORD}' app"
+    assert redacted_twice(text) == f"{WORD}={PASSWORD_1}\nmysql -u root -p'{PASSWORD_1}' app"
 
 
 def test_the_word_after_a_header_value_that_holds_it_under_its_own_name_stays_as_written() -> None:
