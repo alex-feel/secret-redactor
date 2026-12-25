@@ -172,8 +172,8 @@ def test_shape_lint_accepts_linear_constructs(pattern: str) -> None:
     assert lint_violations(pattern) == []
 
 
-def test_structural_shapes_are_the_two_reviewed_ones_and_declare_no_prefix() -> None:
-    assert frozenset({'azure-ad-client-secret', 'telegram-bot-token'}) == STRUCTURAL_SHAPES
+def test_structural_shapes_are_the_reviewed_ones_and_declare_no_prefix() -> None:
+    assert frozenset({'azure-ad-client-secret', 'hashicorp-tf-api-token', 'telegram-bot-token'}) == STRUCTURAL_SHAPES
     for shape in SHAPES:
         if shape.id in STRUCTURAL_SHAPES:
             assert shape.prefixes == ()
