@@ -13,6 +13,7 @@ from secret_redactor import widen
 from secret_redactor.stages import Allowlist
 from secret_redactor.stages import default_rules
 from tests.helpers import FakeStage
+from tests.stages.code_values import UUID
 
 HEX32 = synth.make_hex(random.Random(20261222), 32)
 HEX40 = synth.make_hex(random.Random(20261223), 40)
@@ -106,6 +107,12 @@ def test_a_model_finding_on_an_argument_the_rule_reports_stands() -> None:
     text = f'password = encrypt("{HEX32}.'
 
     assert redacted_twice(stand_in(HEX32), text) == 'password = encrypt("[redacted password 1]'
+
+
+def test_a_model_finding_over_a_uuid_argument_the_rule_reports_stands_whole_with_its_quotes() -> None:
+    text = f'password = encrypt("{UUID}")'
+
+    assert redacted_twice(stand_in(f'"{UUID}"'), text) == 'password = encrypt([redacted password 1])'
 
 
 @pytest.mark.model
