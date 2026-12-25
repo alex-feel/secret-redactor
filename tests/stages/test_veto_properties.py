@@ -30,6 +30,7 @@ from tests.helpers import tails_behind_placeholders
 from tests.stages import russian
 from tests.stages.address_values import address_lines
 from tests.stages.chat_texts import chat_texts
+from tests.stages.plain_names import plain_name_line
 
 SHAPES = builtin_token_shapes()
 PREFIXED = [shape for shape in SHAPES if shape.prefixes]
@@ -781,3 +782,13 @@ def test_the_drawn_address_lines_hold_both_address_marks() -> None:
     kinds = set().union(*(address_kinds_marked_where_no_rule_reports(seed) for seed in range(100)))
 
     assert {'no reply address', 'mail address'} <= kinds
+
+
+@settings(max_examples=300, deadline=None)
+@given(seed=st.integers(0, 2**32))
+def test_no_rule_reports_what_the_allowlist_marks_of_a_value_under_a_plain_ending(seed: int) -> None:
+    text = plain_name_line(seed)
+    reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
+    marked = {offset for span in ALLOWLIST.detect(text) for offset in range(span.start, span.end)}
+
+    assert marked.isdisjoint(reported), text

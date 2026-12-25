@@ -15,6 +15,9 @@
 # The word `password` also names a password at the end of a longer component, as in `PGPASSWORD`.
 # [records] maps each ending of the name of a public verification record, the string a provider asks
 # to be published so it can check who controls a site or a domain, to the fewest characters of its value.
+# [plain] lists the endings that make a setting name holding a naming word name no secret: the public
+# key token of a .NET assembly name (`PublicKeyToken`), and the page cursors that list operations of
+# public APIs return and take back (`nextPageToken`, `NextToken`, `continuationToken`, ...).
 
 [kinds]
 password = ['password', 'passwords', 'passwd', 'pwd', 'passphrase']
@@ -41,3 +44,15 @@ secret = ['secret', 'auth', 'credential', 'credentials']
 'site verification' = 15
 'domain verification' = 15
 'domain verify' = 15
+
+[plain]
+words = [
+  'public key token',
+  'next page token',
+  'start page token',
+  'next token',
+  'previous token',
+  'pagination token',
+  'starting token',
+  'continuation token',
+]

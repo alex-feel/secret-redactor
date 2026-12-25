@@ -75,7 +75,7 @@ from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._marks import trailing_mark_end
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._paths import password_name_before_path
-from secret_redactor.stages._setting_names import secret_name_kind
+from secret_redactor.stages._setting_names import parameter_names_secret
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._token_splits import follows_option_dashes
 from secret_redactor.stages._token_splits import split_assignment
@@ -89,7 +89,6 @@ _PLACEHOLDER_OPENER = -1
 """The mark a placeholder leaves among the open labels of a line: it opens any number of labels."""
 _FIRST_PARAMETER = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?:=|\};)', re.ASCII)
 """How a token of a connection string opens: a parameter name and `=`, or the end of a braced value and `;`."""
-_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*(?==)', re.ASCII)
 _LOG_TIME = re.compile(
     r'(?:[0-9]{4}-[0-9]{2}-[0-9]{2}T)?(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]'
     r'(?:[.,][0-9]{1,9})?(?:Z|[+-][0-9]{2}:?[0-9]{2})?',
@@ -294,8 +293,9 @@ def read_candidate(text: str, start: int, end: int) -> Candidate:
 
     A piece that opens a token with the dashes of a command-line option, as `--password=` and
     `-Dpassword=` do, opens with the assignment of the name after the dashes (`split_assignment`),
-    and an option whose value opens with an inner name that names a secret, as
-    `--from-literal=password=` does, is read from that inner name (`option_inner_name`), so the
+    and an option whose value opens with an inner name that names a secret or ends in a plain
+    ending of the built-in naming words, as `--from-literal=password=` and
+    `--from-literal=nextToken=` do, is read from that inner name (`option_inner_name`), so the
     piece is `password=VALUE` and the option stays outside it.
     A connection-string password parameter, as `password=` is in the libpq form or alone, ends its
     value where a connection-string value ends: the `;` that closes the string is no part of the
@@ -359,21 +359,13 @@ def _connection_boundaries(
     if _FIRST_PARAMETER.match(text, start, end) is None:
         return None
     semicolons = sum(text[offset] == ';' and not starts_spaced_name(text, offset) for offset in boundaries)
-    if semicolons >= 2 or (semicolons == 1 and any(_names_secret(text, offset + 1, naming_words) for offset in boundaries)):
+    if semicolons >= 2 or (
+        semicolons == 1 and any(parameter_names_secret(naming_words, text, offset + 1) for offset in boundaries)
+    ):
         return boundaries
     if boundaries and all(text[offset] == ';' and starts_documented_parameter(text, offset + 1) for offset in boundaries):
         return boundaries
     return None
-
-
-def _names_secret(text: str, start: int, naming_words: NamingWords) -> bool:
-    """Tell whether the parameter whose name starts at an offset names a secret, as `Password=` does.
-
-    Returns:
-        Whether the name names a secret with the naming words given.
-    """
-    name = _NAME.match(text, start)
-    return name is not None and secret_name_kind(naming_words, name.group()) is not None
 
 
 def _piece_candidates(

@@ -29,5 +29,5 @@ def test_the_naming_word_block_of_the_rules_page_equals_the_built_in_english_fil
 
     shown = tomllib.loads(page_block())
 
-    assert set(shipped) == {'kinds', 'pairs', 'connectors', 'labels', 'identifiers', 'records'}
+    assert set(shipped) == {'kinds', 'pairs', 'connectors', 'labels', 'identifiers', 'records', 'plain'}
     assert shown == shipped
