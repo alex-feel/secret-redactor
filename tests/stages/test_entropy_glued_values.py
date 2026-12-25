@@ -197,6 +197,13 @@ def test_a_value_with_a_part_that_is_no_name_keeps_its_finding(value: str) -> No
     assert found(f'see {value} now') == [value]
 
 
+def test_an_inner_class_name_is_left_when_its_parts_are_names_and_kept_with_a_digit_before_a_letter() -> None:
+    kept = 'io.northwind.codec.Http2FrameCodec$Builder7'
+
+    assert found('The handler io.northwind.codec.FrameCodecFactory$Builder7 failed') == []
+    assert found(f'The handler {kept} failed') == [kept]
+
+
 def test_a_short_run_of_tags_gives_no_finding_as_before() -> None:
     assert found('see <ul><li><a><b><i>item42</i></b></a></li></ul> now') == []
 
