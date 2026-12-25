@@ -124,7 +124,7 @@ def test_steps_built_for_another_placeholder_form_are_refused() -> None:
 
 def test_the_model_findings_never_reach_a_placeholder() -> None:
     text = 'a [redacted token 1] b'
-    model = FakeStage('model', spans=[Span(0, len(text), Kind.SECRET)])
+    model = FakeStage('model', find=lambda read: [Span(0, len(read), Kind.SECRET)])
 
     redaction = Redactor(default_steps(model)).redact_with_findings(text)
 

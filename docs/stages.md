@@ -26,7 +26,7 @@ The `Stage` protocol describes the shape, and `isinstance(obj, Stage)` checks it
 ## The contract
 
 - **Name.** `name` is a string, unique among the stages of one redactor. Two different stage objects with the same name are refused when the redactor is built; the same object may appear in several places.
-- **Offsets.** `detect(text)` receives the exact string of one run, the caller's string or, in a further run ([Placeholders](placeholders.md#a-second-pass)), the redactor's own output, and returns spans whose `start` and `end` are code-point offsets into the string it received, `end` exclusive. Spans may come in any order and may overlap.
+- **Offsets.** `detect(text)` receives the exact string of one run, the caller's string or, in a further run ([Placeholders](placeholders.md#a-second-pass)), the redactor's own output, and returns spans whose `start` and `end` are code-point offsets into the string it received, `end` exclusive. A stage wrapped in `StandIn` ([The pipeline](pipeline.md#standinstage-placeholder)) is also given that string with a stand-in word in place of each placeholder; it returns offsets into the string it received, and the wrapper maps them back. Spans may come in any order and may overlap.
 - **No normalization without mapping back.** A stage that searches a normalized copy of the text (NFC, lowercase) maps its offsets back to the original string before it returns them.
 - **Kinds.** Each span's `kind` is a `Kind` member or a kind word of your own, as [Placeholders](placeholders.md) describes.
 - **Failure.** A stage that cannot look raises an exception. An empty result means nothing was found, never that the stage could not look.

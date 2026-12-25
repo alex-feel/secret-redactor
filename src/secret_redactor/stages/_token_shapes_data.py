@@ -3,9 +3,12 @@
 Source: the rules of the file `config/gitleaks.toml` of gitleaks (https://github.com/gitleaks/gitleaks)
 at tag v8.30.1, Copyright (c) 2019 Zachary Rice, distributed under the MIT License, whose text
 `THIRD_PARTY_NOTICES.md` carries. Every shape below keeps the id of the gitleaks rule it adapts, with one
-exception: `telegram-bot-token` rewrites the rule `telegram-bot-api-token` and carries a new id. One shape
-is no gitleaks rule: `discord-webhook-url` is written from the URL form the provider publishes for its
-webhooks, and the conversion rules below do not concern it.
+exception: `telegram-bot-token` rewrites the rule `telegram-bot-api-token` and carries a new id. Eight shapes
+are no gitleaks rule: `discord-webhook-url` is written from the URL form the provider publishes for its
+webhooks, and the seven `doppler-*` shapes from the token formats Doppler publishes (a type code between
+`dp.` and `.`, a service token's optional environment part, and 40 to 44 letters and digits, named
+`body`); they are written for Python `re` directly rather than converted, and each Doppler shape carries
+the guards that rule 4 and rule 5 give an adapted pattern.
 
 Two shapes are rewritten to stand without a nearby naming word, which the gitleaks rules require and
 which tokens pasted in URLs and sentences lack: `telegram-bot-token` is `telegram-bot-api-token` without
@@ -303,6 +306,48 @@ _BUILTIN_TOKEN_SHAPES = (
         r'(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('ey',),
+    ),
+    _shape(
+        'doppler-cli-token',
+        r'(?<![A-Za-z0-9_])(dp\.ct\.(?P<body>[a-zA-Z0-9]{40,44}))(?![A-Za-z0-9_+/=-])',
+        group=1,
+        prefixes=('dp.ct.',),
+    ),
+    _shape(
+        'doppler-personal-token',
+        r'(?<![A-Za-z0-9_])(dp\.pt\.(?P<body>[a-zA-Z0-9]{40,44}))(?![A-Za-z0-9_+/=-])',
+        group=1,
+        prefixes=('dp.pt.',),
+    ),
+    _shape(
+        'doppler-service-token',
+        r'(?<![A-Za-z0-9_])(dp\.st\.(?:[a-z0-9_-]{2,35}\.)?(?P<body>[a-zA-Z0-9]{40,44}))(?![A-Za-z0-9_+/=-])',
+        group=1,
+        prefixes=('dp.st.',),
+    ),
+    _shape(
+        'doppler-service-account-token',
+        r'(?<![A-Za-z0-9_])(dp\.sa\.(?P<body>[a-zA-Z0-9]{40,44}))(?![A-Za-z0-9_+/=-])',
+        group=1,
+        prefixes=('dp.sa.',),
+    ),
+    _shape(
+        'doppler-service-account-identity-token',
+        r'(?<![A-Za-z0-9_])(dp\.said\.(?P<body>[a-zA-Z0-9]{40,44}))(?![A-Za-z0-9_+/=-])',
+        group=1,
+        prefixes=('dp.said.',),
+    ),
+    _shape(
+        'doppler-scim-token',
+        r'(?<![A-Za-z0-9_])(dp\.scim\.(?P<body>[a-zA-Z0-9]{40,44}))(?![A-Za-z0-9_+/=-])',
+        group=1,
+        prefixes=('dp.scim.',),
+    ),
+    _shape(
+        'doppler-audit-token',
+        r'(?<![A-Za-z0-9_])(dp\.audit\.(?P<body>[a-zA-Z0-9]{40,44}))(?![A-Za-z0-9_+/=-])',
+        group=1,
+        prefixes=('dp.audit.',),
     ),
     _shape('telegram-bot-token', r'(?<![0-9])[0-9]{5,16}:A[A-Za-z0-9_-]{34}(?![A-Za-z0-9_-])'),
     _shape(

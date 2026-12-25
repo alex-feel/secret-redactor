@@ -1,6 +1,6 @@
 # The pipeline
 
-A `Redactor` runs a list of steps over a text and replaces what they find. This page explains how the steps combine: their order, union, the three combinators `veto`, `confirm` and `widen`, how a region gets its kind, and what happens to a value that occurs more than once. It ends with a complete example that builds a pipeline of your own.
+A `Redactor` runs a list of steps over a text and replaces what they find. This page explains how the steps combine: their order, union, the three combinators `veto`, `confirm` and `widen`, the `StandIn` wrapper through which a model stage reads placeholders, how a region gets its kind, and what happens to a value that occurs more than once. It ends with a complete example that builds a pipeline of your own.
 
 ## Steps
 
@@ -36,7 +36,7 @@ Building a redactor raises `ConfigurationError` when:
 
 ## Why every stage sees the original text
 
-Within a run, every stage receives the same text, never text another stage changed: the text you passed, or, in a further run ([Placeholders](placeholders.md#a-second-pass)), the redactor's own output of the run before, placeholders included. Within a run, stages therefore stay independent: adding, removing or reordering one never changes what another reports on that run's text, and the offsets every stage returns in a run point into the same string. Across runs, what every stage reported decides whether the redactor makes a further run and what text that run reads, so adding or removing a stage can change whether another stage, a model stage included, is called again, on what text, and what it reports there. Replacement happens once per run, after every stage has returned, and the redactor maps the offsets of a further run back, so every finding points into the text you passed.
+Within a run, every stage receives the same text, never text another stage changed: the text you passed, or, in a further run ([Placeholders](placeholders.md#a-second-pass)), the redactor's own output of the run before, placeholders included. A stage wrapped in `StandIn` also reads that text with a stand-in word in place of each placeholder, and the wrapper maps its offsets back, so what it returns points into the run's text too. Within a run, stages therefore stay independent: adding, removing or reordering one never changes what another reports on that run's text, and the offsets every stage returns in a run point into the same string. Across runs, what every stage reported decides whether the redactor makes a further run and what text that run reads, so adding or removing a stage can change whether another stage, a model stage included, is called again, on what text, and what it reports there. Replacement happens once per run, after every stage has returned, and the redactor maps the offsets of a further run back, so every finding points into the text you passed.
 
 ## Placeholders already in the text
 
@@ -74,6 +74,14 @@ Inside one token, the value of an assignment is split at no further `=`: in `NAM
 
 Combinators nest: `veto(confirm(second, by=base), by=allowlist)` is a valid step.
 
+## `StandIn(stage, placeholder=...)`
+
+`StandIn` is a stage that wraps another stage, takes its name, and has it read a text that holds placeholders of the given form, the redactor's default form when omitted, twice: as written, and with the word `REDACTED` in place of each placeholder. Inside a token that a placeholder borders, a run of characters other than whitespace in which the placeholder counts as no whitespace, the reading as written decides; everywhere else the stand-in reading decides, its offsets mapped back onto the text, and a finding that touches the stand-in covers the whole placeholder. A text without a placeholder is read once.
+
+`default_steps` wraps its model this way. Because the wrapper has the wrapped stage's name, a pipeline holds the wrapper or the bare stage, not both, so a stage used in several places is wrapped once and the wrapper is passed to each. A wrapper of another placeholder form than the redactor's is refused. The wrapper never closes the stage it wraps. [Placeholders](placeholders.md#a-second-pass) explains why the default steps read placeholders this way.
+
+Where the wrapper cuts a span at the edge of such a token, a piece left over that holds no letter and no digit is dropped, as in the redactor's own cut ([Placeholders already in the text](#placeholders-already-in-the-text)), whose statements stay true for a wrapped stage. A span that is invalid for the text the wrapped stage read fails the call with `StageError`, as an invalid span of any stage does. The stand-in word exists only in what the wrapped stage reads, never in the redactor's output and never in what another stage reads. It is no stand-in value in the sense of [Rules](rules.md#what-every-rule-shares), where a stand-in is a value a person wrote in place of a secret, such as `<password>` or `[REDACTED]`, which the rule stages leave as written. This page uses "stand-in" for the wrapper's word and its reading only.
+
 ## Merging and kinds
 
 After the steps are united and cut against the placeholders, findings that overlap or touch merge into one region. A region's `stages` lists the stages that found part of it, in the order the stages run.
@@ -103,6 +111,7 @@ import sys
 from secret_redactor import Kind
 from secret_redactor import Redactor
 from secret_redactor import Span
+from secret_redactor import StandIn
 from secret_redactor import confirm
 from secret_redactor import veto
 from secret_redactor import widen
@@ -140,11 +149,12 @@ def redact_with_two_models(text: str, base_dir: str, second_dir: str) -> str:
     """
     labels = {'PASSWORD': Kind.PASSWORD, 'AUTH_TOKEN': Kind.TOKEN, 'SECRET_KEY': Kind.API_KEY}
     with NewmeanStage(base_dir) as base, TransformersTokenClassifier(second_dir, labels=labels) as second:
+        model = StandIn(base)  # the model reads a stand-in word where a placeholder stands
         redactor = Redactor(
             [
                 AcmeKeys(),  # first: its kind wins ties between specific kinds
-                veto(widen(base), by=Allowlist()),  # harmless shapes are cut out of the model's findings
-                confirm(second, by=base),  # the second model counts only where the first agrees
+                veto(widen(model), by=Allowlist()),  # harmless shapes are cut out of the model's findings
+                confirm(second, by=model),  # the second model counts only where the first agrees
                 *default_rules(),
             ]
         )
@@ -160,8 +170,9 @@ if __name__ == '__main__':
 What each step does:
 
 - `AcmeKeys` is a stage of your own: a `name` and a `detect` method that returns spans of the text it was given. The key format is made up for the example and belongs to no real provider. The stage is the first step, so when it and a later step name different specific kinds for one value, its kind wins. [Writing a stage](stages.md) describes the contract a stage keeps.
-- `veto(widen(base), by=Allowlist())` takes the default model's findings, grows each to the token components it shares a character with, and cuts out the harmless shapes the allowlist marks, such as commit ids and the hosts and paths of URLs. The veto changes only this step, so it never removes what the custom stage or a rule stage finds.
-- `confirm(second, by=base)` keeps a finding of the second model only where the default model finds at least one of its characters too. The default model appears twice in the list and still runs once per run.
+- `model = StandIn(base)` has the default model read a stand-in word where a placeholder of the redactor's form stands, outside the placeholder's own token, as in the default steps ([StandIn](#standinstage-placeholder)); the one wrapper serves both places below, because a pipeline may not hold a stage and its wrapper side by side.
+- `veto(widen(model), by=Allowlist())` takes the wrapped model's findings, grows each to the token components it shares a character with, and cuts out the harmless shapes the allowlist marks, such as commit ids and the hosts and paths of URLs. The veto changes only this step, so it never removes what the custom stage or a rule stage finds.
+- `confirm(second, by=model)` keeps a finding of the second model only where the default model, read through the wrapper, finds at least one of its characters too, so in a text that holds placeholders the wrapper's two readings decide the confirmation as they decide the step above. The wrapper appears twice in the list and still runs once per run.
 - `*default_rules()` adds the built-in rule stages, each a step of its own.
 
 The second model is a `TransformersTokenClassifier`, which needs the `transformers` extra. The label names in `labels` are names a third-party token-classification model may carry; use the names its `config.json` gives in `id2label`, without the `B-` or `I-` prefix. The stage drops every label the mapping leaves out, so a model that also tags personal data reports only the labels you map. [Models](models.md#the-transformers-stage) describes the stage and its settings.
