@@ -35,10 +35,11 @@ mechanically to every adapted pattern:
 6. The per-rule entropy threshold is not carried over: the shape itself is the evidence.
 7. Every pattern compiles under `re.ASCII` with warnings turned into errors.
 
-One addition is made to an adapted pattern: `slack-webhook-url` names the last part of its URL path
+Two additions are made to adapted patterns: `slack-webhook-url` names the last part of its URL path
 `body`, when that part has 16 or more characters and no part before it has 16 or more, through two
 lookaheads that consume nothing, so every match keeps the span its gitleaks rule gives it, and one whose
-`body` is an inert value is not reported.
+`body` is an inert value is not reported. `hashicorp-tf-api-token` names the part after `.atlasv1.`
+`body`, so a token whose tail is an inert value, such as a run of `x`, is not reported.
 
 One bound differs from the gitleaks source: a vault service token of the `hvs.` form takes a body of 90 to
 120 letters, digits, `_` and `-` as its rule does, and also a shorter body of 24 to 89 that holds a digit,
@@ -80,7 +81,7 @@ class TokenShape:
     prefixes: tuple[str, ...] = ()
 
 
-STRUCTURAL_SHAPES = frozenset({'azure-ad-client-secret', 'telegram-bot-token'})
+STRUCTURAL_SHAPES = frozenset({'azure-ad-client-secret', 'hashicorp-tf-api-token', 'telegram-bot-token'})
 """The shapes that declare no prefix, because their matches begin with no fixed text."""
 
 KIND_OVERRIDES: dict[str, str] = {
@@ -348,6 +349,10 @@ _BUILTIN_TOKEN_SHAPES = (
         r'(?<![A-Za-z0-9_])(dp\.audit\.(?P<body>[a-zA-Z0-9]{40,44}))(?![A-Za-z0-9_+/=-])',
         group=1,
         prefixes=('dp.audit.',),
+    ),
+    _shape(
+        'hashicorp-tf-api-token',
+        r'(?i)[a-z0-9]{14}\.(?-i:atlasv1)\.(?P<body>[a-z0-9\-_=]{60,70})',
     ),
     _shape('telegram-bot-token', r'(?<![0-9])[0-9]{5,16}:A[A-Za-z0-9_-]{34}(?![A-Za-z0-9_-])'),
     _shape(

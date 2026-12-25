@@ -169,7 +169,7 @@ def test_a_stand_in_after_the_environment_part_is_no_token(environment: str) -> 
     assert spans(f'use dp.st.{environment}{run} now') == []
 
 
-def test_the_shapes_that_name_a_body_are_the_webhook_urls_and_the_doppler_tokens() -> None:
+def test_the_shapes_that_name_a_body_are_the_reviewed_ones() -> None:
     named = sorted(shape.id for shape in builtin_token_shapes() if 'body' in re.compile(shape.pattern, re.ASCII).groupindex)
     assert named == sorted(
         [
@@ -182,6 +182,7 @@ def test_the_shapes_that_name_a_body_are_the_webhook_urls_and_the_doppler_tokens
             'doppler-service-account-identity-token',
             'doppler-scim-token',
             'doppler-audit-token',
+            'hashicorp-tf-api-token',
         ]
     )
 
