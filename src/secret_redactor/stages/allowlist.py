@@ -12,11 +12,11 @@ where the rules report nothing, and so is every value the entropy rule or the lo
 reports with its default settings. A URL userinfo password or a query or fragment value under a
 name of `CREDENTIAL_PARAMETERS` that is a capitals stand-in, as `YOUR_API_KEY`, is no credential
 position here and is marked with its URL, because no rule reports it, unless the URL reading's own
-value runs on past it, as up to the `)` that closes a command substitution. A hex id of 32, 40 or 64
-digits passed as a quoted argument of a call assigned to a
-name that names a secret is never marked either when it stands on the line of the call, is no
-filler and is no assignment of its own, so a model finding on such a key stands. Under a name that
-names no secret, a URL value is judged part by part,
+value runs on past it, as up to the `)` that closes a command substitution. A quoted argument of a
+call assigned to a name that names a secret is never marked either when `KeyValues` reports it, or
+when it is a hex id of 32, 40 or 64 digits that stands on the line of the call, is no filler and is
+no assignment of its own, so a model finding on such an argument stands. Under a name that names no
+secret, a URL value is judged part by part,
 a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
 digest is marked, because no rule reports any of them. So is the whole marker a tool leaves in an
 HTML comment that holds nothing else, `<!-- label:id -->`, its label, its colon and a hex id of 32
@@ -356,8 +356,9 @@ class Allowlist:
     words. A quoted argument of a call assigned to a name that names a secret for
     `KeyValues`, on the line of the call, is cut out too when it is a hex id of 32, 40 or 64
     digits, no filler and not itself the value of an assignment (`call_arguments`), so a model
-    finding on such a key stands. Under a name that names no secret for `KeyValues`, six values
-    are the exception: a URL value is judged part by part, as a URL
+    finding on such a key stands. So is every such argument `KeyValues` reports
+    (`KeyValues.argument_spans`), as every value a rule stage reports is. Under a name that names
+    no secret for `KeyValues`, six values are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
     alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,
     40 or 64 digits that the text also shows where the stage marks it, provided the assignment
@@ -397,8 +398,9 @@ class Allowlist:
     first four exclusions come from the same recognizers and the same value end the rule stages
     use, and they hold in a token that a placeholder borders too, where the rule stages report
     nothing, an assignment value apart from what the exceptions above free in it; the fifth is what
-    `Entropy` itself reports, the sixth what `LonePasswords` itself reports, and the last is read by
-    `call_arguments`, which no rule stage uses. So no part of a value the rule stages report with
+    `Entropy` itself reports, the sixth what `LonePasswords` itself reports, and the last two come
+    from the reader of quoted call arguments (`call_argument_records`), which `KeyValues` uses
+    too. So no part of a value the rule stages report with
     their default settings is ever marked. A `Keywords`, `Entropy` or `LonePasswords` step set to
     report more than its defaults keeps its own findings, because a veto
     cuts only the step it wraps.

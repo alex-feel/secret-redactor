@@ -50,13 +50,14 @@ def test_a_fenced_trace_comes_back_as_written() -> None:
     assert redacted(redacted(text)) == text
 
 
-@pytest.mark.parametrize(
-    'value',
-    [
-        f'{NS}+<>c__DisplayClass9_0.<StartAsync>b__2(Object',
-        f'Contoso.Keys.Vault.<{X}>b__1_0(Object',
-    ],
-)
+def test_a_frame_outside_the_shape_glued_from_plain_parts_comes_back_as_written() -> None:
+    text = f'   at {NS}+<>c__DisplayClass9_0.<StartAsync>b__2(Object state) in /src/Shelf.cs:line 143'
+
+    assert findings(text) == []
+    assert redacted(text) == text
+
+
+@pytest.mark.parametrize('value', [f'Contoso.Keys.Vault.<{X}>b__1_0(Object'])
 def test_a_frame_outside_the_shape_stays_replaced(value: str) -> None:
     text = f'   at {value} state) in /src/Shelf.cs:line 143'
 

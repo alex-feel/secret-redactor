@@ -95,11 +95,11 @@ def test_a_sentence_with_a_question_mark_after_the_naming_word_keeps_its_finding
     assert [stages for _, _, stages in findings(text)] == [('keywords',)]
 
 
-def test_a_host_path_without_a_scheme_is_replaced_whole_by_the_entropy_rule() -> None:
+def test_a_host_path_without_a_scheme_glued_from_plain_parts_is_left_by_the_entropy_rule() -> None:
     text = f'See example.com/api/v1/tokens?{QUERY} for the list'
 
-    assert redact(text) == 'See [redacted secret 1] for the list'
-    assert [stages for _, _, stages in findings(text)] == [('entropy',)]
+    assert redact(text) == text
+    assert findings(text) == []
 
 
 def test_a_query_that_is_no_finding_takes_no_placeholder_number() -> None:

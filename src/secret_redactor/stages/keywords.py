@@ -35,8 +35,10 @@ class Keywords:
     stand-in included, and inside another occurrence in the same text of such a value where the
     redactor replaces it as a copy once a rule reports the value alone: no stand-in, at least
     `min_repeat_length` characters long, no letter or digit touching it but the letter of a
-    one-letter option, as in `-pVALUE`, with another character
-    beside the word (`NamingValues`); where the value is replaced only as part of a longer finding,
+    one-letter option, as in `-pVALUE`, with another character beside the word (`NamingValues`);
+    a value that stands under its own name at one of its credential positions, as in
+    `X-Api-Key: X-Api-Key`, has such a copy only right after a one-letter option; where the value is
+    replaced only as part of a longer finding,
     the occurrence still stops the word, and it stays as written unless a stage of the pipeline
     reports the value alone inside that finding and the value starts and ends with a letter or
     digit. So the

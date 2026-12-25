@@ -131,17 +131,18 @@ def test_a_path_with_no_line_reference_and_a_posix_path_with_one_keep_their_read
     assert Redactor(default_rules()).redact(text) == text
 
 
-def test_a_secret_on_a_line_of_grep_output_after_a_drive_path_and_a_line_number_is_still_replaced() -> None:
+def test_a_secret_on_a_line_of_grep_output_after_a_drive_path_and_a_line_number_is_replaced() -> None:
     rng = random.Random(SEED)
     redactor = Redactor(default_rules())
     for _ in range(20):
         secret = synth.make_password(rng, rng.randint(12, 20))
-        text = f'C:\\app\\app.conf:{rng.randint(1, 400)}:password={secret}'
+        path = f'C:\\app\\app.conf:{rng.randint(1, 400)}:password='
+        text = f'{path}{secret}'
 
         redacted = redactor.redact(text)
 
         assert secret not in redacted, text
-        assert redacted.startswith('C:[redacted '), text
+        assert redacted.startswith(('C:[redacted ', f'{path}[redacted ')), text
         assert redactor.redact(redacted) == redacted, text
 
 

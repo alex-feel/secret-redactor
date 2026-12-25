@@ -108,6 +108,20 @@ def test_a_frame_of_the_further_forms_in_brackets_or_backticks_is_left(text: str
 @pytest.mark.parametrize(
     ('value', 'after'),
     [
+        (f'{HEAD}.launch2(r8-map-id-{HEX64})', ''),
+        (f'{HEAD}.launch2(r8-map-id-{HEX64.upper()}:3)', ''),
+        (f'{HEAD}.launch2(r8-map-id-{HEX64[:20]}xyz:3)', ''),
+        (f'{HEAD}.launch2(Scopes.java:28)' + r'\n' + rand(12), ''),
+    ],
+)
+def test_a_value_just_outside_the_further_forms_is_reported_whole(value: str, after: str) -> None:
+    assert found(f'at {value}{after}') == [value]
+    assert not harmless(value)
+
+
+@pytest.mark.parametrize(
+    ('value', 'after'),
+    [
         (f'{HEAD}.launch(Scopes.a.b.kt:3)', ''),
         (f'{HEAD}.launch(Scopes.common.k2:28)', ''),
         (f'{HEAD}.launch(Scopes.common.:28)', ''),
@@ -116,11 +130,8 @@ def test_a_frame_of_the_further_forms_in_brackets_or_backticks_is_left(text: str
         (f'{HEAD}.send-(Scopes.kt:88)', ''),
         ('org.example-flow.Scopes.send2(Scopes.kt:88)', ''),
         (f'{HEAD}.launch2(SourceFile)', ''),
-        (f'{HEAD}.launch2(r8-map-id-{HEX64})', ''),
         (f'{HEAD}.launch2(Sourcefile:12)', ''),
         (f'{HEAD}.launch2(SOURCEFILE:12)', ''),
-        (f'{HEAD}.launch2(r8-map-id-{HEX64.upper()}:3)', ''),
-        (f'{HEAD}.launch2(r8-map-id-{HEX64[:20]}xyz:3)', ''),
         (f'{HEAD}.launch2(r8-map-id-:3)', ''),
         (f'{HEAD}.launch2(SourceFile:12:4)', ''),
         (f'{HEAD}.launch2(Scopes.java:28)' + r'\n\t', ''),
@@ -128,7 +139,6 @@ def test_a_frame_of_the_further_forms_in_brackets_or_backticks_is_left(text: str
         (f'{HEAD}.launch2(Scopes.java:28)' + r'\n\n', ''),
         (f'{HEAD}.launch2(Scopes.java:28)' + r'\nat', ''),
         (f'{HEAD}.launch2(Scopes.java:28)' + r'\n\tat\n', ''),
-        (f'{HEAD}.launch2(Scopes.java:28)' + r'\n' + rand(12), ''),
         (f'{HEAD}.launch2(Scopes.java)' + r'\n', ''),
         (f'{HEAD}.launch2(java.base@17.0.2/Native', ' Method)'),
         (f'{HEAD}.launch2(java.base@17.0.2/Scopes.java)', ''),
@@ -138,8 +148,8 @@ def test_a_frame_of_the_further_forms_in_brackets_or_backticks_is_left(text: str
         (f'{HEAD}.launch2(java.base@17.0.2/SourceFile:3)', ''),
     ],
 )
-def test_a_value_just_outside_the_further_forms_is_reported_whole(value: str, after: str) -> None:
-    assert found(f'at {value}{after}') == [value]
+def test_a_value_just_outside_the_further_forms_glued_from_plain_parts_is_left(value: str, after: str) -> None:
+    assert found(f'at {value}{after}') == []
     assert not harmless(value)
 
 
@@ -268,8 +278,8 @@ def test_a_native_or_unknown_source_frame_is_left_whatever_follows_its_tail(text
         (f'{HEAD}.launch2(<a', ' b>)'),
     ],
 )
-def test_a_value_just_outside_the_forms_without_a_line_is_reported(value: str, after: str) -> None:
-    assert found(f'at {value}{after}') == [value]
+def test_a_value_just_outside_the_forms_without_a_line_glued_from_plain_parts_is_left(value: str, after: str) -> None:
+    assert found(f'at {value}{after}') == []
 
 
 @pytest.mark.parametrize(

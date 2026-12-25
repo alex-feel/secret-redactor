@@ -13,6 +13,7 @@ from secret_redactor import widen
 from secret_redactor.stages import Allowlist
 from secret_redactor.stages import default_rules
 from tests.helpers import FakeStage
+from tests.stages.code_values import UUID
 
 HEX32 = synth.make_hex(random.Random(20261222), 32)
 HEX40 = synth.make_hex(random.Random(20261223), 40)
@@ -77,12 +78,41 @@ def test_every_free_copy_of_a_flagged_argument_is_replaced() -> None:
 
 @pytest.mark.parametrize(
     ('text', 'value'),
-    [*KEY_LINES, *KEPT_LINES, (f'token = repo.commit("{HEX40}")', HEX40)],
+    [*KEY_LINES, (f'token = repo.commit("{HEX40}")', HEX40)],
 )
+def test_the_rules_alone_replace_the_argument(text: str, value: str) -> None:
+    """The last case is the cost: a harmless commit id passed this way under `token =` is replaced too."""
+    assert value not in redacted_twice(Redactor(default_rules()), text)
+
+
+@pytest.mark.parametrize(('text', 'value'), KEPT_LINES)
 def test_the_rules_alone_leave_the_argument_as_written(text: str, value: str) -> None:
     output = redacted_twice(Redactor(default_rules()), text)
 
     assert output.count(value) == text.count(value)
+
+
+@pytest.mark.parametrize(
+    ('text', 'redacted'),
+    [
+        (f'secret = bytes.fromhex("{HEX64}")', 'secret = bytes.fromhex("[redacted secret 1]")'),
+        (f'DB_PASSWORD = f("{HEX32}")', 'DB_PASSWORD = f("[redacted password 1]")'),
+    ],
+)
+def test_the_rules_alone_replace_the_argument_and_keep_the_call(text: str, redacted: str) -> None:
+    assert redacted_twice(Redactor(default_rules()), text) == redacted
+
+
+def test_a_model_finding_on_an_argument_the_rule_reports_stands() -> None:
+    text = f'password = encrypt("{HEX32}.'
+
+    assert redacted_twice(stand_in(HEX32), text) == 'password = encrypt("[redacted password 1]'
+
+
+def test_a_model_finding_over_a_uuid_argument_the_rule_reports_stands_whole_with_its_quotes() -> None:
+    text = f'password = encrypt("{UUID}")'
+
+    assert redacted_twice(stand_in(f'"{UUID}"'), text) == 'password = encrypt([redacted password 1])'
 
 
 @pytest.mark.model
