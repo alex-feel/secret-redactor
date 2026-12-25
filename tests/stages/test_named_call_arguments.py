@@ -76,16 +76,45 @@ def test_a_near_miss_of_an_environment_variable_name_holds_a_value(argument: str
     assert not named('os.environ.get', argument)
 
 
-def test_the_list_holds_thirty_six_encoding_and_algorithm_names() -> None:
-    assert len(set(ENCODING_NAMES)) == 36
-
-
 @pytest.mark.parametrize('name', ENCODING_NAMES)
 def test_an_encoding_or_algorithm_name_names_something_in_any_case(name: str) -> None:
     assert named('codecs.decode', name)
     assert named('codecs.decode', name.upper())
 
 
-@pytest.mark.parametrize('argument', ['sha3_385', 'utf-9', 'base65'])
+@pytest.mark.parametrize(
+    'name',
+    [
+        'latin-1',
+        'latin_1',
+        'ISO-8859-1',
+        'iso8859-1',
+        'utf-16',
+        'UTF-16BE',
+        'utf_32',
+        'US-ASCII',
+        'windows-1252',
+        'cp1252',
+        'shift_jis',
+        'SHA-1',
+        'SHA-256',
+        'sha-512',
+        'SHA3-256',
+        'shake-128',
+        'HmacMD5',
+        'HmacSHA1',
+        'HmacSHA256',
+        'HmacSHA3-512',
+        'HMAC-SHA384',
+        'hmac_sha224',
+    ],
+)
+def test_a_codec_name_or_a_digest_or_mac_name_with_or_without_a_dash_or_an_underscore_names_something(
+    name: str,
+) -> None:
+    assert named('codecs.decode', name)
+
+
+@pytest.mark.parametrize('argument', ['sha3_385', 'utf-9', 'base65', 'HmacSHA257', 'iso-8859-99', 'hmac'])
 def test_a_near_miss_of_an_encoding_name_holds_a_value(argument: str) -> None:
     assert not named('codecs.decode', argument)

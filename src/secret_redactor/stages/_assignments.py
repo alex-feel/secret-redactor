@@ -13,6 +13,7 @@ import re
 from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import dataclass
+from encodings.aliases import aliases as codec_aliases
 
 from secret_redactor._intervals import Interval
 from secret_redactor.stages._connection import HIGHEST_PORT
@@ -340,47 +341,51 @@ _PROMPT_CALLS = frozenset({'input', 'raw_input', 'getpass', 'askpass', 'prompt',
 _VARIABLE_NAME = re.compile(r'[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]', re.ASCII)
 """The name of an environment variable a lookup reads: capitals, digits and `_` with a `_` inside, as `APP_SECRET_2`."""
 
+
+def _squeezed(name: str) -> str:
+    """Return a name lowercased with its `-` and `_` left out, so `ISO-8859-1` and `iso8859_1` read the same.
+
+    Returns:
+        The name in the form the names of `_ENCODING_NAMES` are kept in.
+    """
+    return name.lower().replace('-', '').replace('_', '')
+
+
+_DIGEST_NAMES = (
+    'md5',
+    'sha1',
+    'sha224',
+    'sha256',
+    'sha384',
+    'sha512',
+    'sha3_224',
+    'sha3_256',
+    'sha3_384',
+    'sha3_512',
+    'shake_128',
+    'shake_256',
+)
+"""The names of a digest algorithm, as `hashlib` spells them."""
+
 _ENCODING_NAMES = frozenset(
-    {
-        'ascii',
-        'base64',
+    _squeezed(name)
+    for name in (
+        *codec_aliases,
+        *codec_aliases.values(),
         'base64url',
         'binary',
-        'hex',
-        'latin1',
-        'ucs-2',
         'ucs2',
-        'utf-16le',
-        'utf-8',
-        'utf16le',
-        'utf8',
-        'md5',
-        'sha1',
-        'sha224',
-        'sha256',
-        'sha384',
-        'sha512',
-        'sha3_224',
-        'sha3_256',
-        'sha3_384',
-        'sha3_512',
-        'shake_128',
-        'shake_256',
-        'hs256',
-        'hs384',
-        'hs512',
-        'rs256',
-        'rs384',
-        'rs512',
-        'es256',
-        'es384',
-        'es512',
-        'ps256',
-        'ps384',
-        'ps512',
-    }
+        *_DIGEST_NAMES,
+        *(f'hmac{name}' for name in _DIGEST_NAMES),
+        *(f'{family}{bits}' for family in ('hs', 'rs', 'es', 'ps') for bits in (256, 384, 512)),
+    )
 )
-"""The names of a text encoding, a digest or a signing algorithm a call takes beside a value, in any case, as `"base64"`."""
+"""The names of a text encoding, a digest, a MAC or a signing algorithm a call takes beside a value, kept squeezed.
+
+The encodings are every name and alias of Python's table of codec aliases, as `latin_1` and `iso_8859_1`, with the
+Node.js names it lacks; the MACs are `hmac` glued to a digest name, as `HmacSHA256`; the signing algorithms are the
+JSON Web Token ones, as `HS256`.
+"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -406,8 +411,9 @@ def is_named_argument(text: str, argument: CallArgument) -> bool:
     `question` (`_PROMPT_CALLS`), as in `getpass.getpass("Password: ")`; when the argument is the
     name of an environment variable, capitals, digits and `_` that open with a capital, hold a `_`
     and end in a capital or digit (`_VARIABLE_NAME`), as `APP_SECRET_2` in
-    `os.environ.get("APP_SECRET_2")`; and when it names a text encoding, a digest or a signing
-    algorithm in any case (`_ENCODING_NAMES`), as `"base64"` in `Buffer.from(value, "base64")`.
+    `os.environ.get("APP_SECRET_2")`; and when it names a text encoding, a digest, a MAC or a
+    signing algorithm in any case and with or without its `-` and `_` (`_ENCODING_NAMES`), as
+    `"base64"` in `Buffer.from(value, "base64")` and `"latin-1"` in `password.encode("latin-1")`.
 
     Args:
         text: The scanned text.
@@ -420,7 +426,7 @@ def is_named_argument(text: str, argument: CallArgument) -> bool:
     return (
         argument.call.rsplit('.', 1)[-1] in _PROMPT_CALLS
         or _VARIABLE_NAME.fullmatch(text, start, end) is not None
-        or text[start:end].lower() in _ENCODING_NAMES
+        or _squeezed(text[start:end]) in _ENCODING_NAMES
     )
 
 

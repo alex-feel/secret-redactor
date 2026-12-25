@@ -181,8 +181,9 @@ def test_a_quoted_argument_that_holds_a_value_is_replaced(text: str, redacted: s
         'secret = os.environ.get("API_SECRET")',
         'SECRET_KEY = config("SECRET_KEY", default="' + WORD + '")',
         'password = input("Password: ")',
+        'user = user.encode("latin-1")\npassword = password.encode("latin-1")',
     ],
-    ids=['prompt', 'words with blanks', 'variable name', 'keyword argument', 'bare input prompt'],
+    ids=['prompt', 'words with blanks', 'variable name', 'keyword argument', 'bare input prompt', 'encoding name'],
 )
 def test_a_quoted_argument_that_names_something_or_is_an_assignment_of_its_own_comes_back_as_written(text: str) -> None:
     assert redact(text) == text
