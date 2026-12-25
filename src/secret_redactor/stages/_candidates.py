@@ -36,7 +36,8 @@ when a `,` in it starts a parameter of the Redis client form, when a `;` in it s
 whose name has several capitalized words, as `;Initial Catalog=` does, when it continues a name of
 several words from the token before it, or when it opens with a parameter name and `=` (or with
 the `};` that ends a braced value) and one of these holds: two `;` in it start parameters; one `;`
-starts a parameter whose name names a secret, as `;Password=` does; or every boundary of the piece
+starts a parameter whose name names a secret or ends in a plain ending of the naming words, as
+`;Password=` and `;NextToken=` do; or every boundary of the piece
 is a `;` before a name a client library documents, as `;Server=` or `;initial catalog=` is. A
 lowercase name of several words counts only by that last clause.
 Generated passwords hold `;`, `&`, letters and `=`, so any other piece is read as one value: a

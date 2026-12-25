@@ -67,10 +67,10 @@ class PasswordShapes:
         """Configure the stage.
 
         Args:
-            naming_words: The naming words that tell a parameter name that names a secret, which
-                decides whether a token with one `;` is split at it as a connection string; the
-                built-in English and Russian words when omitted. Give the stage the words
-                `KeyValues` and `Entropy` get, so all three read the same names.
+            naming_words: The naming words that tell a parameter name that names a secret or ends
+                in a plain ending, which decides whether a token with one `;` is split at it as a
+                connection string; the built-in English and Russian words when omitted. Give the
+                stage the words `KeyValues` and `Entropy` get, so all three read the same names.
             min_length: The shortest password the stage reports. NIST SP 800-63B-4 lets a service
                 accept passwords as short as eight characters, and only together with a second
                 factor; below that, ordinary short strings mix the four classes more often.
