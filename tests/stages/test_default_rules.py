@@ -35,6 +35,7 @@ from secret_redactor.stages import _name_values
 from secret_redactor.stages import _naming_values
 from secret_redactor.stages import _naming_words
 from secret_redactor.stages import _next_field
+from secret_redactor.stages import _own_names
 from secret_redactor.stages import _password_shape
 from secret_redactor.stages import _paths
 from secret_redactor.stages import _positions
@@ -88,6 +89,7 @@ STAGE_MODULES = (
     _naming_values,
     _naming_words,
     _next_field,
+    _own_names,
     _password_shape,
     _paths,
     _positions,

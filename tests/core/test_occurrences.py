@@ -3,6 +3,7 @@
 import pytest
 
 from secret_redactor._occurrences import DEFAULT_MIN_REPEAT_LENGTH
+from secret_redactor._occurrences import after_option_letter
 from secret_redactor._occurrences import free_occurrences
 from secret_redactor._occurrences import glued
 
@@ -69,6 +70,21 @@ def test_an_occurrence_after_anything_but_a_one_letter_option_at_a_token_start_i
 
 def test_the_occurrence_after_an_option_is_found_where_the_option_letter_opens_a_value_of_its_own() -> None:
     assert free_occurrences('ab1b -aab1b', ['ab1b']) == {'ab1b': [0, 7]}
+
+
+@pytest.mark.parametrize(
+    'text', ['-pab-1', 'x -pab-1', 'x\t-pab-1', 'x\n-pab-1', '"-pab-1', "'-pab-1", '`-pab-1', '(-pab-1', '[-pab-1', '{-pab-1']
+)
+def test_an_offset_right_after_a_one_letter_option_at_a_token_start_follows_an_option_letter(text: str) -> None:
+    assert after_option_letter(text, text.index('ab-1'))
+
+
+@pytest.mark.parametrize(
+    ('text', 'at'),
+    [('ab-1', 0), ('-ab-1', 1), ('x x-pab-1', 5), ('x --pab-1', 5), ('x -1ab-1', 4), ('x -жab-1', 4), ('x -p ab-1', 5)],
+)
+def test_an_offset_after_anything_but_such_an_option_follows_no_option_letter(text: str, at: int) -> None:
+    assert not after_option_letter(text, at)
 
 
 def test_no_values_find_nothing() -> None:

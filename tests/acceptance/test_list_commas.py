@@ -275,18 +275,16 @@ def test_a_value_short_of_the_keywords_length_is_left_before_a_list_comma() -> N
     assert redact(blank) == blank
 
 
-def test_copies_of_a_listed_word_value_in_a_credential_position_are_replaced() -> None:
-    """In a credential position the word value `password` is reported and its copies are replaced.
+def test_a_listed_word_value_under_its_own_name_is_replaced_where_it_stands() -> None:
+    """In a credential position the word value `password` is reported and stays replaced, and no copy of the word is taken.
 
-    The same holds for `password=password` before a blank.
+    The value stands under its own name, so the name before the `=` and the word elsewhere stay as
+    written. The same holds for `password=password` before a blank.
     """
     text = 'db = connect(host=host, user=user, password=password, port=port)\nIf the password is wrong, check it.'
-    expected = (
-        'db = connect(host=host, user=user, ' + PASSWORD + '=' + PASSWORD + ', port=port)\n'
-        'If the ' + PASSWORD + ' is wrong, check it.'
-    )
+    expected = 'db = connect(host=host, user=user, password=' + PASSWORD + ', port=port)\nIf the password is wrong, check it.'
     assert redact(text) == expected
-    assert redact('password=password region=eu1') == PASSWORD + '=' + PASSWORD + ' region=eu1'
+    assert redact('password=password region=eu1') == 'password=' + PASSWORD + ' region=eu1'
 
 
 @pytest.mark.model

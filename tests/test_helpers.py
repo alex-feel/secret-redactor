@@ -163,3 +163,49 @@ def test_a_copy_beside_a_value_an_earlier_run_replaced_is_judged_by_the_end_of_t
         + ' end'
     )
     check_redaction(TOUCHED, redaction)
+
+
+WORD = 'pass' + 'word'
+
+
+def found_under_its_name(name: str, tail: str, *, copied: bool = False) -> tuple[str, Redaction]:
+    """Build a redaction of a word found after a name and `=`, followed by a tail that holds the word again.
+
+    Returns:
+        The text and its redaction, the last occurrence in the tail a copy where `copied` is set.
+    """
+    text = name + '=' + WORD + tail
+    findings = [Finding(len(name) + 1, len(name) + 1 + len(WORD), 'password', ('rule',), password(1))]
+    if copied:
+        at = text.rindex(WORD)
+        findings.append(Finding(at, at + len(WORD), 'password', (), password(1)))
+    return text, redaction_of(text, findings)
+
+
+def test_the_other_occurrences_of_a_value_under_its_own_name_may_stay_uncovered() -> None:
+    check_redaction(*found_under_its_name(WORD, ' and ' + WORD))
+
+
+def test_an_occurrence_of_a_value_under_its_own_name_after_a_one_letter_option_left_uncovered_fails() -> None:
+    with pytest.raises(AssertionError):
+        check_redaction(*found_under_its_name(WORD, ' and -p' + WORD))
+
+
+def test_a_copy_of_a_value_under_its_own_name_after_a_one_letter_option_passes() -> None:
+    check_redaction(*found_under_its_name(WORD, ' and -p' + WORD, copied=True))
+
+
+def test_an_occurrence_of_a_value_under_another_name_left_uncovered_fails() -> None:
+    with pytest.raises(AssertionError):
+        check_redaction(*found_under_its_name('pwd', ' and ' + WORD))
+
+
+def test_a_value_under_its_own_name_inside_a_finding_leaves_its_other_occurrences_free() -> None:
+    assignment = WORD + '=' + WORD
+    text = 'Authorization: Bearer ' + assignment + ' then ' + WORD + ' and -p' + WORD
+    at = text.rindex(WORD)
+    findings = [
+        Finding(22, 22 + len(assignment), 'secret', ('rule',), '[redacted secret 1]'),
+        Finding(at, at + len(WORD), 'password', (), password(1)),
+    ]
+    check_redaction(text, redaction_of(text, findings))
