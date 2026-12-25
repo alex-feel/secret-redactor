@@ -107,6 +107,20 @@ def test_an_argument_the_stage_leaves_is_not_reported(text: str) -> None:
     assert reported(text) == []
 
 
+def test_an_argument_in_a_token_a_placeholder_closes_is_not_reported_while_the_call_name_is_open() -> None:
+    text = f'password = encrypt( "{V};user {PLACEHOLDER}id'
+
+    assert reported(text) == []
+    assert reported(text.replace(PLACEHOLDER, '')) == [(f'{V};user', Kind.PASSWORD)]
+
+
+def test_a_placeholder_after_the_closing_quote_leaves_an_argument_reported_as_it_leaves_an_assigned_value() -> None:
+    assigned = f'password = "{V}"{PLACEHOLDER}'
+
+    assert reported(f'password = encrypt("{V}"){PLACEHOLDER}') == [(V, Kind.PASSWORD)]
+    assert [(assigned[span.start : span.end], span.kind) for span in KeyValues().detect(assigned)] == [(V, Kind.PASSWORD)]
+
+
 @pytest.mark.parametrize(
     ('min_length', 'expected'),
     [(5, ['ab1d5', 'ab1d5f', 'ab1d5f7']), (6, ['ab1d5f', 'ab1d5f7']), (7, ['ab1d5f7'])],
