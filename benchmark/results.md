@@ -12,9 +12,9 @@ This page is rendered from `results.json` by `python -m benchmark run --write`. 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | rules | 2000 | 1222 | 1216 | 0 | 253 | 10 | 2.48 | 0.04 | 0 | 0 |
 | model | 2000 | 1144 | 981 | 178 | 153 | 49 | 2.87 | 2.15 | 17 | 0 |
-| default | 2000 | 1397 | 1396 | 2 | 76 | 28 | 0.73 | 0.25 | 1 | 0 |
-| default-onnx | 2000 | 1397 | 1396 | 2 | 76 | 28 | 0.73 | 0.25 | 1 | 0 |
-| default-password-shapes | 2000 | 1470 | 1466 | 4 | 1 | 56 | 0.03 | 0.37 | 2 | 0 |
+| default | 2000 | 1397 | 1396 | 2 | 76 | 28 | 0.73 | 0.25 | 0 | 0 |
+| default-onnx | 2000 | 1397 | 1396 | 2 | 76 | 28 | 0.73 | 0.25 | 0 | 0 |
+| default-password-shapes | 2000 | 1470 | 1466 | 4 | 1 | 56 | 0.03 | 0.37 | 0 | 0 |
 
 ## rules
 
@@ -132,7 +132,7 @@ Runs the default pipeline: `default_steps` around the default model.
 | authorization-header | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.48 | 0 | 0 |
 | curl-user | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.00 | 0 | 0 |
 | curl-header | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.32 | 0 | 0 |
-| private-key | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.08 | 1 | 0 |
+| private-key | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.08 | 0 | 0 |
 | long-message | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.03 | 0 | 0 |
 | chat | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
 | identifier | 70 | 0 | 0 | 0 | 0 | 11 | 0.00 | 5.44 | 0 | 0 |
@@ -147,7 +147,7 @@ Runs the default pipeline: `default_steps` around the default model.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ru | 670 | 472 | 472 | 0 | 23 | 9 | 0.67 | 0.23 | 0 | 0 |
 | en | 665 | 468 | 468 | 1 | 21 | 13 | 0.73 | 0.29 | 0 | 0 |
-| mixed | 665 | 457 | 456 | 1 | 32 | 6 | 0.79 | 0.22 | 1 | 0 |
+| mixed | 665 | 457 | 456 | 1 | 32 | 6 | 0.79 | 0.22 | 0 | 0 |
 
 ### default: flagged negative cases by stage
 
@@ -180,7 +180,7 @@ Runs the default steps around the ONNX route of the default model.
 | authorization-header | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.48 | 0 | 0 |
 | curl-user | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.00 | 0 | 0 |
 | curl-header | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.32 | 0 | 0 |
-| private-key | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.08 | 1 | 0 |
+| private-key | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.08 | 0 | 0 |
 | long-message | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.03 | 0 | 0 |
 | chat | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
 | identifier | 70 | 0 | 0 | 0 | 0 | 11 | 0.00 | 5.44 | 0 | 0 |
@@ -195,7 +195,7 @@ Runs the default steps around the ONNX route of the default model.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ru | 670 | 472 | 472 | 0 | 23 | 9 | 0.67 | 0.23 | 0 | 0 |
 | en | 665 | 468 | 468 | 1 | 21 | 13 | 0.73 | 0.29 | 0 | 0 |
-| mixed | 665 | 457 | 456 | 1 | 32 | 6 | 0.79 | 0.22 | 1 | 0 |
+| mixed | 665 | 457 | 456 | 1 | 32 | 6 | 0.79 | 0.22 | 0 | 0 |
 
 ### default-onnx: flagged negative cases by stage
 
@@ -219,7 +219,7 @@ Runs the default steps followed by the opt-in `PasswordShapes` stage.
 | named-password | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 0.57 | 0 | 0 |
 | unnamed-password | 106 | 103 | 99 | 3 | 0 | 0 | 1.51 | 0.18 | 0 | 0 |
 | login-password | 106 | 105 | 105 | 1 | 0 | 0 | 0.34 | 0.85 | 0 | 0 |
-| human-password | 106 | 105 | 105 | 0 | 1 | 0 | 0.95 | 0.36 | 1 | 0 |
+| human-password | 106 | 105 | 105 | 0 | 1 | 0 | 0.95 | 0.36 | 0 | 0 |
 | provider-token | 106 | 106 | 106 | 0 | 0 | 0 | 0.00 | 1.13 | 0 | 0 |
 | query-token | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.82 | 0 | 0 |
 | url-userinfo | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
@@ -228,7 +228,7 @@ Runs the default steps followed by the opt-in `PasswordShapes` stage.
 | authorization-header | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.48 | 0 | 0 |
 | curl-user | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.00 | 0 | 0 |
 | curl-header | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.32 | 0 | 0 |
-| private-key | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.08 | 1 | 0 |
+| private-key | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 1.08 | 0 | 0 |
 | long-message | 105 | 105 | 105 | 0 | 0 | 0 | 0.00 | 0.03 | 0 | 0 |
 | chat | 105 | 0 | 0 | 0 | 0 | 0 | 0.00 | 0.00 | 0 | 0 |
 | identifier | 70 | 0 | 0 | 0 | 0 | 11 | 0.00 | 5.44 | 0 | 0 |
@@ -243,7 +243,7 @@ Runs the default steps followed by the opt-in `PasswordShapes` stage.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | ru | 670 | 494 | 494 | 1 | 0 | 18 | 0.01 | 0.35 | 0 | 0 |
 | en | 665 | 488 | 487 | 2 | 0 | 23 | 0.03 | 0.47 | 0 | 0 |
-| mixed | 665 | 488 | 485 | 1 | 1 | 15 | 0.04 | 0.31 | 2 | 0 |
+| mixed | 665 | 488 | 485 | 1 | 1 | 15 | 0.04 | 0.31 | 0 | 0 |
 
 ### default-password-shapes: flagged negative cases by stage
 

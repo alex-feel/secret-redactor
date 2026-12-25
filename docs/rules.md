@@ -502,11 +502,13 @@ with NewmeanStage('models/pii-large') as model:
 Stage name `allowlist`. It finds no secret. It marks harmless shapes that a model sometimes flags, and `veto(model, by=Allowlist())` removes their characters from the model's findings. It sets `veto_only = True`, so a redactor accepts it only as the `by` of a veto. The kind of each span names the harmless class, for inspection only; a veto ignores kinds.
 
 ```python
-from secret_redactor import Redactor, veto, widen
+from secret_redactor import Redactor, StandIn, veto, widen
 from secret_redactor.stages import Allowlist, default_rules
 
-redactor = Redactor([veto(widen(model), by=Allowlist()), *default_rules()])
+redactor = Redactor([veto(widen(StandIn(model)), by=Allowlist()), *default_rules()])
 ```
+
+`StandIn` has the model read a placeholder already in the text as the word `REDACTED` ([The pipeline](pipeline.md#standinstage-placeholder)); it has nothing to do with the stand-in values of [What every rule shares](#what-every-rule-shares), which a person writes in place of a secret.
 
 **What it marks.**
 

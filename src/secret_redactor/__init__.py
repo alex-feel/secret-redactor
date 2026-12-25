@@ -17,6 +17,7 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._redactor import Redactor
 from secret_redactor._stage import Stage
+from secret_redactor._stand_in import StandIn
 from secret_redactor._types import Finding
 from secret_redactor._types import Kind
 from secret_redactor._types import Redaction
@@ -43,6 +44,7 @@ __all__ = [
     'Span',
     'Stage',
     'StageError',
+    'StandIn',
     'Step',
     '__version__',
     'confirm',
