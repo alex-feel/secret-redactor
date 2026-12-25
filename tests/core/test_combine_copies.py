@@ -268,6 +268,87 @@ def test_the_occurrence_right_after_a_one_letter_option_is_a_copy_of_the_finding
     ]
 
 
+WORD = 'pass' + 'word'
+
+
+def test_a_value_under_its_own_name_takes_no_copy() -> None:
+    text = f'{WORD}={WORD}\nThe {WORD} is read.'
+    assert regions_of(text, [FakeStage('s', spans=[Span(9, 17, Kind.PASSWORD)])], 4) == [(WORD, 9, 17, 'password', ('s',))]
+
+
+def test_a_value_under_its_own_name_takes_its_copy_right_after_a_one_letter_option() -> None:
+    text = f'{WORD}={WORD}\nmysql -u root -p{WORD}'
+    stage = FakeStage('s', spans=[Span(9, 17, Kind.PASSWORD)])
+    assert regions_of(text, [stage], 4) == [(WORD, 9, 17, 'password', ('s',)), (WORD, 34, 42, 'password', ())]
+
+
+def test_a_value_under_another_name_takes_its_copies() -> None:
+    """A control: the copy step reads such a value as on every tree."""
+    text = f'pwd={WORD}\nThe {WORD} is read.'
+    assert regions_of(text, [FakeStage('s', spans=[Span(4, 12, Kind.PASSWORD)])], 4) == [
+        (WORD, 4, 12, 'password', ('s',)),
+        (WORD, 17, 25, 'password', ()),
+    ]
+
+
+def header_stages(text: str, assignment: str) -> list[FakeStage]:
+    """Build a stage that reports a header value whole and one that reports the value after its `=`.
+
+    Returns:
+        The two stages.
+    """
+    start = text.index(assignment)
+    end = start + len(assignment)
+    value = start + assignment.index('=') + 1
+    return wider_and_inner([Span(start, end, Kind.SECRET)], [Span(value, end, Kind.PASSWORD)])
+
+
+def test_an_inner_value_under_its_own_name_takes_no_copy() -> None:
+    assignment = f'{WORD}={WORD}'
+    text = f'Authorization: Bearer {assignment}\nThe {WORD} is read.'
+    assert regions_of(text, header_stages(text, assignment), 4) == [(assignment, 22, 39, 'password', ('w', 'i'))]
+
+
+def test_an_inner_value_under_its_own_name_takes_its_copy_right_after_a_one_letter_option() -> None:
+    assignment = f'{WORD}={WORD}'
+    text = f'Authorization: Bearer {assignment}\nrun -p{WORD} now'
+    assert regions_of(text, header_stages(text, assignment), 4) == [
+        (assignment, 22, 39, 'password', ('w', 'i')),
+        (WORD, 46, 54, 'password', ()),
+    ]
+
+
+def test_an_inner_value_under_another_name_takes_its_copy() -> None:
+    """A control: the copy step reads such an inner value as on every tree."""
+    assignment = f'pwd={WORD}'
+    text = f'Authorization: Bearer {assignment}\nThe {WORD} is read.'
+    assert regions_of(text, header_stages(text, assignment), 4) == [
+        (assignment, 22, 34, 'password', ('w', 'i')),
+        (WORD, 39, 47, 'password', ()),
+    ]
+
+
+def test_a_value_under_its_own_name_only_inside_a_longer_finding_takes_its_copies() -> None:
+    """A value is named only by a region or a single finding that gives it, never by text inside a longer finding."""
+    assignment = f'{WORD}={WORD}'
+    text = f'Authorization: Bearer {assignment}\npwd={WORD}\nThe {WORD} is read.'
+    stages = [FakeStage('w', spans=[Span(22, 39, Kind.SECRET)]), FakeStage('s', spans=[Span(44, 52, Kind.PASSWORD)])]
+    assert regions_of(text, stages, 4) == [
+        (assignment, 22, 39, 'secret', ('w',)),
+        (WORD, 44, 52, 'password', ('s',)),
+        (WORD, 57, 65, 'password', ()),
+    ]
+
+
+@pytest.mark.parametrize('length', [80, 400])
+def test_a_value_under_a_long_name_equal_to_it_takes_no_copy(length: int) -> None:
+    name = 'n' * (length - len('_' + WORD)) + '_' + WORD
+    text = f'{name}={name}\nthe {name} is read.'
+    value = length + 1
+    regions = regions_of(text, [FakeStage('s', spans=[Span(value, value + length, Kind.PASSWORD)])], 4)
+    assert [(start, end, stages) for _, start, end, _, stages in regions] == [(value, value + length, ('s',))]
+
+
 def test_values_of_one_length_take_their_copies_in_the_order_of_their_first_regions() -> None:
     text = 'a-b-a x b-a y a-b'
     stage = FakeStage('s', spans=[Span(8, 11, Kind.PASSWORD), Span(14, 17, Kind.TOKEN)])

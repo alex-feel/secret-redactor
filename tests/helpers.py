@@ -8,11 +8,13 @@ from collections.abc import Iterable
 from collections.abc import Mapping
 from collections.abc import Sequence
 
+from secret_redactor._occurrences import after_option_letter
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Redaction
 from secret_redactor._types import Span
 from secret_redactor.stages._closed_tokens import skip_semicolons
+from secret_redactor.stages._own_names import under_own_name
 
 _TOKEN_STOP = re.compile(r'[\s`"\']')
 """A character that ends a token: whitespace, a backtick or a quote."""
@@ -50,7 +52,9 @@ def check_redaction(
     Two findings share a placeholder exactly when they replace the same text. Every occurrence of a
     found value of at least `min_repeat_length` characters that no letter or digit touches, but the
     letter of a one-letter option such as the `-p` of `-pVALUE`, overlaps a finding or an existing
-    placeholder, and a copy, a finding no stage made, is such an occurrence of a value some stage found,
+    placeholder, unless some occurrence of the same text that lies inside a finding stands under its
+    own name (`under_own_name`), as in `password=password`, and the occurrence does not stand right
+    after a one-letter option; and a copy, a finding no stage made, is such an occurrence of a value some stage found,
     either a finding's whole text or a part of it, shorter than it, that starts and ends with a letter
     or digit.
 
@@ -122,13 +126,22 @@ def check_redaction(
     for value in placeholders:
         if len(value) < min_repeat_length:
             continue
+        starts: list[int] = []
         at = text.find(value)
         while at >= 0:
+            starts.append(at)
+            at = text.find(value, at + 1)
+        named = any(
+            under_own_name(text, at, at + len(value))
+            for at in starts
+            if any(f.start <= at and at + len(value) <= f.end for f in findings)
+        )
+        for at in starts:
             end = at + len(value)
             left_glued = not all(_leaves_left_side_free(read) for read in before(at))
             glued = left_glued or any(character.isalnum() for character in after(end))
-            assert glued or any(start < end and at < stop for start, stop in taken)
-            at = text.find(value, at + 1)
+            free = named and not after_option_letter(text, at)
+            assert glued or free or any(start < end and at < stop for start, stop in taken)
     found_values = {text[f.start : f.end] for f in findings if f.stages}
     for copy in (f for f in findings if not f.stages):
         copied = text[copy.start : copy.end]
