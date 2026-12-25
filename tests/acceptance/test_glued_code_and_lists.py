@@ -121,6 +121,8 @@ def test_the_default_pipeline_takes_no_entropy_finding_on_a_glued_call(model_dir
     with Redactor.default(model_dir) as redactor:
         redaction = redactor.redact_with_findings(text)
 
-    glued = [found for found in redaction.findings if text[found.start : found.end] == GLUED_CALL]
-    assert all('entropy' not in found.stages for found in glued)
+    call_start = text.index(GLUED_CALL)
+    call_end = call_start + len(GLUED_CALL)
+    on_call = [found for found in redaction.findings if found.start < call_end and found.end > call_start]
+    assert all('entropy' not in found.stages for found in on_call)
     assert password not in redaction.text
