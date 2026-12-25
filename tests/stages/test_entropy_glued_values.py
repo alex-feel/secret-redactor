@@ -137,6 +137,7 @@ def test_the_mean_part_length_at_its_bound_and_just_under() -> None:
 
 def test_a_value_without_a_letter_is_not_glued() -> None:
     assert not glued('(12345,67890,13579)')
+    assert not glued('(12345,67890,13579)', GluedBounds(0, 1))
 
 
 def test_letters_outside_ascii_count_against_the_worded_share() -> None:
@@ -204,6 +205,7 @@ def test_an_assignment_of_digits_and_marks_alone_is_scored_whole() -> None:
     value = '12345(67890)[24680]{13579}<11223>;44556!77889#99001'
 
     assert found(f'see NAME={value} now') == [f'NAME={value}']
+    assert found(f'see NAME={value} now', Entropy(glued_min_worded_share=0)) == [f'NAME={value}']
     assert found(f'see RETRY_WINDOWS={value} now') == []
 
 

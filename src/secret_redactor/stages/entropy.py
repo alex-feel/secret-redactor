@@ -130,7 +130,7 @@ class Entropy:
     into at least three parts, all so made but for one of one to eight lowercase
     ASCII letters and digits, and ends in a dot and one to five ASCII letters (`_file_path_like`, as
     `deploy/e2e-suites/smoke-run.yaml` is), a value glued from plain parts, that holds a structural
-    mark, every part between marks a name, at least `glued_min_worded_share` of its letters in words
+    mark and a letter, every part between marks a name, at least `glued_min_worded_share` of its letters in words
     and parts of at least `glued_min_mean_part_length` characters on average, as glued code, markup
     and lists are (`glued_from_plain_parts`), a test name with a short prefix, as a whole value (one to
     eight ASCII letters, one to four digits and `_`, then a sentence of ASCII letters and digits in

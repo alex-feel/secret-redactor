@@ -107,7 +107,8 @@ def identifier_like_segment(segment: str) -> bool:
 
 _GLUE_MARK = re.compile(r'%[0-9A-Fa-f]{2}|\\u[0-9A-Fa-f]{4}|\\x[0-9A-Fa-f]{2}|[!#$%&()*+,;<=>?\[\]^{|}~]')
 """A structural mark: a percent escape, a backslash escape of a code point or a byte, or a mark that joins
-no part of an identifier (any ASCII mark but `_`, `-`, `.`, `/`, `\\`, `:`, `@` and the quotes that end a token)."""
+no part of an identifier (any ASCII mark but `_`, `-`, `.`, `/`, `\\`, `:`, `@` and the quotes and the
+backtick that end a token)."""
 _WORD = re.compile(r'[A-Z]?[a-z]{2,}|[A-Z]{2,}')
 """A word inside a value: two or more lowercase letters after an optional capital, or two or more capitals."""
 
