@@ -6,6 +6,7 @@ import sys
 from secret_redactor import Kind
 from secret_redactor import Redactor
 from secret_redactor import Span
+from secret_redactor import StandIn
 from secret_redactor import confirm
 from secret_redactor import veto
 from secret_redactor import widen
@@ -43,11 +44,12 @@ def redact_with_two_models(text: str, base_dir: str, second_dir: str) -> str:
     """
     labels = {'PASSWORD': Kind.PASSWORD, 'AUTH_TOKEN': Kind.TOKEN, 'SECRET_KEY': Kind.API_KEY}
     with NewmeanStage(base_dir) as base, TransformersTokenClassifier(second_dir, labels=labels) as second:
+        model = StandIn(base)  # the model reads a stand-in word where a placeholder stands
         redactor = Redactor(
             [
                 AcmeKeys(),  # first: its kind wins ties between specific kinds
-                veto(widen(base), by=Allowlist()),  # harmless shapes are cut out of the model's findings
-                confirm(second, by=base),  # the second model counts only where the first agrees
+                veto(widen(model), by=Allowlist()),  # harmless shapes are cut out of the model's findings
+                confirm(second, by=model),  # the second model counts only where the first agrees
                 *default_rules(),
             ]
         )

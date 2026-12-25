@@ -146,7 +146,11 @@ class Entropy:
     followed by `(` and the type of the first parameter in Pascal case; a source name and a local
     function's name hold no `.` or `-` at their end or next to another, no digit right before a
     lowercase letter, and at least half their letters and digits are lowercase, and a generated
-    value of exactly that shape is left too), the name of a Kubernetes workload or of a machine it runs
+    value of exactly that shape is left too), a qualified class name, as a whole value (two or more
+    lowercase package names joined by single dots, then a dot and a class name in Pascal case with at
+    least half its characters lowercase and no digit right before a lowercase letter outside a
+    version, as in `io.northwind.codec.http2.Http2FrameCodec`; a generated value of exactly that shape
+    is left too), the name of a Kubernetes workload or of a machine it runs
     on with the tail Kubernetes generates for it (`WORKLOAD_NAME`, as
     `payments/billing-api-7d9f8c6b5d-x2k4p` is), an account's no-reply address or a mail address whose
     parts are words and digits (`noreply_address`, `plain_address`), bare or in one pair of angle

@@ -2,7 +2,7 @@
 
 ## gitleaks
 
-The token-shape rules in `src/secret_redactor/stages/_token_shapes_data.py` are adapted from the rule set of [gitleaks](https://github.com/gitleaks/gitleaks) at tag v8.30.1, apart from the one shape that file names as written from a provider's published URL form. That file lists the gitleaks rule ids it adapts. gitleaks is distributed under the MIT License:
+The token-shape rules in `src/secret_redactor/stages/_token_shapes_data.py` are adapted from the rule set of [gitleaks](https://github.com/gitleaks/gitleaks) at tag v8.30.1, apart from the shapes that file names as written from a provider's published URL form or token formats. That file lists the gitleaks rule ids it adapts. gitleaks is distributed under the MIT License:
 
 ```text
 MIT License
