@@ -4,14 +4,16 @@ An assignment is a name and its value in one of the forms people write configura
 (`assignments`); the value a name is assigned ends at the shared value end or, for a
 connection-string parameter, at the connection-string one (`assigned_value`). The readings over
 them find the inner name that opens a command-line option's value (`option_inner_name`), the
-quoted arguments of assigned calls (`call_arguments`) and the ports of key-value connection
-strings (`port_parameters`). Every reading treats placeholders as hard delimiters.
+quoted arguments of assigned calls, with the call each is passed to (`call_arguments`,
+`call_argument_records`), and the ports of key-value connection strings (`port_parameters`).
+Every reading treats placeholders as hard delimiters.
 """
 
 import re
 from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import dataclass
+from encodings.aliases import aliases as codec_aliases
 
 from secret_redactor._intervals import Interval
 from secret_redactor.stages._connection import HIGHEST_PORT
@@ -333,9 +335,118 @@ _BARE_ARGUMENT = re.compile(r'[A-Za-z0-9_$.]+', re.ASCII)
 
 _QUOTES = '"\'`'
 
+_PROMPT_CALLS = frozenset({'input', 'raw_input', 'getpass', 'askpass', 'prompt', 'question'})
+"""The calls whose quoted argument is the prompt a program prints to ask for the value, by the last part of the name."""
+
+_VARIABLE_NAME = re.compile(r'[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]', re.ASCII)
+"""The name of an environment variable a lookup reads: capitals, digits and `_` with a `_` inside, as `APP_SECRET_2`."""
+
+
+def _squeezed(name: str) -> str:
+    """Return a name lowercased with its `-` and `_` left out, so `ISO-8859-1` and `iso8859_1` read the same.
+
+    Returns:
+        The name in the form the names of `_ENCODING_NAMES` are kept in.
+    """
+    return name.lower().replace('-', '').replace('_', '')
+
+
+_DIGEST_NAMES = (
+    'md5',
+    'sha1',
+    'sha224',
+    'sha256',
+    'sha384',
+    'sha512',
+    'sha3_224',
+    'sha3_256',
+    'sha3_384',
+    'sha3_512',
+    'shake_128',
+    'shake_256',
+)
+"""The names of a digest algorithm, as `hashlib` spells them."""
+
+_ENCODING_NAMES = frozenset(
+    _squeezed(name)
+    for name in (
+        *codec_aliases,
+        *codec_aliases.values(),
+        'base64url',
+        'binary',
+        'ucs2',
+        *_DIGEST_NAMES,
+        *(f'hmac{name}' for name in _DIGEST_NAMES),
+        *(f'{family}{bits}' for family in ('hs', 'rs', 'es', 'ps') for bits in (256, 384, 512)),
+    )
+)
+"""The names of a text encoding, a digest, a MAC or a signing algorithm a call takes beside a value, kept squeezed.
+
+The encodings are every name and alias of Python's table of codec aliases, as `latin_1` and `iso_8859_1`, with the
+Node.js names it lacks; the MACs are `hmac` glued to a digest name, as `HmacSHA256`; the signing algorithms are the
+JSON Web Token ones, as `HS256`.
+"""
+
+
+@dataclass(frozen=True, slots=True)
+class CallArgument:
+    """A quoted argument of a call that an assigned value is.
+
+    Attributes:
+        value: The assigned value whose call the argument stands in.
+        call: The name of the innermost call the argument is passed to, as `os.environ.get`.
+        argument: The argument without its quotes.
+    """
+
+    value: Interval
+    call: str
+    argument: Interval
+
+
+def is_named_argument(text: str, argument: CallArgument) -> bool:
+    """Tell whether a quoted call argument names something rather than holding a value.
+
+    It does when the call asks for the value and the argument is the prompt it prints, the last
+    part of the call's name being `input`, `raw_input`, `getpass`, `askpass`, `prompt` or
+    `question` (`_PROMPT_CALLS`), as in `getpass.getpass("Password: ")`; when the argument is the
+    name of an environment variable, capitals, digits and `_` that open with a capital, hold a `_`
+    and end in a capital or digit (`_VARIABLE_NAME`), as `APP_SECRET_2` in
+    `os.environ.get("APP_SECRET_2")`; and when it names a text encoding, a digest, a MAC or a
+    signing algorithm in any case and with or without its `-` and `_` (`_ENCODING_NAMES`), as
+    `"base64"` in `Buffer.from(value, "base64")` and `"latin-1"` in `password.encode("latin-1")`.
+
+    Args:
+        text: The scanned text.
+        argument: An argument `call_argument_records` returns.
+
+    Returns:
+        Whether the argument is a prompt, a variable name or an encoding or algorithm name.
+    """
+    start, end = argument.argument
+    return (
+        argument.call.rsplit('.', 1)[-1] in _PROMPT_CALLS
+        or _VARIABLE_NAME.fullmatch(text, start, end) is not None
+        or _squeezed(text[start:end]) in _ENCODING_NAMES
+    )
+
 
 def call_arguments(view: TextView, values: Sequence[Interval]) -> list[Interval]:
     """Return the quoted arguments of the calls that assigned values are.
+
+    The arguments are those `call_argument_records` returns, without the value and the call.
+
+    Args:
+        view: The scanned text.
+        values: Assigned values, sorted by start, as the values of `assignments` come.
+
+    Returns:
+        The quoted arguments without their quotes, sorted by start, each of at least one character and each once.
+    """
+    return [record.argument for record in call_argument_records(view, values)]
+
+
+def call_argument_records(view: TextView, values: Sequence[Interval]) -> list[CallArgument]:
+    """Return the quoted arguments of the calls that assigned values are, each with its value and call.
 
     A value is a call when `_CALL_START` matches at its start inside the value: a name that does
     not open with a digit, glued to its `(`, as in `encrypt(`, `os.environ.get(` and `f(g(`. A name
@@ -369,10 +480,11 @@ def call_arguments(view: TextView, values: Sequence[Interval]) -> list[Interval]
         values: Assigned values, sorted by start, as the values of `assignments` come.
 
     Returns:
-        The quoted arguments without their quotes, sorted by start, each of at least one character and each once.
+        The quoted arguments without their quotes, sorted by start, each of at least one character and each once,
+        each with the value whose reading returned it and the name of the innermost call it is passed to.
     """
     text = view.text
-    found: list[Interval] = []
+    found: list[CallArgument] = []
     read_to = 0
     line_end = -1
     counted_to = 0
@@ -395,28 +507,28 @@ def call_arguments(view: TextView, values: Sequence[Interval]) -> list[Interval]
         counted_to = start
         if any(count % 2 for count in counts.values()):
             continue
-        depth = 1
+        calls = [call[0][:-1]]
         at = call.end()
-        while at < line_end and depth and not view.overlaps_placeholder(at, at + 1):
+        while at < line_end and calls and not view.overlaps_placeholder(at, at + 1):
             character = text[at]
             if character in ' \t,':
                 at += 1
             elif character == ')':
-                depth -= 1
+                calls.pop()
                 at += 1
             elif character in _QUOTES:
                 argument_start, argument_end = view.value_at(at)
                 if view.overlaps_placeholder(argument_end, argument_end + 1):
                     break
                 if argument_start < argument_end:
-                    found.append((argument_start, argument_end))
+                    found.append(CallArgument((start, end), calls[-1], (argument_start, argument_end)))
                 if argument_end >= line_end or text[argument_end] != character:
                     break
                 at = argument_end + 1
             elif (match := _KEYWORD_ARGUMENT.match(text, at, line_end)) is not None:
                 at = match.end()
             elif (match := _CALL_START.match(text, at, line_end)) is not None:
-                depth += 1
+                calls.append(match[0][:-1])
                 at = match.end()
             elif (match := _BARE_ARGUMENT.match(text, at, line_end)) is not None:
                 at = match.end()

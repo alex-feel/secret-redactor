@@ -150,13 +150,43 @@ def test_a_finding_of_another_stage_inside_a_call_stays(inner: str, kind: str, s
 @pytest.mark.parametrize(
     ('text', 'redacted'),
     [
-        ('password = encrypt("' + WORD + '")', 'password = encrypt("' + WORD + '")'),
+        ('password = encrypt("' + WORD + '")', 'password = encrypt("[redacted password 1]")'),
         ('password = check("' + WORD + '")', 'password = check("[redacted password 1]")'),
     ],
     ids=['call name of eight characters or more', 'shorter call name'],
 )
-def test_a_quoted_argument_of_a_call_is_read_only_after_a_short_call_name(text: str, redacted: str) -> None:
+def test_a_quoted_argument_of_a_call_under_a_secret_name_is_replaced_after_any_call_name(text: str, redacted: str) -> None:
     assert redact(text) == redacted
+
+
+@pytest.mark.parametrize(
+    ('text', 'redacted'),
+    [
+        ('DB_PASSWORD = f("' + WORD + '")', 'DB_PASSWORD = f("[redacted password 1]")'),
+        (
+            'password = encrypt(getpass("Password: "), "' + WORD + '")',
+            'password = encrypt(getpass("Password: "), "[redacted password 1]")',
+        ),
+    ],
+)
+def test_a_quoted_argument_that_holds_a_value_is_replaced(text: str, redacted: str) -> None:
+    assert redact(text) == redacted
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'password = getpass.getpass("' + WORD + '")',
+        'password = encrypt("' + 'correct horse ' + 'battery")',
+        'secret = os.environ.get("APP_SECRET_2")',
+        'SECRET_KEY = config("SECRET_KEY", default="' + WORD + '")',
+        'password = input("Password: ")',
+        'user = user.encode("latin-1")\npassword = password.encode("latin-1")',
+    ],
+    ids=['prompt', 'words with blanks', 'variable name', 'keyword argument', 'bare input prompt', 'encoding name'],
+)
+def test_a_quoted_argument_that_names_something_or_is_an_assignment_of_its_own_comes_back_as_written(text: str) -> None:
+    assert redact(text) == text
 
 
 @pytest.mark.parametrize(

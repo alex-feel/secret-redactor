@@ -1,11 +1,17 @@
 """The stage that finds values assigned to names that name a secret, such as `DB_PASSWORD=...`."""
 
+import re
+
+from secret_redactor._intervals import Interval
 from secret_redactor._intervals import intersect
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
+from secret_redactor.stages._assignments import Assignment
 from secret_redactor.stages._assignments import assignments
+from secret_redactor.stages._assignments import call_argument_records
+from secret_redactor.stages._assignments import is_named_argument
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._harmless import pinned_hash_values
 from secret_redactor.stages._marks import named_value_ends
@@ -19,6 +25,9 @@ from secret_redactor.stages._written_forms import DEFAULT_MIN_LABEL_WORDS
 from secret_redactor.stages._written_forms import WrittenForms
 
 __all__ = ['KeyValues']
+
+_BLANK = re.compile(r'[ \t]')
+"""A space or a tab, which a quoted call argument that is a label, a description, a message or a format holds."""
 
 
 class KeyValues:
@@ -46,7 +55,11 @@ class KeyValues:
     connection-string one for a connection-string parameter, and must pass the shared value-shape
     test, whose inert clause reads it without its sentence tail, and the span ends before that tail
     when spaces or tabs and more text follow it directly on its line; a value assigned with `=` or
-    `:=` keeps its tail for both (`named_value_ends`). A value in brackets whose inside is a path or
+    `:=` keeps its tail for both (`named_value_ends`). A value that starts a call, as `encrypt(` in
+    `password = encrypt("...")`, is judged so, and so is each quoted argument of that call on its
+    line, as a quoted value assigned directly would be, unless it is a prompt, an environment
+    variable name, an encoding or algorithm name, holds a space or a tab, or is the value of an
+    assignment of its own (`argument_spans`). A value in brackets whose inside is a path or
     a relative path to a file written as words (`is_bracketed_path`), bare, quoted or backticked, as
     in `TOKEN_FILE=(/etc/app/token.txt)` or `TOKEN_FILE=(keys/deploy.pem)`, is no value. The
     kind is the kind of the last naming word in the name, the longer match first: an identifier
@@ -62,7 +75,7 @@ class KeyValues:
     Attributes:
         name: The stage name, `key-values`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
-        min_length: The shortest value reported.
+        min_length: The shortest value or quoted call argument reported.
         naming_words: The naming words whose identifier words and forms qualify a name.
         min_label_words: The fewest words of an interface label the value-shape test rejects.
         max_label_words: The most words of an interface label the value-shape test rejects.
@@ -87,7 +100,7 @@ class KeyValues:
 
         Args:
             naming_words: The naming words; the built-in English and Russian words when omitted.
-            min_length: The shortest value reported. Six characters keep out the short settings,
+            min_length: The shortest value or quoted call argument reported. Six characters keep out the short settings,
                 flags and switches that configuration assigns to secret-named keys, such as `on`,
                 `0600` or `auto`, while a real credential is longer.
             min_label_words: The fewest words of an interface label, such as `Reset password`,
@@ -141,25 +154,77 @@ class KeyValues:
             text: The text to search.
 
         Returns:
-            One span per value, sorted by the start of its name.
+            One span per value and per reported quoted call argument (`argument_spans`), sorted by start.
         """
         view = TextView(text, self.placeholder)
         closed = ClosedTokens(view)
-        spans: list[Span] = []
         pinned = pinned_hash_values(text)
-        for assignment in assignments(view):
-            name_start, name_end = assignment.name
-            start, end = assignment.value
-            if is_bracketed_path(text, start, end):
-                continue
-            if not closed.reportable(start, end, [name_start]):
-                continue
-            if intersect((start, end), pinned) == [(start, end)]:
-                continue
-            kind = self.name_kind(text[name_start:name_end])
-            inert_end, span_end = named_value_ends(text, start, end, min_length=self.min_length)
-            if kind is not None and view.is_value_shaped(
-                start, end, min_length=self.min_length, forms=self._forms, inert_end=inert_end
+        found = assignments(view)
+        spans: list[Span] = []
+        for assignment in found:
+            kind = self.name_kind(text[slice(*assignment.name)])
+            if kind is not None and self._is_reported(view, closed, pinned, assignment.name[0], *assignment.value):
+                spans.append(Span(assignment.value[0], self._span_end(text, *assignment.value), kind))
+        return sorted([*spans, *self._argument_spans(view, closed, pinned, found)], key=lambda span: span.start)
+
+    def argument_spans(self, text: str, /) -> list[Span]:
+        """Find the quoted arguments of the calls assigned to secret names that the stage reports.
+
+        Under a name that names a secret, a value that is a call, as `encrypt(` in
+        `password = encrypt("...")`, is judged as any value is, and each quoted argument of that
+        call the reader returns on its line (`call_argument_records`) is judged as a quoted value
+        assigned directly to the name would be, under the name's kind. An argument is not read
+        when it names something rather than holding a value (`is_named_argument`): the prompt of
+        a call that asks for the value, an environment variable name, or an encoding, digest, MAC
+        or signing algorithm name; when it holds a space or a tab, as a label, a description, a
+        message or a format does, as `"Enter your password"` in
+        `password = st.text_input("Enter your password")`; and when it is itself the value of an
+        assignment, as `build="..."` in `token = fetch(build="...")`, whose reading is that
+        assignment's own.
+
+        Args:
+            text: The text to search.
+
+        Returns:
+            One span per reported argument, in the order the arguments stand.
+        """
+        view = TextView(text, self.placeholder)
+        return self._argument_spans(view, ClosedTokens(view), pinned_hash_values(text), assignments(view))
+
+    def _argument_spans(
+        self, view: TextView, closed: ClosedTokens, pinned: list[Interval], found: list[Assignment]
+    ) -> list[Span]:
+        text = view.text
+        assigned = {assignment.value for assignment in found}
+        named: dict[Interval, tuple[int, str]] = {}
+        for assignment in found:
+            kind = self.name_kind(text[slice(*assignment.name)])
+            if kind is not None and closed.reportable(*assignment.value, [assignment.name[0]]):
+                named[assignment.value] = (assignment.name[0], kind)
+        spans: list[Span] = []
+        for record in call_argument_records(view, list(named)):
+            start, end = record.argument
+            name_start, kind = named[record.value]
+            if (
+                record.argument not in assigned
+                and not is_named_argument(text, record)
+                and not _BLANK.search(text, start, end)
+                and self._is_reported(view, closed, pinned, name_start, start, end)
             ):
-                spans.append(Span(start, span_end, kind))
+                spans.append(Span(start, self._span_end(text, start, end), kind))
         return spans
+
+    def _is_reported(
+        self, view: TextView, closed: ClosedTokens, pinned: list[Interval], name_start: int, start: int, end: int
+    ) -> bool:
+        text = view.text
+        inert_end, _ = named_value_ends(text, start, end, min_length=self.min_length)
+        return (
+            not is_bracketed_path(text, start, end)
+            and closed.reportable(start, end, [name_start])
+            and intersect((start, end), pinned) != [(start, end)]
+            and view.is_value_shaped(start, end, min_length=self.min_length, forms=self._forms, inert_end=inert_end)
+        )
+
+    def _span_end(self, text: str, start: int, end: int) -> int:
+        return named_value_ends(text, start, end, min_length=self.min_length)[1]
