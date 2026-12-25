@@ -102,10 +102,6 @@ def test_a_route_whose_pieces_do_not_pass_gives_nothing(text: str) -> None:
         (f'Open `/api/v2//download/{RANDOM_24}` once.', f'/api/v2//download/{RANDOM_24}'),
         (f'Open `/api/v2/page#{RANDOM_40}` once.', f'/api/v2/page#{RANDOM_40}'),
         (f'Open `/API/v2/download/{RANDOM_24}` once.', f'/API/v2/download/{RANDOM_24}'),
-        (
-            'See `api/v2/widgets/7781/history?ownerId=Q7&fromTime=1712345678901&toTime=1712345678999&status=open` now.',
-            'api/v2/widgets/7781/history?ownerId=Q7&fromTime=1712345678901&toTime=1712345678999&status=open',
-        ),
         (f'The value /{PART_A}/{PART_B}/{PART_C} is here.', f'/{PART_A}/{PART_B}/{PART_C}'),
         (f'The value /{PART_A.lower()}x/{PART_B}/{PART_C} is here.', f'/{PART_A.lower()}x/{PART_B}/{PART_C}'),
         (f'Open `/апи/v2/download/{RANDOM_24}` once.', f'/апи/v2/download/{RANDOM_24}'),
@@ -124,7 +120,6 @@ def test_a_route_whose_pieces_do_not_pass_gives_nothing(text: str) -> None:
         'empty segment',
         'hash',
         'capital first segment',
-        'relative route',
         'random first segment',
         'first segment with a digit',
         'first segment outside ASCII',
@@ -140,6 +135,12 @@ def test_a_route_whose_pieces_do_not_pass_gives_nothing(text: str) -> None:
 )
 def test_a_value_that_is_no_route_is_scored_whole(text: str, expected: str) -> None:
     assert found(text) == [expected]
+
+
+def test_a_relative_route_with_a_query_glued_from_plain_parts_is_left() -> None:
+    text = 'See `api/v2/widgets/7781/history?ownerId=Q7&fromTime=1712345678901&toTime=1712345678999&status=open` now.'
+
+    assert found(text) == []
 
 
 @pytest.mark.parametrize(

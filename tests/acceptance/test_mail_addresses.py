@@ -66,12 +66,18 @@ def test_the_rules_leave_a_plain_address_as_written(text: str) -> None:
         (f'SMTP_PASSWORD={PLAIN}', 'SMTP_PASSWORD=[redacted password 1]'),
         (f'alice+{mixed_key(1, 24)}@example.com', '[redacted secret 1]'),
         (reply_keys()[0], 'Reply-To: [redacted secret 1]'),
-        (f'contact={PLAIN}&user=bob', 'contact=[redacted secret 1]'),
     ],
 )
 def test_the_rules_keep_replacing_an_address_after_a_secret_name_and_a_key(text: str, expected: str) -> None:
     with Redactor(default_rules()) as redactor:
         assert two_passes(redactor, text) == (expected, expected)
+
+
+def test_the_rules_leave_an_address_in_a_list_glued_from_plain_parts_as_written() -> None:
+    text = f'contact={PLAIN}&user=bob'
+
+    with Redactor(default_rules()) as redactor:
+        assert two_passes(redactor, text) == (text, text)
 
 
 def stand_in_redactor() -> Redactor:

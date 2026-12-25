@@ -108,24 +108,34 @@ def test_a_member_path_with_the_punctuation_of_a_sentence_around_it_is_left(text
 @pytest.mark.parametrize(
     'value',
     [
+        f'{NS}.<Run2fa>b__1_0(Object',
+        f'{NS}.<PushShelf>b__12_0({R24}',
+        f'{NS}.<Привет>b__1_0(Object',
+        f'{NS}.<Main>g__Run2fa|0_1(String',
+        f'{NS}.<PushShelf>b__12_0(Pay3dsChallenge',
+    ],
+)
+def test_a_value_outside_the_shape_is_still_reported(value: str) -> None:
+    assert found(frame_line(value)) == [value]
+    assert not harmless(value)
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
         f'{NS}+<>c__DisplayClass9_0.<StartAsync>b__2(Object',
         f'{NS}.PushShelf2(Exception',
         f'{NS}.<PushShelf>!__12_0(Exception',
         f'{NS}.<PushShelf>bb__12_0(Exception',
-        f'{NS}.<Run2fa>b__1_0(Object',
         f'{NS}.<HTTPGet>b__1_0(Object',
         f'{NS}.<Run..X>b__1_0(Object',
         f'{NS}.<<PushShelf>b__12_0>d.MoveNext()',
-        f'{NS}.<PushShelf>b__12_0({R24}',
         f'{NS}.<LoadDBX>b__1_0(Object',
         f'{NS}.<M>b__1_0(Object',
         f'{NS}.<Run.>b__1_0(Object',
         f'{NS}.<Run$1>b__1_0(Object',
-        f'{NS}.<Привет>b__1_0(Object',
-        f'{NS}.<Main>g__Run2fa|0_1(String',
         f'{NS}.<Main>g__HTTPGet|0_1(String',
         f'{NS}.<PushShelf>b__12_(Exception',
-        f'{NS}.<PushShelf>b__12_0(Pay3dsChallenge',
         f'{NS}.<PushShelf>b__12_0(DBItemX',
         f'{NS}.<PushShelf>b__12_0(exception',
         f'{NS}.<PushShelf>b__12_0(Item[][]',
@@ -139,15 +149,15 @@ def test_a_member_path_with_the_punctuation_of_a_sentence_around_it_is_left(text
         f'{NS}.<Count>k__BackingField.Get(Int32',
     ],
 )
-def test_a_value_outside_the_shape_is_still_reported(value: str) -> None:
-    assert found(frame_line(value)) == [value]
+def test_a_value_outside_the_shape_glued_from_plain_parts_is_left(value: str) -> None:
+    assert found(frame_line(value)) == []
     assert not harmless(value)
 
 
-def test_the_type_arguments_of_a_generic_method_end_the_finding_and_the_shape() -> None:
+def test_a_generic_method_whose_piece_before_the_link_mark_is_glued_from_plain_parts_is_scored_whole() -> None:
     value = f'{NS}.<Map>b__3_0[T](T'
 
-    assert found(frame_line(value)) == [f'{NS}.<Map>b__3_0[T']
+    assert found(frame_line(value)) == [value]
     assert not harmless(value)
 
 

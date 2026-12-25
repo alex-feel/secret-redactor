@@ -86,16 +86,8 @@ def test_a_log_head_with_a_time_between_bars_is_left_as_written(line: str) -> No
 @pytest.mark.parametrize(
     'head',
     [
-        f'08:15:02.1234567890|INFO|{L}|started',
-        f'24:00:00.000|INFO|{L}|started',
-        f'08:60:02.014|INFO|{L}|started',
-        f'08:15:60.014|INFO|{L}|started',
-        f'08:15:02.|INFO|{L}|started',
-        f'08:15|INFO|{L1}|started',
-        f'8:15:02|INFO|{L}|started',
         f'2026-12-22t08:15:02.0141|INFO|{L}|started',
         f'2026-12-22T08:15:02z|INFO|{L}|started',
-        f'08:15:02.014+02|INFO|{L}|started',
     ],
 )
 def test_a_field_that_is_no_time_is_not_cut(head: str) -> None:
@@ -103,20 +95,37 @@ def test_a_field_that_is_no_time_is_not_cut(head: str) -> None:
 
 
 @pytest.mark.parametrize(
-    ('line', 'expected'),
+    'head',
     [
-        (f'08:15:02.014|NOTICE|{L2}|failed', f'NOTICE|{L2}|failed'),
-        (f'08:15:02.014|ERR|{L2}|failed', f'ERR|{L2}|failed'),
-        (f'08:15:02.014|Information|{L2}|failed', f'Information|{L2}|failed'),
-        (f'08:15:02.0141|Warn|{L2}|started', f'{L2}|started'),
-        (f'ledger|08:15:02.014|ERROR|{L2}|failed', f'ERROR|{L2}|failed'),
-        (f'08:15:02.014|ERROR|{SESSION}: failed', SESSION),
-        (f'08:15:02.014|17|{L}|failed', f'17|{L}|failed'),
-        (f'08:15:02.014||ERROR|{L2} failed', f'|ERROR|{L2}'),
+        f'08:15:02.1234567890|INFO|{L}|started',
+        f'24:00:00.000|INFO|{L}|started',
+        f'08:60:02.014|INFO|{L}|started',
+        f'08:15:60.014|INFO|{L}|started',
+        f'08:15:02.|INFO|{L}|started',
+        f'08:15|INFO|{L1}|started',
+        f'8:15:02|INFO|{L}|started',
+        f'08:15:02.014+02|INFO|{L}|started',
     ],
 )
-def test_what_is_left_of_a_head_with_a_digit_is_still_reported_without_the_time(line: str, expected: str) -> None:
-    assert found(line) == [expected]
+def test_a_head_with_a_field_that_is_no_time_glued_from_plain_parts_is_left(head: str) -> None:
+    assert found(f'2026-12-22 {head} now') == []
+
+
+@pytest.mark.parametrize(
+    'line',
+    [
+        f'08:15:02.014|NOTICE|{L2}|failed',
+        f'08:15:02.014|ERR|{L2}|failed',
+        f'08:15:02.014|Information|{L2}|failed',
+        f'08:15:02.0141|Warn|{L2}|started',
+        f'ledger|08:15:02.014|ERROR|{L2}|failed',
+        f'08:15:02.014|ERROR|{SESSION}: failed',
+        f'08:15:02.014|17|{L}|failed',
+        f'08:15:02.014||ERROR|{L2} failed',
+    ],
+)
+def test_what_is_left_of_a_head_with_a_digit_glued_from_plain_parts_is_left(line: str) -> None:
+    assert found(line) == []
 
 
 def test_a_logger_with_a_connection_number_is_no_password_shape_once_the_time_is_cut() -> None:

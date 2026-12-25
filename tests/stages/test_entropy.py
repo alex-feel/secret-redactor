@@ -255,11 +255,11 @@ def test_a_value_of_plain_runs_joined_by_hyphens_is_left_before_a_closer_and_a_m
 
 
 @pytest.mark.parametrize('value', ['app/warmup/timeouts_cache_v2.go', 'services/billing/app/warmup/timeouts_cache_v2.go'])
-def test_an_identifier_like_value_whose_tail_a_closing_quote_or_backtick_ends_is_judged_with_its_punctuation(
+def test_an_identifier_like_value_whose_tail_a_closing_quote_or_backtick_ends_is_left_as_glued_from_plain_parts(
     value: str,
 ) -> None:
-    assert found(f'see `{value},` now') == [f'{value},']
-    assert found(f'see "({value})." now') == [f'({value}).']
+    assert found(f'see `{value},` now') == []
+    assert found(f'see "({value})." now') == []
     assert found(f'see ({value}). now') == []
 
 
@@ -661,13 +661,13 @@ def test_values_in_a_token_a_placeholder_borders_are_left() -> None:
     assert found(f'x [redacted token 1]=Host=db;Port=1;Options={SECRET}') == []
 
 
-def test_a_second_pass_finds_nothing_new_beside_a_replaced_link_target() -> None:
+def test_a_second_pass_finds_nothing_new_once_a_value_with_a_link_target_of_plain_parts_is_replaced_whole() -> None:
     redactor = Redactor([Entropy()])
     text = f'{SHORT}{SHORT}_DB_PASSWORD=amWXX<aWOJy2pN=](notes.md#version-2-stable-channel-build)'
 
     once = redactor.redact(text)
 
-    assert once.endswith('](' + '[redacted secret 1])')
+    assert once == f'{SHORT}{SHORT}_DB_PASSWORD=[redacted secret 1]'
     assert redactor.redact(once) == once
 
 

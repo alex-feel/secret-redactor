@@ -91,10 +91,6 @@ def test_both_occurrences_of_a_mailto_link_are_marked_and_the_target_keeps_its_m
         f'token = "{ADDRESS}"',
         f'{{"password": "{ADDRESS}"}}',
         f'Body: password={ADDRESS}',
-        f'<<{ADDRESS}>>',
-        f'<{ADDRESS} today',
-        f'<{ADDRESS}>-x',
-        f'{{{ADDRESS}}}',
         f'postgresql://db.example.com:5432/orders;user={ADDRESS}',
         f'Contact:{ADDRESS}',
         f'Mailto:{ADDRESS}',
@@ -103,6 +99,11 @@ def test_both_occurrences_of_a_mailto_link_are_marked_and_the_target_keeps_its_m
 )
 def test_an_address_an_exclusion_cuts_or_the_scan_refuses_is_unmarked(text: str) -> None:
     assert unmarked(text, ADDRESS)
+
+
+@pytest.mark.parametrize('text', [f'<<{ADDRESS}>>', f'<{ADDRESS} today', f'<{ADDRESS}>-x', f'{{{ADDRESS}}}'])
+def test_an_address_glued_to_marks_and_plain_parts_is_marked(text: str) -> None:
+    assert address_marks(text) == [(ADDRESS, NOREPLY)]
 
 
 def test_the_userinfo_of_a_clone_url_is_no_address_and_stays_unmarked() -> None:

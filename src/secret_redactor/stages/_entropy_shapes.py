@@ -1,0 +1,188 @@
+"""The shapes of value the entropy rule never reports."""
+
+import re
+from dataclasses import dataclass
+
+from secret_redactor._intervals import Interval
+from secret_redactor.stages._harmless import is_harmless
+from secret_redactor.stages._harmless import noreply_address
+from secret_redactor.stages._harmless import plain_address
+from secret_redactor.stages._inert import is_inert
+
+__all__ = [
+    'DEFAULT_GLUED_MIN_MEAN_PART_LENGTH',
+    'DEFAULT_GLUED_MIN_WORDED_SHARE',
+    'GluedBounds',
+    'excluded',
+    'glued_from_plain_parts',
+    'identifier_like_segment',
+]
+
+DEFAULT_GLUED_MIN_WORDED_SHARE = 0.9
+"""The default least share of a glued value's letters that stand in words.
+
+The letters of glued code, markup and lists stand in words but for a few single letters, while a
+random value of 32 or more printable characters keeps far fewer of its letters in runs that read
+as words.
+"""
+DEFAULT_GLUED_MIN_MEAN_PART_LENGTH = 5
+"""The default least mean length, in characters, of the parts between a glued value's structural marks.
+
+The parts between the marks of glued code, markup and lists are names, six characters or more on
+average in all but the shortest, while the marks of a random value cut it into parts of two to four
+characters.
+"""
+
+_HEX_DIGITS = frozenset('0123456789abcdefABCDEF')
+_PART_SEPARATORS = re.compile(r'[-_./\\:@]+')
+_IDENTIFIER_PART = re.compile(r'[^\W\d_]+\d*|\d+')
+"""A part of an identifier-like value: letters, letters followed by digits, or digits."""
+
+
+@dataclass(frozen=True, slots=True)
+class GluedBounds:
+    """The two bounds of the reading of a value glued from plain parts.
+
+    Attributes:
+        min_worded_share: The least share of the value's letters that stand in words.
+        min_mean_part_length: The least mean length, in characters, of the parts between its marks.
+    """
+
+    min_worded_share: float = DEFAULT_GLUED_MIN_WORDED_SHARE
+    min_mean_part_length: int = DEFAULT_GLUED_MIN_MEAN_PART_LENGTH
+
+
+def _identifier_like(value: str) -> bool:
+    """Tell whether a value is made of at least three parts joined by `_`, `-`, `.`, `/`, `\\`, `:` or `@`.
+
+    Every part must be letters, digits, or letters followed by digits, as in a file name with a
+    version, a branch name, a POSIX or Windows path, an image reference or a constant name with a
+    digit. One join may hold several separators, as in `a/-/b`, `a::b`, `a__b` or the `\\\\` that
+    opens a network share, and separators at either end of the value, as in an absolute path,
+    start or end no part.
+
+    Returns:
+        Whether the value reads as an identifier.
+    """
+    parts = [part for part in _PART_SEPARATORS.split(value) if part]
+    return len(parts) >= 3 and all(_IDENTIFIER_PART.fullmatch(part) for part in parts)
+
+
+_FILE_EXTENSION = re.compile(r'\.[A-Za-z]{1,5}\Z')
+"""The end of a file name: a dot and one to five ASCII letters, in either case."""
+_SHORT_LOWERCASE_PART = re.compile(r'[a-z0-9]{1,8}')
+"""A part outside the identifier grammar that a file path may hold: one to eight lowercase ASCII letters and digits."""
+
+
+def _file_path_like(value: str) -> bool:
+    """Tell whether a value is a file path whose parts read as an identifier's, but for one short lowercase part.
+
+    The value holds `/` or `\\`, ends in a dot and one to five ASCII letters, and splits as
+    `_identifier_like` splits it into at least three parts. Every part but at most one is made as
+    `_identifier_like` requires, and that one is one to eight lowercase ASCII letters and digits in
+    any order, as the `e2e` of `deploy/e2e-suites/smoke-run.yaml` is.
+
+    Returns:
+        Whether the value reads as such a file path.
+    """
+    if ('/' not in value and '\\' not in value) or _FILE_EXTENSION.search(value) is None:
+        return False
+    parts = [part for part in _PART_SEPARATORS.split(value) if part]
+    others = [part for part in parts if not _IDENTIFIER_PART.fullmatch(part)]
+    return len(parts) >= 3 and len(others) <= 1 and all(_SHORT_LOWERCASE_PART.fullmatch(part) for part in others)
+
+
+def identifier_like_segment(segment: str) -> bool:
+    """Tell whether a segment of a route is identifier-like: one or more parts, each as `_identifier_like` reads one.
+
+    The parts are split at the separators `_identifier_like` splits at. One part is enough: the floor
+    of three parts belongs to a whole value, never to one segment.
+
+    Returns:
+        Whether the segment reads as an identifier.
+    """
+    parts = [part for part in _PART_SEPARATORS.split(segment) if part]
+    return bool(parts) and all(_IDENTIFIER_PART.fullmatch(part) for part in parts)
+
+
+_GLUE_MARK = re.compile(r'%[0-9A-Fa-f]{2}|\\u[0-9A-Fa-f]{4}|\\x[0-9A-Fa-f]{2}|[!#$%&()*+,;<=>?\[\]^{|}~]')
+"""A structural mark: a percent escape, a backslash escape of a code point or a byte, or a mark that joins
+no part of an identifier (any ASCII mark but `_`, `-`, `.`, `/`, `\\`, `:`, `@` and the quotes and the
+backtick that end a token)."""
+_WORD = re.compile(r'[A-Z]?[a-z]{2,}|[A-Z]{2,}')
+"""A word inside a value: two or more lowercase letters after an optional capital, or two or more capitals."""
+
+
+def _glue_parts(text: str, start: int, end: int) -> list[Interval] | None:
+    """Return the parts of a value between its structural marks, or `None` when it holds none.
+
+    Returns:
+        The parts left to right, empty parts left out, or `None` when the value holds no structural mark.
+    """
+    parts: list[Interval] = []
+    position = start
+    marked = False
+    for mark in _GLUE_MARK.finditer(text, start, end):
+        marked = True
+        if position < mark.start():
+            parts.append((position, mark.start()))
+        position = mark.end()
+    if not marked:
+        return None
+    if position < end:
+        parts.append((position, end))
+    return parts
+
+
+def _plain_part(part: str) -> bool:
+    """Tell whether a part between structural marks reads as a name.
+
+    Returns:
+        Whether the part holds no piece, or every piece reads as `_identifier_like` reads one.
+    """
+    pieces = [piece for piece in _PART_SEPARATORS.split(part) if piece]
+    return all(_IDENTIFIER_PART.fullmatch(piece) for piece in pieces)
+
+
+def glued_from_plain_parts(text: str, start: int, end: int, bounds: GluedBounds) -> bool:
+    """Tell whether a value is glued from plain parts, as code, markup and lists written without blanks are.
+
+    The value holds a structural mark (`_GLUE_MARK`), every part between such marks reads as a name
+    (`_plain_part`), it holds a letter and at least `bounds.min_worded_share` of its letters stand in
+    words (`_WORD`), and its parts are at least `bounds.min_mean_part_length` characters long on
+    average.
+
+    Returns:
+        Whether the value is glued from plain parts.
+    """
+    parts = _glue_parts(text, start, end)
+    if not parts or not all(_plain_part(text[part_start:part_end]) for part_start, part_end in parts):
+        return False
+    value = text[start:end]
+    letters = sum(character.isalpha() for character in value)
+    worded = sum(len(word) for word in _WORD.findall(value))
+    total = sum(part_end - part_start for part_start, part_end in parts)
+    return letters >= 1 and worded / letters >= bounds.min_worded_share and total >= bounds.min_mean_part_length * len(parts)
+
+
+def excluded(text: str, start: int, end: int, bounds: GluedBounds) -> bool:
+    """Tell whether a value's shape excludes it from the entropy rule.
+
+    The shapes: hexadecimal digits alone, inert, harmless, identifier-like, an account's no-reply or a
+    plain mail address, a file path of plain parts, or a value glued from plain parts by structural
+    marks with the bounds given (`glued_from_plain_parts`).
+
+    Returns:
+        Whether the value is excluded.
+    """
+    value = text[start:end]
+    return (
+        all(character in _HEX_DIGITS for character in value)
+        or is_inert(text, start, end)
+        or is_harmless(text, start, end)
+        or _identifier_like(value)
+        or noreply_address(value)
+        or plain_address(value)
+        or _file_path_like(value)
+        or glued_from_plain_parts(text, start, end, bounds)
+    )

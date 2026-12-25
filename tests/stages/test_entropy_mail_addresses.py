@@ -41,12 +41,15 @@ def test_a_plain_address_the_stage_judges_as_itself_gives_no_finding(text: str) 
     ('text', 'finding'),
     [
         (f'alice+{mixed_key(1, 24)}@example.com', f'alice+{mixed_key(1, 24)}@example.com'),
-        (f'contact={PLAIN}&user=bob', f'{PLAIN}&user=bob'),
-        (f'<<{PLAIN}>>', f'<<{PLAIN}>>'),
     ],
 )
 def test_a_value_that_is_no_plain_address_is_scored_as_before(text: str, finding: str) -> None:
     assert found(text) == [finding]
+
+
+@pytest.mark.parametrize('text', [f'contact={PLAIN}&user=bob', f'<<{PLAIN}>>'])
+def test_a_plain_address_glued_to_marks_and_plain_parts_is_left(text: str) -> None:
+    assert found(text) == []
 
 
 @pytest.mark.parametrize('line', reply_keys())

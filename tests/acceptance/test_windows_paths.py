@@ -51,10 +51,10 @@ def test_a_random_secret_that_holds_backslashes_between_random_runs_is_still_rep
         assert redactor.redact(redaction.text) == redaction.text, secret
 
 
-def test_a_list_of_windows_paths_joined_by_semicolons_is_still_replaced() -> None:
+def test_a_list_of_windows_paths_of_plain_parts_joined_by_semicolons_stays_as_written() -> None:
     text = r'set PATH=C:\Python312\Scripts;C:\Python312;C:\Windows\System32'
 
-    assert Redactor(default_rules()).redact(text) == 'set PATH=[redacted secret 1]'
+    assert Redactor(default_rules()).redact(text) == text
 
 
 def test_a_value_made_only_of_plain_parts_joined_by_backslashes_is_left_to_the_model() -> None:

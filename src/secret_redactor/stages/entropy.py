@@ -13,11 +13,12 @@ from secret_redactor.stages._candidates import Candidate
 from secret_redactor.stages._candidates import read_candidate
 from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
+from secret_redactor.stages._entropy_shapes import DEFAULT_GLUED_MIN_MEAN_PART_LENGTH
+from secret_redactor.stages._entropy_shapes import DEFAULT_GLUED_MIN_WORDED_SHARE
+from secret_redactor.stages._entropy_shapes import GluedBounds
+from secret_redactor.stages._entropy_shapes import excluded
+from secret_redactor.stages._entropy_shapes import identifier_like_segment
 from secret_redactor.stages._harmless import image_reference
-from secret_redactor.stages._harmless import is_harmless
-from secret_redactor.stages._harmless import noreply_address
-from secret_redactor.stages._harmless import plain_address
-from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
@@ -31,51 +32,6 @@ from secret_redactor.stages._value_shapes import holds_unspaced_letter
 from secret_redactor.stages._value_shapes import shannon_entropy
 
 __all__ = ['Entropy']
-
-_HEX_DIGITS = frozenset('0123456789abcdefABCDEF')
-_PART_SEPARATORS = re.compile(r'[-_./\\:@]+')
-_IDENTIFIER_PART = re.compile(r'[^\W\d_]+\d*|\d+')
-"""A part of an identifier-like value: letters, letters followed by digits, or digits."""
-
-
-def _identifier_like(value: str) -> bool:
-    """Tell whether a value is made of at least three parts joined by `_`, `-`, `.`, `/`, `\\`, `:` or `@`.
-
-    Every part must be letters, digits, or letters followed by digits, as in a file name with a
-    version, a branch name, a POSIX or Windows path, an image reference or a constant name with a
-    digit. One join may hold several separators, as in `a/-/b`, `a::b`, `a__b` or the `\\\\` that
-    opens a network share, and separators at either end of the value, as in an absolute path,
-    start or end no part.
-
-    Returns:
-        Whether the value reads as an identifier.
-    """
-    parts = [part for part in _PART_SEPARATORS.split(value) if part]
-    return len(parts) >= 3 and all(_IDENTIFIER_PART.fullmatch(part) for part in parts)
-
-
-_FILE_EXTENSION = re.compile(r'\.[A-Za-z]{1,5}\Z')
-"""The end of a file name: a dot and one to five ASCII letters, in either case."""
-_SHORT_LOWERCASE_PART = re.compile(r'[a-z0-9]{1,8}')
-"""A part outside the identifier grammar that a file path may hold: one to eight lowercase ASCII letters and digits."""
-
-
-def _file_path_like(value: str) -> bool:
-    """Tell whether a value is a file path whose parts read as an identifier's, but for one short lowercase part.
-
-    The value holds `/` or `\\`, ends in a dot and one to five ASCII letters, and splits as
-    `_identifier_like` splits it into at least three parts. Every part but at most one is made as
-    `_identifier_like` requires, and that one is one to eight lowercase ASCII letters and digits in
-    any order, as the `e2e` of `deploy/e2e-suites/smoke-run.yaml` is.
-
-    Returns:
-        Whether the value reads as such a file path.
-    """
-    if ('/' not in value and '\\' not in value) or _FILE_EXTENSION.search(value) is None:
-        return False
-    parts = [part for part in _PART_SEPARATORS.split(value) if part]
-    others = [part for part in parts if not _IDENTIFIER_PART.fullmatch(part)]
-    return len(parts) >= 3 and len(others) <= 1 and all(_SHORT_LOWERCASE_PART.fullmatch(part) for part in others)
 
 
 class Entropy:
@@ -127,7 +83,7 @@ class Entropy:
     follows, none of them empty, and holds no `#`, is a route, as an API route or an absolute path is
     (`_route_reading`). A route is never scored whole: each
     segment is a piece, except that a run of neighboring segments that are not identifier-like is
-    one piece with the `/` between them (`_identifier_like_segment`), and each query value, the text
+    one piece with the `/` between them (`identifier_like_segment`), and each query value, the text
     after the first `=` of an item between `&`, or the whole item when it holds no `=`, is a piece
     (`_route_pieces`). A query value whose name, the text after the `?` or the last `&` before its
     `=`, is `code` or `sig` in any letter case or names a secret for `KeyValues`, is reported by a
@@ -173,7 +129,10 @@ class Entropy:
     as a POSIX or Windows path of plain parts is), a file path that holds `/` or `\\`, splits so
     into at least three parts, all so made but for one of one to eight lowercase
     ASCII letters and digits, and ends in a dot and one to five ASCII letters (`_file_path_like`, as
-    `deploy/e2e-suites/smoke-run.yaml` is), a test name with a short prefix, as a whole value (one to
+    `deploy/e2e-suites/smoke-run.yaml` is), a value glued from plain parts, that holds a structural
+    mark and a letter, every part between marks a name, at least `glued_min_worded_share` of its letters in words
+    and parts of at least `glued_min_mean_part_length` characters on average, as glued code, markup
+    and lists are (`glued_from_plain_parts`), a test name with a short prefix, as a whole value (one to
     eight ASCII letters, one to four digits and `_`, then a sentence of ASCII letters and digits in
     camel case that opens with a lowercase letter or with a capital and a lowercase letter and holds
     at least three more words, each opened by a capital or a run of digits, no digit right before a
@@ -238,6 +197,10 @@ class Entropy:
             `min_length` and `min_bits_per_char`.
         code_value_min_bits_per_char: The lowest entropy, in bits per character, of such a value.
         random_tag_length: The length from which a plain lowercase image tag may be a random value.
+        glued_min_worded_share: The least share of a glued candidate's letters that stand in words
+            for the stage to leave it as glued from plain parts.
+        glued_min_mean_part_length: The least average length, in characters, of the parts between
+            a glued candidate's structural marks for the stage to leave it.
         naming_words: The naming words that tell a setting or parameter name that names a secret, and
             whose record endings tell the name of a public verification record.
     """
@@ -253,6 +216,8 @@ class Entropy:
         code_value_min_length: int = 16,
         code_value_min_bits_per_char: float = 3.5,
         random_tag_length: int = 16,
+        glued_min_worded_share: float = DEFAULT_GLUED_MIN_WORDED_SHARE,
+        glued_min_mean_part_length: int = DEFAULT_GLUED_MIN_MEAN_PART_LENGTH,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -284,11 +249,23 @@ class Entropy:
                 with no `.` or `-` may be a random value, so the whole reference is scored as one
                 value; a shorter tag, or one with a `.` or `-`, reads as a release name and the
                 reference is scored part by part.
+            glued_min_worded_share: The least share of a glued candidate's letters that stand in
+                words for the stage to leave it as glued from plain parts. The letters of glued
+                code, markup and lists stand in words but for a few single letters, while a random
+                value of 32 or more printable characters keeps far fewer of its letters in runs that
+                read as words.
+            glued_min_mean_part_length: The least average length, in characters, of the parts
+                between a glued candidate's structural marks. The parts between the marks of glued
+                code, markup and lists are names, six characters or more on average in all but the
+                shortest, while the marks of a random value cut it into parts of two to four
+                characters.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
-            ConfigurationError: When `min_length`, `code_value_min_length` or `random_tag_length`
-                is below 1, or `min_bits_per_char` or `code_value_min_bits_per_char` is below 0.
+            ConfigurationError: When `min_length`, `code_value_min_length`, `random_tag_length` or
+                `glued_min_mean_part_length` is below 1, `min_bits_per_char` or
+                `code_value_min_bits_per_char` is below 0, or `glued_min_worded_share` is outside 0
+                to 1.
         """
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')
@@ -300,11 +277,18 @@ class Entropy:
             raise ConfigurationError('code_value_min_bits_per_char must be at least 0')
         if random_tag_length < 1:
             raise ConfigurationError('random_tag_length must be at least 1')
+        if not 0 <= glued_min_worded_share <= 1:
+            raise ConfigurationError('glued_min_worded_share must be between 0 and 1')
+        if glued_min_mean_part_length < 1:
+            raise ConfigurationError('glued_min_mean_part_length must be at least 1')
         self.min_length = min_length
         self.min_bits_per_char = min_bits_per_char
         self.code_value_min_length = code_value_min_length
         self.code_value_min_bits_per_char = code_value_min_bits_per_char
         self.random_tag_length = random_tag_length
+        self.glued_min_worded_share = glued_min_worded_share
+        self.glued_min_mean_part_length = glued_min_mean_part_length
+        self._glued = GluedBounds(glued_min_worded_share, glued_min_mean_part_length)
         self.placeholder = placeholder
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
@@ -369,7 +353,7 @@ class Entropy:
             return [found for run in runs for found in self._candidate_findings(view, run, read_candidate(view.text, *run))]
         pieces = _route_reading(view.text, candidate)
         if pieces is None:
-            pieces = _image_reading(view.text, candidate, self.random_tag_length)
+            pieces = _image_reading(view.text, candidate, self.random_tag_length, self._glued)
         if pieces is None:
             scored = self._scored(view, token, candidate)
             return [] if scored is None else [scored]
@@ -394,7 +378,8 @@ class Entropy:
             return value
         value_start, value_end = candidate.value
         value_end = strip_trailing_marks(text, value_start, value_end)
-        if _excluded(text, value_start, value_end) or shannon_entropy(text[value_start:value_end]) < self.min_bits_per_char:
+        value_entropy = shannon_entropy(text[value_start:value_end])
+        if excluded(text, value_start, value_end, self._glued) or value_entropy < self.min_bits_per_char:
             return None
         whole = self._passing(view, token, *candidate.piece)
         if whole is not None and self._names_secret(text, candidate):
@@ -431,7 +416,7 @@ class Entropy:
                 value = text[start:shape_end]
                 if (
                     len(value) >= self.code_value_min_length
-                    and not _excluded(text, start, shape_end)
+                    and not excluded(text, start, shape_end, self._glued)
                     and any(character.isalpha() for character in value)
                     and any(character.isdigit() for character in value)
                     and shannon_entropy(value) >= self.code_value_min_bits_per_char
@@ -455,30 +440,12 @@ class Entropy:
             return None
         value = text[start:end]
         if (
-            _excluded(text, shape_start, shape_end)
+            excluded(text, shape_start, shape_end, self._glued)
             or not any(character.isalpha() for character in value)
             or not any(character.isdigit() for character in value)
         ):
             return None
         return (start, end) if shannon_entropy(value) >= self.min_bits_per_char else None
-
-
-def _excluded(text: str, start: int, end: int) -> bool:
-    """Tell whether a value's shape excludes it: hex digits, harmless, inert, identifier-like, a mail address or a path.
-
-    Returns:
-        Whether the value is excluded.
-    """
-    value = text[start:end]
-    return (
-        all(character in _HEX_DIGITS for character in value)
-        or is_inert(text, start, end)
-        or is_harmless(text, start, end)
-        or _identifier_like(value)
-        or noreply_address(value)
-        or plain_address(value)
-        or _file_path_like(value)
-    )
 
 
 def _release_tag(tag: str, random_tag_length: int) -> bool:
@@ -493,15 +460,16 @@ def _release_tag(tag: str, random_tag_length: int) -> bool:
     return not any(character.isupper() for character in tag) and (len(tag) < random_tag_length or '.' in tag or '-' in tag)
 
 
-def _image_reading(text: str, candidate: Candidate, random_tag_length: int) -> list[Interval] | None:
+def _image_reading(text: str, candidate: Candidate, random_tag_length: int, glued: GluedBounds) -> list[Interval] | None:
     """Return the parts of a candidate, or of its value, that reads as an image reference with a release tag.
 
     The candidate's piece is tried first, then its value, each without the punctuation a sentence
     puts after it (`strip_trailing_marks`); the first that is an image reference (`image_reference`)
-    decides. A reference excluded whole by its shape (`_excluded`), or one whose tag does not read as
-    a release name (`_release_tag`), is scored whole, as `registry.example.com/team/app:` and a tag of
-    16 random letters and digits is. Otherwise its parts are the registry host, each path component,
-    the tag and the digest, those present, left to right.
+    decides. A reference excluded whole by its shape (`excluded`, with the stage's glued bounds), or
+    one whose tag does not read as a release name (`_release_tag`), is scored whole, as
+    `registry.example.com/team/app:` and a tag of 16 random letters and digits is. Otherwise its
+    parts are the registry host, each path component, the tag and the digest, those present, left
+    to right.
 
     Returns:
         The parts left to right, or `None` when the candidate is to be scored whole.
@@ -512,7 +480,7 @@ def _image_reading(text: str, candidate: Candidate, random_tag_length: int) -> l
         reference = image_reference(text, start, end)
         if reference is None:
             continue
-        if _excluded(text, start, end) or (
+        if excluded(text, start, end, glued) or (
             reference.tag is not None and not _release_tag(text[slice(*reference.tag)], random_tag_length)
         ):
             return None
@@ -545,19 +513,6 @@ _CODE_NAMES = frozenset({'code', 'sig'})
 
 _ROUTE_FIRST_SEGMENT = re.compile(r'[a-z]+|v[0-9]+', re.ASCII)
 """The first segment of a route: a word of lowercase ASCII letters, or a version, `v` and ASCII digits."""
-
-
-def _identifier_like_segment(segment: str) -> bool:
-    """Tell whether a segment of a route is identifier-like: one or more parts, each as `_identifier_like` reads one.
-
-    The parts are split at the separators `_identifier_like` splits at. One part is enough: the floor
-    of three parts belongs to a whole value, never to one segment.
-
-    Returns:
-        Whether the segment reads as an identifier.
-    """
-    parts = [part for part in _PART_SEPARATORS.split(segment) if part]
-    return bool(parts) and all(_IDENTIFIER_PART.fullmatch(part) for part in parts)
 
 
 def _route_reading(text: str, candidate: Candidate) -> list[Interval] | None:
@@ -608,7 +563,7 @@ def _segment_pieces(text: str, start: int, end: int, *, least: int) -> list[Inte
     run_open = False
     for segment in segments:
         segment_end = offset + len(segment)
-        plain = _identifier_like_segment(segment)
+        plain = identifier_like_segment(segment)
         if run_open and not plain:
             pieces[-1] = (pieces[-1][0], segment_end)
         else:
