@@ -178,7 +178,7 @@ def test_a_quoted_argument_that_holds_a_value_is_replaced(text: str, redacted: s
     [
         'password = getpass.getpass("' + WORD + '")',
         'password = encrypt("' + 'correct horse ' + 'battery")',
-        'secret = os.environ.get("API_SECRET")',
+        'secret = os.environ.get("APP_SECRET_2")',
         'SECRET_KEY = config("SECRET_KEY", default="' + WORD + '")',
         'password = input("Password: ")',
         'user = user.encode("latin-1")\npassword = password.encode("latin-1")',
