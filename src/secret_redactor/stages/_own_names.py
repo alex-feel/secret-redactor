@@ -19,8 +19,9 @@ _NAME_BEFORE = re.compile(
 `=`, `:`, `:=` or `=>` with blanks and an opening quote around it, or an option of one or two dashes
 and blanks."""
 
-_NAME_WINDOW = 80
-"""How many characters before a value the name search reads."""
+_QUOTES = '"\''
+_BLANKS = ' \t'
+_SIGNS = ':=>'
 
 _EDGE = re.compile(r'^[\W_]+|[\W_]+$')
 
@@ -47,6 +48,43 @@ def value_core(value: str) -> str:
     return _folded(_EDGE.sub('', value))
 
 
+def _back(text: str, at: int, chars: str, most: int | None = None) -> int:
+    """Step back from an offset over characters of a set, over at most `most` of them when given.
+
+    Returns:
+        The offset of the first of those characters.
+    """
+    floor = 0 if most is None else max(0, at - most)
+    while at > floor and text[at - 1] in chars:
+        at -= 1
+    return at
+
+
+def _name_floor(text: str, start: int, most: int) -> int:
+    """Find where the search for a name right before a value begins.
+
+    Steps back from the value over an opening quote, blanks, a sign, blanks and a quote, and then
+    over the letters, digits, `_` and `-` of a name, until the name holds more letters and digits
+    than `most`, the length of the value's core: a name that holds more cannot equal the value, so
+    a long run of name characters is read only as far as the value is long.
+
+    Returns:
+        An offset at or before the start of every name that can equal the value.
+    """
+    at = _back(text, start, _QUOTES, 1)
+    at = _back(text, _back(text, _back(text, at, _BLANKS), _SIGNS, 2), _BLANKS)
+    at = _back(text, at, _QUOTES, 1)
+    held = 0
+    while at and held <= most:
+        char = text[at - 1]
+        if char.isalnum():
+            held += 1
+        elif char not in '_-':
+            break
+        at -= 1
+    return at
+
+
 def under_own_name(text: str, start: int, end: int) -> bool:
     """Tell whether a value stands right after a name that equals it and names a secret.
 
@@ -54,13 +92,13 @@ def under_own_name(text: str, start: int, end: int) -> bool:
     the characters other than letters and digits at the value's ends, as in `password=password`,
     `PASSWORD: password`, `api_key=apikey`, `self.token = token` and `--password password`; the
     name must hold a built-in naming or identifier word, so a URL user name before a password equal
-    to it (`root:root@`) is no such name.
+    to it (`root:root@`) is no such name. A name of any length is read.
 
     Returns:
         Whether the name right before `text[start:end]` equals the value.
     """
-    match = _NAME_BEFORE.search(text, max(0, start - _NAME_WINDOW), start)
-    if match is None:
-        return False
     core = value_core(text[start:end])
-    return bool(core) and _folded(match['name']) == core and any(word in core for word in _SECRET_WORDS)
+    if not core:
+        return False
+    match = _NAME_BEFORE.search(text, _name_floor(text, start, len(core)), start)
+    return match is not None and _folded(match['name']) == core and any(word in core for word in _SECRET_WORDS)

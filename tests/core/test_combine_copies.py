@@ -340,12 +340,13 @@ def test_a_value_under_its_own_name_only_inside_a_longer_finding_takes_its_copie
     ]
 
 
-def test_a_value_after_a_name_longer_than_the_window_takes_its_copies() -> None:
-    """A control: a name that with its sign takes more than 80 characters is not read, as on every tree."""
-    name = 'n' * (80 - len('_' + WORD)) + '_' + WORD
+@pytest.mark.parametrize('length', [80, 400])
+def test_a_value_under_a_long_name_equal_to_it_takes_no_copy(length: int) -> None:
+    name = 'n' * (length - len('_' + WORD)) + '_' + WORD
     text = f'{name}={name}\nthe {name} is read.'
-    regions = regions_of(text, [FakeStage('s', spans=[Span(81, 161, Kind.PASSWORD)])], 4)
-    assert [(start, end, stages) for _, start, end, _, stages in regions] == [(0, 80, ()), (81, 161, ('s',)), (166, 246, ())]
+    value = length + 1
+    regions = regions_of(text, [FakeStage('s', spans=[Span(value, value + length, Kind.PASSWORD)])], 4)
+    assert [(start, end, stages) for _, start, end, _, stages in regions] == [(value, value + length, ('s',))]
 
 
 def test_values_of_one_length_take_their_copies_in_the_order_of_their_first_regions() -> None:

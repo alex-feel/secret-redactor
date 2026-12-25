@@ -3,6 +3,8 @@
 Every value is a plain word or is built from parts at run time.
 """
 
+from typing import SupportsIndex
+
 import pytest
 
 from secret_redactor.stages._own_names import under_own_name
@@ -32,6 +34,7 @@ UNDER_ITS_OWN_NAME = {
     'last part of a dotted name': ('config.password=password', 'password'),
     'one dash and a blank': ('-password password', 'password'),
     'two dashes and a blank': ('--password password', 'password'),
+    'two dashes before a quoted name': ('--"password" = password', 'password'),
     'query parameter': ('https://example.com/login?user=app&password=password', 'password'),
     'name with an underscore': ('api_key=apikey', 'apikey'),
     'attribute with blanks': ('self.token = token', 'token'),
@@ -76,22 +79,64 @@ def long_name(length: int) -> str:
     return 'n' * (length - len('_password')) + '_password'
 
 
-@pytest.mark.parametrize(('length', 'expected'), [(79, True), (80, False)])
-def test_a_name_with_its_sign_is_read_within_eighty_characters(length: int, expected: bool) -> None:
+LENGTHS = [20, 79, 80, 81, 400]
+
+
+@pytest.mark.parametrize('length', LENGTHS)
+def test_a_name_of_any_length_is_read_before_a_sign(length: int) -> None:
     name = long_name(length)
-    assert own(name + '=' + name, name) is expected
+    assert own(name + '=' + name, name)
 
 
-@pytest.mark.parametrize(('length', 'expected'), [(76, True), (77, False)])
-def test_a_quote_before_a_name_may_stand_outside_the_window(length: int, expected: bool) -> None:
+@pytest.mark.parametrize('length', LENGTHS)
+def test_a_quoted_name_of_any_length_is_read(length: int) -> None:
     name = long_name(length)
-    assert own('{"' + name + '": "' + name + '"}', name) is expected
+    assert own('{"' + name + '": "' + name + '"}', name)
 
 
-@pytest.mark.parametrize(('length', 'expected'), [(77, True), (78, False)])
-def test_the_dashes_of_an_option_name_must_stand_inside_the_window(length: int, expected: bool) -> None:
+@pytest.mark.parametrize('length', LENGTHS)
+def test_an_option_name_of_any_length_is_read(length: int) -> None:
     name = long_name(length)
-    assert own('run --' + name + ' ' + name, name) is expected
+    assert own('run --' + name + ' ' + name, name)
+
+
+@pytest.mark.parametrize('blanks', [1, 90, 400])
+def test_a_name_is_read_across_any_run_of_blanks_around_its_sign(blanks: int) -> None:
+    assert own('password' + ' ' * blanks + '=' + '\t' * blanks + 'password', 'password')
+
+
+@pytest.mark.parametrize('length', LENGTHS)
+def test_a_name_longer_than_its_value_is_no_such_name(length: int) -> None:
+    assert not own(long_name(length + len('password')) + '=password', 'password')
+
+
+class CountedText(str):
+    """A text that counts the characters read from it one at a time."""
+
+    read = 0
+
+    def __getitem__(self, key: SupportsIndex | slice, /) -> str:
+        if not isinstance(key, slice):
+            self.read += 1
+        return super().__getitem__(key)
+
+
+MEGABYTE = 1_000_000
+LONG_RUNS = {
+    'letters': 'n' * MEGABYTE + '=',
+    'letters and underscores': 'n_' * (MEGABYTE // 2) + '=',
+    'quoted letters': '"' + 'n' * MEGABYTE + '": "',
+    'letters after two dashes': '--' + 'n' * MEGABYTE + ' ',
+}
+
+
+@pytest.mark.parametrize('run', LONG_RUNS.values(), ids=LONG_RUNS.keys())
+def test_a_megabyte_of_name_characters_is_read_only_as_far_as_the_value_is_long(run: str) -> None:
+    text = CountedText(run + 'password')
+    start = len(run)
+
+    assert not under_own_name(text, start, len(text))
+    assert text.read < 100
 
 
 @pytest.mark.parametrize(
