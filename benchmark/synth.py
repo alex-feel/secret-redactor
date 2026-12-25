@@ -277,6 +277,7 @@ RECIPES: dict[str, Recipe] = {
     'doppler-service-account-identity-token': (Run(ALNUM, 40, 44),),
     'doppler-scim-token': (Run(ALNUM, 40, 44),),
     'doppler-audit-token': (Run(ALNUM, 40, 44),),
+    'hashicorp-tf-api-token': (Run(ALNUM, 14), '.atlasv1.', Run(WORD_DASH + '=', 60, 70)),
     'telegram-bot-token': (Run(DIGITS, 8, 10), ':A', Run(WORD_DASH, 34)),
     'mailgun-private-api-token': (Run(LOWER_HEX, 32),),
 }
