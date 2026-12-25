@@ -148,15 +148,34 @@ def test_a_megabyte_of_plain_named_values_is_read_about_as_fast_as_under_a_plain
     assert seconds_to_detect(ENTROPY, text) < SLOWDOWN * plain_word_seconds()
 
 
-@pytest.mark.parametrize('joint', ['&', ';'])
-@pytest.mark.parametrize('stage', [ENTROPY, Allowlist()], ids=['entropy', 'allowlist'])
-def test_one_token_of_many_plain_names_is_read_in_linear_time(stage: Entropy | Allowlist, joint: str) -> None:
+def many_plain_names(joint: str) -> str:
     rng = random.Random(14)
-    text = joint.join(f'nextToken={synth.random_string(rng, synth.ALNUM, 24)}' for _ in range(2_000))
+    return joint.join(f'nextToken={synth.random_string(rng, synth.ALNUM, 24)}' for _ in range(2_000))
+
+
+@pytest.mark.parametrize(
+    ('stage', 'joint', 'count'),
+    [(ENTROPY, '&', 1), (Allowlist(), '&', 0), (ENTROPY, ';', 33), (Allowlist(), ';', 33)],
+    ids=['entropy &', 'allowlist &', 'entropy ;', 'allowlist ;'],
+)
+def test_one_token_of_many_plain_names_is_read_in_linear_time(stage: Entropy | Allowlist, joint: str, count: int) -> None:
+    text = many_plain_names(joint)
     started = time.perf_counter()
     spans = stage.detect(text)
     assert time.perf_counter() - started < 5
-    assert spans == stage.detect(text)
+    assert len(spans) == count
+
+
+def test_the_marks_on_one_token_of_many_plain_names_are_whole_cursors_no_finding_touches() -> None:
+    text = many_plain_names(';')
+    marks = Allowlist().detect(text)
+    reported = ENTROPY.detect(text)
+
+    assert {span.kind for span in marks} == {'page cursor'}
+    assert {span.end - span.start for span in marks} == {24}
+    assert {text[span.start - len('nextToken=') : span.start] for span in marks} == {'nextToken='}
+    assert not any(mark.start < span.end and span.start < mark.end for mark in marks for span in reported)
+    assert found(many_plain_names('&')) == [many_plain_names('&')[len('nextToken=') :]]
 
 
 def test_text_without_a_plain_name_is_read_as_without_the_plain_endings() -> None:
