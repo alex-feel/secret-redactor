@@ -175,8 +175,8 @@ class KeyValues:
         call the reader returns on its line (`call_argument_records`) is judged as a quoted value
         assigned directly to the name would be, under the name's kind. An argument is not read
         when it names something rather than holding a value (`is_named_argument`): the prompt of
-        a call that asks for the value, an environment variable name, or an encoding, digest or
-        signing algorithm name; when it holds a space or a tab, as a label, a description, a
+        a call that asks for the value, an environment variable name, or an encoding, digest, MAC
+        or signing algorithm name; when it holds a space or a tab, as a label, a description, a
         message or a format does, as `"Enter your password"` in
         `password = st.text_input("Enter your password")`; and when it is itself the value of an
         assignment, as `build="..."` in `token = fetch(build="...")`, whose reading is that

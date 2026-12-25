@@ -12,11 +12,11 @@ where the rules report nothing, and so is every value the entropy rule or the lo
 reports with its default settings. A URL userinfo password or a query or fragment value under a
 name of `CREDENTIAL_PARAMETERS` that is a capitals stand-in, as `YOUR_API_KEY`, is no credential
 position here and is marked with its URL, because no rule reports it, unless the URL reading's own
-value runs on past it, as up to the `)` that closes a command substitution. A hex id of 32, 40 or 64
-digits passed as a quoted argument of a call assigned to a
-name that names a secret is never marked either when it stands on the line of the call, is no
-filler and is no assignment of its own, so a model finding on such a key stands. Under a name that
-names no secret, a URL value is judged part by part,
+value runs on past it, as up to the `)` that closes a command substitution. A quoted argument of a
+call assigned to a name that names a secret is never marked either when `KeyValues` reports it, or
+when it is a hex id of 32, 40 or 64 digits that stands on the line of the call, is no filler and is
+no assignment of its own, so a model finding on such an argument stands. Under a name that names no
+secret, a URL value is judged part by part,
 a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
 digest is marked, because no rule reports any of them. So is the whole marker a tool leaves in an
 HTML comment that holds nothing else, `<!-- label:id -->`, its label, its colon and a hex id of 32
