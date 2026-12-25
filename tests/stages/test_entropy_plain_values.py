@@ -17,8 +17,8 @@ from tests.stages.plain_names import cursor
 from tests.stages.plain_names import hex_digits
 
 ENTROPY = Entropy()
-BEFORE = Entropy(naming_words=WITHOUT_PLAIN_ENDINGS)
-"""An `Entropy` whose naming words hold no plain ending, which reads every text as before the endings existed."""
+WITHOUT_ENDINGS = Entropy(naming_words=WITHOUT_PLAIN_ENDINGS)
+"""An `Entropy` whose naming words hold no plain ending, so it scores a value under a name that ends in one as any other."""
 
 LONG = cursor(7, 38)
 RANDOM = cursor(8, 40)
@@ -31,14 +31,14 @@ def found(text: str, stage: Entropy = ENTROPY) -> list[str]:
 def test_a_public_key_token_and_the_type_name_glued_after_it_give_no_finding() -> None:
     text = f'Lib, PublicKeyToken={hex_digits(3)}],[Lib.Core.Invoice, Lib]]'
 
-    assert found(text, BEFORE) != []
+    assert found(text, WITHOUT_ENDINGS) != []
     assert found(text) == []
 
 
 def test_a_base64_cursor_gives_no_finding() -> None:
     text = f'NextToken={base64_cursor(4)}'
 
-    assert found(text, BEFORE) != []
+    assert found(text, WITHOUT_ENDINGS) != []
     assert found(text) == []
 
 
@@ -53,7 +53,7 @@ def test_a_base64_cursor_gives_no_finding() -> None:
     ids=['ampersand', 'dots', 'blob marker', 'credential position'],
 )
 def test_a_value_that_is_no_plain_value_keeps_its_finding(text: str) -> None:
-    assert found(text) == found(text, BEFORE) != []
+    assert found(text) == found(text, WITHOUT_ENDINGS) != []
 
 
 @pytest.mark.parametrize(
@@ -66,20 +66,20 @@ def test_a_value_that_is_no_plain_value_keeps_its_finding(text: str) -> None:
     ids=['mixed', 'seventeen hex', 'html comment'],
 )
 def test_a_passing_piece_under_a_plain_name_gives_its_value_alone(text: str, value: str) -> None:
-    assert found(text, BEFORE) == [value]
+    assert found(text, WITHOUT_ENDINGS) == [value]
     assert found(text) == [value]
 
 
 @pytest.mark.parametrize('text', [f'PublicKeyToken={hex_digits(2, 17)}', 'PublicKeyToken=NULL]],'])
 def test_a_short_value_in_public_key_token_position_gives_no_finding(text: str) -> None:
-    assert found(text) == found(text, BEFORE) == []
+    assert found(text) == found(text, WITHOUT_ENDINGS) == []
 
 
 @pytest.mark.parametrize('form', ['"nextPageToken": "{value}"', 'nextPageToken: {value}', 'nextPageToken = {value}'])
 def test_a_cursor_apart_from_its_name_gives_no_finding(form: str) -> None:
     text = form.format(value=LONG)
 
-    assert found(text, BEFORE) == [LONG]
+    assert found(text, WITHOUT_ENDINGS) == [LONG]
     assert found(text) == []
 
 
@@ -90,7 +90,7 @@ def test_a_cursor_apart_from_its_name_gives_no_finding(form: str) -> None:
 )
 def test_a_cursor_whose_name_a_finding_takes_keeps_its_finding(text: str) -> None:
     assert LONG in found(text)
-    assert found(text) == found(text, BEFORE)
+    assert found(text) == found(text, WITHOUT_ENDINGS)
 
 
 def test_a_cursor_whose_name_no_finding_takes_gives_none() -> None:
@@ -159,7 +159,7 @@ def test_one_token_of_many_plain_names_is_read_in_linear_time(stage: Entropy | A
     assert spans == stage.detect(text)
 
 
-def test_text_without_a_plain_name_reads_as_before() -> None:
+def test_text_without_a_plain_name_is_read_as_without_the_plain_endings() -> None:
     rng = random.Random(15)
     for _ in range(200):
         text = ' '.join(
@@ -175,4 +175,4 @@ def test_text_without_a_plain_name_reads_as_before() -> None:
             )
             for _ in range(rng.randint(1, 5))
         )
-        assert ENTROPY.detect(text) == BEFORE.detect(text), text
+        assert ENTROPY.detect(text) == WITHOUT_ENDINGS.detect(text), text

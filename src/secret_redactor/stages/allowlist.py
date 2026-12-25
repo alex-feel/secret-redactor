@@ -723,7 +723,8 @@ class Allowlist:
         Returns:
             Whether the name is a credential parameter (`credential_parameter_kind`), names a secret
             for `KeyValues`, or ends in a plain ending of the stage's naming words (`plain_ending`),
-            so a page cursor in a URL query stays unmarked as it was before the plain endings.
+            so a page cursor in a URL query or fragment stays unmarked as the value of a name that
+            names a secret does.
         """
         return (
             credential_parameter_kind(name) is not None

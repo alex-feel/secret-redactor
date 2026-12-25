@@ -20,8 +20,8 @@ from tests.stages.plain_names import cursor
 from tests.stages.plain_names import hex_digits
 
 RULES = Redactor(default_rules())
-BEFORE = Redactor(default_rules(naming_words=WITHOUT_PLAIN_ENDINGS))
-"""The rules with naming words that hold no plain ending, which replace what the rules replaced before the endings existed."""
+WITHOUT_ENDINGS = Redactor(default_rules(naming_words=WITHOUT_PLAIN_ENDINGS))
+"""The rules with naming words that hold no plain ending, which read a name that ends in one by its identifier words alone."""
 
 HEX = [hex_digits(seed) for seed in range(40, 44)]
 PAGE, LISTED, SENTENCE, FIELD = (cursor(seed) for seed in range(44, 48))
@@ -61,7 +61,7 @@ def assert_second_pass_changes_nothing(redactor: Redactor, text: str) -> str:
 
 @pytest.mark.parametrize('text', HARMLESS, ids=HARMLESS_IDS)
 def test_the_rules_leave_a_public_key_token_and_a_page_cursor_as_written(text: str) -> None:
-    assert BEFORE.redact(text) != text
+    assert WITHOUT_ENDINGS.redact(text) != text
 
     redaction = RULES.redact_with_findings(text)
 
@@ -78,14 +78,14 @@ def test_a_copy_of_a_cursor_elsewhere_is_left_too() -> None:
 def test_a_value_in_public_key_token_position_that_is_no_token_is_replaced_from_after_the_equals_sign() -> None:
     text = f'PublicKeyToken={cursor(1, 16)}]].Run()'
 
-    assert BEFORE.redact(text) == 'PublicKeyToken=[redacted token 1]'
+    assert WITHOUT_ENDINGS.redact(text) == 'PublicKeyToken=[redacted token 1]'
     assert assert_second_pass_changes_nothing(RULES, text) == 'PublicKeyToken=[redacted secret 1]'
 
 
 def test_a_random_value_under_a_cursor_name_is_left_as_the_stated_cost() -> None:
     text = f'next_token = "{cursor(50, 40)}"'
 
-    assert BEFORE.redact(text) != text
+    assert WITHOUT_ENDINGS.redact(text) != text
     assert RULES.redact(text) == text
 
 
@@ -101,7 +101,7 @@ def test_a_random_value_under_a_cursor_name_is_left_as_the_stated_cost() -> None
     ],
 )
 def test_a_cursor_another_rule_reads_stays_replaced(text: str) -> None:
-    assert assert_second_pass_changes_nothing(RULES, text) == BEFORE.redact(text) != text
+    assert assert_second_pass_changes_nothing(RULES, text) == WITHOUT_ENDINGS.redact(text) != text
 
 
 @pytest.mark.parametrize(
@@ -118,7 +118,7 @@ def test_a_plain_name_whose_reading_another_finding_rests_on_is_replaced_over_th
     built = RULES.redact_with_findings(text)
 
     assert [(finding.start, finding.end) for finding in built.findings] == [
-        (finding.start, finding.end) for finding in BEFORE.redact_with_findings(text).findings
+        (finding.start, finding.end) for finding in WITHOUT_ENDINGS.redact_with_findings(text).findings
     ]
     assert RULES.redact(built.text) == built.text
 
@@ -206,7 +206,7 @@ HELM = f'helm upgrade api ./chart --set=continuationToken={cursor(61)}'
     ids=['route', 'later', 'post', 'option', 'configmap', 'key', 'helm'],
 )
 def test_a_cursor_in_a_route_or_under_an_option_inner_name_comes_back_as_written(text: str) -> None:
-    assert BEFORE.redact(text) != text
+    assert WITHOUT_ENDINGS.redact(text) != text
     assert assert_second_pass_changes_nothing(RULES, text) == text
 
 
@@ -256,8 +256,8 @@ def test_a_cursor_a_shape_bound_or_a_following_parameter_leaves_comes_back_as_wr
     ],
     ids=['api token', 'code', 'password', 'api token option'],
 )
-def test_a_query_value_or_an_option_value_under_another_name_reads_as_before(text: str) -> None:
-    assert RULES.redact(text) == BEFORE.redact(text)
+def test_a_query_value_or_an_option_value_under_another_name_is_read_as_without_the_plain_endings(text: str) -> None:
+    assert RULES.redact(text) == WITHOUT_ENDINGS.redact(text)
 
 
 def test_a_model_finding_on_a_first_query_value_replaces_the_route_whole() -> None:

@@ -13,8 +13,8 @@ from tests.stages.plain_names import hex_digits
 
 PAGE_CURSOR = 'page cursor'
 PUBLIC_KEY_TOKEN = 'public key token'
-BEFORE = Allowlist(naming_words=WITHOUT_PLAIN_ENDINGS)
-"""An allowlist whose naming words hold no plain ending, which marks every text as before the endings existed."""
+WITHOUT_ENDINGS = Allowlist(naming_words=WITHOUT_PLAIN_ENDINGS)
+"""An allowlist whose naming words hold no plain ending, so it marks no value under a name that ends in one."""
 
 HEX = hex_digits(21)
 CURSOR = cursor(22)
@@ -55,7 +55,7 @@ def test_a_cursor_mark_leaves_out_the_sentence_mark_after_it() -> None:
 def test_a_long_cursor_entropy_reported_before_is_marked(value: str) -> None:
     text = f'nextToken={value}'
 
-    assert kinds_of(text, value, BEFORE) == []
+    assert kinds_of(text, value, WITHOUT_ENDINGS) == []
     assert kinds_of(text, value) == [PAGE_CURSOR]
 
 
@@ -109,7 +109,7 @@ def test_the_label_of_a_marker_comment_that_named_a_token_is_marked() -> None:
 
     assert all(marker_id not in marked_text for marked_text, _ in marked(text))
     assert any('next-token:' in marked_text for marked_text, _ in marked(text))
-    assert not any('next-token:' in marked_text for marked_text, _ in marked(text, BEFORE))
+    assert not any('next-token:' in marked_text for marked_text, _ in marked(text, WITHOUT_ENDINGS))
 
 
 def test_a_value_a_given_token_shape_matches_is_not_marked() -> None:

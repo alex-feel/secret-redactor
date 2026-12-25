@@ -18,7 +18,7 @@ WITHOUT_PLAIN_ENDINGS = NamingWords(
     records=BUILTIN.records,
     labels=BUILTIN.labels,
 )
-"""The built-in naming words without their plain endings, which read every name and value as before the endings existed."""
+"""The built-in naming words without their plain endings, which read a name that ends in one by its identifier words alone."""
 
 _GLUED_SHAPES = [
     shape for shape in builtin_token_shapes() if shape.id in {'aws-access-token', 'github-pat', 'slack-bot-token'}
