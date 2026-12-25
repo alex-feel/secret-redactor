@@ -784,11 +784,22 @@ def test_the_drawn_address_lines_hold_both_address_marks() -> None:
     assert {'no reply address', 'mail address'} <= kinds
 
 
+def plain_ending_kinds_marked_where_no_rule_reports(seed: int) -> set[str]:
+    text = plain_name_line(seed)
+    reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
+    spans = ALLOWLIST.detect(text)
+
+    assert {offset for span in spans for offset in range(span.start, span.end)}.isdisjoint(reported), text
+    return {span.kind for span in spans}
+
+
 @settings(max_examples=300, deadline=None)
 @given(seed=st.integers(0, 2**32))
 def test_no_rule_reports_what_the_allowlist_marks_of_a_value_under_a_plain_ending(seed: int) -> None:
-    text = plain_name_line(seed)
-    reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
-    marked = {offset for span in ALLOWLIST.detect(text) for offset in range(span.start, span.end)}
+    plain_ending_kinds_marked_where_no_rule_reports(seed)
 
-    assert marked.isdisjoint(reported), text
+
+def test_the_drawn_plain_ending_lines_hold_both_plain_value_marks() -> None:
+    kinds = set().union(*(plain_ending_kinds_marked_where_no_rule_reports(seed) for seed in range(100)))
+
+    assert {'public key token', 'page cursor'} <= kinds
