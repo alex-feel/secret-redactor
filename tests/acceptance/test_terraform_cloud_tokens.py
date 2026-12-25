@@ -1,4 +1,6 @@
-"""A Terraform Cloud API token is replaced as a token in every position, and a stand-in token stays as written.
+"""A Terraform Cloud API token is replaced as a token in every position.
+
+A stand-in token written bare stays as written, while one under a secret name keeps its one replacement by the naming rules.
 
 A Terraform Cloud API token is 14 letters and digits, `.atlasv1.` and 60 to 70 letters, digits, `-`, `_` and `=`.
 Every token here is built at run time from a seeded generator, and the middle is joined from two parts.
@@ -149,9 +151,7 @@ def test_the_default_pipeline_replaces_a_token_as_a_token_and_leaves_a_placehold
         placeholder_first = redactor.redact(placeholder)
         placeholder_second = redactor.redact(placeholder_first)
 
-    assert all(value[index : index + 5] not in line_first for index in range(len(value) - 4))
-    assert '[redacted token 1]' in line_first
-    assert re.findall(r'\[redacted ([a-z ]+) \d+\]', line_first) == ['token']
+    assert re.fullmatch(r'Set it to `?\[redacted token 1\]`? in the pipeline\.', line_first)
     assert line_second == line_first
     assert placeholder_first == placeholder
     assert placeholder_second == placeholder
