@@ -43,7 +43,6 @@ __all__ = [
     'holding_plain_values',
     'marked_plain_values',
     'plain_assignments',
-    'plain_values',
 ]
 
 PUBLIC_KEY_TOKEN = 'public key token'
@@ -61,19 +60,6 @@ _CURSOR = re.compile(r'[A-Za-z0-9+/=_-]+', re.ASCII)
 """A page cursor: one run of the characters of base64 and base64url, which covers ids and digits too."""
 
 type _ShapeStage = TokenShapes | PasswordShapes
-
-
-def plain_values(view: TextView, naming_words: NamingWords) -> list[tuple[Interval, str]]:
-    """Return the values assigned to names that end in a plain ending, each with its kind, sorted by start.
-
-    Args:
-        view: The view of the text.
-        naming_words: The naming words whose plain endings name such values.
-
-    Returns:
-        Each value of `plain_assignments` with the kind of its mark.
-    """
-    return sorted((value, kind) for _, value, kind in plain_assignments(view, naming_words))
 
 
 def marked_plain_values(view: TextView, naming_words: NamingWords) -> list[tuple[Interval, str]]:

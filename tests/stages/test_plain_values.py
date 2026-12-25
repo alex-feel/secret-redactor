@@ -12,7 +12,7 @@ from secret_redactor.stages._plain_values import PUBLIC_KEY_TOKEN
 from secret_redactor.stages._plain_values import blanked_plain_values
 from secret_redactor.stages._plain_values import commands_only
 from secret_redactor.stages._plain_values import marked_plain_values
-from secret_redactor.stages._plain_values import plain_values
+from secret_redactor.stages._plain_values import plain_assignments
 from secret_redactor.stages._text import TextView
 from tests.stages.allowlist_marks import token
 
@@ -36,7 +36,8 @@ PROVIDER = token('github-pat', 3)
 
 
 def values(text: str, words: NamingWords = WORDS) -> list[tuple[str, str]]:
-    return [(text[start:end], kind) for (start, end), kind in plain_values(TextView(text), words)]
+    found = sorted((value, kind) for _, value, kind in plain_assignments(TextView(text), words))
+    return [(text[start:end], kind) for (start, end), kind in found]
 
 
 def marked_values(text: str) -> list[str]:

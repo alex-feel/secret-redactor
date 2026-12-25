@@ -190,7 +190,7 @@ class Entropy:
     whose name names a secret.
 
     A public key token or a page cursor assigned to a name that ends in a plain ending of the stage's
-    naming words, as `PublicKeyToken=VALUE` and `"nextPageToken": "VALUE"` (`plain_values`), is never
+    naming words, as `PublicKeyToken=VALUE` and `"nextPageToken": "VALUE"` (`plain_assignments`), is never
     reported, and what else its token holds is scored as if the value were not there. Unlike a
     record, which is left out only in one piece, a plain value is left out in every assignment form,
     its name and value in one token or apart. It is read as any other value where its name stands
@@ -318,7 +318,7 @@ class Entropy:
 
         The text is read once; when it holds a public verification record written in one piece
         (`one_piece`), or a value assigned to a name that ends in a plain ending of the stage's
-        naming words (`plain_values`), such as a public key token or a page cursor, the findings
+        naming words (`plain_assignments`), such as a public key token or a page cursor, the findings
         that share a character with the tokens holding such a record or value are replaced by the
         findings of a reading of the text with each such record, from its name through its value,
         and each such value written as blanks, kept where they lie wholly inside those tokens. A
