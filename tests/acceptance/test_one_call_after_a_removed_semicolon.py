@@ -14,6 +14,7 @@ import pytest
 
 from secret_redactor import Redactor
 from secret_redactor import Stage
+from secret_redactor import default_steps
 from secret_redactor import veto
 from secret_redactor import widen
 from secret_redactor.stages import Allowlist
@@ -113,6 +114,23 @@ def test_a_model_stage_runs_again_on_the_redactor_output() -> None:
     assert model.calls == [text, 'Pwd=' + password(2) + PH + ' Host=' + Q2 + ' Pwd="' + password(2) + '"']
     assert redacted == 'Pwd=' + password(2) + PH + ' Host=' + password(3) + ' Pwd="' + password(2) + '"'
     assert redactor.redact(redacted) == redacted
+
+
+def test_the_default_steps_read_the_text_of_each_run_as_written_and_with_the_stand_in() -> None:
+    text = 'Pwd=' + Q1 + PH + ' Host=' + Q2 + ' Pwd="' + Q1 + '"'
+    model = FakeStage('model')
+    redactor = Redactor([*default_steps(model), PasswordShapes()])
+
+    redacted = redactor.redact(text)
+
+    further = 'Pwd=' + password(2) + PH + ' Host=' + Q2 + ' Pwd="' + password(2) + '"'
+    assert model.calls == [
+        text,
+        text.replace(PH, 'REDACTED'),
+        further,
+        further.replace(PH, 'REDACTED').replace(password(2), 'REDACTED'),
+    ]
+    assert redacted == 'Pwd=' + password(2) + PH + ' Host=' + password(3) + ' Pwd="' + password(2) + '"'
 
 
 def test_a_model_stage_runs_once_when_the_rules_report_the_copy_with_what_follows_it() -> None:

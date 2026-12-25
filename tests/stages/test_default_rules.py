@@ -25,6 +25,7 @@ from secret_redactor.stages import _connection
 from secret_redactor.stages import _counts
 from secret_redactor.stages import _credential_values
 from secret_redactor.stages import _default_rules
+from secret_redactor.stages import _entropy_shapes
 from secret_redactor.stages import _fillers
 from secret_redactor.stages import _harmless
 from secret_redactor.stages import _html_comments
@@ -35,6 +36,7 @@ from secret_redactor.stages import _name_values
 from secret_redactor.stages import _naming_values
 from secret_redactor.stages import _naming_words
 from secret_redactor.stages import _next_field
+from secret_redactor.stages import _own_names
 from secret_redactor.stages import _password_shape
 from secret_redactor.stages import _paths
 from secret_redactor.stages import _positions
@@ -78,6 +80,7 @@ STAGE_MODULES = (
     _counts,
     _credential_values,
     _default_rules,
+    _entropy_shapes,
     _fillers,
     _harmless,
     _html_comments,
@@ -88,6 +91,7 @@ STAGE_MODULES = (
     _naming_values,
     _naming_words,
     _next_field,
+    _own_names,
     _password_shape,
     _paths,
     _positions,

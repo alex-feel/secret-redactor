@@ -118,8 +118,8 @@ def test_a_frame_without_a_line_number_stays_as_written() -> None:
     assert redactor.redact(redaction.text) == text
 
 
-def test_a_native_frame_with_another_word_after_its_blank_is_still_replaced() -> None:
-    assert findings(f'at {HEAD}.invoke0(Native Code)') == [(f'{HEAD}.invoke0(Native', Kind.SECRET, ('entropy',))]
+def test_a_native_frame_with_another_word_after_its_blank_is_left_as_glued_from_plain_parts() -> None:
+    assert findings(f'at {HEAD}.invoke0(Native Code)') == []
 
 
 def test_a_generated_value_written_as_a_frame_without_a_line_stays_with_the_rules_alone() -> None:
@@ -144,7 +144,7 @@ def test_a_frame_shaped_value_without_a_line_in_a_credential_position_or_read_as
     assert redactor.redact(api_key) == 'api_key: [redacted api key 1]'
 
 
-def test_a_second_pass_replaces_the_head_of_a_native_frame_once_its_glued_tail_was_replaced() -> None:
+def test_frames_joined_by_a_comma_glued_from_plain_parts_come_back_as_written_on_both_passes() -> None:
     frames = [
         f'{HEAD}.invoke0(Native Method)',
         'org.example.queue.Sender2.runOnce(Sender2.java:62)',
@@ -156,8 +156,8 @@ def test_a_second_pass_replaces_the_head_of_a_native_frame_once_its_glued_tail_w
 
     first = redactor.redact(glued)
 
-    assert first == f'{HEAD}.invoke0(Native [redacted secret 1])'
-    assert redactor.redact(first) == '[redacted secret 2] [redacted secret 1])'
+    assert first == glued
+    assert redactor.redact(first) == glued
     assert redactor.redact(spaced) == spaced
     assert redactor.redact(redactor.redact(spaced)) == spaced
 
@@ -231,8 +231,8 @@ def test_a_trace_in_a_json_string_stays_as_written() -> None:
         f'{HEAD}.launch2(Scopes.k2)',
     ],
 )
-def test_a_value_just_outside_the_further_frame_forms_is_still_replaced(value: str) -> None:
-    assert findings(f'at {value}') == [(value, Kind.SECRET, ('entropy',))]
+def test_a_value_just_outside_the_further_frame_forms_glued_from_plain_parts_is_left(value: str) -> None:
+    assert findings(f'at {value}') == []
 
 
 def test_a_frame_shaped_value_under_a_secret_name_is_still_replaced() -> None:

@@ -26,7 +26,7 @@ The `Stage` protocol describes the shape, and `isinstance(obj, Stage)` checks it
 ## The contract
 
 - **Name.** `name` is a string, unique among the stages of one redactor. Two different stage objects with the same name are refused when the redactor is built; the same object may appear in several places.
-- **Offsets.** `detect(text)` receives the exact string of one run, the caller's string or, in a further run ([Placeholders](placeholders.md#a-second-pass)), the redactor's own output, and returns spans whose `start` and `end` are code-point offsets into the string it received, `end` exclusive. Spans may come in any order and may overlap.
+- **Offsets.** `detect(text)` receives the exact string of one run, the caller's string or, in a further run ([Placeholders](placeholders.md#a-second-pass)), the redactor's own output, and returns spans whose `start` and `end` are code-point offsets into the string it received, `end` exclusive. A stage wrapped in `StandIn` ([The pipeline](pipeline.md#standinstage-placeholder)) is also given that string with a stand-in word in place of each placeholder; it returns offsets into the string it received, and the wrapper maps them back. Spans may come in any order and may overlap.
 - **No normalization without mapping back.** A stage that searches a normalized copy of the text (NFC, lowercase) maps its offsets back to the original string before it returns them.
 - **Kinds.** Each span's `kind` is a `Kind` member or a kind word of your own, as [Placeholders](placeholders.md) describes.
 - **Failure.** A stage that cannot look raises an exception. An empty result means nothing was found, never that the stage could not look.
@@ -43,7 +43,7 @@ A stage that raises fails the call the same way: the exception becomes a `StageE
 Three attributes change how the redactor treats a stage. The redactor reads them from the object, so the library never needs to import your stage's class.
 
 - **`placeholder`.** A stage that recognizes placeholders, for example to skip text that is already redacted, exposes the `PlaceholderFormat` it recognizes. The redactor refuses the stage when its form differs from the redactor's own, because both sides must recognize the same placeholders.
-- **`min_repeat_length`.** A stage whose reading depends on which copies of a found value the redactor replaces, as the built-in `Keywords` does, exposes the shortest length it counts. The redactor refuses the stage when that is lower than its own `min_repeat_length`, because a second pass could then change the text ([Placeholders](placeholders.md#a-second-pass)); an equal or higher value is accepted.
+- **`min_repeat_length`.** A stage whose reading depends on which copies of a found value the redactor replaces, as the built-in `Keywords` does, exposes the shortest length it counts; those copies leave out the other occurrences of a value under its own name but one right after a one-letter option ([Placeholders](placeholders.md#copies-of-a-found-value)). The redactor refuses the stage when that is lower than its own `min_repeat_length`, because a second pass could then change the text ([Placeholders](placeholders.md#a-second-pass)); an equal or higher value is accepted.
 - **`veto_only`.** A stage that sets `veto_only = True` marks harmless regions for a `veto`. The redactor refuses it as a finding step.
 
 ## Resources

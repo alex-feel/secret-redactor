@@ -13,8 +13,12 @@ from secret_redactor import ConfigurationError
 from secret_redactor import default_steps
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import default_rules
+from secret_redactor.stages._credential_values import CredentialValues
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._own_names import under_own_name
+from secret_redactor.stages._positions import credential_positions
+from secret_redactor.stages._text import TextView
 from secret_redactor.stages._written_forms import builtin_written_forms
 from tests.helpers import FakeStage
 from tests.stages.allowlist_marks import marked
@@ -300,3 +304,51 @@ def test_an_assigned_id_shown_elsewhere_after_a_credential_value_stays_unmarked(
     assert (HEX, 'hex id') not in marked(text)
     assert (HEX, 'hex id') in marked(shown_id_page('X-Request-Id: abc'))
     assert found(text) == []
+
+
+API_KEY = 'X-Api-' + 'Key'
+
+
+def credential_values(text: str) -> CredentialValues:
+    naming = NamingValues(NamingWords.builtin(), max_gap=40, min_length=8, forms=builtin_written_forms())._naming
+    assert naming is not None
+    return CredentialValues(TextView(text), naming, min_repeat_length=4)
+
+
+def word_inside(text: str, at: int) -> tuple[int, int]:
+    """Find the naming word inside the occurrence of the header name that starts at an offset.
+
+    Returns:
+        The start and end of the word.
+    """
+    naming = NamingValues(NamingWords.builtin(), max_gap=40, min_length=8, forms=builtin_written_forms())._naming
+    assert naming is not None
+    match = naming.search(text, at, at + len(API_KEY))
+    assert match is not None
+    assert match.span() != (at, at + len(API_KEY))
+    return match.span()
+
+
+def test_an_occurrence_of_a_value_under_its_own_name_at_its_position_bounds_nothing() -> None:
+    text = f'{API_KEY}: {API_KEY}\nthe {API_KEY} value is read'
+    position = (len(API_KEY) + 2, 2 * len(API_KEY) + 2)
+    assert position in {(found.start, found.end) for found in credential_positions(TextView(text))}
+    assert under_own_name(text, *position)
+    values = credential_values(text)
+    assert values.bound(*word_inside(text, text.rindex(API_KEY))) is None
+    assert values.bound(*word_inside(text, position[0])) == position[1]
+
+
+def test_an_occurrence_of_a_value_under_its_own_name_after_a_one_letter_option_bounds_its_word() -> None:
+    text = f'{API_KEY}: {API_KEY}\nrun -p{API_KEY} now'
+    at = text.rindex(API_KEY)
+    assert credential_values(text).bound(*word_inside(text, at)) == at + len(API_KEY)
+
+
+def test_an_occurrence_of_a_value_under_another_name_bounds_its_word() -> None:
+    """A control: such an occurrence counts as on every tree."""
+    value = 'abc-' + 'key-123'
+    text = f'{API_KEY}: {value}\nthe {value} value is read'
+    at = text.rindex(value)
+    word = (at + 4, at + 7)
+    assert credential_values(text).bound(*word) == at + len(value)

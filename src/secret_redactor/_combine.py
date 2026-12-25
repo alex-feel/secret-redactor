@@ -10,8 +10,9 @@ One run protects the placeholders already in the text, runs each distinct stage 
 finding against the placeholders, evaluates the steps, clips again, merges overlapping and touching
 findings into regions, resolves one kind for each found value, and adds every free copy of a found
 value, the value of a region or of a single finding inside one whose first and last characters are
-letters or digits, as a region of its own. The spans of a `by=` stage only mark characters, so they are used as
-the stage returned them.
+letters or digits, as a region of its own, but of a value that stands under its own name, as in
+`password=password`, only the copies right after a one-letter option such as `-p`. The spans of a
+`by=` stage only mark characters, so they are used as the stage returned them.
 """
 
 import re
@@ -29,6 +30,7 @@ from secret_redactor._intervals import Interval
 from secret_redactor._intervals import intersect
 from secret_redactor._intervals import subtract
 from secret_redactor._intervals import union
+from secret_redactor._occurrences import after_option_letter
 from secret_redactor._occurrences import free_occurrences
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._stage import Stage
@@ -38,6 +40,7 @@ from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.errors import StageError
 from secret_redactor.stages._components import token_components
+from secret_redactor.stages._own_names import under_own_name
 from secret_redactor.stages._text import TextView
 
 type Step = Stage | Combined
@@ -543,7 +546,10 @@ class Pipeline:
         in the order of those findings, and takes its kind from the findings that give its text, chosen
         as a region's kind is among them. The first entry of a text is kept, so where an inner value
         equals a region's text, the region's kind is used. Values are searched longest first, and a
-        copy is taken only where it overlaps no placeholder, region or earlier copy.
+        copy is taken only where it overlaps no placeholder, region or earlier copy. No copy is taken
+        of a value that stands under its own name at a place that gives it, a region with its text or a
+        single finding that gives the inner value, as in `password=password`, except right after a
+        one-letter option such as `-p`.
 
         Returns:
             The copies, as regions that report no stage.
@@ -557,6 +563,10 @@ class Pipeline:
         for item in sorted(found, key=lambda item: (item.start, item.end)):
             if text[item.start].isalnum() and text[item.end - 1].isalnum():
                 inner.setdefault(text[item.start : item.end], []).append(item)
+        named = {text[region.start : region.end] for region in regions if under_own_name(text, region.start, region.end)}
+        named.update(
+            value for value, items in inner.items() if any(under_own_name(text, item.start, item.end) for item in items)
+        )
         for value, items in inner.items():
             if len(value) >= self._min_repeat_length:
                 values.setdefault(value, Region(items[0].start, items[0].end, min(items, key=_precedence).kind, ()))
@@ -568,6 +578,8 @@ class Pipeline:
         for value, first in sorted(values.items(), key=lambda item: (-len(item[0]), item[1].start)):
             for at in occurrences[value]:
                 end = at + len(value)
+                if value in named and not after_option_letter(text, at):
+                    continue
                 if not occupied.overlaps(at, end):
                     occupied.add(at, end)
                     copies.append(Region(at, end, first.kind, ()))
