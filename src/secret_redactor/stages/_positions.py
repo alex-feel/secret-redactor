@@ -150,12 +150,11 @@ _MYSQL_CLIENT = re.compile(
 _SHORT_PASSWORD_FLAG = re.compile(r'(?<![^\s`"\'])-p(?=[^\s-])', re.ASCII)
 """The `-p` of a client, at the start of a token, with a value glued to it."""
 
-_COMMAND_WORD = re.compile(r'(?:\'[^\'\n]*\'|"[^"\n]*"|\\(?!\r?\n)|[^\s\\])+')
-"""A word of a shell command: a run of characters other than whitespace and a `\\` that continues the line.
+_COMMAND_PIECE = re.compile(r'\'[^\'\n]*\'|"[^"\n]*"|(?:\\(?!\r?\n)|[^\s\\\'"])+|[\'"]')
+"""A piece of a word of a shell command.
 
-A quote closed on its line takes what it encloses into the word, blanks and `;` included, as the
-statement in `mysql -e 'CREATE DATABASE shop;' -u root` is one argument; a quote not closed on its
-line is a character like any other.
+A piece is a quote closed on its line with what it encloses, a run of characters other than
+whitespace, a quote and a `\\` that continues the line, or a quote not closed on its line.
 """
 
 _GLUED_STAND_IN = re.compile(r'\{\{[^{}\n]*\}\}|<[^<>\n]*>')
@@ -496,13 +495,33 @@ def _is_option_argument(text: str, start: int) -> bool:
     )
 
 
+def _command_words(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
+    """Yield the start and end of each word of a shell command between two offsets.
+
+    A word is a run of pieces with nothing between them (`_COMMAND_PIECE`): whitespace and a `\\`
+    that continues the line stand between words. A quote closed on its line takes what it encloses
+    into the word, blanks and `;` included, as the statement in
+    `mysql -e 'CREATE DATABASE shop;' -u root` is one argument; a quote not closed on its line is a
+    character like any other.
+    """
+    first = last = -1
+    for piece in _COMMAND_PIECE.finditer(text, start, end):
+        if piece.start() != last:
+            if last >= 0:
+                yield first, last
+            first = piece.start()
+        last = piece.end()
+    if last >= 0:
+        yield first, last
+
+
 def _options_reach(text: str, start: int, end: int) -> int:
     """Return how far only options and their arguments stand after a client's name.
 
     Each word there opens with `-`, or follows a word that does, as `-u root` and `-h db.example.com`
     do, so a sentence that names a client before another command's `-p` reads no such flag. A `\\`
     that ends a line continues the command and is no word, and an argument quoted on its line is one
-    word (`_COMMAND_WORD`), as in `-e 'CREATE DATABASE shop;'`, while a word that
+    word (`_command_words`), as in `-e 'CREATE DATABASE shop;'`, while a word that
     ends in `;`, `&` or `|` ends it (`_COMMAND_ENDS`), so in `mysql -u root -p; ssh -p2222` the
     second flag is another command's. The words are read once, from `start` up to `end`, the next
     client's name.
@@ -513,13 +532,13 @@ def _options_reach(text: str, start: int, end: int) -> int:
         follows options only.
     """
     previous_option = True
-    for word in _COMMAND_WORD.finditer(text, start, end):
-        is_option = text[word.start()] == '-'
+    for first, last in _command_words(text, start, end):
+        is_option = text[first] == '-'
         if not is_option and not previous_option:
-            return word.start()
-        if text[word.end() - 1] in _COMMAND_ENDS:
-            return word.end()
-        previous_option = is_option and '=' not in word.group()
+            return first
+        if text[last - 1] in _COMMAND_ENDS:
+            return last
+        previous_option = is_option and '=' not in text[first:last]
     return end
 
 
