@@ -33,9 +33,11 @@ value before it.
 
 The part of a finding before its first field is its head, under the name the finding opens with or else the name it is
 the value of. A finding that is the value of a name and opens with text ending in `=` right before its first field's `&`,
-text that is no field name a form writes (`_FIELD_NAME`), opens with a value and no name, as a base64 value with one `=`
-of padding does, so that value stays and the plain fields after it are cut as after any value; an empty first field
-whose name holds a digit, as in `data=a1=&user=bob&...`, is taken for such a value and stays.
+text that is no field name a form writes (`_FIELD_NAME`: ASCII letters, parts joined by single `-`, `_` or `.`), opens
+with a value and no name, as a base64 value with one `=` of padding does, so that value stays and the plain fields after
+it are cut as after any value; an empty first field whose name is no such name, because it holds a digit, opens with `_`,
+doubles a `-`, `_` or `.` or ends in one, as in `data=a1=&user=bob&...` or `data=__EVENTTARGET=&...`, is taken for such a
+value and stays.
 
 Once a plain field is cut, a field whose value is a stand-in (`InertValues.is_inert` of the view, which
 reads the stage's mark kind words) is cut too, whatever its name. A kept field that follows a cut part
@@ -146,7 +148,8 @@ class FieldRuns:
 
         The part before the first field is the head, under the name the finding opens with or else the name it is the value
         of; a finding that is the value of a name and opens with text ending in `=` right before its first field's `&`, text
-        that is no field name a form writes, opens with a value and no name, as a base64 value with one `=` of padding does.
+        that is no field name a form writes, opens with a value and no name, as a base64 value with one `=` of padding does,
+        and as an empty first field does whose name holds a digit, opens with `_`, doubles a `-`, `_` or `.` or ends in one.
 
         Args:
             start: The finding's start.

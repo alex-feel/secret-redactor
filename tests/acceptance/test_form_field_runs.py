@@ -232,8 +232,13 @@ def test_a_value_that_ends_in_one_equals_sign_under_a_secret_name_gives_the_plai
     assert redacted(text) == expected
 
 
-def test_an_empty_first_field_whose_name_holds_a_digit_is_taken_for_a_value_and_stays_replaced() -> None:
-    text = f'data=a1=&user=bob&password={W}&scope=read'
+@pytest.mark.parametrize(
+    'head',
+    ['a1', '__EVENTTARGET', '_csrf', 'grant__type', 'scope_'],
+    ids=['digit', 'postback head', 'opening underscore', 'doubled mark', 'closing mark'],
+)
+def test_an_empty_first_field_whose_name_no_form_writes_is_taken_for_a_value_and_stays_replaced(head: str) -> None:
+    text = f'data={head}=&user=bob&password={W}&scope=read'
 
     assert redacted(text) == f'data={S1}&user=bob&password={P1}&scope=read'
 
