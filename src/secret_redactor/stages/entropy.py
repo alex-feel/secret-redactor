@@ -18,6 +18,9 @@ from secret_redactor.stages._entropy_shapes import DEFAULT_GLUED_MIN_WORDED_SHAR
 from secret_redactor.stages._entropy_shapes import GluedBounds
 from secret_redactor.stages._entropy_shapes import excluded
 from secret_redactor.stages._entropy_shapes import identifier_like_segment
+from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
+from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
+from secret_redactor.stages._field_runs import FieldRuns
 from secret_redactor.stages._harmless import image_reference
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._marks import strip_trailing_marks
@@ -181,7 +184,9 @@ class Entropy:
     `;session=SECRET` is still reported. A record whose name and value stand in separate tokens, as
     in `example-site-verification: VALUE` or `example-site-verification="VALUE"`, is read as any
     other assignment, and so is one inside an HTML comment or inside the value of an assignment
-    whose name names a secret.
+    whose name names a secret. A value that spans a run of fields joined by `&` loses its plain fields,
+    those whose name names no secret and whose value is a lowercase word, a mail address, an `http(s)`
+    URL or nothing (`stages/_field_runs.py`).
 
     Attributes:
         name: The stage name, `entropy`.
@@ -203,6 +208,8 @@ class Entropy:
             a glued candidate's structural marks for the stage to leave it.
         naming_words: The naming words that tell a setting or parameter name that names a secret, and
             whose record endings tell the name of a public verification record.
+        min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut out of a
+            value that spans a run of fields joined by `&`.
     """
 
     name = 'entropy'
@@ -218,6 +225,7 @@ class Entropy:
         random_tag_length: int = 16,
         glued_min_worded_share: float = DEFAULT_GLUED_MIN_WORDED_SHARE,
         glued_min_mean_part_length: int = DEFAULT_GLUED_MIN_MEAN_PART_LENGTH,
+        min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -259,13 +267,16 @@ class Entropy:
                 code, markup and lists are names, six characters or more on average in all but the
                 shortest, while the marks of a random value cut it into parts of two to four
                 characters.
+            min_field_name_letters: The fewest ASCII letters a field name holds for its plain field to be
+                cut out of a value that spans a run of fields joined by `&`; it must be the redactor's
+                `min_field_name_letters`, and a redactor refuses another one.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
             ConfigurationError: When `min_length`, `code_value_min_length`, `random_tag_length` or
                 `glued_min_mean_part_length` is below 1, `min_bits_per_char` or
-                `code_value_min_bits_per_char` is below 0, or `glued_min_worded_share` is outside 0
-                to 1.
+                `code_value_min_bits_per_char` is below 0, `glued_min_worded_share` is outside 0
+                to 1, or `min_field_name_letters` is no integer of 1 or more.
         """
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')
@@ -289,6 +300,7 @@ class Entropy:
         self.glued_min_worded_share = glued_min_worded_share
         self.glued_min_mean_part_length = glued_min_mean_part_length
         self._glued = GluedBounds(glued_min_worded_share, glued_min_mean_part_length)
+        self.min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
         self.placeholder = placeholder
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
@@ -324,12 +336,13 @@ class Entropy:
     def _findings(self, view: TextView) -> list[Span]:
         """Return the findings of one reading of a text, sorted by start."""
         spans: list[Span] = []
+        runs = FieldRuns(view, self.naming_words, min_field_name_letters=self.min_field_name_letters)
         for token in token_candidates(view, self.naming_words):
             found = [found for candidate in token.pieces for found in self._candidate_findings(view, token.token, candidate)]
             if not found and token.whole is not None:
                 whole = self._scored(view, token.token, token.whole)
                 found = [] if whole is None else [whole]
-            spans.extend(Span(*interval, Kind.SECRET) for interval in found)
+            spans.extend(Span(*part, Kind.SECRET) for interval in found for part in runs.parts(*interval, Kind.SECRET))
         return spans
 
     def _candidate_findings(self, view: TextView, token: Interval, candidate: Candidate) -> list[Interval]:

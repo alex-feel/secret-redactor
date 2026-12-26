@@ -12,6 +12,7 @@ from secret_redactor._stage import Stage
 from secret_redactor._stand_in import StandIn
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._default_rules import default_rules
+from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages.allowlist import Allowlist
 
@@ -25,6 +26,7 @@ def default_steps(
     naming_words: NamingWords | None = None,
     min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
     client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+    min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
 ) -> list[Step]:
     """Build the default steps around a model stage.
 
@@ -49,6 +51,9 @@ def default_steps(
         client_ports: The client ports given to the `Allowlist` and to the rule stages of
             `default_rules()` that read credential positions; it must be the redactor's
             `client_ports`, and a redactor refuses other ones.
+        min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut, handed
+            to `default_rules()` for its `KeyValues`, `Keywords` and `Entropy` stages; it must be the
+            redactor's `min_field_name_letters`, and a redactor refuses another one.
 
     Returns:
         A new list of steps with new rule and allowlist stages.
@@ -63,5 +68,6 @@ def default_steps(
             naming_words=naming_words,
             min_repeat_length=min_repeat_length,
             client_ports=client_ports,
+            min_field_name_letters=min_field_name_letters,
         ),
     ]

@@ -2,6 +2,7 @@
 
 import random
 import string
+from typing import cast
 
 import pytest
 from hypothesis import given
@@ -609,6 +610,25 @@ def test_out_of_range_settings_are_configuration_errors() -> None:
         Keywords(min_label_words=0)
     with pytest.raises(ConfigurationError, match='max_label_words must be at least min_label_words'):
         Keywords(max_label_words=1)
+
+
+FIELD_VALUE = 'K' + synth.random_string(random.Random(20261226), synth.ALNUM, 16) + '7'
+"""A made-up secret of 18 letters and digits for a run of fields joined by `&`."""
+
+
+def test_the_letters_of_a_field_name_that_can_be_cut_are_a_setting() -> None:
+    stage = Keywords(min_field_name_letters=3)
+
+    assert Keywords().min_field_name_letters == 2
+    assert stage.min_field_name_letters == 3
+    assert found(f'username=bob&token={FIELD_VALUE}&scope=read') == [(FIELD_VALUE, Kind.TOKEN)]
+    assert found(f'username=bob&token={FIELD_VALUE}&sc=read', stage) == [(f'{FIELD_VALUE}&sc=read', Kind.TOKEN)]
+
+
+@pytest.mark.parametrize('value', [0, -1, True, 2.0, '2', None])
+def test_a_field_name_letter_count_that_is_no_integer_of_one_or_more_is_refused(value: object) -> None:
+    with pytest.raises(ConfigurationError, match='min_field_name_letters must be an integer of 1 or more'):
+        Keywords(min_field_name_letters=cast('int', value))
 
 
 def test_the_written_form_bounds_are_settings() -> None:

@@ -7,6 +7,7 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._stage import Stage
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
+from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages.auth_headers import AuthHeaders
 from secret_redactor.stages.entropy import Entropy
@@ -26,6 +27,7 @@ def default_rules(
     naming_words: NamingWords | None = None,
     min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
     client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+    min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
 ) -> list[Stage]:
     """Build the built-in rule stages with their default settings, in their default order.
 
@@ -40,6 +42,9 @@ def default_rules(
         client_ports: The client ports given to `UrlCredentials`, `AuthHeaders` and `Keywords`, a
             collection of digit strings; it must be the redactor's `client_ports`, and a redactor
             refuses other ones.
+        min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut out of a
+            finding over a run of fields joined by `&`, given to `KeyValues`, `Keywords` and `Entropy`;
+            it must be the redactor's `min_field_name_letters`, and a redactor refuses another one.
         naming_words: The naming words given to `KeyValues`, `Keywords`, `Entropy` and
             `LonePasswords`, used as given; the built-in English and Russian words when omitted. To
             add a language to the built-in words, merge them:
@@ -56,10 +61,14 @@ def default_rules(
         TokenShapes(placeholder=placeholder),
         UrlCredentials(client_ports=client_ports, placeholder=placeholder),
         AuthHeaders(client_ports=client_ports, placeholder=placeholder),
-        KeyValues(naming_words=naming_words, placeholder=placeholder),
+        KeyValues(naming_words=naming_words, min_field_name_letters=min_field_name_letters, placeholder=placeholder),
         Keywords(
-            naming_words=naming_words, min_repeat_length=min_repeat_length, client_ports=client_ports, placeholder=placeholder
+            naming_words=naming_words,
+            min_repeat_length=min_repeat_length,
+            client_ports=client_ports,
+            min_field_name_letters=min_field_name_letters,
+            placeholder=placeholder,
         ),
-        Entropy(naming_words=naming_words, placeholder=placeholder),
+        Entropy(naming_words=naming_words, min_field_name_letters=min_field_name_letters, placeholder=placeholder),
         LonePasswords(naming_words=naming_words, placeholder=placeholder),
     ]

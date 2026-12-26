@@ -5,6 +5,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from dataclasses import field
 from pathlib import Path
+from typing import cast
 
 import newmean_pii
 import pytest
@@ -135,10 +136,21 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
     given: list[NamingWords | None] = []
 
     def recording_steps(
-        model: Stage, *, placeholder: PlaceholderFormat, naming_words: NamingWords | None, client_ports: Collection[str]
+        model: Stage,
+        *,
+        placeholder: PlaceholderFormat,
+        naming_words: NamingWords | None,
+        client_ports: Collection[str],
+        min_field_name_letters: int,
     ) -> list[Step]:
         given.append(naming_words)
-        return default_steps(model, placeholder=placeholder, naming_words=naming_words, client_ports=client_ports)
+        return default_steps(
+            model,
+            placeholder=placeholder,
+            naming_words=naming_words,
+            client_ports=client_ports,
+            min_field_name_letters=min_field_name_letters,
+        )
 
     monkeypatch.setattr(_redactor, 'default_steps', recording_steps)
     with Redactor.default(tmp_path, naming_words=words) as redactor:
@@ -165,6 +177,27 @@ def test_the_default_redactor_refuses_client_ports_that_are_no_collection_of_dig
 def test_the_default_redactor_leaves_the_client_ports_it_is_given(tmp_path: Path) -> None:
     with Redactor.default(tmp_path, client_ports=['3307']) as redactor:
         assert redactor.redact('mysql -h db -u root -p3307') == 'mysql -h db -u root -p3307'
+
+
+@pytest.mark.parametrize('value', [0, -1, True, 2.0, '2', None])
+def test_the_default_redactor_refuses_a_field_name_letter_count_before_it_builds_the_model(
+    vendor: Vendor, tmp_path: Path, value: object
+) -> None:
+    with pytest.raises(ConfigurationError, match='min_field_name_letters must be an integer of 1 or more'):
+        Redactor.default(tmp_path, min_field_name_letters=cast('int', value))
+
+    assert vendor.built == []
+
+
+@pytest.mark.usefixtures('vendor')
+def test_the_default_redactor_cuts_fields_by_the_letter_count_it_is_given(tmp_path: Path) -> None:
+    value = synth.random_string(random.Random(20261226), synth.ALNUM, 16) + 'K7'
+    text = f'username=bob&token={value}&sc=read'
+
+    with Redactor.default(tmp_path) as redactor:
+        assert redactor.redact(text) == 'username=bob&token=[redacted token 1]&sc=read'
+    with Redactor.default(tmp_path, min_field_name_letters=3) as redactor:
+        assert redactor.redact(text) == 'username=bob&token=[redacted token 1]'
 
 
 @pytest.mark.usefixtures('vendor')

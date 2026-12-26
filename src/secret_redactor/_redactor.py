@@ -26,6 +26,8 @@ from secret_redactor.errors import RedactorClosedError
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import skip_semicolons
+from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
+from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages.newmean import NewmeanStage
 
@@ -124,6 +126,7 @@ class Redactor:
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
     ) -> None:
         """Build a redactor.
 
@@ -131,7 +134,8 @@ class Redactor:
         stages share a name, one stage both finds and vetoes, a veto-only stage finds, a stage
         recognizes another placeholder form, a stage's `min_repeat_length` attribute is lower than
         the redactor's, a stage's `client_ports` attribute differs from the redactor's, `client_ports`
-        is no collection of digit strings, or `min_repeat_length` is below 1.
+        is no collection of digit strings, a stage's `min_field_name_letters` attribute differs from the
+        redactor's, `min_field_name_letters` is no integer of 1 or more, or `min_repeat_length` is below 1.
 
         Args:
             steps: The pipeline: stages, and steps built with `veto`, `confirm` and `widen`, whose
@@ -144,9 +148,17 @@ class Redactor:
                 not a password, as a collection of digit strings. Every stage among the steps that
                 reads credential positions takes the same value, as
                 `default_rules(client_ports=...)` gives it.
+            min_field_name_letters: The fewest ASCII letters of a field name whose plain field the rule
+                stages cut out of a finding over a run of fields joined by `&`. Every stage among the
+                steps that cuts such fields takes the same value, as
+                `default_rules(min_field_name_letters=...)` gives it.
         """
         self._pipeline = Pipeline(
-            steps, placeholder=placeholder, min_repeat_length=min_repeat_length, client_ports=client_ports
+            steps,
+            placeholder=placeholder,
+            min_repeat_length=min_repeat_length,
+            client_ports=client_ports,
+            min_field_name_letters=min_field_name_letters,
         )
         self._placeholder = placeholder
         self._owned: list[SupportsClose] = []
@@ -158,6 +170,7 @@ class Redactor:
         model_dir: str | os.PathLike[str],
         *,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         sensitivity: float = 0.0,
         naming_words: NamingWords | None = None,
@@ -173,6 +186,9 @@ class Redactor:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port,
                 not a password, as a collection of digit strings, given to `default_steps` and to
                 the redactor.
+            min_field_name_letters: The fewest ASCII letters of a field name whose plain field the rule
+                stages cut out of a finding over a run of fields joined by `&`, given to `default_steps`
+                and to the redactor.
             placeholder: The form of the placeholders the redactor writes and protects.
             sensitivity: The model's threshold setting, passed to `NewmeanStage` unchanged.
             naming_words: The naming words, passed to `default_steps` unchanged; the built-in English
@@ -182,9 +198,18 @@ class Redactor:
             A redactor that owns its model stage.
         """
         client_ports = client_ports_setting(client_ports)
+        min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
         model = NewmeanStage(model_dir, sensitivity=sensitivity)
-        steps = default_steps(model, placeholder=placeholder, naming_words=naming_words, client_ports=client_ports)
-        redactor = cls(steps, placeholder=placeholder, client_ports=client_ports)
+        steps = default_steps(
+            model,
+            placeholder=placeholder,
+            naming_words=naming_words,
+            client_ports=client_ports,
+            min_field_name_letters=min_field_name_letters,
+        )
+        redactor = cls(
+            steps, placeholder=placeholder, client_ports=client_ports, min_field_name_letters=min_field_name_letters
+        )
         redactor._take_ownership(model)
         return redactor
 

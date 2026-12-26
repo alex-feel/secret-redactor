@@ -43,6 +43,8 @@ from secret_redactor.errors import StageError
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._components import token_components
+from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
+from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
 from secret_redactor.stages._own_names import under_own_name
 from secret_redactor.stages._text import TextView
 
@@ -434,7 +436,7 @@ class Pipeline:
             and left to right.
     """
 
-    __slots__ = ('_min_repeat_length', '_placeholder', '_ports', 'stages', 'steps')
+    __slots__ = ('_letters', '_min_repeat_length', '_placeholder', '_ports', 'stages', 'steps')
 
     def __init__(
         self,
@@ -443,6 +445,7 @@ class Pipeline:
         placeholder: PlaceholderFormat,
         min_repeat_length: int,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
     ) -> None:
         """Validate a step list.
 
@@ -453,6 +456,9 @@ class Pipeline:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port,
                 as a collection of digit strings; every stage with a `client_ports` attribute must
                 hold the same ones.
+            min_field_name_letters: The fewest ASCII letters of a field name whose plain field the rule
+                stages cut out of a finding over a run of fields joined by `&`; every stage with a
+                `min_field_name_letters` attribute must hold the same value.
 
         Raises:
             ConfigurationError: When the list is empty, a step is neither a stage nor a combined step, a
@@ -460,9 +466,10 @@ class Pipeline:
                 a veto-only stage finds, a stage recognizes another placeholder form, a stage's
                 `min_repeat_length` attribute is lower than the pipeline's, a stage's `client_ports`
                 attribute differs from the pipeline's, `client_ports` is no collection of digit strings,
-                or `min_repeat_length` is below 1. A stage is what the run-time check of the `Stage`
-                protocol accepts, so a stage class passed without parentheses is built into the pipeline
-                and its first call raises `StageError`.
+                a stage's `min_field_name_letters` attribute differs from the pipeline's,
+                `min_field_name_letters` is no integer of 1 or more, or `min_repeat_length` is below 1. A
+                stage is what the run-time check of the `Stage` protocol accepts, so a stage class passed
+                without parentheses is built into the pipeline and its first call raises `StageError`.
         """
         if min_repeat_length < 1:
             raise ConfigurationError('min_repeat_length must be 1 or more')
@@ -472,6 +479,7 @@ class Pipeline:
         self._placeholder = placeholder
         self._min_repeat_length = min_repeat_length
         self._ports = client_ports_setting(client_ports)
+        self._letters = min_field_name_letters_setting(min_field_name_letters)
         roles: dict[int, set[_Role]] = {}
         stages: dict[int, Stage] = {}
         names: dict[str, Stage] = {}
@@ -502,6 +510,8 @@ class Pipeline:
             raise ConfigurationError(f'the stage {item.name!r} recognizes a placeholder form other than the redactor uses')
         if getattr(item, 'client_ports', self._ports) != self._ports:
             raise ConfigurationError(f'the stage {item.name!r} leaves other client ports than the redactor')
+        if getattr(item, 'min_field_name_letters', self._letters) != self._letters:
+            raise ConfigurationError(f'the stage {item.name!r} cuts field names of another letter count than the redactor')
         counted = getattr(item, 'min_repeat_length', None)
         if isinstance(counted, int) and counted < self._min_repeat_length:
             raise ConfigurationError(

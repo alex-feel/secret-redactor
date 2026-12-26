@@ -10,6 +10,9 @@ from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
+from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
+from secret_redactor.stages._field_runs import FieldRuns
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
@@ -83,7 +86,9 @@ class Keywords:
     A value slot that is the public-key hash a `kubeadm join` command pins after
     `--discovery-token-ca-cert-hash` yields nothing, so `token` in that option name and a naming
     word before the option report nothing there, while a longer slot that holds the hash, such as a
-    quoted command, is reported as before.
+    quoted command, is reported as before. A value that spans a run of fields joined by `&` loses its
+    plain fields, those whose name names no secret and whose value is a lowercase word, a mail address,
+    an `http(s)` URL or nothing (`stages/_field_runs.py`).
 
     After a pair word, such as `creds` or `login`, the password of `USER:PASSWORD` or
     `USER / PASSWORD` is reported when it passes the value-shape test. A pair word that a `-` and
@@ -115,6 +120,8 @@ class Keywords:
         max_form_length: The most characters of a written form (a store location, a key template,
             an interface label or a generic cast) the value-shape test rejects; a claim pair is no
             such form and has no bound.
+        min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut out of a
+            value that spans a run of fields joined by `&`.
     """
 
     name = 'keywords'
@@ -130,6 +137,7 @@ class Keywords:
         max_label_words: int = DEFAULT_MAX_LABEL_WORDS,
         max_form_length: int = DEFAULT_MAX_FORM_LENGTH,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -162,12 +170,15 @@ class Keywords:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
                 password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
                 redactor refuses other ones.
+            min_field_name_letters: The fewest ASCII letters a field name holds for its plain field to be
+                cut out of a value that spans a run of fields joined by `&`; it must be the redactor's
+                `min_field_name_letters`, and a redactor refuses another one.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
             ConfigurationError: When `max_gap` is below 0, or `min_length` or `min_repeat_length` is
-                below 1, or `min_label_words` is below 1, `max_label_words` below `min_label_words`
-                or `max_form_length` below 0.
+                below 1, or `min_label_words` is below 1, `max_label_words` below `min_label_words`,
+                `max_form_length` below 0, or `min_field_name_letters` is no integer of 1 or more.
         """
         if max_gap < 0:
             raise ConfigurationError('max_gap must be at least 0')
@@ -190,6 +201,7 @@ class Keywords:
         self.max_form_length = max_form_length
         self.placeholder = placeholder
         self.client_ports = client_ports_setting(client_ports)
+        self.min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
         self._values = NamingValues(self.naming_words, max_gap=max_gap, min_length=min_length, forms=forms)
 
     def detect(self, text: str, /) -> list[Span]:
@@ -203,9 +215,11 @@ class Keywords:
         """
         view = TextView(text, self.placeholder, client_ports=self.client_ports)
         closed = ClosedTokens(view)
+        runs = FieldRuns(view, self.naming_words, min_field_name_letters=self.min_field_name_letters)
         spans = {
-            Span(value.start, value.end, value.kind)
+            Span(*part, value.kind)
             for value in self._values.find(view, min_repeat_length=self.min_repeat_length, route_queries=False)
             if closed.is_open(*value.word) and closed.is_open(value.start, value.end)
+            for part in runs.parts(value.start, value.end, value.kind)
         }
         return sorted(spans, key=lambda span: (span.start, span.end, span.kind))

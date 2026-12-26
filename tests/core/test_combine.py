@@ -27,6 +27,7 @@ from secret_redactor.errors import StageError
 from secret_redactor.stages import Allowlist
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import UrlCredentials
+from secret_redactor.stages import default_rules
 from secret_redactor.stages._text import TextView
 from tests.helpers import CountingFakeStage
 from tests.helpers import FakeStage
@@ -549,6 +550,36 @@ class TestConfiguration:
     def test_min_repeat_length_below_one_is_rejected(self, value: int) -> None:
         with pytest.raises(ConfigurationError, match='min_repeat_length'):
             Pipeline([FakeStage('s')], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=value)
+
+    @pytest.mark.parametrize('letters', [1, 3], ids=['lower', 'higher'])
+    def test_a_stage_cutting_fields_by_another_letter_count_than_the_pipeline_is_rejected(self, letters: int) -> None:
+        with pytest.raises(ConfigurationError, match=r"stage 'keywords' cuts field names of another letter count"):
+            Pipeline([Keywords(min_field_name_letters=letters)], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    def test_stages_with_the_pipelines_letter_count_or_without_the_attribute_are_accepted(self) -> None:
+        steps: list[Step] = [Keywords(min_field_name_letters=3), FakeStage('s')]
+
+        Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4, min_field_name_letters=3)
+
+    @pytest.mark.parametrize('value', [0, True, 2.0, '2'])
+    def test_a_redactor_given_a_letter_count_that_is_no_integer_of_one_or_more_is_refused(self, value: object) -> None:
+        with pytest.raises(ConfigurationError, match='min_field_name_letters must be an integer of 1 or more'):
+            Redactor([FakeStage('s')], min_field_name_letters=cast(int, value))
+
+    def test_a_redactor_and_its_rules_cut_by_the_same_letter_count(self) -> None:
+        value = 'K' + synth.random_string(random.Random(20261226), synth.ALNUM, 16) + '7'
+        text = f'username=bob&token={value}&sc=read'
+
+        redactor = Redactor(default_rules(min_field_name_letters=3), min_field_name_letters=3)
+
+        assert redactor.redact(text) == 'username=bob&token=[redacted token 1]'
+        assert Redactor(default_rules()).redact(text) == 'username=bob&token=[redacted token 1]&sc=read'
+
+    def test_rules_and_a_redactor_of_different_letter_counts_are_refused(self) -> None:
+        with pytest.raises(ConfigurationError, match='another letter count'):
+            Redactor(default_rules(min_field_name_letters=3))
+        with pytest.raises(ConfigurationError, match='another letter count'):
+            Redactor(default_rules(), min_field_name_letters=3)
 
     def test_the_same_stage_object_may_appear_in_several_places(self) -> None:
         stage = FakeStage('s')
