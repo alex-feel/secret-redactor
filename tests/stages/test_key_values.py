@@ -309,7 +309,7 @@ def test_a_field_name_letter_count_that_is_no_integer_of_one_or_more_is_refused(
 def test_a_quoted_call_argument_is_never_cut() -> None:
     text = f'password = encrypt("{FIELD_VALUE}&scope=read")'
 
-    assert [text[span.start : span.end] for span in KeyValues().argument_spans(text)] == [f'{FIELD_VALUE}&scope=read']
+    assert found(text) == [(f'{FIELD_VALUE}&scope=read', Kind.PASSWORD)]
 
 
 def test_the_form_bound_settles_a_store_location() -> None:

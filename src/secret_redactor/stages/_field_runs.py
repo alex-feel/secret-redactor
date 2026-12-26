@@ -31,10 +31,18 @@ the finding is cut as the value of a form field is. A bracketed name glued to `=
 is the field name of a form. An `&` escaped as `\\&` starts no field, so the text after it stays with the
 value before it.
 
+The part of a finding before its first field is its head, under the name the finding opens with or else the name it is
+the value of. A finding that is the value of a name and opens with text ending in `=` right before its first field's `&`,
+text that is no field name a form writes (`_FIELD_NAME`: ASCII letters, parts joined by single `-`, `_` or `.`), opens
+with a value and no name, as a base64 value with one `=` of padding does, so that value stays and the plain fields after
+it are cut as after any value; an empty first field whose name is no such name, because it holds a digit, opens with `_`,
+doubles a `-`, `_` or `.` or ends in one, as in `data=a1=&user=bob&...` or `data=__EVENTTARGET=&...`, is taken for such a
+value and stays.
+
 Once a plain field is cut, a field whose value is a stand-in (`InertValues.is_inert` of the view, which
 reads the stage's mark kind words) is cut too, whatever its name. A kept field that follows a cut part
-starts at its value: its name and `&` are left in the text, so a placeholder never holds the name of a
-field.
+starts at its value: its name and `&` are left in the text. Kept fields that follow one another stay one
+part, with the `&` and the name between them inside it, so `password=...&token=...` stays one finding.
 
 The fields of a text are found in one scan, and each finding is cut by looking up its fields; parts that
 another finding of the same kind gave already from the same field to the same end are given once, so the
@@ -138,6 +146,11 @@ class FieldRuns:
     def parts(self, start: int, end: int, kind: str) -> list[Interval]:
         """Return the parts of a finding left once its plain `&`-joined fields are cut out.
 
+        The part before the first field is the head, under the name the finding opens with or else the name it is the value
+        of; a finding that is the value of a name and opens with text ending in `=` right before its first field's `&`, text
+        that is no field name a form writes, opens with a value and no name, as a base64 value with one `=` of padding does,
+        and as an empty first field does whose name holds a digit, opens with `_`, doubles a `-`, `_` or `.` or ends in one.
+
         Args:
             start: The finding's start.
             end: The finding's end.
@@ -160,8 +173,16 @@ class FieldRuns:
         text = self._view.text
         last = stop - 1
         opening = _OPENS_WITH_NAME.match(text, start, end)
-        head_value = start if opening is None else opening.end()
         head_end = self._starts[first]
+        before = _name_before(text, start)
+        if (
+            opening is not None
+            and opening.end() == head_end
+            and before is not None
+            and _FIELD_NAME.fullmatch(opening.group()[:-1]) is None
+        ):
+            opening = None
+        head_value = start if opening is None else opening.end()
         cuttable = (
             self._plain_before[last] > self._plain_before[first]
             or self._is_plain(self._names[last], self._value_starts[last], end)
@@ -169,7 +190,6 @@ class FieldRuns:
         )
         if not cuttable or self._view.url_containing(start) is not None:
             return [(start, end)]
-        before = _name_before(text, start)
         if opening is None and before is not None and before[1]:
             return [(start, end)]
         if opening is not None:
