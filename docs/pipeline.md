@@ -35,6 +35,7 @@ Building a redactor raises `ConfigurationError` when:
 - a stage with a `client_ports` attribute, such as the built-in `UrlCredentials`, `AuthHeaders`, `Keywords` and `Allowlist`, holds other client ports than the redactor's `client_ports`;
 - `client_ports` is a single string such as `'3306'` or a value that cannot be iterated, or holds an entry that is not a string of ASCII digits;
 - a stage with a `mark_kind_words` attribute, such as the built-in rule stages but `PrivateKeys`, and `Allowlist`, leaves other mark kinds than the redactor's `mark_kind_words`;
+- `mark_kind_words` is a single string such as `'password'` or a value that cannot be iterated, or holds an entry that is not a word of ASCII letters and digits;
 - `min_repeat_length` is below 1.
 
 ## Why every stage sees the original text
