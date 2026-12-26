@@ -22,8 +22,8 @@ def mark_kind_words_setting(words: Collection[str]) -> frozenset[str]:
         The words in lowercase, as a frozen set.
 
     Raises:
-        ConfigurationError: When the setting is a string or no collection, or a word is not a
-            non-empty string of ASCII letters and digits.
+        ConfigurationError: When the setting is a single string or a value that cannot be iterated,
+            or an entry is not a non-empty string made of ASCII letters and digits.
     """
     if isinstance(words, str) or not isinstance(words, Iterable):
         raise ConfigurationError('mark_kind_words must be a collection of words, such as a list')

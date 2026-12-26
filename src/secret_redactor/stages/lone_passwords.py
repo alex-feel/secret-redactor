@@ -110,7 +110,9 @@ class LonePasswords:
             placeholder: The placeholder form the redactor uses.
 
         Raises:
-            ConfigurationError: When `reach` or `min_length` is below 1.
+            ConfigurationError: When `reach` or `min_length` is below 1, or `mark_kind_words` is a
+                single string or a value that cannot be iterated, or holds an entry that is not a word
+                of ASCII letters and digits.
         """
         if reach < 1:
             raise ConfigurationError('reach must be at least 1')

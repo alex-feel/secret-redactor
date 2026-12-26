@@ -486,7 +486,9 @@ class Allowlist:
         Raises:
             ConfigurationError: When `max_token_count_length` is below 0, `min_hex_label_length`
                 is below 1, or `client_ports` is a single string or a value that cannot be iterated,
-                or holds an entry that is not a string of ASCII digits.
+                or holds an entry that is not a string of ASCII digits, or `mark_kind_words` is a single
+                string or a value that cannot be iterated, or holds an entry that is not a word of ASCII
+                letters and digits.
         """
         if max_token_count_length < 0:
             raise ConfigurationError('max_token_count_length must be at least 0')

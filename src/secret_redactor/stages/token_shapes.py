@@ -71,7 +71,7 @@ class TokenShapes:
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
-        """Compile the shapes.
+        """Set the stage up and compile the shapes.
 
         Args:
             shapes: The shapes to look for; the built-in table when omitted.
@@ -82,7 +82,9 @@ class TokenShapes:
 
         A shape whose pattern does not compile under `re.ASCII`, whose group is not a group of its
         pattern, or whose kind is not one or more lowercase ASCII words separated by single spaces fails
-        the construction with `ConfigurationError`.
+        the construction with `ConfigurationError`, and so does a `mark_kind_words` that is a single
+        string or a value that cannot be iterated, or holds an entry that is not a word of ASCII letters
+        and digits.
         """
         self.placeholder = placeholder
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)

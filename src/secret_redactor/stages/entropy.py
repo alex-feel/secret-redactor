@@ -293,8 +293,9 @@ class Entropy:
         Raises:
             ConfigurationError: When `min_length`, `code_value_min_length`, `random_tag_length` or
                 `glued_min_mean_part_length` is below 1, `min_bits_per_char` or
-                `code_value_min_bits_per_char` is below 0, or `glued_min_worded_share` is outside 0
-                to 1.
+                `code_value_min_bits_per_char` is below 0, `glued_min_worded_share` is outside 0
+                to 1, or `mark_kind_words` is a single string or a value that cannot be iterated, or
+                holds an entry that is not a word of ASCII letters and digits.
         """
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')

@@ -85,7 +85,9 @@ class PasswordShapes:
             placeholder: The placeholder form the redactor uses.
 
         Raises:
-            ConfigurationError: When `min_length` is below 1.
+            ConfigurationError: When `min_length` is below 1, or `mark_kind_words` is a single string
+                or a value that cannot be iterated, or holds an entry that is not a word of ASCII
+                letters and digits.
         """
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')

@@ -174,7 +174,9 @@ class Keywords:
             ConfigurationError: When `max_gap` is below 0, or `min_length` or `min_repeat_length` is
                 below 1, or `min_label_words` is below 1, `max_label_words` below `min_label_words`
                 or `max_form_length` below 0, or `client_ports` is a single string or a value that
-                cannot be iterated, or holds an entry that is not a string of ASCII digits.
+                cannot be iterated, or holds an entry that is not a string of ASCII digits, or
+                `mark_kind_words` is a single string or a value that cannot be iterated, or holds an
+                entry that is not a word of ASCII letters and digits.
         """
         if max_gap < 0:
             raise ConfigurationError('max_gap must be at least 0')
