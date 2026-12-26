@@ -49,8 +49,8 @@ def default_steps(
         min_repeat_length: The repeat length handed to `default_rules()` for its `Keywords` stage; it
             must be the redactor's `min_repeat_length`, and a redactor refuses a lower one.
         client_ports: The client ports given to the `Allowlist` and to the rule stages of
-            `default_rules()` that read credential positions; it must be the redactor's
-            `client_ports`, and a redactor refuses other ones.
+            `default_rules()` that read the password glued to a client's `-p`; it must be the
+            redactor's `client_ports`, and a redactor refuses other ones.
         mark_kind_words: The words a kind in another redaction tool's mark may be made of, given to
             the `Allowlist` and to the rule stages of `default_rules()`; it must be the redactor's
             `mark_kind_words`, and a redactor refuses other ones.

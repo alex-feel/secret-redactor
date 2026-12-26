@@ -25,6 +25,7 @@ from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.errors import StageError
 from secret_redactor.stages import Allowlist
+from secret_redactor.stages import AuthHeaders
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages._text import TextView
@@ -660,6 +661,15 @@ class TestConfiguration:
         steps: list[Step] = [UrlCredentials(client_ports={'3307'}), FakeStage('s')]
 
         Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4, client_ports=('3307',))
+
+    @pytest.mark.parametrize('ports', [[], ['3307'], ['3306', '33060']], ids=['none', 'other', 'two'])
+    def test_the_header_stage_reads_no_client_port_and_is_accepted_at_every_setting(self, ports: list[str]) -> None:
+        """A header value is no client password, so the header stage holds no client ports a redactor checks."""
+        text = 'mysql -p3307 -H "Authorization: Bearer site-challenge-7f3a"'
+
+        redactor = Redactor([AuthHeaders()], client_ports=ports)
+
+        assert redactor.redact(text) == 'mysql -p3307 -H "Authorization: Bearer [redacted token 1]"'
 
     @pytest.mark.parametrize(
         'build',

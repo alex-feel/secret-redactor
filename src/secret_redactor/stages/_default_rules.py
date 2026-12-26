@@ -40,9 +40,9 @@ def default_rules(
 
     Args:
         placeholder: The placeholder form every stage recognizes; it must be the redactor's.
-        client_ports: The client ports given to `UrlCredentials`, `AuthHeaders` and `Keywords`, a
-            collection of digit strings; it must be the redactor's `client_ports`, and a redactor
-            refuses other ones.
+        client_ports: The client ports given to `UrlCredentials` and `Keywords`, a collection of
+            digit strings; it must be the redactor's `client_ports`, and a redactor refuses other
+            ones.
         mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
             `[REDACTED:password]`, given to every stage built here that reads the inert test, all but
             `PrivateKeys`; it must be the redactor's `mark_kind_words`, and a redactor refuses other ones.
@@ -62,7 +62,7 @@ def default_rules(
         PrivateKeys(placeholder=placeholder),
         TokenShapes(mark_kind_words=words, placeholder=placeholder),
         UrlCredentials(client_ports=client_ports, mark_kind_words=words, placeholder=placeholder),
-        AuthHeaders(client_ports=client_ports, mark_kind_words=words, placeholder=placeholder),
+        AuthHeaders(mark_kind_words=words, placeholder=placeholder),
         KeyValues(naming_words=naming_words, mark_kind_words=words, placeholder=placeholder),
         Keywords(
             naming_words=naming_words,

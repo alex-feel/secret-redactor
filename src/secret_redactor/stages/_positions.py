@@ -204,8 +204,8 @@ class CredentialPosition:
         kind: The kind the position names.
         source: The recognizer that found it.
         anchors: The offsets the recognizer anchored at: the start of the URL, of the header name and of
-            the quote before it, of the connection-string parameter name, of the dashes of an option, or
-            of `curl` and of its flag.
+            the quote before it, of the connection-string parameter name, of the dashes of an option, of
+            `curl` and of its flag, or of a MySQL or MariaDB client's name and of its `-p`.
             A rule stage reports no position with an anchor in a token that a placeholder borders.
             Positions are compared without their anchors, so one value two anchors reach is one position.
     """
@@ -390,11 +390,12 @@ def mysql_positions(view: TextView) -> Iterator[CredentialPosition]:
     which continues onto the next line after a line ending in `\\`, and a value is glued to it, so
     `-p` alone and `-p 3306` give nothing, and `-pthread`, `ssh -p2222` or `psql -p5432` after no
     such client give nothing either. The client's name is no argument of an option, as `mysql` is
-    in `docker run --name mysql -p3306:3306`, and only options and their arguments stand between it
-    and the flag (`_options_reach`), so a sentence that names a client before another command's `-p`
-    gives nothing; a bare `--` ends the options of the command before it, so a client after it is
-    read, as in `kubectl exec -it db-0 -- mysql -uroot -pPASS`. An exec array writes the same command
-    as quoted items with commas between them, as a Compose healthcheck does in
+    in `docker run --name mysql -p3306:3306`, and only options, their arguments and one word right
+    after the name, such as a database name, stand between it and the flag (`_reach`), so a sentence
+    that names a client before another command's `-p` gives nothing; a bare `--` ends the options of
+    the command before it, so a client after it is read, as in
+    `kubectl exec -it db-0 -- mysql -uroot -pPASS`. An exec array writes the same command as quoted
+    items with commas between them, as a Compose healthcheck does in
     `test: ["CMD", "mysql", "-uroot", "-pPASS"]`: after a name that stands alone in quotes the items
     are the words (`_reach`), and the item before the name tells whether the name is an option's
     argument (`_names_an_argument`). What is glued to the flag is read by
@@ -494,16 +495,12 @@ def _is_option_argument(text: str, start: int) -> bool:
     blank = start
     while blank > 0 and text[blank - 1] in ' \t':
         blank -= 1
+    if blank == start:
+        return False
     word = blank
     while word > 0 and not text[word - 1].isspace():
         word -= 1
-    return (
-        blank < start
-        and word < blank
-        and text[word] == '-'
-        and text[blank - 1] not in _COMMAND_ENDS
-        and text[word:blank] != '--'
-    )
+    return word < blank and text[word] == '-' and text[blank - 1] not in _COMMAND_ENDS and text[word:blank] != '--'
 
 
 def _command_words(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
@@ -527,20 +524,20 @@ def _command_words(text: str, start: int, end: int) -> Iterator[tuple[int, int]]
 
 
 def _options_reach(text: str, start: int, end: int) -> int:
-    """Return how far only options and their arguments stand after a client's name.
+    """Return how far only options, their arguments and one word right after a client's name stand.
 
     Each word there opens with `-`, or follows a word that does, as `-u root` and `-h db.example.com`
-    do, so a sentence that names a client before another command's `-p` reads no such flag. A `\\`
-    that ends a line continues the command and is no word, and an argument quoted on its line is one
-    word (`_command_words`), as in `-e 'CREATE DATABASE shop;'`, while a word that
-    ends in `;`, `&` or `|` ends it (`_COMMAND_ENDS`), so in `mysql -u root -p; ssh -p2222` the
-    second flag is another command's. The words are read once, from `start` up to `end`, the next
-    client's name.
+    do, or is the one word right after the name, as `shop` is in `mysql shop -pPASS`, so a sentence
+    that names a client before another command's `-p` reads no such flag. A `\\` that ends a line
+    continues the command and is no word, and an argument quoted on its line is one word
+    (`_command_words`), as in `-e 'CREATE DATABASE shop;'`, while a word that ends in `;`, `&` or
+    `|` ends it (`_COMMAND_ENDS`), so in `mysql -u root -p; ssh -p2222` the second flag is another
+    command's. The words are read once, from `start` up to `end`, the next client's name.
 
     Returns:
-        The start of the first word that is neither an option nor the argument of one, or of the first
-        word after one that ends the command, or `end` when there is none: a flag at or before it
-        follows options only.
+        The start of the first word that is neither an option, the argument of one nor the word right
+        after the name, or of the first word after one that ends the command, or `end` when there is
+        none: a flag at or before it follows only such words.
     """
     previous_option = True
     for first, last in _command_words(text, start, end):
@@ -608,16 +605,17 @@ def _names_an_argument(text: str, client: re.Match[str]) -> bool:
 
 
 def _array_reach(text: str, start: int, end: int) -> int:
-    """Return how far only options and their arguments stand after a client's name in an exec array.
+    """Return how far only options, their arguments and one item right after a client's name stand in an exec array.
 
     Each item is one word whatever its quotes enclose, blanks included (`_ARRAY_ITEM`): an option
-    when it opens with `-`, and the item after an option may be its argument, as `_options_reach`
-    reads the words of a shell command. Anything that is no comma and quoted item ends the items,
-    as the closing bracket does.
+    when it opens with `-`, and the item after an option, or the one item right after the name, may
+    stand before the flag, as `_options_reach` reads the words of a shell command. Anything that is
+    no comma and quoted item ends the items, as the closing bracket does.
 
     Returns:
-        The start of the first item that is neither an option nor the argument of one, or the end of
-        the last item when there is none: a flag at or before it follows options only.
+        The start of the first item that is neither an option, the argument of one nor the item right
+        after the name, or the end of the last item when there is none: a flag at or before it follows
+        only such items.
     """
     previous_option = True
     position = start
@@ -632,7 +630,7 @@ def _array_reach(text: str, start: int, end: int) -> int:
 
 
 def _reach(text: str, client: re.Match[str], end: int) -> int:
-    """Return how far only options and their arguments stand after a client's name, up to an offset.
+    """Return how far only options, their arguments and one word right after a client's name stand.
 
     After a name that stands alone in quotes the words start past its closing quote: they are the
     items of an exec array when a comma and a quoted item follow (`_array_reach`), and the words of
