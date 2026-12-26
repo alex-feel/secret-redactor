@@ -118,6 +118,8 @@ from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
+from secret_redactor.stages._password_option_clients import password_option_clients_setting
 from secret_redactor.stages._plain_values import marked_plain_values
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import is_url_stand_in
@@ -441,6 +443,8 @@ class Allowlist:
             password, as a frozenset of digit strings.
         mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
             of lowercase words.
+        password_option_clients: The clients that take their password as the word after one of their
+            options, as a frozenset of entries such as `'sqlcmd -P'`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
         naming_words: The naming words whose values and identifier words are never marked, whose
             record endings name the public verification records it marks and whose plain endings
@@ -462,6 +466,7 @@ class Allowlist:
         min_hex_label_length: int = DEFAULT_MIN_HEX_LABEL_LENGTH,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
+        password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -485,6 +490,9 @@ class Allowlist:
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
                 `[REDACTED:password]`, compared without regard to case; it must be the redactor's
                 `mark_kind_words`, and a redactor refuses other ones.
+            password_option_clients: The clients that take their password as the word after one of their
+                options, each entry a client's words and then that option, as in `'sqlcmd -P'`; it must be
+                the redactor's `password_option_clients`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
@@ -492,7 +500,8 @@ class Allowlist:
                 is below 1, or `client_ports` is a single string or a value that cannot be iterated,
                 or holds an entry that is not a string of ASCII digits, or `mark_kind_words` is a single
                 string or a value that cannot be iterated, or holds an entry that is not a word of ASCII
-                letters and digits.
+                letters and digits, or `password_option_clients` is a single string or a value that cannot
+                be iterated, or holds an entry that is not client words followed by one option.
         """
         if max_token_count_length < 0:
             raise ConfigurationError('max_token_count_length must be at least 0')
@@ -503,6 +512,7 @@ class Allowlist:
         self.placeholder = placeholder
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.client_ports = client_ports_setting(client_ports)
+        self.password_option_clients = password_option_clients_setting(password_option_clients)
         self.token_shapes = builtin_token_shapes() if token_shapes is None else tuple(token_shapes)
         token_shape_stage = TokenShapes(self.token_shapes, mark_kind_words=self.mark_kind_words, placeholder=placeholder)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
@@ -560,7 +570,13 @@ class Allowlist:
         Returns:
             The marked regions, sorted by start, each cut down by the exclusions.
         """
-        view = TextView(text, self.placeholder, client_ports=self.client_ports, mark_kind_words=self.mark_kind_words)
+        view = TextView(
+            text,
+            self.placeholder,
+            client_ports=self.client_ports,
+            mark_kind_words=self.mark_kind_words,
+            password_option_clients=self.password_option_clients,
+        )
         separators = list_separators(view)
         kinds = {record.value: RECORD for record in verification_records(view, self.naming_words)}
         kinds.update((value, kind) for value, kind in marked_plain_values(view, self.naming_words) if value not in kinds)

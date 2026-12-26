@@ -48,6 +48,9 @@ from secret_redactor.stages._field_name_letters import min_field_name_letters_se
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._own_names import under_own_name
+from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
+from secret_redactor.stages._password_option_clients import password_option_clients_setting
+from secret_redactor.stages._password_option_clients import password_options
 from secret_redactor.stages._text import TextView
 
 type Step = Stage | Combined
@@ -446,7 +449,7 @@ class Pipeline:
             and left to right.
     """
 
-    __slots__ = ('_kinds', '_letters', '_min_repeat_length', '_placeholder', '_ports', 'stages', 'steps')
+    __slots__ = ('_clients', '_kinds', '_letters', '_min_repeat_length', '_placeholder', '_ports', 'stages', 'steps')
 
     def __init__(
         self,
@@ -457,6 +460,7 @@ class Pipeline:
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
+        password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
     ) -> None:
         """Validate a step list.
 
@@ -473,6 +477,9 @@ class Pipeline:
             min_field_name_letters: The fewest ASCII letters of a field name whose plain field the rule
                 stages cut out of a finding over a run of fields joined by `&`; every stage with a
                 `min_field_name_letters` attribute must hold the same value.
+            password_option_clients: The clients that take their password as the word after one of
+                their options, as a collection of entries such as `'sqlcmd -P'`; every stage with a
+                `password_option_clients` attribute must hold the same ones.
 
         Raises:
             ConfigurationError: When the list is empty, a step is neither a stage nor a combined step, a
@@ -484,10 +491,12 @@ class Pipeline:
                 `mark_kind_words` attribute differs from the pipeline's, `mark_kind_words` is a single
                 string or a value that cannot be iterated or holds an entry that is not a word of ASCII
                 letters and digits, a stage's `min_field_name_letters` attribute differs from the
-                pipeline's, `min_field_name_letters` is no integer of 1 or more, or `min_repeat_length` is
-                below 1. A stage is what the run-time check of the `Stage` protocol accepts, so a stage
-                class passed without parentheses is built into the pipeline and its first call raises
-                `StageError`.
+                pipeline's, `min_field_name_letters` is no integer of 1 or more, a stage's
+                `password_option_clients` attribute differs from the pipeline's, `password_option_clients`
+                is a single string or a value that cannot be iterated or holds an entry that is not client
+                words followed by one option, or `min_repeat_length` is below 1. A stage is what the
+                run-time check of the `Stage` protocol accepts, so a stage class passed without parentheses
+                is built into the pipeline and its first call raises `StageError`.
         """
         if min_repeat_length < 1:
             raise ConfigurationError('min_repeat_length must be 1 or more')
@@ -499,6 +508,7 @@ class Pipeline:
         self._ports = client_ports_setting(client_ports)
         self._kinds = mark_kind_words_setting(mark_kind_words)
         self._letters = min_field_name_letters_setting(min_field_name_letters)
+        self._clients = password_option_clients_setting(password_option_clients)
         roles: dict[int, set[_Role]] = {}
         stages: dict[int, Stage] = {}
         names: dict[str, Stage] = {}
@@ -533,6 +543,8 @@ class Pipeline:
             raise ConfigurationError(f'the stage {item.name!r} leaves other mark kinds than the redactor')
         if getattr(item, 'min_field_name_letters', self._letters) != self._letters:
             raise ConfigurationError(f'the stage {item.name!r} cuts field names of another letter count than the redactor')
+        if getattr(item, 'password_option_clients', self._clients) != self._clients:
+            raise ConfigurationError(f'the stage {item.name!r} reads other password option clients than the redactor')
         counted = getattr(item, 'min_repeat_length', None)
         if isinstance(counted, int) and counted < self._min_repeat_length:
             raise ConfigurationError(
@@ -627,9 +639,16 @@ class Pipeline:
         for item in sorted(found, key=lambda item: (item.start, item.end)):
             if text[item.start].isalnum() and text[item.end - 1].isalnum():
                 inner.setdefault(text[item.start : item.end], []).append(item)
-        named = {text[region.start : region.end] for region in regions if under_own_name(text, region.start, region.end)}
+        options = password_options(self._clients)
+        named = {
+            text[region.start : region.end]
+            for region in regions
+            if under_own_name(text, region.start, region.end, password_options=options)
+        }
         named.update(
-            value for value, items in inner.items() if any(under_own_name(text, item.start, item.end) for item in items)
+            value
+            for value, items in inner.items()
+            if any(under_own_name(text, item.start, item.end, password_options=options) for item in items)
         )
         for value, items in inner.items():
             if len(value) >= self._min_repeat_length:

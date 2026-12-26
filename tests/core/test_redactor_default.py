@@ -143,6 +143,7 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
         client_ports: Collection[str],
         mark_kind_words: Collection[str],
         min_field_name_letters: int,
+        password_option_clients: Collection[str],
     ) -> list[Step]:
         given.append(naming_words)
         return default_steps(
@@ -152,6 +153,7 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
             client_ports=client_ports,
             mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
+            password_option_clients=password_option_clients,
         )
 
     monkeypatch.setattr(_redactor, 'default_steps', recording_steps)
@@ -200,6 +202,30 @@ def test_the_default_redactor_refuses_a_field_name_letter_count_before_it_builds
         Redactor.default(tmp_path, min_field_name_letters=cast('int', value))
 
     assert vendor.built == []
+
+
+@pytest.mark.parametrize(
+    'clients',
+    ['sqlcmd -P', 5, ['sqlcmd'], ['-P'], [5]],
+    ids=['single string', 'number', 'no option', 'no client', 'no string'],
+)
+def test_the_default_redactor_refuses_malformed_password_option_clients_before_it_builds_the_model(
+    vendor: Vendor, tmp_path: Path, clients: Collection[str]
+) -> None:
+    with pytest.raises(ConfigurationError, match='password_option_clients'):
+        Redactor.default(tmp_path, password_option_clients=clients)
+
+    assert vendor.built == []
+
+
+@pytest.mark.usefixtures('vendor')
+def test_the_default_redactor_reads_the_password_option_clients_it_is_given(tmp_path: Path) -> None:
+    value = 'Qz7' + 'mwK2pL'
+    with Redactor.default(tmp_path) as redactor:
+        assert redactor.redact(f'oc login -u dev -p {value}') == f'oc login -u dev -p {value}'
+    with Redactor.default(tmp_path, password_option_clients=['oc login -p']) as redactor:
+        assert redactor.redact(f'oc login -u dev -p {value}') == 'oc login -u dev -p [redacted password 1]'
+        assert redactor.redact(f'sqlcmd -U sa -P {value}') == f'sqlcmd -U sa -P {value}'
 
 
 @pytest.mark.usefixtures('vendor')

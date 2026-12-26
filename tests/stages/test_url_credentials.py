@@ -300,6 +300,23 @@ def test_the_client_ports_are_a_setting_of_digit_strings() -> None:
         UrlCredentials(client_ports=['33a6'])
 
 
+def test_the_word_after_a_clients_password_option_is_a_password() -> None:
+    value = 'Qz7' + 'mwK2pL'
+    assert found(f'sqlcmd -S db -U sa -P {value} -d x') == [(value, Kind.PASSWORD)]
+
+
+@pytest.mark.parametrize('stand_in', ['$PASS', '%DB_PASS%', 'YOUR_PASSWORD'])
+def test_a_stand_in_after_a_clients_password_option_is_not_reported(stand_in: str) -> None:
+    """Controls on both trees."""
+    assert found(f'sqlcmd -S db -U sa -P {stand_in}') == []
+
+
+def test_the_password_option_clients_are_a_setting_of_client_words_and_an_option() -> None:
+    assert UrlCredentials(password_option_clients=['oc login -p']).password_option_clients == frozenset({'oc login -p'})
+    with pytest.raises(ConfigurationError, match='password_option_clients'):
+        UrlCredentials(password_option_clients=['oc login'])
+
+
 @settings(max_examples=200, deadline=None)
 @given(chat_texts())
 def test_nothing_is_reported_beside_a_placeholder(text: str) -> None:

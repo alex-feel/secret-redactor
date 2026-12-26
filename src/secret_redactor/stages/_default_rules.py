@@ -11,6 +11,7 @@ from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LE
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
 from secret_redactor.stages.auth_headers import AuthHeaders
 from secret_redactor.stages.entropy import Entropy
 from secret_redactor.stages.key_values import KeyValues
@@ -31,6 +32,7 @@ def default_rules(
     client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
     mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
     min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
+    password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
 ) -> list[Stage]:
     """Build the built-in rule stages with their default settings, in their default order.
 
@@ -51,6 +53,10 @@ def default_rules(
         min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut out of a
             finding over a run of fields joined by `&`, given to `KeyValues`, `Keywords` and `Entropy`;
             it must be the redactor's `min_field_name_letters`, and a redactor refuses another one.
+        password_option_clients: The clients that take their password as the word after one of their
+            options, given to `UrlCredentials` and `Keywords`, a collection of entries such as
+            `'sqlcmd -P'`; it must be the redactor's `password_option_clients`, and a redactor refuses
+            other ones.
         naming_words: The naming words given to `KeyValues`, `Keywords`, `Entropy` and
             `LonePasswords`, used as given; the built-in English and Russian words when omitted. To
             add a language to the built-in words, merge them:
@@ -66,7 +72,12 @@ def default_rules(
     return [
         PrivateKeys(placeholder=placeholder),
         TokenShapes(mark_kind_words=words, placeholder=placeholder),
-        UrlCredentials(client_ports=client_ports, mark_kind_words=words, placeholder=placeholder),
+        UrlCredentials(
+            client_ports=client_ports,
+            mark_kind_words=words,
+            password_option_clients=password_option_clients,
+            placeholder=placeholder,
+        ),
         AuthHeaders(mark_kind_words=words, placeholder=placeholder),
         KeyValues(
             naming_words=naming_words,
@@ -80,6 +91,7 @@ def default_rules(
             client_ports=client_ports,
             mark_kind_words=words,
             min_field_name_letters=min_field_name_letters,
+            password_option_clients=password_option_clients,
             placeholder=placeholder,
         ),
         Entropy(

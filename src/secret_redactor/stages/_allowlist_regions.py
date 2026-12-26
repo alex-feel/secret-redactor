@@ -191,6 +191,7 @@ def urls_behind_password_placeholders(view: TextView, placeholder: PlaceholderFo
             placeholder,
             client_ports=view.client_ports,
             mark_kind_words=view.mark_kind_words,
+            password_option_clients=view.password_option_clients,
         )
         urls = tuple(url for url in raw.urls if url.password in written)
         passwords = tuple(sorted({url.password for url in urls if url.password is not None}))

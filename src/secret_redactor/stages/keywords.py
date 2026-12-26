@@ -19,6 +19,8 @@ from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
+from secret_redactor.stages._password_option_clients import password_option_clients_setting
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._written_forms import DEFAULT_MAX_FORM_LENGTH
 from secret_redactor.stages._written_forms import DEFAULT_MAX_LABEL_WORDS
@@ -129,6 +131,8 @@ class Keywords:
             such form and has no bound.
         min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut out of a
             value that spans a run of fields joined by `&`.
+        password_option_clients: The clients that take their password as the word after one of their
+            options, as a frozenset of entries such as `'sqlcmd -P'`.
     """
 
     name = 'keywords'
@@ -146,6 +150,7 @@ class Keywords:
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
+        password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -184,6 +189,9 @@ class Keywords:
             min_field_name_letters: The fewest ASCII letters a field name holds for its plain field to be
                 cut out of a value that spans a run of fields joined by `&`; it must be the redactor's
                 `min_field_name_letters`, and a redactor refuses another one.
+            password_option_clients: The clients that take their password as the word after one of their
+                options, each entry a client's words and then that option, as in `'sqlcmd -P'`; it must be
+                the redactor's `password_option_clients`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
@@ -193,7 +201,8 @@ class Keywords:
                 cannot be iterated, or holds an entry that is not a string of ASCII digits, or
                 `mark_kind_words` is a single string or a value that cannot be iterated, or holds an
                 entry that is not a word of ASCII letters and digits, or `min_field_name_letters` is
-                no integer of 1 or more.
+                no integer of 1 or more, or `password_option_clients` is a single string or a value that
+                cannot be iterated, or holds an entry that is not client words followed by one option.
         """
         if max_gap < 0:
             raise ConfigurationError('max_gap must be at least 0')
@@ -218,6 +227,7 @@ class Keywords:
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.client_ports = client_ports_setting(client_ports)
         self.min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
+        self.password_option_clients = password_option_clients_setting(password_option_clients)
         self._values = NamingValues(self.naming_words, max_gap=max_gap, min_length=min_length, forms=forms)
 
     def detect(self, text: str, /) -> list[Span]:
@@ -229,7 +239,13 @@ class Keywords:
         Returns:
             One span per value found, sorted by start.
         """
-        view = TextView(text, self.placeholder, client_ports=self.client_ports, mark_kind_words=self.mark_kind_words)
+        view = TextView(
+            text,
+            self.placeholder,
+            client_ports=self.client_ports,
+            mark_kind_words=self.mark_kind_words,
+            password_option_clients=self.password_option_clients,
+        )
         closed = ClosedTokens(view)
         runs = FieldRuns(view, self.naming_words, min_field_name_letters=self.min_field_name_letters)
         spans = {
