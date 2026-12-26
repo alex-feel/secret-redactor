@@ -143,7 +143,7 @@ class Redactor:
                 `default_rules(min_repeat_length=...)` gives it.
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port,
                 not a password, as a collection of digit strings. Every stage among the steps that
-                reads credential positions takes the same value, as
+                reads the password glued to a client's `-p` takes the same value, as
                 `default_rules(client_ports=...)` gives it.
         """
         self._pipeline = Pipeline(

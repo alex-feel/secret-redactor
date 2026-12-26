@@ -1,12 +1,8 @@
 """The stage that finds the values of authorization and API-key headers."""
 
-from collections.abc import Collection
-
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
-from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
-from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._positions import CredentialSource
@@ -36,20 +32,13 @@ class AuthHeaders:
 
     name = 'auth-headers'
 
-    def __init__(
-        self, *, client_ports: Collection[str] = DEFAULT_CLIENT_PORTS, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER
-    ) -> None:
-        """Set the stage up.
+    def __init__(self, *, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER) -> None:
+        """Set the placeholder form.
 
         Args:
-            client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
-                password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
-                redactor refuses other ones. A single string, a value that cannot be iterated or an entry that
-                is not a string of ASCII digits raises `ConfigurationError`.
             placeholder: The placeholder form the redactor uses.
         """
         self.placeholder = placeholder
-        self.client_ports = client_ports_setting(client_ports)
 
     def detect(self, text: str, /) -> list[Span]:
         """Find the header values in a text.
@@ -60,7 +49,7 @@ class AuthHeaders:
         Returns:
             One span per header value, sorted by start.
         """
-        view = TextView(text, self.placeholder, client_ports=self.client_ports)
+        view = TextView(text, self.placeholder)
         closed = ClosedTokens(view)
         return [
             Span(position.start, position.end, position.kind)

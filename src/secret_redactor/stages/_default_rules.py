@@ -37,9 +37,9 @@ def default_rules(
 
     Args:
         placeholder: The placeholder form every stage recognizes; it must be the redactor's.
-        client_ports: The client ports given to `UrlCredentials`, `AuthHeaders` and `Keywords`, a
-            collection of digit strings; it must be the redactor's `client_ports`, and a redactor
-            refuses other ones.
+        client_ports: The client ports given to `UrlCredentials` and `Keywords`, a collection of
+            digit strings; it must be the redactor's `client_ports`, and a redactor refuses other
+            ones.
         naming_words: The naming words given to `KeyValues`, `Keywords`, `Entropy` and
             `LonePasswords`, used as given; the built-in English and Russian words when omitted. To
             add a language to the built-in words, merge them:
@@ -55,7 +55,7 @@ def default_rules(
         PrivateKeys(placeholder=placeholder),
         TokenShapes(placeholder=placeholder),
         UrlCredentials(client_ports=client_ports, placeholder=placeholder),
-        AuthHeaders(client_ports=client_ports, placeholder=placeholder),
+        AuthHeaders(placeholder=placeholder),
         KeyValues(naming_words=naming_words, placeholder=placeholder),
         Keywords(
             naming_words=naming_words, min_repeat_length=min_repeat_length, client_ports=client_ports, placeholder=placeholder
