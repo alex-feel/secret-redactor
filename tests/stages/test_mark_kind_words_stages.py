@@ -61,8 +61,11 @@ def test_token_shapes_read_the_mark_kinds_of_their_own_setting() -> None:
     assert TokenShapes(shapes).detect(text) == []
 
 
+RNG = random.Random(20261226)
+
+
 def random_word() -> str:
-    return synth.random_string(random.Random(), 'abcdefghijklmnopqrstuvwxyz0123456789', 12)
+    return synth.random_string(RNG, 'abcdefghijklmnopqrstuvwxyz0123456789', 12)
 
 
 @pytest.mark.parametrize('stage_type', [Entropy, PasswordShapes])
