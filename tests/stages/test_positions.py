@@ -675,6 +675,9 @@ MEGABYTE = 1 << 20
         'mysql -p"} ',
         'mysql -p3306, ',
         'mysql -p"x", "y" ',
+        "mysql -e 'a b;' -pX ",
+        "mysql -e 'a ",
+        'mysql -e "a \'b ',
         PLACEHOLDER,
     ],
 )

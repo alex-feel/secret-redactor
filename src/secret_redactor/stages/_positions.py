@@ -150,8 +150,13 @@ _MYSQL_CLIENT = re.compile(
 _SHORT_PASSWORD_FLAG = re.compile(r'(?<![^\s`"\'])-p(?=[^\s-])', re.ASCII)
 """The `-p` of a client, at the start of a token, with a value glued to it."""
 
-_COMMAND_WORD = re.compile(r'(?:\\(?!\r?\n)|[^\s\\])+')
-"""A word of a shell command: a run of characters other than whitespace and a `\\` that continues the line."""
+_COMMAND_WORD = re.compile(r'(?:\'[^\'\n]*\'|"[^"\n]*"|\\(?!\r?\n)|[^\s\\])+')
+"""A word of a shell command: a run of characters other than whitespace and a `\\` that continues the line.
+
+A quote closed on its line takes what it encloses into the word, blanks and `;` included, as the
+statement in `mysql -e 'CREATE DATABASE shop;' -u root` is one argument; a quote not closed on its
+line is a character like any other.
+"""
 
 _GLUED_STAND_IN = re.compile(r'\{\{[^{}\n]*\}\}|<[^<>\n]*>')
 """A reference in double braces or a word in angle brackets that may hold blanks, glued to the `-p` flag."""
@@ -496,7 +501,8 @@ def _options_reach(text: str, start: int, end: int) -> int:
 
     Each word there opens with `-`, or follows a word that does, as `-u root` and `-h db.example.com`
     do, so a sentence that names a client before another command's `-p` reads no such flag. A `\\`
-    that ends a line continues the command and is no word (`_COMMAND_WORD`), while a word that
+    that ends a line continues the command and is no word, and an argument quoted on its line is one
+    word (`_COMMAND_WORD`), as in `-e 'CREATE DATABASE shop;'`, while a word that
     ends in `;`, `&` or `|` ends it (`_COMMAND_ENDS`), so in `mysql -u root -p; ssh -p2222` the
     second flag is another command's. The words are read once, from `start` up to `end`, the next
     client's name.
