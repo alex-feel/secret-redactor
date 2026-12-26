@@ -103,6 +103,18 @@ def test_key_values_read_the_mark_kinds_of_their_own_setting_in_call_arguments()
     assert KeyValues().argument_spans(text) == []
 
 
+@pytest.mark.parametrize(('stage_type', 'length'), [(KeyValues, 16), (Keywords, 16), (Entropy, 34)])
+def test_a_stage_cuts_a_field_whose_mark_kind_its_words_hold_out_of_a_field_run(
+    stage_type: type[KeyValues | Keywords | Entropy], length: int
+) -> None:
+    value = 'K' + synth.random_string(RNG, synth.ALNUM, length) + '7'
+    mark = f'[REDACTED:{random_word()}]'
+    text = f'user=bob&secret={value}&scope=read&id={mark}'
+
+    assert texts_of(text, stage_type().detect(text)) == [value, mark]
+    assert texts_of(text, stage_type(mark_kind_words=DEFAULT_MARK_KIND_WORDS | {mark[10:-1]}).detect(text)) == [value]
+
+
 def test_the_allowlist_gives_its_mark_kinds_to_the_stages_it_builds() -> None:
     text = 'see https://example.com/files/zq9-**REDACTED:password**/readme for details'
     shapes = [made_up_shape(r'[^\s/]+')]
