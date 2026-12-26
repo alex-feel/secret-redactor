@@ -78,6 +78,10 @@ def test_a_number_stays_replaced() -> None:
     assert redacted(f'username=bob&password={V}&limit=5') == f'username=bob&password={P1}'
 
 
+def test_kept_fields_that_follow_one_another_stay_one_finding() -> None:
+    assert redacted(f'username=bob&password={V}&token={W}&scope=read') == f'username=bob&password={P1}&scope=read'
+
+
 @pytest.mark.parametrize(
     ('text', 'expected'),
     [

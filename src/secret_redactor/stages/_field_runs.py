@@ -41,8 +41,8 @@ value and stays.
 
 Once a plain field is cut, a field whose value is a stand-in (`InertValues.is_inert` of the view, which
 reads the stage's mark kind words) is cut too, whatever its name. A kept field that follows a cut part
-starts at its value: its name and `&` are left in the text, so a placeholder never holds the name of a
-field.
+starts at its value: its name and `&` are left in the text. Kept fields that follow one another stay one
+part, with the `&` and the name between them inside it, so `password=...&token=...` stays one finding.
 
 The fields of a text are found in one scan, and each finding is cut by looking up its fields; parts that
 another finding of the same kind gave already from the same field to the same end are given once, so the
