@@ -59,6 +59,8 @@ class TokenShapes:
 
     Attributes:
         name: The stage name, `token-shapes`.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
+            of lowercase words.
         placeholder: The placeholder form whose placeholders the stage never reports.
     """
 

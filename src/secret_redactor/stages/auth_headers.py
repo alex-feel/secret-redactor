@@ -30,6 +30,8 @@ class AuthHeaders:
 
     Attributes:
         name: The stage name, `auth-headers`.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
+            of lowercase words.
         placeholder: The placeholder form whose placeholders are hard delimiters.
     """
 
