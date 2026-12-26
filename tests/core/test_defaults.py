@@ -125,6 +125,14 @@ def test_steps_built_for_another_placeholder_form_are_refused() -> None:
         Redactor(default_steps(model_reporting()), placeholder=FORM)
 
 
+def test_steps_built_for_another_field_name_letter_count_need_the_redactor_set_alike() -> None:
+    steps = default_steps(model_reporting(), min_field_name_letters=3)
+
+    Redactor(steps, min_field_name_letters=3)
+    with pytest.raises(ConfigurationError, match='another letter count'):
+        Redactor(default_steps(model_reporting(), min_field_name_letters=3))
+
+
 def test_the_model_findings_never_reach_a_placeholder() -> None:
     text = 'a [redacted token 1] b'
     model = FakeStage('model', find=lambda read: [Span(0, len(read), Kind.SECRET)])

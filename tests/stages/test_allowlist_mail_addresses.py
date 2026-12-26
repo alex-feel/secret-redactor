@@ -293,3 +293,20 @@ def test_the_allowlist_reads_the_lone_passwords_with_its_own_naming_words() -> N
 
     assert unmarked(text, CAPITAL_PLAIN, Allowlist(naming_words=words))
     assert (CAPITAL_PLAIN, MAIL) in address_marks(text)
+
+
+RUN_VALUE = 'K' + synth.random_string(random.Random(20261226), synth.ALNUM, 16) + '7'
+"""A made-up secret of 18 letters and digits for a run of fields joined by `&`."""
+
+
+def test_a_plain_address_field_cut_out_of_a_password_run_is_marked() -> None:
+    text = f'user=bob&password={RUN_VALUE}&contact=bob@example.com'
+
+    assert ('bob@example.com', MAIL) in marked(text)
+
+
+def test_after_another_secret_name_the_naming_word_reading_keeps_the_address_unmarked() -> None:
+    """A control: the value read after a naming word runs to the end of the run, on the base as with the cut."""
+    text = f'user=bob&token={RUN_VALUE}&contact=bob@example.com'
+
+    assert not [mark for mark in marked(text) if mark[0] == 'bob@example.com']

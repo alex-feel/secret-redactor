@@ -43,10 +43,11 @@ lowercase name of several words counts only by that last clause.
 Generated passwords hold `;`, `&`, letters and `=`, so any other piece is read as one value: a
 token of two parameters whose second name is neither documented nor secret-naming, or whose first
 value holds a `&` that starts a parameter, reads as an assignment whose value runs to the end of the
-token, which leaves no part of a value visible. Such a piece still splits at a `;` where a parameter
-name of several words starts (`starts_spaced_name`), into the text before it and the first word of
-the name, because the scan carries that name on to the token that holds its `=`: a candidate that
-took the `;` in would leave a redacted text with no name for a second pass to read.
+token, which leaves no part of a value visible; the stage then cuts the plain fields of a run of
+`&`-joined fields out of the finding (`stages/_field_runs.py`). Such a piece still splits at a `;`
+where a parameter name of several words starts (`starts_spaced_name`), into the text before it and
+the first word of the name, because the scan carries that name on to the token that holds its `=`:
+a candidate that took the `;` in would leave a redacted text with no name for a second pass to read.
 
 A token that a placeholder borders gives no candidate at all, because no rule reports anything in
 such a token (`ClosedTokens`). Neither does a token that would hold the `=` of a parameter name

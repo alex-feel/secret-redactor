@@ -41,7 +41,7 @@ from secret_redactor.stages._text import TextView
 from secret_redactor.stages._value_shapes import has_value_shape
 from secret_redactor.stages._written_forms import WrittenForms
 
-__all__ = ['DEFAULT_MAX_GAP', 'DEFAULT_MIN_LENGTH', 'NamingValue', 'NamingValues']
+__all__ = ['DEFAULT_MAX_GAP', 'DEFAULT_MIN_LENGTH', 'NamingValue', 'NamingValues', 'words_matcher']
 
 DEFAULT_MAX_GAP = 40
 """How far after a naming word a value may start, unless a caller sets another reach."""
@@ -137,7 +137,7 @@ def _ordered(words: Iterable[str]) -> list[str]:
     return sorted(words, key=lambda word: (-len(word), word))
 
 
-def _words_matcher(words: Iterable[str], *, capture: bool = False) -> re.Pattern[str] | None:
+def words_matcher(words: Iterable[str], *, capture: bool = False) -> re.Pattern[str] | None:
     """Compile a matcher of whole words: a literal alternation, longest first, between Unicode word boundaries.
 
     With `capture`, each word is a group of its own, numbered in the order `_ordered` gives, so a match
@@ -392,10 +392,10 @@ class NamingValues:
         self.max_gap = max_gap
         self.min_length = min_length
         self.forms = forms
-        self._naming = _words_matcher(naming_words.kinds, capture=True)
+        self._naming = words_matcher(naming_words.kinds, capture=True)
         self._naming_kinds = [naming_words.kinds[form] for form in _ordered(naming_words.kinds)]
-        self._pairs = _words_matcher(naming_words.pairs)
-        self._connectors = _words_matcher(naming_words.connectors)
+        self._pairs = words_matcher(naming_words.pairs)
+        self._connectors = words_matcher(naming_words.connectors)
         self._labels = _label_matcher(naming_words.labels)
 
     def find(self, view: TextView, *, min_repeat_length: int | None = None, route_queries: bool = True) -> list[NamingValue]:

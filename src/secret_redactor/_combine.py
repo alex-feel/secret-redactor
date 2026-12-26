@@ -43,6 +43,8 @@ from secret_redactor.errors import StageError
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._components import token_components
+from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
+from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._own_names import under_own_name
@@ -444,7 +446,7 @@ class Pipeline:
             and left to right.
     """
 
-    __slots__ = ('_kinds', '_min_repeat_length', '_placeholder', '_ports', 'stages', 'steps')
+    __slots__ = ('_kinds', '_letters', '_min_repeat_length', '_placeholder', '_ports', 'stages', 'steps')
 
     def __init__(
         self,
@@ -454,6 +456,7 @@ class Pipeline:
         min_repeat_length: int,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
+        min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
     ) -> None:
         """Validate a step list.
 
@@ -467,6 +470,9 @@ class Pipeline:
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a
                 collection of words of ASCII letters and digits; every stage with a `mark_kind_words`
                 attribute must hold the same ones.
+            min_field_name_letters: The fewest ASCII letters of a field name whose plain field the rule
+                stages cut out of a finding over a run of fields joined by `&`; every stage with a
+                `min_field_name_letters` attribute must hold the same value.
 
         Raises:
             ConfigurationError: When the list is empty, a step is neither a stage nor a combined step, a
@@ -477,10 +483,11 @@ class Pipeline:
                 that cannot be iterated or holds an entry that is not a string of ASCII digits, a stage's
                 `mark_kind_words` attribute differs from the pipeline's, `mark_kind_words` is a single
                 string or a value that cannot be iterated or holds an entry that is not a word of ASCII
-                letters and digits,
-                or `min_repeat_length` is below 1. A stage is what the run-time check of the `Stage`
-                protocol accepts, so a stage class passed without parentheses is built into the pipeline
-                and its first call raises `StageError`.
+                letters and digits, a stage's `min_field_name_letters` attribute differs from the
+                pipeline's, `min_field_name_letters` is no integer of 1 or more, or `min_repeat_length` is
+                below 1. A stage is what the run-time check of the `Stage` protocol accepts, so a stage
+                class passed without parentheses is built into the pipeline and its first call raises
+                `StageError`.
         """
         if min_repeat_length < 1:
             raise ConfigurationError('min_repeat_length must be 1 or more')
@@ -491,6 +498,7 @@ class Pipeline:
         self._min_repeat_length = min_repeat_length
         self._ports = client_ports_setting(client_ports)
         self._kinds = mark_kind_words_setting(mark_kind_words)
+        self._letters = min_field_name_letters_setting(min_field_name_letters)
         roles: dict[int, set[_Role]] = {}
         stages: dict[int, Stage] = {}
         names: dict[str, Stage] = {}
@@ -523,6 +531,8 @@ class Pipeline:
             raise ConfigurationError(f'the stage {item.name!r} leaves other client ports than the redactor')
         if getattr(item, 'mark_kind_words', self._kinds) != self._kinds:
             raise ConfigurationError(f'the stage {item.name!r} leaves other mark kinds than the redactor')
+        if getattr(item, 'min_field_name_letters', self._letters) != self._letters:
+            raise ConfigurationError(f'the stage {item.name!r} cuts field names of another letter count than the redactor')
         counted = getattr(item, 'min_repeat_length', None)
         if isinstance(counted, int) and counted < self._min_repeat_length:
             raise ConfigurationError(

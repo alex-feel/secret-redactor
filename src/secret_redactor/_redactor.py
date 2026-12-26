@@ -26,6 +26,8 @@ from secret_redactor.errors import RedactorClosedError
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import skip_semicolons
+from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
+from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_words import NamingWords
@@ -127,6 +129,7 @@ class Redactor:
         min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
+        min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
     ) -> None:
         """Build a redactor.
 
@@ -137,7 +140,9 @@ class Redactor:
         is a single string or a value that cannot be iterated or holds an entry that is not a string of
         ASCII digits, a stage's `mark_kind_words` attribute differs from the redactor's,
         `mark_kind_words` is a single string or a value that cannot be iterated or holds an entry that
-        is not a word of ASCII letters and digits, or `min_repeat_length` is below 1.
+        is not a word of ASCII letters and digits, a stage's `min_field_name_letters` attribute differs
+        from the redactor's, `min_field_name_letters` is no integer of 1 or more, or `min_repeat_length`
+        is below 1.
 
         Args:
             steps: The pipeline: stages, and steps built with `veto`, `confirm` and `widen`, whose
@@ -154,6 +159,10 @@ class Redactor:
                 `[REDACTED:password]`, as a collection of words of ASCII letters and digits. Every stage
                 among the steps that reads the inert test takes the same value, as
                 `default_rules(mark_kind_words=...)` gives it.
+            min_field_name_letters: The fewest ASCII letters of a field name whose plain field the rule
+                stages cut out of a finding over a run of fields joined by `&`. Every stage among the
+                steps that cuts such fields takes the same value, as
+                `default_rules(min_field_name_letters=...)` gives it.
         """
         self._pipeline = Pipeline(
             steps,
@@ -161,6 +170,7 @@ class Redactor:
             min_repeat_length=min_repeat_length,
             client_ports=client_ports,
             mark_kind_words=mark_kind_words,
+            min_field_name_letters=min_field_name_letters,
         )
         self._placeholder = placeholder
         self._owned: list[SupportsClose] = []
@@ -173,6 +183,7 @@ class Redactor:
         *,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
+        min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         sensitivity: float = 0.0,
         naming_words: NamingWords | None = None,
@@ -191,6 +202,9 @@ class Redactor:
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a
                 collection of words of ASCII letters and digits, given to `default_steps` and to the
                 redactor.
+            min_field_name_letters: The fewest ASCII letters of a field name whose plain field the rule
+                stages cut out of a finding over a run of fields joined by `&`, given to `default_steps`
+                and to the redactor.
             placeholder: The form of the placeholders the redactor writes and protects.
             sensitivity: The model's threshold setting, passed to `NewmeanStage` unchanged.
             naming_words: The naming words, passed to `default_steps` unchanged; the built-in English
@@ -201,6 +215,7 @@ class Redactor:
         """
         client_ports = client_ports_setting(client_ports)
         mark_kind_words = mark_kind_words_setting(mark_kind_words)
+        min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
         model = NewmeanStage(model_dir, sensitivity=sensitivity)
         steps = default_steps(
             model,
@@ -208,8 +223,15 @@ class Redactor:
             naming_words=naming_words,
             client_ports=client_ports,
             mark_kind_words=mark_kind_words,
+            min_field_name_letters=min_field_name_letters,
         )
-        redactor = cls(steps, placeholder=placeholder, client_ports=client_ports, mark_kind_words=mark_kind_words)
+        redactor = cls(
+            steps,
+            placeholder=placeholder,
+            client_ports=client_ports,
+            mark_kind_words=mark_kind_words,
+            min_field_name_letters=min_field_name_letters,
+        )
         redactor._take_ownership(model)
         return redactor
 

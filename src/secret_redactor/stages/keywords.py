@@ -10,6 +10,9 @@ from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
+from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
+from secret_redactor.stages._field_runs import FieldRuns
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
@@ -85,7 +88,13 @@ class Keywords:
     A value slot that is the public-key hash a `kubeadm join` command pins after
     `--discovery-token-ca-cert-hash` yields nothing, so `token` in that option name and a naming
     word before the option report nothing there, while a longer slot that holds the hash, such as a
-    quoted command, is reported as before.
+    quoted command, is reported as before. A value that spans a run of fields joined by `&` loses its
+    plain fields, those whose name holds at least `min_field_name_letters` ASCII letters and names no
+    secret and whose value is a lowercase word, a mail address, an `http(s)` URL or nothing
+    (`stages/_field_runs.py`). It stays whole where it starts inside a URL or the run is signed, where
+    it opens with a field name and is the value of a name that names a secret, and where it opens with
+    no field name and is a quoted value or a setting value; a form body quoted or set as a whole, as in
+    `curl -d "user=bob&password=...&scope=read"`, opens with a field name and is cut.
 
     After a pair word, such as `creds` or `login`, the password of `USER:PASSWORD` or
     `USER / PASSWORD` is reported when it passes the value-shape test. A pair word that a `-` and
@@ -121,6 +130,8 @@ class Keywords:
         max_form_length: The most characters of a written form (a store location, a key template,
             an interface label or a generic cast) the value-shape test rejects; a claim pair is no
             such form and has no bound.
+        min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut out of a
+            value that spans a run of fields joined by `&`.
     """
 
     name = 'keywords'
@@ -137,6 +148,7 @@ class Keywords:
         max_form_length: int = DEFAULT_MAX_FORM_LENGTH,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
+        min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -172,6 +184,9 @@ class Keywords:
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
                 `[REDACTED:password]`, compared without regard to case; it must be the redactor's
                 `mark_kind_words`, and a redactor refuses other ones.
+            min_field_name_letters: The fewest ASCII letters a field name holds for its plain field to be
+                cut out of a value that spans a run of fields joined by `&`; it must be the redactor's
+                `min_field_name_letters`, and a redactor refuses another one.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
@@ -180,7 +195,8 @@ class Keywords:
                 or `max_form_length` below 0, or `client_ports` is a single string or a value that
                 cannot be iterated, or holds an entry that is not a string of ASCII digits, or
                 `mark_kind_words` is a single string or a value that cannot be iterated, or holds an
-                entry that is not a word of ASCII letters and digits.
+                entry that is not a word of ASCII letters and digits, or `min_field_name_letters` is
+                no integer of 1 or more.
         """
         if max_gap < 0:
             raise ConfigurationError('max_gap must be at least 0')
@@ -204,6 +220,7 @@ class Keywords:
         self.placeholder = placeholder
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.client_ports = client_ports_setting(client_ports)
+        self.min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
         self._values = NamingValues(self.naming_words, max_gap=max_gap, min_length=min_length, forms=forms)
 
     def detect(self, text: str, /) -> list[Span]:
@@ -217,9 +234,11 @@ class Keywords:
         """
         view = TextView(text, self.placeholder, client_ports=self.client_ports, mark_kind_words=self.mark_kind_words)
         closed = ClosedTokens(view)
+        runs = FieldRuns(view, self.naming_words, min_field_name_letters=self.min_field_name_letters)
         spans = {
-            Span(value.start, value.end, value.kind)
+            Span(*part, value.kind)
             for value in self._values.find(view, min_repeat_length=self.min_repeat_length, route_queries=False)
             if closed.is_open(*value.word) and closed.is_open(value.start, value.end)
+            for part in runs.parts(value.start, value.end, value.kind)
         }
         return sorted(spans, key=lambda span: (span.start, span.end, span.kind))

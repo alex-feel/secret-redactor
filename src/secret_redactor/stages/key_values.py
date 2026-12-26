@@ -14,6 +14,9 @@ from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._assignments import call_argument_records
 from secret_redactor.stages._assignments import is_named_argument
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
+from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
+from secret_redactor.stages._field_runs import FieldRuns
 from secret_redactor.stages._harmless import pinned_hash_values
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
@@ -74,6 +77,13 @@ class KeyValues:
     The value `sha256:` and 64 hex digits of `--discovery-token-ca-cert-hash`, the public-key hash a
     `kubeadm join` command pins, is no secret and is not reported (`pinned_hash_values`); a longer
     value that holds it, such as a quoted command with the option and its hash, is read as before.
+    A value that spans a run of fields joined by `&` loses its plain fields, those whose name holds at
+    least `min_field_name_letters` ASCII letters and names no secret and whose value is a lowercase
+    word, a mail address, an `http(s)` URL or nothing (`stages/_field_runs.py`). It stays whole where it
+    starts inside a URL or the run is signed, where it opens with a field name and is the value of a
+    name that names a secret, and where it opens with no field name and is a quoted value or a setting
+    value; a form body quoted or set as a whole, as in `curl -d "user=bob&password=...&scope=read"`,
+    opens with a field name and is cut. A quoted call argument is never cut.
 
     Attributes:
         name: The stage name, `key-values`.
@@ -87,6 +97,8 @@ class KeyValues:
         max_form_length: The most characters of a written form (a store location, a key template,
             an interface label or a generic cast) the value-shape test rejects; a claim pair is no
             such form and has no bound.
+        min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut out of a
+            value that spans a run of fields joined by `&`.
     """
 
     name = 'key-values'
@@ -100,6 +112,7 @@ class KeyValues:
         max_label_words: int = DEFAULT_MAX_LABEL_WORDS,
         max_form_length: int = DEFAULT_MAX_FORM_LENGTH,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
+        min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -124,13 +137,16 @@ class KeyValues:
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
                 `[REDACTED:password]`, compared without regard to case; it must be the redactor's
                 `mark_kind_words`, and a redactor refuses other ones.
+            min_field_name_letters: The fewest ASCII letters a field name holds for its plain field to be
+                cut out of a value that spans a run of fields joined by `&`; it must be the redactor's
+                `min_field_name_letters`, and a redactor refuses another one.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
             ConfigurationError: When `min_length` or `min_label_words` is below 1, `max_label_words`
                 below `min_label_words` or `max_form_length` below 0, or `mark_kind_words` is a single
                 string or a value that cannot be iterated, or holds an entry that is not a word of ASCII
-                letters and digits.
+                letters and digits, or `min_field_name_letters` is no integer of 1 or more.
         """
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')
@@ -145,6 +161,7 @@ class KeyValues:
         self.min_label_words = min_label_words
         self.max_label_words = max_label_words
         self.max_form_length = max_form_length
+        self.min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
         self.placeholder = placeholder
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
 
@@ -172,11 +189,13 @@ class KeyValues:
         closed = ClosedTokens(view)
         pinned = pinned_hash_values(text)
         found = assignments(view)
+        runs = FieldRuns(view, self.naming_words, min_field_name_letters=self.min_field_name_letters)
         spans: list[Span] = []
         for assignment in found:
             kind = self.name_kind(text[slice(*assignment.name)])
             if kind is not None and self._is_reported(view, closed, pinned, assignment.name[0], *assignment.value):
-                spans.append(Span(assignment.value[0], self._span_end(text, *assignment.value), kind))
+                end = self._span_end(text, *assignment.value)
+                spans.extend(Span(*part, kind) for part in runs.parts(assignment.value[0], end, kind))
         return sorted([*spans, *self._argument_spans(view, closed, pinned, found)], key=lambda span: span.start)
 
     def argument_spans(self, text: str, /) -> list[Span]:

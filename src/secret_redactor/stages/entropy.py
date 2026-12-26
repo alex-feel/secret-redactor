@@ -20,6 +20,9 @@ from secret_redactor.stages._entropy_shapes import DEFAULT_GLUED_MIN_WORDED_SHAR
 from secret_redactor.stages._entropy_shapes import GluedBounds
 from secret_redactor.stages._entropy_shapes import excluded
 from secret_redactor.stages._entropy_shapes import identifier_like_segment
+from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
+from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
+from secret_redactor.stages._field_runs import FieldRuns
 from secret_redactor.stages._harmless import image_reference
 from secret_redactor.stages._inert import InertValues
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
@@ -191,7 +194,13 @@ class Entropy:
     `;session=SECRET` is still reported. A record whose name and value stand in separate tokens, as
     in `example-site-verification: VALUE` or `example-site-verification="VALUE"`, is read as any
     other assignment, and so is one inside an HTML comment or inside the value of an assignment
-    whose name names a secret.
+    whose name names a secret. A value that spans a run of fields joined by `&` loses its plain
+    fields, those whose name holds at least `min_field_name_letters` ASCII letters and names no secret
+    and whose value is a lowercase word, a mail address, an `http(s)` URL or nothing
+    (`stages/_field_runs.py`). It stays whole where it starts inside a URL or the run is signed, where
+    it opens with a field name and is the value of a name that names a secret, and where it opens with
+    no field name and is a quoted value or a setting value; a form body quoted or set as a whole, as in
+    `curl -d "user=bob&password=...&scope=read"`, opens with a field name and is cut.
 
     A public key token or a page cursor assigned to a name that ends in a plain ending of the stage's
     naming words, as `PublicKeyToken=VALUE` and `"nextPageToken": "VALUE"` (`plain_assignments`), is never
@@ -229,6 +238,8 @@ class Entropy:
         naming_words: The naming words that tell a setting or parameter name that names a secret,
             whose record endings tell the name of a public verification record, and whose plain
             endings tell a name whose public key token or page cursor the stage leaves out.
+        min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut out of a
+            value that spans a run of fields joined by `&`.
     """
 
     name = 'entropy'
@@ -245,6 +256,7 @@ class Entropy:
         glued_min_worded_share: float = DEFAULT_GLUED_MIN_WORDED_SHARE,
         glued_min_mean_part_length: int = DEFAULT_GLUED_MIN_MEAN_PART_LENGTH,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
+        min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -290,6 +302,9 @@ class Entropy:
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
                 `[REDACTED:password]`, compared without regard to case; it must be the redactor's
                 `mark_kind_words`, and a redactor refuses other ones.
+            min_field_name_letters: The fewest ASCII letters a field name holds for its plain field to be
+                cut out of a value that spans a run of fields joined by `&`; it must be the redactor's
+                `min_field_name_letters`, and a redactor refuses another one.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
@@ -297,7 +312,8 @@ class Entropy:
                 `glued_min_mean_part_length` is below 1, `min_bits_per_char` or
                 `code_value_min_bits_per_char` is below 0, `glued_min_worded_share` is outside 0
                 to 1, or `mark_kind_words` is a single string or a value that cannot be iterated, or
-                holds an entry that is not a word of ASCII letters and digits.
+                holds an entry that is not a word of ASCII letters and digits, or
+                `min_field_name_letters` is no integer of 1 or more.
         """
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')
@@ -321,6 +337,7 @@ class Entropy:
         self.glued_min_worded_share = glued_min_worded_share
         self.glued_min_mean_part_length = glued_min_mean_part_length
         self._glued = GluedBounds(glued_min_worded_share, glued_min_mean_part_length)
+        self.min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
         self.placeholder = placeholder
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
@@ -362,12 +379,13 @@ class Entropy:
     def _findings(self, view: TextView) -> list[Span]:
         """Return the findings of one reading of a text, sorted by start."""
         spans: list[Span] = []
+        runs = FieldRuns(view, self.naming_words, min_field_name_letters=self.min_field_name_letters)
         for token in token_candidates(view, self.naming_words):
             found = [found for candidate in token.pieces for found in self._candidate_findings(view, token.token, candidate)]
             if not found and token.whole is not None:
                 whole = self._scored(view, token.token, token.whole)
                 found = [] if whole is None else [whole]
-            spans.extend(Span(*interval, Kind.SECRET) for interval in found)
+            spans.extend(Span(*part, Kind.SECRET) for interval in found for part in runs.parts(*interval, Kind.SECRET))
         return spans
 
     def _candidate_findings(self, view: TextView, token: Interval, candidate: Candidate) -> list[Interval]:

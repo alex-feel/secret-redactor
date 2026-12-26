@@ -5,6 +5,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from dataclasses import field
 from pathlib import Path
+from typing import cast
 
 import newmean_pii
 import pytest
@@ -141,6 +142,7 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
         naming_words: NamingWords | None,
         client_ports: Collection[str],
         mark_kind_words: Collection[str],
+        min_field_name_letters: int,
     ) -> list[Step]:
         given.append(naming_words)
         return default_steps(
@@ -149,6 +151,7 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
             naming_words=naming_words,
             client_ports=client_ports,
             mark_kind_words=mark_kind_words,
+            min_field_name_letters=min_field_name_letters,
         )
 
     monkeypatch.setattr(_redactor, 'default_steps', recording_steps)
@@ -189,11 +192,32 @@ def test_the_default_redactor_refuses_malformed_mark_kind_words_before_it_loads_
     assert vendor.built == []
 
 
+@pytest.mark.parametrize('value', [0, -1, True, 2.0, '2', None])
+def test_the_default_redactor_refuses_a_field_name_letter_count_before_it_builds_the_model(
+    vendor: Vendor, tmp_path: Path, value: object
+) -> None:
+    with pytest.raises(ConfigurationError, match='min_field_name_letters must be an integer of 1 or more'):
+        Redactor.default(tmp_path, min_field_name_letters=cast('int', value))
+
+    assert vendor.built == []
+
+
 @pytest.mark.usefixtures('vendor')
 def test_the_default_redactor_leaves_the_marks_of_the_mark_kind_words_it_is_given(tmp_path: Path) -> None:
     with Redactor.default(tmp_path, mark_kind_words=['mytool']) as redactor:
         assert redactor.redact('PASSWORD=[REDACTED:mytool]') == 'PASSWORD=[REDACTED:mytool]'
         assert redactor.redact('PASSWORD=[REDACTED:password]') == 'PASSWORD=[redacted password 1]'
+
+
+@pytest.mark.usefixtures('vendor')
+def test_the_default_redactor_cuts_fields_by_the_letter_count_it_is_given(tmp_path: Path) -> None:
+    value = synth.random_string(random.Random(20261226), synth.ALNUM, 16) + 'K7'
+    text = f'username=bob&token={value}&sc=read'
+
+    with Redactor.default(tmp_path) as redactor:
+        assert redactor.redact(text) == 'username=bob&token=[redacted token 1]&sc=read'
+    with Redactor.default(tmp_path, min_field_name_letters=3) as redactor:
+        assert redactor.redact(text) == 'username=bob&token=[redacted token 1]'
 
 
 @pytest.mark.usefixtures('vendor')

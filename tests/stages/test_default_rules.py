@@ -27,6 +27,8 @@ from secret_redactor.stages import _counts
 from secret_redactor.stages import _credential_values
 from secret_redactor.stages import _default_rules
 from secret_redactor.stages import _entropy_shapes
+from secret_redactor.stages import _field_name_letters
+from secret_redactor.stages import _field_runs
 from secret_redactor.stages import _fillers
 from secret_redactor.stages import _harmless
 from secret_redactor.stages import _html_comments
@@ -86,6 +88,8 @@ STAGE_MODULES = (
     _credential_values,
     _default_rules,
     _entropy_shapes,
+    _field_name_letters,
+    _field_runs,
     _fillers,
     _harmless,
     _html_comments,
