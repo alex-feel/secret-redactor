@@ -367,8 +367,9 @@ class Allowlist:
 
     Every marked region is cut down by the exclusions: the credential positions (URL userinfo
     passwords, credential-named query and fragment values, connection-string passwords, `curl -u`
-    passwords, the passwords glued to the `-p` of a MySQL or MariaDB client, `/bot<id>:<token>` path
-    segments and credential header values; a URL userinfo
+    passwords, the passwords glued to the `-p` of a MySQL or MariaDB client, the word after a
+    client's password option, `/bot<id>:<token>` path segments and credential header values; a URL
+    userinfo
     password or a query or fragment value under a name of `CREDENTIAL_PARAMETERS` that is a
     capitals stand-in, as `YOUR_API_KEY`, is no credential position here and is marked with its
     URL, because no rule reports it, unless the URL reading's own value runs on past it, as up to

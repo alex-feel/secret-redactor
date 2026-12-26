@@ -96,7 +96,8 @@ def _after_password_option(text: str, start: int, options: frozenset[str]) -> bo
     and the value, as in `-P "PASS"`.
 
     Returns:
-        Whether an option of `options`, whitespace or a quote before it, ends right before the blanks.
+        Whether an option of `options`, at the text start or after whitespace, a backtick or a quote,
+        ends right before the blanks.
     """
     at = start
     if at >= 2 and text[at - 2] == '\\' and text[at - 1] in _QUOTES:
