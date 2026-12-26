@@ -18,7 +18,8 @@ def min_field_name_letters_setting(letters: int) -> int:
         The setting.
 
     Raises:
-        ConfigurationError: When the setting is a `bool`, no `int` or below 1.
+        ConfigurationError: When the setting is no integer of 1 or more: a `bool`, a value that is no `int`,
+            such as `2.0`, `'2'` or `None`, or an `int` below 1.
     """
     if isinstance(letters, bool) or not isinstance(letters, int) or letters < 1:
         raise ConfigurationError('min_field_name_letters must be an integer of 1 or more')
