@@ -17,8 +17,10 @@ from secret_redactor.stages import default_rules
 from secret_redactor.stages._entropy_shapes import UuidJoinBounds
 from secret_redactor.stages._entropy_shapes import uuid_joined
 from tests.stages import russian
+from tests.stages.uuid_draws import draw
 from tests.stages.uuid_draws import pair
 from tests.stages.uuid_draws import scored
+from tests.stages.uuid_draws import scores
 
 LEFT = [
     'uploads/{U}.png',
@@ -151,6 +153,40 @@ def test_a_changed_setting_reaches_the_reading(settings: tuple[int, int], value:
     length, mean = settings
     stage = Entropy(uuid_joined_long_part_length=length, uuid_joined_min_mean_word_length=mean)
     assert found(text, stage) == ([] if left else [drawn])
+
+
+@pytest.mark.parametrize(
+    ('template', 'finding'),
+    [
+        ('md5sum=qZxWvBnM/{U}', 'qZxWvBnM/{U}'),
+        ('see /oauth/callback?code=qZxWvBnM-{U}&state=x here', 'qZxWvBnM-{U}'),
+    ],
+)
+def test_a_changed_setting_reaches_an_assignment_value_and_a_code_value(template: str, finding: str) -> None:
+    """The value of an assignment whose name is no plain part, and a query value under `code`, take the stage's bounds.
+
+    The default reading reports the random part beside the uuid; with the word test off the value is left, both where
+    the value is read on its own before the whole assignment and where a code value is read at its lower floor.
+    """
+    text, first, _ = scored(template)
+    assert found(text) == [finding.format(U=first)]
+    assert found(text, Entropy(uuid_joined_min_mean_word_length=0)) == []
+
+
+def test_a_changed_setting_reaches_an_image_reference() -> None:
+    """An image reference takes the stage's bounds before it is read part by part.
+
+    With a long-part length of 1, the `com` of the registry host fails the word test, so the reference is read part by
+    part and every part is plain, while the same reference with a tag that is no release name is scored whole. The uuid
+    is drawn so that the path component that holds it scores above the floor on its own.
+    """
+    template = 'see registry.example.com/team/build-{U}:v1 here'
+    first, _ = draw(template, lambda u, _: scores(f'build-{u}') and scores(template.format(U=u)))
+    text = template.format(U=first)
+    stage = Entropy(uuid_joined_long_part_length=1)
+    assert found(text, stage) == []
+    unreleased = f'registry.example.com/team/build-{first}:V1'
+    assert found(f'see {unreleased} here', stage) == [unreleased]
 
 
 def test_the_settings_have_the_approved_defaults() -> None:
