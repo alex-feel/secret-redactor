@@ -29,7 +29,10 @@ word being the last segment of a route before its query, and inside a value whos
 secret. The value of a public verification record, the string a provider issues
 to be published so that it can check who controls a site or a domain, as in
 `example-site-verification=...`, is marked too, outside every HTML comment and with the same
-exclusions, and needs no second occurrence in the text. So is a count, two numbers of at most three
+exclusions, and needs no second occurrence in the text. So are the public key token of an assembly
+name and a page cursor under a setting name that ends in a plain ending of the naming words, as in
+`PublicKeyToken=...` and `"nextPageToken": "..."`, as `public key token` and `page cursor`, unless
+the value shares its token component with its name. So is a count, two numbers of at most three
 digits joined as in `12 → 57` or `37 of 90`, or a percentage of at most three digits, standing as a
 word with no digit group right before or after it, and two numbers outside a chain of three numbers or
 more, under any assignment name, but for what a rule reports. So are the digits of a whole assigned
@@ -60,6 +63,7 @@ wherever an exclusion cuts it, as a name the keyword rule reads after `key=` doe
 import re
 from collections.abc import Collection
 from collections.abc import Iterator
+from collections.abc import Mapping
 from collections.abc import Sequence
 
 from secret_redactor._intervals import Interval
@@ -112,9 +116,11 @@ from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._plain_values import marked_plain_values
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._records import verification_records
+from secret_redactor.stages._setting_names import plain_ending
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import jdbc_prefixes
@@ -246,6 +252,18 @@ class Allowlist:
       name starts inside the value of an assignment whose name names a secret, holds none; a
       marker comment holds no assignment, so a label that is a record name, as in
       `<!-- site-verification:id -->`, makes no record;
+    - `public key token`: the sixteen hex digits or `null` that open the value of an assignment, in
+      any form, whose name ends in the plain ending `public key token` of the stage's naming words,
+      as in `PublicKeyToken=...]],`, the brackets and separators after it left out;
+    - `page cursor`: the value of an assignment whose name ends in any other plain ending, as
+      `nextPageToken` and `continuationToken` do, when it is one run of base64 or base64url
+      characters without the punctuation a sentence puts after it; for both, the assignment gives
+      no value under the bounds of `plain_assignments` (an HTML comment, a value whose name names a
+      secret, a credential position or a value a naming word reads, a token shape or a password
+      shape glued in front of the ending), the value is not marked where it shares its token
+      component with its name, as the first query value of a route and an argument glued into a
+      call do (`marked_plain_values`), it keeps its kind where it is also a filler, a uuid or a run
+      of hex digits, and a value that is also a record value stays a `verification record`;
     - `count`: two numbers of one to three ASCII digits joined by an arrow (`→`, `->`, `=>`), a
       slash or an en dash, with any blanks or tabs around it, or by `of`, `out of` or `из` between
       blanks or tabs, as in `12 → 57` and `37 of 90`, or a percentage of one to three ASCII digits
@@ -294,7 +312,7 @@ class Allowlist:
       unquoted assigned value with a sentence mark or a closer glued to it, and where its
       assignment stands inside the value of another assignment; a run of 32, 40 or 64 hex digits
       or a uuid with the extent of a `hex id` or `uuid` region keeps that kind alone, and so does
-      the value of a verification record;
+      the value of a verification record, a public key token or a page cursor;
     - `port`: the value of an assignment named `port` in any case, one to five digits and at most
       65535, tested without the punctuation a sentence puts after it, when another assignment on
       the same line has a name that a client library documents for connection strings, written
@@ -362,7 +380,7 @@ class Allowlist:
     digits, no filler and not itself the value of an assignment (`call_arguments`), so a model
     finding on such a key stands. So is every such argument `KeyValues` reports
     (`KeyValues.argument_spans`), as every value a rule stage reports is. Under a name that names
-    no secret for `KeyValues`, six values are the exception: a URL value is judged part by part, as a URL
+    no secret for `KeyValues`, seven values are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
     alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,
     40 or 64 digits that the text also shows where the stage marks it, provided the assignment
@@ -384,7 +402,10 @@ class Allowlist:
     its name and value stand in separate tokens. A record value that is also a hex id or a uuid is
     marked as a record alone, in every form, and a record mark shows no assigned hex id. A mail
     address the stage marks, of either kind, is the sixth: it is freed in the value of every
-    assignment that holds it, as the shown hex id is, unless that assignment's name names a secret. A count or
+    assignment that holds it, as the shown hex id is, unless that assignment's name names a secret. A
+    public key token or a page cursor the stage marks (`marked_plain_values`) is the seventh: it is
+    freed as a record value is, in its own assignment and in every plain-named assignment around it,
+    with the same exclusions, and a value that is both keeps the kind `verification record`. A count or
     a token count is freed in the value of every assignment that holds it, under any name: under a name that names
     a secret, less every character `KeyValues` reports in the text, and not at all where a
     placeholder keeps `KeyValues` from reading the assignment, as in
@@ -415,8 +436,9 @@ class Allowlist:
         name: The stage name, `allowlist`.
         veto_only: Always `True`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
-        naming_words: The naming words whose values and identifier words are never marked and whose
-            record endings name the public verification records it marks.
+        naming_words: The naming words whose values and identifier words are never marked, whose
+            record endings name the public verification records it marks and whose plain endings
+            name the public key tokens and page cursors it marks.
         token_shapes: The token shapes whose matches are never marked and whose prefixes are.
         max_token_count_length: The most digits of a token count.
         min_hex_label_length: The fewest hex digits of a commit-id link label.
@@ -501,8 +523,10 @@ class Allowlist:
         The public verification records of the text (`verification_records`) are read first, and
         their values are marked as `verification record` and freed in every assignment whose value
         holds them unless that assignment's name names a secret (`Exclusions._assigned_value`), in every
-        reading. The text is read once; when it assigns a bare hex id that is no record value
-        outside every HTML comment (`assigned_hex_ids`) and that reading marks the same id at
+        reading. The public key tokens and page cursors the stage marks (`marked_plain_values`) are
+        marked with their own kinds and freed as the record values are. The text is read once; when
+        it assigns a bare hex id that is no record value outside every HTML comment
+        (`assigned_hex_ids`) and that reading marks the same id at
         another place, in a URL part, as a hex id or inside the id of a comment marker
         (`shown_hex_ids`), it is read once more with those assigned ids marked too, each freed the
         same way. The ids that reading marks show no other id, and a record mark shows none, so no
@@ -521,18 +545,20 @@ class Allowlist:
         """
         view = TextView(text, self.placeholder, client_ports=self.client_ports)
         separators = list_separators(view)
-        records = sorted(record.value for record in verification_records(view, self.naming_words))
+        kinds = {record.value: RECORD for record in verification_records(view, self.naming_words)}
+        kinds.update((value, kind) for value, kind in marked_plain_values(view, self.naming_words) if value not in kinds)
+        records = sorted(kinds)
         tokens = token_counts(view, max_length=self.max_token_count_length)
         counts = sorted([*read_counts(view, self._private_keys), *tokens])
         fillers = filler_values(view, self._private_keys)
         names = self._setting_names(view)
-        spans = self._spans(view, separators, frozenset(), records, counts, fillers, names, frozenset(tokens))
+        spans = self._spans(view, separators, frozenset(), records, counts, fillers, names, frozenset(tokens), kinds)
         candidates = assigned_hex_ids(view, records)
         if candidates:
             marker_ids = [value for _, value in self._comment_markers(text)]
             shown = shown_hex_ids(text, candidates, spans, marker_ids)
             if shown:
-                spans = self._spans(view, separators, shown, records, counts, fillers, names, frozenset(tokens))
+                spans = self._spans(view, separators, shown, records, counts, fillers, names, frozenset(tokens), kinds)
         return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
 
     def _spans(
@@ -545,12 +571,14 @@ class Allowlist:
         fillers: Sequence[Interval],
         names: Sequence[Interval] = (),
         tokens: frozenset[Interval] = frozenset(),
+        kinds: Mapping[Interval, str] | None = None,
     ) -> list[Span]:
         """Return the marked regions of a text, with the assigned hex ids in `shown` marked as `hex id` too.
 
-        The record values in `records` (sorted) are marked as `verification record` and freed as the
-        shown hex ids are. The counts in `counts` (`_counts.counts`, with the token counts) are marked
-        as `count`, except those also in `tokens`, which are marked as `token count`, and all are
+        The record values in `records` (sorted), which hold the marked public key tokens and page
+        cursors too, are marked with their kinds in `kinds`, `verification record` when a value has
+        none there, and freed as the shown hex ids are. The counts in `counts` (`_counts.counts`, with
+        the token counts) are marked as `count`, except those also in `tokens`, which are marked as `token count`, and all are
         freed in every assigned value that holds them (`Exclusions._assigned_value`). The filler
         values in `fillers`
         (`_fillers.filler_values`) are marked as `filler`. The setting names in `names`
@@ -560,7 +588,7 @@ class Allowlist:
         excluded = self._exclusions.excluded(view, shown, records, counts)
         spans = [
             Span(start, end, kind)
-            for region, kind in self._regions(view, separators, shown, records, counts, fillers, tokens)
+            for region, kind in self._regions(view, separators, shown, records, counts, fillers, tokens, kinds)
             for start, end in subtract(region, excluded)
         ]
         if names:
@@ -605,6 +633,7 @@ class Allowlist:
         counts: Sequence[Interval] = (),
         fillers: Sequence[Interval] = (),
         tokens: frozenset[Interval] = frozenset(),
+        kinds: Mapping[Interval, str] | None = None,
     ) -> Iterator[tuple[Interval, str]]:
         yield from ((placeholder, PLACEHOLDER) for placeholder in view.placeholders)
         for url in view.urls:
@@ -616,7 +645,7 @@ class Allowlist:
         taken = set(records)
         wholes = [whole for whole in whole_values(view) if whole[0] not in taken]
         yield from wholes
-        yield from ((value, RECORD) for value in records)
+        yield from ((value, (kinds or {}).get(value, RECORD)) for value in records)
         yield from ((marker, COMMENT_MARKER_KIND) for marker, _ in self._comment_markers(view.text))
         yield from ((count, TOKEN_COUNT_KIND if count in tokens else COUNT_KIND) for count in counts)
         yield from connection_parts(view)
@@ -699,7 +728,19 @@ class Allowlist:
         return [name for name in attribute_names(view) if self._key_values.name_kind(text[name[0] : name[1]]) is not None]
 
     def _names_credential(self, name: str) -> bool:
-        return credential_parameter_kind(name) is not None or self._key_values.name_kind(name) is not None
+        """Tell whether a URL query or fragment parameter name keeps its value unmarked.
+
+        Returns:
+            Whether the name is a credential parameter (`credential_parameter_kind`), names a secret
+            for `KeyValues`, or ends in a plain ending of the stage's naming words (`plain_ending`),
+            so a page cursor in a URL query or fragment stays unmarked as the value of a name that
+            names a secret does.
+        """
+        return (
+            credential_parameter_kind(name) is not None
+            or self._key_values.name_kind(name) is not None
+            or plain_ending(self.naming_words, name) is not None
+        )
 
 
 def _enclosed(text: str, start: int, end: int) -> bool:

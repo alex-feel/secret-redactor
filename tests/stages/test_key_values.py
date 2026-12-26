@@ -407,3 +407,18 @@ def test_a_relative_path_not_written_as_words_is_still_a_value(text: str, value:
 )
 def test_a_quoted_prompt_under_a_secret_name_is_no_value(text: str, expected: list[tuple[str, str]]) -> None:
     assert found(text) == expected
+
+
+@pytest.mark.parametrize('name', ['PublicKeyToken', 'nextPageToken', 'NextToken', 'continuationToken'])
+def test_nothing_is_reported_under_a_name_that_ends_in_a_plain_ending(name: str) -> None:
+    value = synth.random_string(random.Random(41), synth.ALNUM, 24)
+
+    assert KeyValues().detect(f'{name}={value}') == []
+
+
+@pytest.mark.parametrize('name', ['page_token', 'NEXT_PUBLIC_API_TOKEN', 'nextPageTokenTtl'])
+def test_a_name_that_ends_in_no_plain_ending_keeps_its_value_reported(name: str) -> None:
+    value = synth.random_string(random.Random(41), synth.ALNUM, 24)
+    text = f'{name}={value}'
+
+    assert [text[span.start : span.end] for span in KeyValues().detect(text)] == [value]

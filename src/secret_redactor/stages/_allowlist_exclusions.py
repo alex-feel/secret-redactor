@@ -79,7 +79,8 @@ class Exclusions:
     ) -> list[Interval]:
         """Return the characters of a text that are never marked, merged and sorted.
 
-        The assigned hex ids in `shown` and the record values in `records` are freed in every
+        The assigned hex ids in `shown` and the record values in `records`, which hold the public key
+        tokens and page cursors the stage marks too, are freed in every
         assignment whose value holds them, unless that assignment's name names a secret
         (`_assigned_value`), and so are the setting names a reading hands it in `shown`. The counts
         and token counts in `counts` are freed in every assignment whose value holds them, under a
@@ -180,7 +181,8 @@ class Exclusions:
         in the value it is itself, in the value of an assignment it stands inside, as in
         `Body: site-challenge=id`, and behind the URL or the link a value opens with. It is a bare
         hex id the text also shows where the stage marks it (`_allowlist_regions.shown_hex_ids`), the value of a
-        public verification record (`_records.verification_records`), a port value or an endpoint list
+        public verification record (`_records.verification_records`) or a public key token or page
+        cursor the stage marks (`_plain_values.marked_plain_values`), a port value or an endpoint list
         (`connection_parts`), a mail address or an account no-reply address the stage marks
         (`marked_addresses`), or a setting name a reading hands over (`Allowlist._setting_names`); a value
         whose name names a secret frees none of them. `excluded` merges the counts and token counts
