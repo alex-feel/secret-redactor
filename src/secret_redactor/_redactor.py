@@ -131,7 +131,8 @@ class Redactor:
         stages share a name, one stage both finds and vetoes, a veto-only stage finds, a stage
         recognizes another placeholder form, a stage's `min_repeat_length` attribute is lower than
         the redactor's, a stage's `client_ports` attribute differs from the redactor's, `client_ports`
-        is no collection of digit strings, or `min_repeat_length` is below 1.
+        is a single string or a value that cannot be iterated or holds an entry that is not a string of
+        ASCII digits, or `min_repeat_length` is below 1.
 
         Args:
             steps: The pipeline: stages, and steps built with `veto`, `confirm` and `widen`, whose

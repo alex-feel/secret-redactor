@@ -459,7 +459,8 @@ class Pipeline:
                 `by=` is not a stage, two different stages share a name, one stage both finds and vetoes,
                 a veto-only stage finds, a stage recognizes another placeholder form, a stage's
                 `min_repeat_length` attribute is lower than the pipeline's, a stage's `client_ports`
-                attribute differs from the pipeline's, `client_ports` is no collection of digit strings,
+                attribute differs from the pipeline's, `client_ports` is a single string or a value
+                that cannot be iterated or holds an entry that is not a string of ASCII digits,
                 or `min_repeat_length` is below 1. A stage is what the run-time check of the `Stage`
                 protocol accepts, so a stage class passed without parentheses is built into the pipeline
                 and its first call raises `StageError`.

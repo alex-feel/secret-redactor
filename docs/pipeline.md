@@ -33,6 +33,7 @@ Building a redactor raises `ConfigurationError` when:
 - a stage with a `placeholder` attribute recognizes a different placeholder form than the redactor writes;
 - a stage with a `min_repeat_length` attribute, such as the built-in `Keywords`, is set lower than the redactor's `min_repeat_length`;
 - a stage with a `client_ports` attribute, such as the built-in `UrlCredentials`, `AuthHeaders`, `Keywords` and `Allowlist`, holds other client ports than the redactor's `client_ports`;
+- `client_ports` is a single string such as `'3306'` or a value that cannot be iterated, or holds an entry that is not a string of ASCII digits;
 - `min_repeat_length` is below 1.
 
 ## Why every stage sees the original text

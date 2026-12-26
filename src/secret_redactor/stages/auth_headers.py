@@ -39,12 +39,13 @@ class AuthHeaders:
     def __init__(
         self, *, client_ports: Collection[str] = DEFAULT_CLIENT_PORTS, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER
     ) -> None:
-        """Set the placeholder form.
+        """Set the stage up.
 
         Args:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
                 password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
-                redactor refuses other ones.
+                redactor refuses other ones. A single string, a value that cannot be iterated or an entry that
+                is not a string of ASCII digits raises `ConfigurationError`.
             placeholder: The placeholder form the redactor uses.
         """
         self.placeholder = placeholder
