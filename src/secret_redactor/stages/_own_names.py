@@ -20,7 +20,7 @@ _NAME_BEFORE = re.compile(
 and blanks."""
 
 _PASSWORD_FLAG_BEFORE = re.compile(r'(?<![^\s`"\'])-p(?:\\?["\'])?\Z')
-"""A `-p` password flag that opens a token, with an opening quote, right before a value glued to it."""
+"""A `-p` password flag that opens a token, with an opening quote or an escaped one, right before a value glued to it."""
 
 _QUOTES = '"\''
 _BLANKS = ' \t'

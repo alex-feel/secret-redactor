@@ -52,7 +52,7 @@ When a stage finds a value at one place, the other occurrences of that exact tex
 
 Three kinds of occurrence stay as plain text:
 
-- an occurrence glued to a letter or digit on either side, because it is part of a longer word or number, except a letter that, after a `-`, forms a one-letter command-line option: in `mysql -u app -p...` and `sshpass -p...` the password after `-p` is a copy, and after the MySQL and MariaDB clients the password glued to `-p` is also found where it stands ([UrlCredentials](rules.md#urlcredentials)), so a password typed only there is replaced and its other occurrences are its copies, but for the word `password`, where the `-` starts the text or follows whitespace, a quote, a backtick, `(`, `[` or `{`. So a one-letter option argument equal to a found value, as a user name equal to the password after `-u`, is replaced too;
+- an occurrence glued to a letter or digit on either side, because it is part of a longer word or number, except a letter that, after a `-`, forms a one-letter command-line option: in `mysql -u app -p...` and `sshpass -p...` the password after `-p` is a copy, where the `-` starts the text or follows whitespace, a quote, a backtick, `(`, `[` or `{`. So a one-letter option argument equal to a found value, as a user name equal to the password after `-u`, is replaced too, and after the MySQL and MariaDB clients the password glued to `-p` is also found where it stands ([UrlCredentials](rules.md#urlcredentials)), so a password typed only there is replaced and its other occurrences are its copies, but for the word `password`;
 - any occurrence of a value shorter than `min_repeat_length` characters;
 - any occurrence of a value that stands under its own name, but one right after a one-letter option.
 
