@@ -121,9 +121,9 @@ filler_patterns = [
 # Regular expressions of the stand-ins that may span tokens, because they may hold a character that
 # ends a token: spaces in the angle-bracket, double-brace and command-substitution forms, quotes in
 # a Python environment lookup, spaces and quotes in an ERB tag that reads an environment variable.
-# They are compared like the patterns above. A value that opens with one of these, whose closing bracket stands later on the same line past the end of the token it
-# opens, is read to that closing bracket, across its spaces or quotes, by every rule, and is then
-# inert as a whole. One that holds no such character, as os.environ[NAME] with an unquoted key, is
+# They are compared like the patterns above. A value that opens with one of these, whose closing
+# bracket stands later on the same line past the end of the token it opens, is read to that closing
+# bracket, across its spaces or quotes, by every rule, and is then inert as a whole. One that holds no such character, as os.environ[NAME] with an unquoted key, is
 # one token and is read like any inert value of one token: punctuation glued after its closing
 # bracket, such as a comma or a closing parenthesis, stays part of the value, which is then no
 # inert value; a period or a paired closing guillemet after it, read after a separator or under a

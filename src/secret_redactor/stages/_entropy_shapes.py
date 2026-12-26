@@ -168,10 +168,9 @@ def glued_from_plain_parts(text: str, start: int, end: int, bounds: GluedBounds)
 def excluded(text: str, start: int, end: int, bounds: GluedBounds, inert: InertValues) -> bool:
     """Tell whether a value's shape excludes it from the entropy rule.
 
-    The shapes: hexadecimal digits alone, inert by the stage's own test (`inert`),
-    harmless, identifier-like, an account's no-reply or a
-    plain mail address, a file path of plain parts, or a value glued from plain parts by structural
-    marks with the bounds given (`glued_from_plain_parts`).
+    The shapes: hexadecimal digits alone, inert by the stage's own test (`inert`), harmless,
+    identifier-like, an account's no-reply or a plain mail address, a file path of plain parts, or a
+    value glued from plain parts by structural marks with the bounds given (`glued_from_plain_parts`).
 
     Returns:
         Whether the value is excluded.

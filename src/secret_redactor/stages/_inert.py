@@ -201,16 +201,15 @@ def find_stand_ins(text: str) -> Iterator[tuple[int, int, int, bool]]:
     The forms are those of two kinds in the inert data: the `spaced_patterns`, a name in angle
     brackets, a reference in double braces, with or without a `$` in front, a Python environment
     lookup and an ERB tag that reads an environment variable, which hide their tokens from the
-    candidate scan, and the `substitution_patterns`, a shell command substitution, with one `$` or make's `$$`, that holds
-    no parenthesis but those of a nested `$(NAME)`, whose tokens
-    after the first are candidates (`TextView.hiding_stand_in`). Each pattern
-    holds one group, around what stands between the brackets, which tells where the closing bracket
-    starts. Each line is searched by itself, left to right, and each stand-in closes at the first
-    closing bracket its pattern allows. What a command substitution holds is searched again for the
-    forms that hide their tokens, so a name in angle brackets inside a command, as in
-    `$(curl -u admin:<your password> ...)`, is a stand-in there as it is outside one. No other
-    stand-ins overlap: a stand-in of the first kind holds none, and two command substitutions never
-    share a character.
+    candidate scan, and the `substitution_patterns`, a shell command substitution, with one `$` or
+    make's `$$`, that holds no parenthesis but those of a nested `$(NAME)`, whose tokens after the
+    first are candidates (`TextView.hiding_stand_in`). Each pattern holds one group, around what
+    stands between the brackets, which tells where the closing bracket starts. Each line is searched
+    by itself, left to right, and each stand-in closes at the first closing bracket its pattern
+    allows. What a command substitution holds is searched again for the forms that hide their
+    tokens, so a name in angle brackets inside a command, as in `$(curl -u admin:<your password> ...)`,
+    is a stand-in there as it is outside one. No other stand-ins overlap: a stand-in of the first
+    kind holds none, and two command substitutions never share a character.
 
     Args:
         text: The text to search.
