@@ -82,9 +82,9 @@ patterns = [
   # and a name of ASCII letters, digits and _ that does not open with a digit. The cost: a
   # password written exactly as such a reference is not reported.
   '\$(?:env|global|local|private|script|using|workflow|variable):[A-Za-z_][A-Za-z0-9_]*',
-  # a cmd reference read with delayed expansion, such as !DB_PASSWORD!, a name of letters, digits
-  # and _ between exclamation points. The cost: a password written exactly as such a name
-  # between exclamation points is not reported.
+  # a cmd reference read with delayed expansion, such as !DB_PASSWORD!, a name of ASCII letters,
+  # digits and _ that does not open with a digit, between exclamation points. The cost: a password
+  # written exactly as such a name between exclamation points is not reported.
   '![A-Za-z_][A-Za-z0-9_]*!',
   # an Azure Resource Manager template expression that reads a parameter or a variable, such as
   # [parameters('adminPassword')] or [variables('dbPassword')]: a name of letters, digits, _ . and -
