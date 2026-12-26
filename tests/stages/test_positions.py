@@ -719,6 +719,9 @@ MEGABYTE = 1 << 20
         '"-x", "mysql", ',
         '\' , "mysql" ',
         '"mysql" ',
+        '{"db":"mysql"},',
+        '=mysql;',
+        '{"DBInstanceIdentifier":"db-1","Engine":"mysql","Port":3306},',
         PLACEHOLDER,
     ],
 )

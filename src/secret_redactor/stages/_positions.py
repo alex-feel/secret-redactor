@@ -491,16 +491,12 @@ def _is_option_argument(text: str, start: int) -> bool:
     blank = start
     while blank > 0 and text[blank - 1] in ' \t':
         blank -= 1
+    if blank == start:
+        return False
     word = blank
     while word > 0 and not text[word - 1].isspace():
         word -= 1
-    return (
-        blank < start
-        and word < blank
-        and text[word] == '-'
-        and text[blank - 1] not in _COMMAND_ENDS
-        and text[word:blank] != '--'
-    )
+    return word < blank and text[word] == '-' and text[blank - 1] not in _COMMAND_ENDS and text[word:blank] != '--'
 
 
 def _command_words(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
