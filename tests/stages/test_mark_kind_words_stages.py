@@ -87,6 +87,22 @@ def test_lone_passwords_leave_a_star_mark_whose_kind_their_words_hold() -> None:
     assert LonePasswords(mark_kind_words=DEFAULT_MARK_KIND_WORDS | {first, second}).detect(text) == []
 
 
+def test_lone_passwords_leave_a_star_mark_alone_on_its_line_whose_kind_their_words_hold() -> None:
+    first, second = random_word(), random_word()
+    mark = f'**REDACTED:{first}-{second}**'
+    text = f'admin@example.com\n{mark}'
+
+    assert texts_of(text, LonePasswords().detect(text)) == [mark]
+    assert LonePasswords(mark_kind_words=DEFAULT_MARK_KIND_WORDS | {first, second}).detect(text) == []
+
+
+def test_key_values_read_the_mark_kinds_of_their_own_setting_in_call_arguments() -> None:
+    text = f'token = fetch("{MARK}")'
+
+    assert texts_of(text, KeyValues(mark_kind_words=()).argument_spans(text)) == [MARK]
+    assert KeyValues().argument_spans(text) == []
+
+
 def test_the_allowlist_gives_its_mark_kinds_to_the_stages_it_builds() -> None:
     text = 'see https://example.com/files/zq9-**REDACTED:password**/readme for details'
     shapes = [made_up_shape(r'[^\s/]+')]
