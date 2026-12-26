@@ -194,10 +194,13 @@ class Entropy:
     `;session=SECRET` is still reported. A record whose name and value stand in separate tokens, as
     in `example-site-verification: VALUE` or `example-site-verification="VALUE"`, is read as any
     other assignment, and so is one inside an HTML comment or inside the value of an assignment
-    whose name names a secret. A value that spans a run of fields joined by `&` outside a URL, a signed
-    run, a quoted value or a setting value loses its plain fields, those whose name holds at least
-    `min_field_name_letters` ASCII letters and names no secret and whose value is a lowercase word, a
-    mail address, an `http(s)` URL or nothing (`stages/_field_runs.py`).
+    whose name names a secret. A value that spans a run of fields joined by `&` loses its plain
+    fields, those whose name holds at least `min_field_name_letters` ASCII letters and names no secret
+    and whose value is a lowercase word, a mail address, an `http(s)` URL or nothing
+    (`stages/_field_runs.py`). It stays whole where it starts inside a URL or the run is signed, where
+    it opens with a field name and is the value of a name that names a secret, and where it opens with
+    no field name and is a quoted value or a setting value; a form body quoted or set as a whole, as in
+    `curl -d "user=bob&password=...&scope=read"`, opens with a field name and is cut.
 
     A public key token or a page cursor assigned to a name that ends in a plain ending of the stage's
     naming words, as `PublicKeyToken=VALUE` and `"nextPageToken": "VALUE"` (`plain_assignments`), is never
