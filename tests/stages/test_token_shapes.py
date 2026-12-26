@@ -162,6 +162,7 @@ def test_the_shapes_that_end_at_the_token_alphabet_are_the_reviewed_ones() -> No
         'huggingface-access-token',
         'huggingface-organization-api-token',
         'jwt',
+        'launchdarkly-sdk-key',
         'notion-api-token',
         'npm-access-token',
         'openai-api-key',

@@ -3,12 +3,14 @@
 Source: the rules of the file `config/gitleaks.toml` of gitleaks (https://github.com/gitleaks/gitleaks)
 at tag v8.30.1, Copyright (c) 2019 Zachary Rice, distributed under the MIT License, whose text
 `THIRD_PARTY_NOTICES.md` carries. Every shape below keeps the id of the gitleaks rule it adapts, with one
-exception: `telegram-bot-token` rewrites the rule `telegram-bot-api-token` and carries a new id. Eight shapes
+exception: `telegram-bot-token` rewrites the rule `telegram-bot-api-token` and carries a new id. Nine shapes
 are no gitleaks rule: `discord-webhook-url` is written from the URL form the provider publishes for its
-webhooks, and the seven `doppler-*` shapes from the token formats Doppler publishes (a type code between
+webhooks, the seven `doppler-*` shapes from the token formats Doppler publishes (a type code between
 `dp.` and `.`, a service token's optional environment part, and 40 to 44 letters and digits, named
-`body`); they are written for Python `re` directly rather than converted, and each Doppler shape carries
-the guards that rule 4 and rule 5 give an adapted pattern.
+`body`), and `launchdarkly-sdk-key` from the key prefixes LaunchDarkly publishes for its SDK and mobile
+keys, followed by a lowercase uuid; they are written for Python `re` directly rather than converted, and
+each Doppler shape and the LaunchDarkly shape carry the guards that rule 4 and rule 5 give an adapted
+pattern.
 
 Two shapes are rewritten to stand without a nearby naming word, which the gitleaks rules require and
 which tokens pasted in URLs and sentences lack: `telegram-bot-token` is `telegram-bot-api-token` without
@@ -359,6 +361,12 @@ _BUILTIN_TOKEN_SHAPES = (
         'mailgun-private-api-token',
         r'(?<![A-Za-z0-9_])key-[a-f0-9]{32}(?![A-Za-z0-9_])',
         prefixes=('key-',),
+    ),
+    _shape(
+        'launchdarkly-sdk-key',
+        r'(?<![A-Za-z0-9_])(?:sdk|mob)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+        r'(?![A-Za-z0-9_+/=-])',
+        prefixes=('sdk-', 'mob-'),
     ),
 )
 

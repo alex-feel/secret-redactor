@@ -7,6 +7,7 @@ import pytest
 
 from benchmark import synth
 from tests.stages.allowlist_marks import marked
+from tests.stages.uuid_draws import scored
 
 MIRROR = 'alpha/delta/q7z-overrides/settings.json'
 WINDOWS_MIRROR = 'C:\\alpha\\delta\\q7z-overrides\\settings.json'
@@ -47,3 +48,22 @@ def test_the_target_of_a_reference_definition_is_marked_whole(text: str, target:
 )
 def test_other_surroundings_are_marked_as_before(text: str, expected: list[tuple[str, str]]) -> None:
     assert marked(text) == expected
+
+
+@pytest.mark.parametrize(
+    ('template', 'target'),
+    [
+        ('[shot]: uploads/{U}.png', 'uploads/{U}.png'),
+        ('[shot]: uploads/{U}.png "Shot"', 'uploads/{U}.png'),
+        ('[hook]: st.{U}', 'st.{U}'),
+    ],
+    ids=['path', 'path with a title', 'word joined by a dot'],
+)
+def test_the_target_of_a_reference_definition_that_joins_a_uuid_to_plain_parts_is_marked(template: str, target: str) -> None:
+    text, first, _ = scored(template)
+    assert marked(text) == [(target.format(U=first), 'link target')]
+
+
+def test_the_target_of_a_reference_definition_with_a_random_part_beside_a_uuid_stays_unmarked() -> None:
+    text, _, _ = scored('[shot]: qZxWvBnMpLkJ/{U}.png')
+    assert marked(text) == []

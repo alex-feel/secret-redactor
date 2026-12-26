@@ -172,9 +172,9 @@ def pinned_hash_values(text: str) -> list[tuple[int, int]]:
 UUID = re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', re.ASCII)
 """A uuid in its usual 8-4-4-4-12 form."""
 
-_UUID_FILE = re.compile(UUID.pattern + r'\.[A-Za-z]{1,5}', re.ASCII)
-"""A file named by a uuid: a uuid, a dot and an extension of one to five ASCII letters, as upload and export services
-name a stored file."""
+_UUID_FILE = re.compile(UUID.pattern + r'\.(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{1,5}', re.ASCII)
+"""A file named by a uuid: a uuid, a dot and an extension of one to five ASCII letters and digits with at least one
+letter, as upload and export services name a stored file (`.png`, `.mp4`, `.m4a`, `.7z`, `.woff2`)."""
 
 PACKAGE_FILE = re.compile(
     r'[A-Za-z0-9_.]+-[0-9][A-Za-z0-9_.+!]*'
