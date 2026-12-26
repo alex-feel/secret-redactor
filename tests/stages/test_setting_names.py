@@ -5,8 +5,13 @@ import pytest
 from secret_redactor import Kind
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages._setting_names import name_components
+from secret_redactor.stages._setting_names import names_value_alone
+from secret_redactor.stages._setting_names import parameter_names_secret
+from secret_redactor.stages._setting_names import plain_ending
 from secret_redactor.stages._setting_names import record_minimum
 from secret_redactor.stages._setting_names import secret_name_kind
+from tests.stages.plain_names import BUILTIN
+from tests.stages.plain_names import WITHOUT_PLAIN_ENDINGS
 
 
 @pytest.mark.parametrize(
@@ -122,3 +127,94 @@ def test_naming_words_without_record_endings_make_no_name_a_record_name() -> Non
 
     assert record_minimum(words, 'example-site-verification') is None
     assert record_minimum(NamingWords(), 'site-verification') is None
+
+
+@pytest.mark.parametrize(
+    ('name', 'ending'),
+    [
+        ('nextPageToken', 'next page token'),
+        ('next_page_token', 'next page token'),
+        ('NEXT-PAGE-TOKEN', 'next page token'),
+        ('NextToken', 'next token'),
+        ('jwt_next_token', 'next token'),
+        ('refresh_next_token', 'next token'),
+        ('site-verification-next-token', 'next token'),
+        ('PublicKeyToken', 'public key token'),
+        ('publicKeyToken', 'public key token'),
+        ('PUBLIC_KEY_TOKEN', 'public key token'),
+        ('startPageToken', 'start page token'),
+        ('previous_token', 'previous token'),
+        ('pagination_token', 'pagination token'),
+        ('StartingToken', 'starting token'),
+        ('continuationToken', 'continuation token'),
+    ],
+)
+def test_a_name_that_ends_in_a_plain_ending_names_no_secret(name: str, ending: str) -> None:
+    assert plain_ending(BUILTIN, name) == ending
+    assert secret_name_kind(BUILTIN, name) is None
+
+
+@pytest.mark.parametrize(
+    ('name', 'kind'),
+    [
+        ('nextPageTokenTtl', Kind.TOKEN),
+        ('NEXT_PUBLIC_API_TOKEN', Kind.TOKEN),
+        ('page_token', Kind.TOKEN),
+        ('pageToken', Kind.TOKEN),
+        ('next_token_secret', Kind.SECRET),
+        ('nextTokenPassword', Kind.PASSWORD),
+    ],
+)
+def test_a_name_that_ends_in_no_plain_ending_keeps_its_kind(name: str, kind: str) -> None:
+    assert plain_ending(BUILTIN, name) is None
+    assert secret_name_kind(BUILTIN, name) == kind
+
+
+def test_a_name_of_one_component_matches_no_plain_ending() -> None:
+    assert plain_ending(BUILTIN, 'nextpagetoken') is None
+
+
+def test_the_longer_plain_ending_decides() -> None:
+    words = BUILTIN.merged(NamingWords(plain=['page token', 'assembly public key token']))
+
+    assert plain_ending(words, 'nextPageToken') == 'next page token'
+    assert plain_ending(words, 'AssemblyPublicKeyToken') == 'assembly public key token'
+    assert plain_ending(words, 'PublicKeyToken') == 'public key token'
+
+
+def test_a_plain_ending_no_component_can_equal_matches_no_name() -> None:
+    words = NamingWords(kinds={'token': ['token']}, plain=['next-token'])
+
+    assert plain_ending(words, 'next-token') is None
+    assert plain_ending(words, 'nextToken') is None
+
+
+def test_a_name_ending_in_a_record_ending_and_a_plain_ending_is_the_name_of_a_record() -> None:
+    words = NamingWords(kinds={'token': ['token']}, records={'site token': 12}, plain=['site token'])
+
+    assert record_minimum(words, 'example_site_token') == 12
+
+
+@pytest.mark.parametrize(
+    ('name', 'kind'),
+    [
+        ('nextPageToken', Kind.TOKEN),
+        ('PublicKeyToken', Kind.TOKEN),
+        ('DB_PASSWORD', Kind.PASSWORD),
+        ('pageSize', None),
+        ('page_token', Kind.TOKEN),
+    ],
+)
+def test_naming_words_without_plain_endings_read_every_name_as_before(name: str, kind: str | None) -> None:
+    assert plain_ending(WITHOUT_PLAIN_ENDINGS, name) is None
+    assert secret_name_kind(WITHOUT_PLAIN_ENDINGS, name) == kind
+
+
+@pytest.mark.parametrize(('name', 'alone'), [('DB_PASSWORD', True), ('nextPageToken', True), ('pageSize', False)])
+def test_a_name_names_its_value_alone_when_it_names_a_secret_or_ends_in_a_plain_ending(name: str, alone: bool) -> None:
+    assert names_value_alone(BUILTIN, name) is alone
+
+
+@pytest.mark.parametrize(('offset', 'names'), [(0, True), (len('Password=x;'), True), (len('Password=x;NextToken=y;'), False)])
+def test_a_connection_string_parameter_names_a_secret_or_a_plain_value(offset: int, names: bool) -> None:
+    assert parameter_names_secret(BUILTIN, 'Password=x;NextToken=y;Database=z', offset) is names

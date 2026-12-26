@@ -118,7 +118,8 @@ def test_repr_counts_the_words() -> None:
     words = NamingWords(kinds={'token': ['token', 'tokens']}, pairs=['creds'])
 
     assert repr(words) == (
-        'NamingWords(2 forms, 1 pair words, 0 connectors, 0 identifier words, 0 record endings, 0 label words)'
+        'NamingWords(2 forms, 1 pair words, 0 connectors, 0 identifier words, '
+        '0 record endings, 0 label words, 0 plain endings)'
     )
 
 
@@ -256,7 +257,8 @@ def test_equality_and_hash_see_the_record_endings() -> None:
 
 def test_repr_counts_the_record_endings() -> None:
     assert repr(NamingWords(records={'site verification': 15, 'domain proof': 24})) == (
-        'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, 2 record endings, 0 label words)'
+        'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, '
+        '2 record endings, 0 label words, 0 plain endings)'
     )
 
 
@@ -364,5 +366,90 @@ def test_equality_and_hash_see_the_label_words() -> None:
 
 def test_repr_counts_the_label_words() -> None:
     assert repr(NamingWords(labels=['login'])) == (
-        'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, 0 record endings, 1 label words)'
+        'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, '
+        '0 record endings, 1 label words, 0 plain endings)'
+    )
+
+
+PLAIN_ENDINGS = {
+    'public key token',
+    'next page token',
+    'start page token',
+    'next token',
+    'previous token',
+    'pagination token',
+    'starting token',
+    'continuation token',
+}
+
+
+def test_the_built_in_words_hold_exactly_the_eight_plain_endings() -> None:
+    assert NamingWords.builtin().plain == PLAIN_ENDINGS
+
+
+def test_plain_endings_are_stored_lowercased_with_single_spaces() -> None:
+    assert NamingWords(plain=['Next  Page Token']).plain == {'next page token'}
+
+
+def test_a_toml_file_adds_plain_endings(tmp_path: Path) -> None:
+    path = tmp_path / 'plain.toml'
+    path.write_text("[plain]\nwords = ['resume token']\n", encoding='utf-8')
+
+    assert NamingWords.from_toml(path).plain == {'resume token'}
+
+
+@pytest.mark.parametrize(
+    'content',
+    [
+        "plain = 'next token'\n",
+        "[plain]\nwords = 'next token'\n",
+        "[plain]\nwords = ['next token']\nextra = []\n",
+        "[plain]\nwords = ['']\n",
+    ],
+    ids=['no table', 'no array', 'other key', 'empty word'],
+)
+def test_a_malformed_plain_table_is_refused(tmp_path: Path, content: str) -> None:
+    path = tmp_path / 'plain.toml'
+    path.write_text(content, encoding='utf-8')
+
+    with pytest.raises(ConfigurationError):
+        NamingWords.from_toml(path)
+
+
+@pytest.mark.parametrize('plain', ['next token', ['next token', 7]], ids=['string', 'entry no string'])
+def test_plain_endings_that_are_no_list_of_words_are_refused(plain: object) -> None:
+    with pytest.raises(ConfigurationError):
+        NamingWords(plain=cast(Any, plain))
+
+
+def test_merging_keeps_the_plain_endings_of_every_set() -> None:
+    builtin = NamingWords.builtin()
+    merged = builtin.merged(NamingWords(plain=['resume token']))
+
+    assert merged.plain == PLAIN_ENDINGS | {'resume token'}
+    assert builtin.merged(builtin) == builtin
+    assert hash(builtin.merged(builtin)) == hash(builtin)
+
+
+def test_a_file_of_a_caller_merged_with_the_built_in_words_keeps_the_eight(tmp_path: Path) -> None:
+    path = tmp_path / 'words.toml'
+    path.write_text("[kinds]\ntoken = ['jeton']\n", encoding='utf-8')
+
+    assert NamingWords.builtin().merged(NamingWords.from_toml(path)).plain == PLAIN_ENDINGS
+
+
+def test_equality_and_hash_see_the_plain_endings() -> None:
+    plain = NamingWords(kinds={'token': ['token']})
+    with_endings = NamingWords(kinds={'token': ['token']}, plain=['next token'])
+
+    assert plain != with_endings
+    assert with_endings == NamingWords(kinds={'token': ['token']}, plain=['Next  Token'])
+    assert hash(with_endings) == hash(NamingWords(kinds={'token': ['token']}, plain=['NEXT TOKEN']))
+    assert hash(plain) != hash(with_endings)
+
+
+def test_repr_counts_the_plain_endings() -> None:
+    assert repr(NamingWords(plain=['next token'])) == (
+        'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, '
+        '0 record endings, 0 label words, 1 plain endings)'
     )

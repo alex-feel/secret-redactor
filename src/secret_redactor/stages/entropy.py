@@ -4,6 +4,7 @@ import re
 
 from secret_redactor._intervals import Interval
 from secret_redactor._intervals import intersect
+from secret_redactor._intervals import union
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Kind
@@ -22,9 +23,13 @@ from secret_redactor.stages._harmless import image_reference
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._plain_values import blanked_plain_values
+from secret_redactor.stages._plain_values import commands_only
+from secret_redactor.stages._plain_values import holding_plain_values
 from secret_redactor.stages._records import holding_tokens
 from secret_redactor.stages._records import one_piece
 from secret_redactor.stages._records import verification_records
+from secret_redactor.stages._setting_names import names_value_alone
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._token_splits import split_assignment
@@ -53,8 +58,9 @@ class Entropy:
     the option; dashes after a leading bracket open no option, so `(--opt=VALUE)` is scored as
     `--opt=VALUE`, option included, and the `+` of an added line of a unified diff opens no name, so
     `+NAME=VALUE` is scored whole.
-    An option whose value opens with an inner name that names a secret, as `--from-literal=password=`
-    does, is scored from that inner name, so the option and the inner name stay outside the finding
+    An option whose value opens with an inner name that names a secret or ends in a plain ending of
+    the built-in naming words, as `--from-literal=password=` and `--from-literal=nextToken=` do, is
+    scored from that inner name, so the option and the inner name stay outside the finding
     (`option_inner_name`).
     When
     the name names a secret for `KeyValues` with the stage's naming words, as `DB_PASSWORD` does,
@@ -183,6 +189,19 @@ class Entropy:
     other assignment, and so is one inside an HTML comment or inside the value of an assignment
     whose name names a secret.
 
+    A public key token or a page cursor assigned to a name that ends in a plain ending of the stage's
+    naming words, as `PublicKeyToken=VALUE` and `"nextPageToken": "VALUE"` (`plain_assignments`), is never
+    reported, and what else its token holds is scored as if the value were not there. Unlike a
+    record, which is left out only in one piece, a plain value is left out in every assignment form,
+    its name and value in one token or apart. It is read as any other value where its name stands
+    inside an HTML comment, inside the value of an assignment whose name names a secret, in a
+    credential position or in a value a naming word reads, where a token shape or a password shape
+    takes text glued in front of its ending, or where a finding of the stage's first reading takes
+    its name from outside its tokens, as in `sid=VALUE;nextToken = VALUE`, because a first pass that
+    replaced the text the name's reading rests on would leave the value for a second pass
+    (`plain_assignments`, `blanked_plain_values`). Under such a name, as under a name that names a
+    secret, a passing whole candidate gives its value alone.
+
     Attributes:
         name: The stage name, `entropy`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
@@ -201,8 +220,9 @@ class Entropy:
             for the stage to leave it as glued from plain parts.
         glued_min_mean_part_length: The least average length, in characters, of the parts between
             a glued candidate's structural marks for the stage to leave it.
-        naming_words: The naming words that tell a setting or parameter name that names a secret, and
-            whose record endings tell the name of a public verification record.
+        naming_words: The naming words that tell a setting or parameter name that names a secret,
+            whose record endings tell the name of a public verification record, and whose plain
+            endings tell a name whose public key token or page cursor the stage leaves out.
     """
 
     name = 'entropy'
@@ -226,7 +246,8 @@ class Entropy:
             naming_words: The naming words that tell a setting or parameter name that names a
                 secret, read as `KeyValues` reads them; the built-in English and Russian words when
                 omitted. Give the stage the words `KeyValues` gets, so both read the same names.
-                Their record endings decide which names are the names of public verification records.
+                Their record endings decide which names are the names of public verification records,
+                and their plain endings which names hold a public key token or a page cursor.
             min_length: The shortest value scored. Thirty-two characters is the length of the
                 shortest common generated keys and tokens, and below it ordinary long words,
                 identifiers and file names reach high entropy too often. A query value under a
@@ -296,9 +317,14 @@ class Entropy:
         """Find the high-entropy values in a text.
 
         The text is read once; when it holds a public verification record written in one piece
-        (`one_piece`), the findings that share a character with the tokens holding such a record
-        are replaced by the findings of a reading of the text with each such record written as
-        blanks, kept where they lie wholly inside those tokens.
+        (`one_piece`), or a value assigned to a name that ends in a plain ending of the stage's
+        naming words (`plain_assignments`), such as a public key token or a page cursor, the findings
+        that share a character with the tokens holding such a record or value are replaced by the
+        findings of a reading of the text with each such record, from its name through its value,
+        and each such value written as blanks, kept where they lie wholly inside those tokens. A
+        plain value is not blanked where a finding of the first reading takes its name from outside
+        its tokens (`blanked_plain_values`). The second reading takes only the commands that hold a
+        part of those tokens (`commands_only`), every other character written as a blank.
 
         Args:
             text: The text to search.
@@ -309,12 +335,12 @@ class Entropy:
         view = TextView(text, self.placeholder)
         found = self._findings(view)
         records = one_piece(view, verification_records(view, self.naming_words))
-        if not records:
+        plain = blanked_plain_values(view, self.naming_words, found)
+        if not records and not plain:
             return found
-        region = holding_tokens(view, records)
-        blanked = list(text)
-        for record in records:
-            start, end = record.name[0], record.value[1]
+        region = union([*holding_tokens(view, records), *holding_plain_values(view, plain)])
+        blanked = commands_only(view, region)
+        for start, end in [*((record.name[0], record.value[1]) for record in records), *plain]:
             blanked[start:end] = ' ' * (end - start)
         rescored = self._findings(TextView(''.join(blanked), self.placeholder))
         kept = [span for span in found if not intersect((span.start, span.end), region)]
@@ -362,7 +388,8 @@ class Entropy:
     def _scored(self, view: TextView, token: Interval, candidate: Candidate) -> Interval | None:
         """Return the finding a candidate gives: its value when that passes, else the whole piece when it passes.
 
-        When the whole piece passes and its name names a secret, the finding is the value alone. A
+        When the whole piece passes and its name names a secret or ends in a plain ending
+        (`_names_secret`), the finding is the value alone. A
         piece whose value is empty is scored without its separator and the `=` signs after it, and
         when that passes, the finding is the whole piece without one trailing sentence mark or
         unbalanced closer.
@@ -387,13 +414,14 @@ class Entropy:
         return whole
 
     def _names_secret(self, text: str, candidate: Candidate) -> bool:
-        """Tell whether the name before a candidate's value names a secret for `KeyValues`.
+        """Tell whether the name before a candidate's value names it alone.
 
         Returns:
-            Whether the candidate opens with a name that names a secret.
+            Whether the candidate opens with a name that names a secret for `KeyValues` or ends in a
+            plain ending of the stage's naming words (`names_value_alone`).
         """
         split = split_assignment(text, *candidate.piece)
-        return split is not None and secret_name_kind(self.naming_words, text[slice(*split[0])]) is not None
+        return split is not None and names_value_alone(self.naming_words, text[slice(*split[0])])
 
     def _passing_piece(self, view: TextView, token: Interval, start: int, end: int) -> Interval | None:
         """Return the form of a piece of a route or part of an image reference that passes, with the lower floor.

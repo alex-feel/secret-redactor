@@ -39,6 +39,7 @@ from secret_redactor.stages import _next_field
 from secret_redactor.stages import _own_names
 from secret_redactor.stages import _password_shape
 from secret_redactor.stages import _paths
+from secret_redactor.stages import _plain_values
 from secret_redactor.stages import _positions
 from secret_redactor.stages import _prompts
 from secret_redactor.stages import _records
@@ -93,6 +94,7 @@ STAGE_MODULES = (
     _next_field,
     _own_names,
     _password_shape,
+    _plain_values,
     _paths,
     _positions,
     _prompts,
