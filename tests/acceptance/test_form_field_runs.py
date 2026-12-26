@@ -6,7 +6,10 @@ of a setting, a signed run, a run inside a URL and a run joined by `\\&` stay re
 secret-like value is made up and built from parts at run time.
 """
 
+import base64
 import random
+import re
+from collections.abc import Callable
 
 import pytest
 
@@ -21,7 +24,27 @@ W = 'Z' + synth.random_string(_RNG, synth.ALNUM, 16) + '4'
 """A second made-up value of the same form."""
 TOKEN = 'gh' + 'p_' + synth.random_string(_RNG, synth.ALNUM, 36)
 """A made-up token of a provider shape, built at run time."""
+
+
+def _encoded(size: int, encode: Callable[[bytes], bytes], form: str) -> str:
+    """Return an encoding of `size` random bytes that matches `form`."""
+    while True:
+        value = encode(_RNG.randbytes(size)).decode()
+        if re.fullmatch(form, value):
+            return value
+
+
+PADDED = _encoded(32, base64.b64encode, '[A-Za-z][A-Za-z0-9]{42}=')
+"""A made-up base64 value of letters and digits and one `=` of padding, which opens like a name and its `=`."""
+PADDED_URL = _encoded(32, base64.urlsafe_b64encode, '[A-Za-z](?=.*[-_])[A-Za-z0-9_-]{42}=')
+"""A made-up base64url value with `-` or `_` and one `=` of padding."""
+TWO_PADS = _encoded(31, base64.b64encode, '[A-Za-z][A-Za-z0-9]{41}==')
+"""A made-up base64 value with two `=` of padding."""
+NO_PAD = _encoded(33, base64.b64encode, '[A-Za-z][A-Za-z0-9]{43}')
+"""A made-up base64 value without padding."""
+A1 = '[redacted ' + 'api key 1]'
 P1 = '[redacted ' + 'password 1]'
+S1 = '[redacted ' + 'secret 1]'
 T1 = '[redacted ' + 'token 1]'
 
 RULES = Redactor(default_rules())
@@ -162,6 +185,101 @@ def test_a_later_copy_of_the_secret_carries_the_placeholder_of_the_value_in_the_
     text = f'username=bob&password={V}&scope=read\nretry with {V} later'
 
     assert redacted(text) == f'username=bob&password={P1}&scope=read\nretry with {P1} later'
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (f'state={PADDED}&format=json', f'state={S1}&format=json'),
+        (f'code={PADDED}&format=json&lang=en', f'code={S1}&format=json&lang=en'),
+        (f'state={PADDED_URL}&format=json', f'state={S1}&format=json'),
+        (
+            f'curl -X POST -d "data={PADDED}&format=json" https://api.example.com/v1',
+            f'curl -X POST -d "data={S1}&format=json" https://api.example.com/v1',
+        ),
+        (f'state={PADDED}&format=json&token={W}', f'state={S1}&format=json&token={T1}'),
+    ],
+    ids=['one plain field', 'two plain fields', 'base64url', 'form body in curl', 'beside a second secret'],
+)
+def test_a_value_that_ends_in_one_equals_sign_before_a_plain_field_stays_replaced(text: str, expected: str) -> None:
+    assert redacted(text) == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (f'password={PADDED}&format=json', f'password={P1}&format=json'),
+        (
+            f'grant_type=client_credentials&client_secret={PADDED}&scope=read',
+            f'grant_type=client_credentials&client_secret={S1}&scope=read',
+        ),
+        (
+            f'curl -d "grant_type=client_credentials&client_secret={PADDED}&scope=read" https://login.example.com/token',
+            f'curl -d "grant_type=client_credentials&client_secret={S1}&scope=read" https://login.example.com/token',
+        ),
+        (
+            f'client_id=app&client_secret={PADDED}&grant_type=client_credentials',
+            f'client_id=app&client_secret={S1}&grant_type=client_credentials',
+        ),
+        (f'api_key={PADDED}&format=json&lang=en', f'api_key={A1}&format=json&lang=en'),
+        (f'token={PADDED}&user=bob', f'token={T1}&user=bob'),
+    ],
+    ids=['password', 'token request', 'token request in curl', 'secret between plain fields', 'api key', 'token'],
+)
+def test_a_value_that_ends_in_one_equals_sign_under_a_secret_name_gives_the_plain_fields_after_it_back(
+    text: str, expected: str
+) -> None:
+    assert redacted(text) == expected
+
+
+def test_an_empty_first_field_whose_name_holds_a_digit_is_taken_for_a_value_and_stays_replaced() -> None:
+    text = f'data=a1=&user=bob&password={W}&scope=read'
+
+    assert redacted(text) == f'data={S1}&user=bob&password={P1}&scope=read'
+
+
+def test_a_setting_that_ends_in_one_equals_sign_stays_replaced_whole() -> None:
+    assert redacted(f'STATE={PADDED}&format=json') == f'STATE={S1}'
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (f'BODY=user=&password={W}&scope=read', f'BODY=user=&password={P1}&scope=read'),
+        (f'export BODY=user=&password={W}&scope=read', f'export BODY=user=&password={P1}&scope=read'),
+        (f'user=bob&state={PADDED}&format=json', f'user=bob&state={S1}&format=json'),
+        (f'state={PADDED}', f'state={S1}'),
+        (f'state={PADDED}&limit=5', f'state={S1}'),
+        (f'secret=user=&pass={W}&scope=read', f'secret={P1}'),
+        (f'BODY=token=&user=bob&password={W}&scope=read', f'BODY=token=&user=bob&password={P1}&scope=read'),
+        (f'data=token=&user=bob&password={W}&scope=read', f'data=token=&user=bob&password={P1}&scope=read'),
+        (f'body=x=&user=bob&password={W}&scope=read', f'body=x=&user=bob&password={P1}&scope=read'),
+        (f'state={TWO_PADS}&format=json', f'state={S1}&format=json'),
+        (f'state={NO_PAD}&format=json', f'state={S1}&format=json'),
+        ('token=v1&appName="Kiosk QA"', f'token={T1}&appName="Kiosk QA"'),
+        (f'SAS_TOKEN=sv=2020-08-04&ss=b&srt=sco&sp=r&sig={PADDED}', f'SAS_TOKEN={T1}'),
+        (f'sas_token=sv=2020-08-04&ss=b&srt=sco&sp=r&sig={PADDED}', f'sas_token={T1}'),
+    ],
+    ids=[
+        'plain name with an empty value',
+        'plain name with an empty value after export',
+        'later field',
+        'no field',
+        'numeric field',
+        'plain name with an empty value under a secret name',
+        'secret-naming field name with an empty value',
+        'secret-naming field name with an empty value under a lowercase name',
+        'one-letter field name with an empty value',
+        'two padding signs',
+        'no padding',
+        'short value before a name',
+        'signed run under a setting',
+        'signed run under a secret name',
+    ],
+)
+def test_a_neighbor_of_a_value_that_ends_in_equals_reads_as_before(text: str, expected: str) -> None:
+    """A control: each line reads so without the reading of a value that ends in `=` too."""
+    assert redacted(text) == expected
 
 
 def test_with_three_letters_on_the_redactor_and_the_rules_a_two_letter_field_stays_replaced() -> None:

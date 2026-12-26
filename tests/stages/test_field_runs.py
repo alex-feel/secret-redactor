@@ -3,8 +3,10 @@
 Every value is made up and built at run time.
 """
 
+import base64
 import random
 import re
+from collections.abc import Callable
 
 import pytest
 
@@ -20,6 +22,20 @@ V = 'K' + synth.random_string(_RNG, synth.ALNUM, 16) + '7'
 """A made-up secret of 18 letters and digits, with a capital and a digit, so it is never a plain value."""
 W = 'Z' + synth.random_string(_RNG, synth.ALNUM, 16) + '4'
 """A second made-up value of the same form."""
+
+
+def _padded(encode: Callable[[bytes], bytes], body: str) -> str:
+    """Return an encoding of 32 random bytes that starts with a letter, its other characters before `=` matching `body`."""
+    while True:
+        value = encode(_RNG.randbytes(32)).decode()
+        if re.fullmatch(rf'[A-Za-z]{body}{{42}}=', value):
+            return value
+
+
+PADDED = _padded(base64.b64encode, '[A-Za-z0-9]')
+"""A made-up base64 value of letters and digits and one `=` of padding, which opens like a name and its `=`."""
+PADDED_URL = _padded(base64.urlsafe_b64encode, '(?=.*[-_])[A-Za-z0-9_-]')
+"""A made-up base64url value with `-` or `_` and one `=` of padding."""
 BUILTIN = NamingWords.builtin()
 MEGABYTE = 1 << 20
 WHOLE = None
@@ -317,6 +333,37 @@ def test_repeated_tail_parts_are_given_once_and_a_different_end_keeps_its_parts(
     assert first == [f'&id={W}', V]
     assert second == [W]
     assert shorter == [W, V[:-1]]
+
+
+# A value that opens like a name and its `=`.
+
+
+@pytest.mark.parametrize('value', [PADDED, PADDED_URL], ids=['base64', 'base64url'])
+def test_a_value_that_ends_in_one_equals_sign_before_the_first_field_is_kept(value: str) -> None:
+    check(f'state={value}&format=json', value, [value])
+
+
+def test_a_value_that_ends_in_one_equals_sign_is_kept_before_several_plain_fields() -> None:
+    check(f'code={PADDED}&format=json&lang=en', PADDED, [PADDED])
+
+
+@pytest.mark.parametrize('prefix', ['STATE=', '"state": "'])
+def test_a_setting_or_quoted_value_that_ends_in_one_equals_sign_stays_whole(prefix: str) -> None:
+    text = f'{prefix}{PADDED}&format=json'
+
+    check(text, PADDED, WHOLE)
+
+
+def test_a_plain_name_with_an_empty_value_at_the_head_is_cut() -> None:
+    check(f'BODY=user=&password={W}&scope=read', 'user', [W])
+
+
+def test_a_finding_that_is_the_value_of_no_name_cuts_an_empty_field_at_its_head() -> None:
+    check(f'x1=&format=json&token={W}', 0, [W])
+
+
+def test_a_run_under_a_secret_name_that_opens_with_a_name_holding_a_digit_stays_whole() -> None:
+    check(f'secret_token=v2=bob&password={V}&scope=read', 'v2', WHOLE)
 
 
 # The widened name reading.
