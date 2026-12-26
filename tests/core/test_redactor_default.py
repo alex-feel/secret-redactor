@@ -181,10 +181,12 @@ def test_the_default_redactor_leaves_the_client_ports_it_is_given(tmp_path: Path
 
 @pytest.mark.parametrize('words', ['token', 5, ['api-key'], [1]], ids=['single string', 'number', 'dash', 'no string'])
 def test_the_default_redactor_refuses_malformed_mark_kind_words_before_it_loads_the_model(
-    tmp_path: Path, words: Collection[str]
+    vendor: Vendor, tmp_path: Path, words: Collection[str]
 ) -> None:
     with pytest.raises(ConfigurationError, match='mark_kind_words'):
         Redactor.default(tmp_path, mark_kind_words=words)
+
+    assert vendor.built == []
 
 
 @pytest.mark.usefixtures('vendor')
