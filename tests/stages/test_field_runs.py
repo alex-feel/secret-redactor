@@ -6,6 +6,7 @@ Every value is made up and built at run time.
 import base64
 import random
 import re
+import time
 from collections.abc import Callable
 
 import pytest
@@ -445,6 +446,13 @@ def test_a_key_that_is_no_name_and_no_number_is_not_read() -> None:
     text, end = _value_after('password[i+1] = "')
 
     check(text, V, [V], end=end)
+
+
+def test_many_keys_that_hold_one_quote_before_a_finding_are_read_in_linear_time() -> None:
+    text = 'a' + '["]' * 26 + f'!{V}&scope=read'
+    started = time.perf_counter()
+    check(text, V, [V])
+    assert time.perf_counter() - started < 5
 
 
 # The naming words of every built-in language.
