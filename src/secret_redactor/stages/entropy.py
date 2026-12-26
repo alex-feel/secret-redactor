@@ -388,7 +388,8 @@ class Entropy:
     def _scored(self, view: TextView, token: Interval, candidate: Candidate) -> Interval | None:
         """Return the finding a candidate gives: its value when that passes, else the whole piece when it passes.
 
-        When the whole piece passes and its name names a secret, the finding is the value alone. A
+        When the whole piece passes and its name names a secret or ends in a plain ending
+        (`_names_secret`), the finding is the value alone. A
         piece whose value is empty is scored without its separator and the `=` signs after it, and
         when that passes, the finding is the whole piece without one trailing sentence mark or
         unbalanced closer.
