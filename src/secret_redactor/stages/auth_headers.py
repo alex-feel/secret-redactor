@@ -44,15 +44,18 @@ class AuthHeaders:
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
-        """Set the placeholder form.
+        """Set the stage up.
 
         Args:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
                 password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
-                redactor refuses other ones.
+                redactor refuses other ones. A single string, a value that cannot be iterated or an entry that
+                is not a string of ASCII digits raises `ConfigurationError`.
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
                 `[REDACTED:password]`, compared without regard to case; it must be the redactor's
-                `mark_kind_words`, and a redactor refuses other ones.
+                `mark_kind_words`, and a redactor refuses other ones. A single string, a value that cannot
+                be iterated or an entry that is not a word of ASCII letters and digits raises
+                `ConfigurationError`.
             placeholder: The placeholder form the redactor uses.
         """
         self.placeholder = placeholder

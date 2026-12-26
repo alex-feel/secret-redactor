@@ -81,8 +81,8 @@ class UrlCredentials:
             placeholder: The placeholder form the redactor uses.
 
         Raises:
-            ConfigurationError: When `min_length` is below 1 or `client_ports` is no collection of
-                digit strings.
+            ConfigurationError: When `min_length` is below 1, or `client_ports` is a single string or
+                a value that cannot be iterated, or holds an entry that is not a string of ASCII digits.
         """
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')

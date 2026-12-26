@@ -163,13 +163,14 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
     assert given[0] is words
 
 
-@pytest.mark.usefixtures('vendor')
 @pytest.mark.parametrize('ports', ['3306', ['33a6']], ids=['single string', 'letter'])
-def test_the_default_redactor_refuses_client_ports_that_are_no_collection_of_digit_strings(
-    tmp_path: Path, ports: Collection[str]
+def test_the_default_redactor_refuses_client_ports_that_are_no_collection_of_digit_strings_before_it_loads_the_model(
+    vendor: Vendor, tmp_path: Path, ports: Collection[str]
 ) -> None:
     with pytest.raises(ConfigurationError, match='client_ports'):
         Redactor.default(tmp_path, client_ports=ports)
+
+    assert vendor.built == []
 
 
 @pytest.mark.usefixtures('vendor')

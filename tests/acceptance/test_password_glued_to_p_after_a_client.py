@@ -68,6 +68,20 @@ def test_a_glued_password_in_the_clients_command_is_replaced(text: str, expected
 
 
 @pytest.mark.parametrize(
+    'argument',
+    [
+        "'CREATE DATABASE site_challenge'",
+        "'CREATE DATABASE IF NOT EXISTS site_challenge;'",
+        "\"create database site_challenge; grant all on `site%`.* to 'root'@'localhost';\"",
+    ],
+    ids=['single quotes', 'single quotes with a semicolon', 'double quotes with semicolons and inner quotes'],
+)
+def test_a_glued_password_after_a_quoted_option_argument_with_blanks_is_replaced(argument: str) -> None:
+    """CI files quote a statement for `-e` before the credentials, as `mysql -e 'CREATE DATABASE x' -uroot -proot`."""
+    assert redacted_twice(f'mysql -e {argument} -uroot -p{V}') == f'mysql -e {argument} -uroot -p{PASSWORD_1}'
+
+
+@pytest.mark.parametrize(
     'text',
     [
         'mysql -h db -u root -p3306',

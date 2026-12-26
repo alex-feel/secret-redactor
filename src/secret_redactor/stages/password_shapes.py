@@ -36,8 +36,9 @@ class PasswordShapes:
     token with the dashes of a command-line option before such a name and `=`, as `--password=`
     does; dashes after a leading bracket open no option, so `(--opt=VALUE)` is tested whole, and the
     `+` of an added line of a unified diff opens no name, so `+NAME=VALUE` is tested whole.
-    An option whose value opens with an inner name that names a secret, as `--from-literal=password=`
-    does, gives the value after that inner name, and neither `=` counts (`option_inner_name`).
+    An option whose value opens with an inner name that names a secret or ends in a plain ending of
+    the built-in naming words, as `--from-literal=password=` and `--from-literal=nextToken=` do,
+    gives the value after that inner name, and neither `=` counts (`option_inner_name`).
     A token
     that holds `](` with no link around it and no URL is tested whole when none of its pieces is a
     finding.
@@ -71,10 +72,10 @@ class PasswordShapes:
         """Configure the stage.
 
         Args:
-            naming_words: The naming words that tell a parameter name that names a secret, which
-                decides whether a token with one `;` is split at it as a connection string; the
-                built-in English and Russian words when omitted. Give the stage the words
-                `KeyValues` and `Entropy` get, so all three read the same names.
+            naming_words: The naming words that tell a parameter name that names a secret or ends
+                in a plain ending, which decides whether a token with one `;` is split at it as a
+                connection string; the built-in English and Russian words when omitted. Give the
+                stage the words `KeyValues` and `Entropy` get, so all three read the same names.
             min_length: The shortest password the stage reports. NIST SP 800-63B-4 lets a service
                 accept passwords as short as eight characters, and only together with a second
                 factor; below that, ordinary short strings mix the four classes more often.

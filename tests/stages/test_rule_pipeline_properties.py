@@ -38,6 +38,7 @@ from tests.stages.chat_texts import make_value_after_a_name_through_a_secret
 from tests.stages.chat_texts import make_value_before_a_spaced_name
 from tests.stages.chat_texts import make_value_ending_at_a_spaced_name
 from tests.stages.chat_texts import spaced_name_starts
+from tests.stages.plain_names import plain_name_line
 
 STAGES: dict[str, Callable[..., Stage]] = {
     'private keys': PrivateKeys,
@@ -381,3 +382,23 @@ def test_no_rule_stage_reports_the_semicolon_of_a_parameter_name_of_several_word
     stage: str, text: str
 ) -> None:
     assert_no_span_holds_a_spaced_name_without_its_equals_sign(STAGES[stage](), text)
+
+
+PLAIN_NAME_REDACTORS = {
+    'default rules': Redactor(default_rules()),
+    'entropy': Redactor([Entropy()]),
+    'default rules and password shapes': Redactor(default_rules_and_password_shapes()),
+}
+
+
+@pytest.mark.parametrize('pipeline', sorted(PLAIN_NAME_REDACTORS))
+@settings(max_examples=200, deadline=None)
+@given(seed=st.integers(0, 2**32))
+def test_a_second_pass_changes_nothing_on_a_value_under_a_plain_name(pipeline: str, seed: int) -> None:
+    text = plain_name_line(seed)
+    redactor = PLAIN_NAME_REDACTORS[pipeline]
+
+    redaction = redactor.redact_with_findings(text)
+
+    check_redaction(text, redaction)
+    assert redactor.redact(redaction.text) == redaction.text, text

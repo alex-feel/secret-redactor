@@ -528,9 +528,10 @@ class NamingValues:
         `--password` it is `password`, the name of an option, whose value takes the shared value
         end, as no connection-string parameter's does.
         When the separator is the `=` of a command-line option whose value opens with an inner name
-        that names a secret (`option_inner_name`), as in `--from-literal=password=...`, the name of
-        the assignment is that inner name and the value starts after its `=`; an inner name that
-        names no secret leaves the value after the option's `=` as it is.
+        that names a secret or ends in a plain ending of the built-in naming words
+        (`option_inner_name`), as in `--from-literal=password=...` and `--from-literal=nextToken=...`,
+        the name of the assignment is that inner name and the value starts after its `=`; any other
+        inner name leaves the value after the option's `=` as it is.
         The shape test reads a value after a
         separator as written, an opening bracket included, but a value of at least `min_length`
         characters in brackets whose inside is a path or a relative path to a file written as words
