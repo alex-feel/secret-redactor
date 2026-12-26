@@ -681,8 +681,11 @@ def test_a_wider_step_symbol_is_judged_only_in_the_given_range() -> None:
     assert not is_inert('k=Pw1;more')
 
 
+KIND_RNG = random.Random(20261226)
+
+
 def random_letters(count: int, alphabet: str = 'abcdefghijklmnopqrstuvwxyz') -> str:
-    return ''.join(random.choice(alphabet) for _ in range(count))
+    return synth.random_string(KIND_RNG, alphabet, count)
 
 
 @pytest.mark.parametrize(
@@ -719,6 +722,7 @@ def test_another_tools_mark_with_a_listed_kind_is_inert(value: str) -> None:
         '[REDACTED:api--key]',
         '[REDACTED:-token]',
         '[REDACTED:token-]',
+        '[REDACTED:]',
         '[REDACTED:token1]',
         '[REDACTED:sha256:9f2c41ab]',
         '[REDACTED:api key]',

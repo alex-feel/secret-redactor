@@ -111,6 +111,7 @@ REPLACED_EVERYWHERE = [
     f"[parameters('adminPassword')]{VALUE}",
 ]
 LEFT_IN = {
+    '[REDACTED:]': frozenset({'option', 'sentence', 'sentence-end'}),
     '!DB_PASSWORD!': EVERYWHERE - {'option', 'sentence'},
     f'!k{VALUE}!': EVERYWHERE - {'option', 'sentence'},
     "[parameters('adminPassword')]": frozenset({'json', 'url'}),
