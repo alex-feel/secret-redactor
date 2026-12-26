@@ -230,8 +230,9 @@ def test_a_value_that_is_a_uuid_joined_to_plain_parts(value: str) -> None:
 
 
 @pytest.mark.parametrize('value', LEFT)
-def test_a_second_pass_changes_nothing(value: str) -> None:
+def test_the_default_rules_return_the_line_as_written_on_both_passes(value: str) -> None:
     text, _ = line(value)
     redactor = Redactor(default_rules())
     redacted = redactor.redact(text)
-    assert redactor.redact(redacted) == redacted
+    assert redacted == text
+    assert redactor.redact(redacted) == text
