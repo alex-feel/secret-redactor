@@ -94,6 +94,14 @@ def test_a_naming_word_inside_a_credential_position_names_nothing_after_it(text:
     assert found(text) == []
 
 
+def test_a_naming_word_glued_to_a_clients_p_follows_the_client_ports_of_the_rule() -> None:
+    words = NamingWords(kinds={'password': ['3306']}, connectors=['is'])
+    text = f"mysql -u app -p'3306': {RANDOM}"
+
+    assert found(text, Keywords(naming_words=words)) == [RANDOM]
+    assert found(text, Keywords(naming_words=words, client_ports=[])) == []
+
+
 def test_a_header_value_with_a_comma_is_reported_alone() -> None:
     value = MY_SECRET + '-7'
     assert found(f'- X-API-Key: {value}, Content-Type: image/svg+xml') == [f'{value},']
