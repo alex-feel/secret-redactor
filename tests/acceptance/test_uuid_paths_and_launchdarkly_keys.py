@@ -1,8 +1,9 @@
 """Acceptance tests of a uuid inside a path or joined to plain words, and of a LaunchDarkly key, through the public API.
 
 A path or a name that joins a uuid to plain words, as a log writes an upload, a session log or a temporary file, comes
-back as written. A LaunchDarkly SDK or mobile key is replaced as an API key, and a uuid under a secret name, after a
-naming word or in a URL credential place stays replaced. Every uuid is drawn at run time.
+back as written. A LaunchDarkly SDK key is replaced as an API key. A LaunchDarkly mobile key comes back as written in
+prose and code, and is replaced, as any uuid is, under a secret name or after a naming word. A uuid under a secret name,
+after a naming word or in a URL credential place stays replaced. Every uuid is drawn at run time.
 """
 
 from pathlib import Path
@@ -52,13 +53,34 @@ def test_a_log_excerpt_of_uuid_paths_comes_back_as_written() -> None:
     ('text', 'expected'),
     [
         (f'LD_SDK_KEY={SDK}{U}', 'LD_SDK_KEY=[redacted api key 1]'),
-        (f'LD_MOBILE_KEY={MOB}{U}', 'LD_MOBILE_KEY=[redacted api key 1]'),
-        (f'use {MOB}{U} in the app', 'use [redacted api key 1] in the app'),
+        (f'use {SDK}{U} in the app', 'use [redacted api key 1] in the app'),
         (f'the sdk key is {SDK}{U}', 'the sdk key is [redacted api key 1]'),
     ],
-    ids=['sdk key under a name', 'mobile key under a name', 'mobile key in prose', 'sdk key after a naming word'],
+    ids=['sdk key under a name', 'sdk key in prose', 'sdk key after a naming word'],
 )
-def test_a_launchdarkly_key_is_replaced_as_an_api_key(text: str, expected: str) -> None:
+def test_a_launchdarkly_sdk_key_is_replaced_as_an_api_key(text: str, expected: str) -> None:
+    assert redact(Redactor(default_rules()), text) == expected
+
+
+@pytest.mark.parametrize(
+    'template',
+    ['We ship {k} in the iOS build', 'config("{k}")'],
+    ids=['mobile key in prose', 'mobile key in code'],
+)
+def test_a_launchdarkly_mobile_key_in_prose_or_code_comes_back_as_written(template: str) -> None:
+    text = template.format(k=MOB + U)
+    assert redact(Redactor(default_rules()), text) == text
+
+
+@pytest.mark.parametrize(
+    ('text', 'expected'),
+    [
+        (f'LD_MOBILE_KEY={MOB}{U}', 'LD_MOBILE_KEY=[redacted secret 1]'),
+        (f'the mobile key is {MOB}{U}', 'the mobile key is [redacted secret 1]'),
+    ],
+    ids=['mobile key under a name', 'mobile key after a naming word'],
+)
+def test_a_launchdarkly_mobile_key_under_a_name_or_after_a_naming_word_is_replaced(text: str, expected: str) -> None:
     assert redact(Redactor(default_rules()), text) == expected
 
 

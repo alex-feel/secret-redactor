@@ -1,8 +1,9 @@
-"""Tests of the LaunchDarkly SDK and mobile key shape of the built-in table.
+"""Tests of the LaunchDarkly SDK key shape of the built-in table.
 
-A key is `sdk-` or `mob-` followed by a uuid in lowercase. No letter, digit or `_` stands before the prefix, and the key
-ends at a blank, a period, a comma, a closing bracket, a colon or a quote, never before a letter, a digit, `_`, `+`,
-`/`, `=` or `-`. Every key here is joined from its prefix and a uuid drawn at run time.
+A key is `sdk-` followed by a uuid in lowercase. No letter, digit or `_` stands before the prefix, and the key ends at a
+blank, a period, a comma, a closing bracket, a colon or a quote, never before a letter, a digit, `_`, `+`, `/`, `=` or
+`-`. A mobile key, `mob-` followed by a uuid, has no shape in the table. Every key here is joined from its prefix and a
+uuid drawn at run time.
 """
 
 import random
@@ -23,10 +24,14 @@ def spans(text: str) -> list[tuple[str, str]]:
     return [(text[span.start : span.end], span.kind) for span in TokenShapes().detect(text)]
 
 
-@pytest.mark.parametrize('prefix', [SDK, MOB], ids=['sdk', 'mobile'])
-def test_a_key_in_prose_is_found_whole_as_an_api_key(prefix: str) -> None:
-    key = prefix + U
+def test_a_key_in_prose_is_found_whole_as_an_api_key() -> None:
+    key = SDK + U
     assert spans(f'use {key} now') == [(key, Kind.API_KEY)]
+
+
+@pytest.mark.parametrize('line', ['use {k} now', 'config("{k}")', 'LD_MOBILE_KEY={k}'], ids=['prose', 'code', 'name'])
+def test_a_mobile_key_is_no_match(line: str) -> None:
+    assert spans(line.format(k=MOB + U)) == []
 
 
 @pytest.mark.parametrize('line', ['{k}.', '{k},', '({k})', '"{k}"', '{k}:'])

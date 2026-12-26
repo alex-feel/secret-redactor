@@ -7,8 +7,8 @@ exception: `telegram-bot-token` rewrites the rule `telegram-bot-api-token` and c
 are no gitleaks rule: `discord-webhook-url` is written from the URL form the provider publishes for its
 webhooks, the seven `doppler-*` shapes from the token formats Doppler publishes (a type code between
 `dp.` and `.`, a service token's optional environment part, and 40 to 44 letters and digits, named
-`body`), and `launchdarkly-sdk-key` from the key prefixes LaunchDarkly publishes for its SDK and mobile
-keys, followed by a lowercase uuid; they are written for Python `re` directly rather than converted, and
+`body`), and `launchdarkly-sdk-key` from the key prefix LaunchDarkly publishes for its SDK keys,
+followed by a lowercase uuid; they are written for Python `re` directly rather than converted, and
 each Doppler shape and the LaunchDarkly shape carry the guards that rule 4 and rule 5 give an adapted
 pattern.
 
@@ -364,9 +364,9 @@ _BUILTIN_TOKEN_SHAPES = (
     ),
     _shape(
         'launchdarkly-sdk-key',
-        r'(?<![A-Za-z0-9_])(?:sdk|mob)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+        r'(?<![A-Za-z0-9_])sdk-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
         r'(?![A-Za-z0-9_+/=-])',
-        prefixes=('sdk-', 'mob-'),
+        prefixes=('sdk-',),
     ),
 )
 
