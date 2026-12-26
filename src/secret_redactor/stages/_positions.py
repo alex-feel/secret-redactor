@@ -169,6 +169,9 @@ _CLIENT_LONG_OPTION = re.compile(
 _COMMAND_ENDS = ';&|'
 """The shell's control characters, which end a command where they stand unquoted."""
 
+_ARRAY_ITEM = re.compile(r'[ \t]*,[ \t]*(?:"(?P<double>[^"\n]*)"|\'(?P<single>[^\'\n]*)\')')
+"""The next item of an exec array: a comma and a string quoted on its line, with blanks around the comma."""
+
 _BOT_SEGMENT = re.compile(r'bot[0-9]+:', re.ASCII)
 
 
@@ -390,7 +393,11 @@ def mysql_positions(view: TextView) -> Iterator[CredentialPosition]:
     in `docker run --name mysql -p3306:3306`, and only options and their arguments stand between it
     and the flag (`_options_reach`), so a sentence that names a client before another command's `-p`
     gives nothing; a bare `--` ends the options of the command before it, so a client after it is
-    read, as in `kubectl exec -it db-0 -- mysql -uroot -pPASS`. What is glued to the flag is read by
+    read, as in `kubectl exec -it db-0 -- mysql -uroot -pPASS`. An exec array writes the same command
+    as quoted items with commas between them, as a Compose healthcheck does in
+    `test: ["CMD", "mysql", "-uroot", "-pPASS"]`: after a name that stands alone in quotes the items
+    are the words (`_reach`), and the item before the name tells whether the name is an option's
+    argument (`_names_an_argument`). What is glued to the flag is read by
     `_glued_value`: a quoted password, as in `-p'PASS'` or `-p\\"PASS\\"` inside a JSON string, comes
     back without its quotes, and a `;`, `&` or `|` ends an unquoted value, as in `mysql -pPASS; ls`.
     A command substitution glued to the flag, as in `-p$(cat /run/secrets/db)`, reads the password
@@ -408,13 +415,13 @@ def mysql_positions(view: TextView) -> Iterator[CredentialPosition]:
     clients = [
         match
         for match in _MYSQL_CLIENT.finditer(text)
-        if not view.overlaps_placeholder(*match.span()) and not _is_option_argument(text, match.start())
+        if not view.overlaps_placeholder(*match.span()) and not _names_an_argument(text, match)
     ]
     if not clients:
         return
     starts = [client.start() for client in clients]
     reaches = [
-        _options_reach(text, client.end(), starts[index + 1] if index + 1 < len(starts) else len(text))
+        _reach(text, client, starts[index + 1] if index + 1 < len(starts) else len(text))
         for index, client in enumerate(clients)
     ]
     for match in _SHORT_PASSWORD_FLAG.finditer(text):
@@ -544,6 +551,102 @@ def _options_reach(text: str, start: int, end: int) -> int:
             return last
         previous_option = is_option and '=' not in text[first:last]
     return end
+
+
+def _quoted_name(text: str, client: re.Match[str]) -> bool:
+    """Tell whether a client's name stands alone in quotes, as `"mysql"` does in an exec array.
+
+    Returns:
+        Whether the same quote stands right before the name and right after it.
+    """
+    quote = text[client.end() : client.end() + 1]
+    return quote in {'"', "'"} and client.start() > 0 and text[client.start() - 1] == quote
+
+
+def _item_before(text: str, quote: int) -> str | None:
+    """Return the item of an exec array that stands right before the item whose quote opens at an offset.
+
+    Reads back over the comma between the two items and the blanks around it, and no further than
+    the opening quote of the item before.
+
+    Returns:
+        What the quotes of the item before enclose, or `None` when no comma after a string quoted on
+        its line stands there.
+    """
+    at = quote
+    while at > 0 and text[at - 1] in ' \t':
+        at -= 1
+    if at == 0 or text[at - 1] != ',':
+        return None
+    at -= 1
+    while at > 0 and text[at - 1] in ' \t':
+        at -= 1
+    if at == 0 or text[at - 1] not in {'"', "'"}:
+        return None
+    opening = text.rfind(text[at - 1], 0, at - 1)
+    if opening < 0 or '\n' in text[opening:at]:
+        return None
+    return text[opening + 1 : at - 1]
+
+
+def _names_an_argument(text: str, client: re.Match[str]) -> bool:
+    """Tell whether a client's name is the argument of an option and so no command of its own.
+
+    For a name that stands alone in quotes the item before it decides, as `"--name"` does in
+    `["docker", "run", "--name", "mysql", "-p3306:3306"]`, and with no item there the word before
+    its opening quote, as in `--name "mysql"`; a bare name is read by `_is_option_argument`.
+
+    Returns:
+        Whether an option stands right before the name, a bare `--` aside.
+    """
+    if not _quoted_name(text, client):
+        return _is_option_argument(text, client.start())
+    item = _item_before(text, client.start() - 1)
+    if item is None:
+        return _is_option_argument(text, client.start() - 1)
+    return item.startswith('-') and item != '--'
+
+
+def _array_reach(text: str, start: int, end: int) -> int:
+    """Return how far only options and their arguments stand after a client's name in an exec array.
+
+    Each item is one word whatever its quotes enclose, blanks included (`_ARRAY_ITEM`): an option
+    when it opens with `-`, and the item after an option may be its argument, as `_options_reach`
+    reads the words of a shell command. Anything that is no comma and quoted item ends the items,
+    as the closing bracket does.
+
+    Returns:
+        The start of the first item that is neither an option nor the argument of one, or the end of
+        the last item when there is none: a flag at or before it follows options only.
+    """
+    previous_option = True
+    position = start
+    while (item := _ARRAY_ITEM.match(text, position, end)) is not None:
+        enclosed = item['double'] if item['double'] is not None else item['single']
+        is_option = enclosed.startswith('-')
+        if not is_option and not previous_option:
+            return item.start()
+        previous_option = is_option and '=' not in enclosed
+        position = item.end()
+    return position
+
+
+def _reach(text: str, client: re.Match[str], end: int) -> int:
+    """Return how far only options and their arguments stand after a client's name, up to an offset.
+
+    After a name that stands alone in quotes the words start past its closing quote: they are the
+    items of an exec array when a comma and a quoted item follow (`_array_reach`), and the words of
+    a shell command otherwise (`_options_reach`), as after a bare name.
+
+    Returns:
+        The offset that `_array_reach` or `_options_reach` returns for the words after the name.
+    """
+    after = client.end()
+    if not _quoted_name(text, client):
+        return _options_reach(text, after, end)
+    if _ARRAY_ITEM.match(text, after + 1, end) is None:
+        return _options_reach(text, after + 1, end)
+    return _array_reach(text, after + 1, end)
 
 
 def credential_positions(view: TextView) -> list[CredentialPosition]:

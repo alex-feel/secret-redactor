@@ -8,7 +8,9 @@ from typing import cast
 import pytest
 
 from benchmark import synth
+from secret_redactor import Kind
 from secret_redactor import Redactor
+from secret_redactor import Span
 from secret_redactor import StandIn
 from secret_redactor import default_steps
 from secret_redactor import veto
@@ -200,6 +202,17 @@ def test_a_deployment_adds_its_own_tool_words() -> None:
 
     assert redactor.redact('PASSWORD=[REDACTED:mytool]') == 'PASSWORD=[REDACTED:mytool]'
     assert Redactor(default_rules()).redact('PASSWORD=[REDACTED:mytool]') == 'PASSWORD=[redacted password 1]'
+
+
+def test_a_finding_inside_a_mark_glued_to_a_clients_p_grows_by_the_redactors_tool_words() -> None:
+    """A mark the redactor's words make inert is no password glued to `-p`, so the finding grows over the flag too."""
+    text = 'mysql -u app -p<redacted:mytool> shop'
+    start = text.index('mytool')
+    model = FakeStage('model', spans=[Span(start, start + len('mytool'), Kind.SECRET)])
+    words = DEFAULT_MARK_KIND_WORDS | {'mytool'}
+
+    assert Redactor([widen(model)]).redact(text) == 'mysql -u app -p[redacted secret 1] shop'
+    assert Redactor([widen(model)], mark_kind_words=words).redact(text) == 'mysql -u app [redacted secret 1] shop'
 
 
 def test_a_redactor_refuses_stages_whose_mark_kinds_differ_from_its_own() -> None:
