@@ -438,13 +438,13 @@ def mysql_positions(view: TextView) -> Iterator[CredentialPosition]:
 def _glued_value(view: TextView, at: int) -> tuple[int, int] | None:
     """Return the value glued to a client's `-p` flag at an offset, or nothing when no value is glued.
 
-    A backtick, a `;`, `&` or `|`, a quote that closes one opened right before the flag, a quote that
-    a blank follows and a quote with no closing quote on its line, as the `"` that ends a JSON string
-    in `"mysql -p"}`, are no glued value. An escaped quote opens the value as a quote does, so in
-    `-p\\"PASS\\"` inside a JSON string the value is `PASS`, up to the same escaped quote on its line;
-    without one nothing is glued. Any other value follows the shared value end (`TextView.value_at`),
-    runs through a stand-in that spans tokens (`_through_stand_in`) and, unquoted, ends before its
-    first `;`, `&` or `|`.
+    A backtick, a quote that closes one opened right before the flag, a quote that a blank follows
+    and a quote with no closing quote on its line, as the `"` that ends a JSON string in
+    `"mysql -p"}`, are no glued value, and a glued `;`, `&` or `|` leaves an empty one. An escaped
+    quote opens the value as a quote does, so in `-p\\"PASS\\"` inside a JSON string the value is
+    `PASS`, up to the same escaped quote on its line; without one nothing is glued. Any other value
+    follows the shared value end (`TextView.value_at`), runs through a stand-in that spans tokens
+    (`_through_stand_in`) and, unquoted, ends before its first `;`, `&` or `|`.
 
     Returns:
         The value's start and end, or `None`.
@@ -454,7 +454,7 @@ def _glued_value(view: TextView, at: int) -> tuple[int, int] | None:
     if glued == '\\' and text[at + 1 : at + 2] in {'"', "'"}:
         close = text.find(text[at : at + 2], at + 2)
         return (at + 2, close) if close >= 0 and '\n' not in text[at + 2 : close] else None
-    if glued in _COMMAND_ENDS or glued == '`':
+    if glued == '`':
         return None
     if glued in '"\'':
         close = text.find(glued, at + 1)
