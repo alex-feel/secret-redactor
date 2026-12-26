@@ -1,5 +1,85 @@
 # Changelog
 
+## [0.2.0](https://github.com/alex-feel/secret-redactor/compare/v0.1.5...v0.2.0) (2026-12-26)
+
+
+### ⚠ BREAKING CHANGES
+
+* a redactor refuses a stage whose min_repeat_length is lower than its own, so Redactor(default_rules(), min_repeat_length=12) raises ConfigurationError; pass the same value to default_rules, default_steps or Keywords.
+
+### Features
+
+* leave a public key token and a page cursor as written ([#196](https://github.com/alex-feel/secret-redactor/issues/196)) ([78aaeaa](https://github.com/alex-feel/secret-redactor/commit/78aaeaa343467ac2ea7b83534eb28aa3f2a3a668))
+* leave a public verification record under a site or domain verification name as written ([#165](https://github.com/alex-feel/secret-redactor/issues/165)) ([2add3b1](https://github.com/alex-feel/secret-redactor/commit/2add3b12cf9b98b653276312018cc9233d4f8353))
+* leave a token count and a commit id in a link label as written ([#189](https://github.com/alex-feel/secret-redactor/issues/189)) ([f02290a](https://github.com/alex-feel/secret-redactor/commit/f02290ab2f0ec71e6fb7912852e7509ae52a1470))
+* leave another tool's redaction mark and named secret references as written ([#198](https://github.com/alex-feel/secret-redactor/issues/198)) ([d3015d3](https://github.com/alex-feel/secret-redactor/commit/d3015d3029cef5d9f409f631532ac35089c3292d))
+* read a placeholder as a stand-in word in the model step, through a public wrapper ([#191](https://github.com/alex-feel/secret-redactor/issues/191)) ([09a23e0](https://github.com/alex-feel/secret-redactor/commit/09a23e00801efb90d65f0babbeb302f5567e8728))
+* read the value of an XML add element and leave its setting name as written ([#175](https://github.com/alex-feel/secret-redactor/issues/175)) ([15c4be9](https://github.com/alex-feel/secret-redactor/commit/15c4be9d2e95981d05f0d46c5e0e3e3b275a47e5))
+* replace a credential after a vendor scheme word and a Vault service token at its documented lengths ([#176](https://github.com/alex-feel/secret-redactor/issues/176)) ([9dbc638](https://github.com/alex-feel/secret-redactor/commit/9dbc6383481f3ce619e26834eb7e4a2ac60d079a))
+* replace a Discord webhook URL and leave stand-in webhook tokens ([#174](https://github.com/alex-feel/secret-redactor/issues/174)) ([670cca5](https://github.com/alex-feel/secret-redactor/commit/670cca576ffd5b23adcf810e4dbb3f852a146eda))
+* replace a Doppler token in each documented format and leave a qualified class name as written ([#190](https://github.com/alex-feel/secret-redactor/issues/190)) ([644bf8f](https://github.com/alex-feel/secret-redactor/commit/644bf8f5187da99ed8cba2e37aabc3b983257542))
+* replace a password glued to -p after a MySQL or MariaDB client ([#197](https://github.com/alex-feel/secret-redactor/issues/197)) ([3274d55](https://github.com/alex-feel/secret-redactor/commit/3274d559604ba2b7e4e8ed7c70fc2abbb3710a34))
+* replace a password-shaped value that stands alone beside an account ([#182](https://github.com/alex-feel/secret-redactor/issues/182)) ([6766231](https://github.com/alex-feel/secret-redactor/commit/67662315bbd00f1b4397f2a81207b026180f79f9))
+* replace a quoted argument of a call assigned to a secret name ([#194](https://github.com/alex-feel/secret-redactor/issues/194)) ([fcbd1c1](https://github.com/alex-feel/secret-redactor/commit/fcbd1c100c1dd4eee1ed52ab6f6692512f67e697))
+* replace a Terraform Cloud API token ([#195](https://github.com/alex-feel/secret-redactor/issues/195)) ([0c55da2](https://github.com/alex-feel/secret-redactor/commit/0c55da2ff894678783f330f1c096682031420729))
+* stop a naming word inside a credential value from naming the value after it ([#164](https://github.com/alex-feel/secret-redactor/issues/164)) ([74902a6](https://github.com/alex-feel/secret-redactor/commit/74902a68266024337cb981ac3bcbe57cb539d095))
+
+
+### Bug Fixes
+
+* cut a time field between bars out of a random-value candidate ([5d9226a](https://github.com/alex-feel/secret-redactor/commit/5d9226ac359df7bf2e893756c9e182a30c2de4d0))
+* keep a model finding on a hex key passed as a call argument under a secret name ([15c4be9](https://github.com/alex-feel/secret-redactor/commit/15c4be9d2e95981d05f0d46c5e0e3e3b275a47e5))
+* keep a secret-naming setting name inside a command-line option value visible ([d053837](https://github.com/alex-feel/secret-redactor/commit/d0538371664c736cd8ffec7a84dd92b5a61c0832))
+* leave a .NET member path with a compiler-generated name as written ([5d9226a](https://github.com/alex-feel/secret-redactor/commit/5d9226ac359df7bf2e893756c9e182a30c2de4d0))
+* leave a bracketed masking word, %NAME% and make's reference forms as written ([#177](https://github.com/alex-feel/secret-redactor/issues/177)) ([8e9d6f2](https://github.com/alex-feel/secret-redactor/commit/8e9d6f29241ff30db7229d74ef6ff04b2a48a523))
+* leave a capitals stand-in in a URL credential position as written ([#186](https://github.com/alex-feel/secret-redactor/issues/186)) ([8614326](https://github.com/alex-feel/secret-redactor/commit/86143266b54b623b38c3f918910ff88ec6769d8a))
+* leave a claim pair or a grant type after a word that names a secret as written ([1104b87](https://github.com/alex-feel/secret-redactor/commit/1104b87bff92d162af11cc2804d3dce5c5d915bc))
+* leave a count of small numbers beside a word that names a secret as written ([#168](https://github.com/alex-feel/secret-redactor/issues/168)) ([b8d252b](https://github.com/alex-feel/secret-redactor/commit/b8d252bab1cf02b085ae0feb2f848ea4d9377d97))
+* leave a dummy value made of one repeated character as written ([#171](https://github.com/alex-feel/secret-redactor/issues/171)) ([6bc4a10](https://github.com/alex-feel/secret-redactor/commit/6bc4a10e72b4e545d906e189c8611aa052a49347))
+* leave a file named by a uuid as written ([5d9226a](https://github.com/alex-feel/secret-redactor/commit/5d9226ac359df7bf2e893756c9e182a30c2de4d0))
+* leave a hex id assigned to a plain name unmasked when the text shows it elsewhere ([#160](https://github.com/alex-feel/secret-redactor/issues/160)) ([01608c2](https://github.com/alex-feel/secret-redactor/commit/01608c2f0a0f72a929846066c293ecc253f25173))
+* leave a key template, an interface label and a generic cast after a naming word as written ([1104b87](https://github.com/alex-feel/secret-redactor/commit/1104b87bff92d162af11cc2804d3dce5c5d915bc))
+* leave a name written after a secret name as written, also before a code mark ([#178](https://github.com/alex-feel/secret-redactor/issues/178)) ([29716bd](https://github.com/alex-feel/secret-redactor/commit/29716bd30e7e11669e2e55077a088ef231aaba31))
+* leave a partly masked value and a placeholder name with digits as written ([8e9d6f2](https://github.com/alex-feel/secret-redactor/commit/8e9d6f29241ff30db7229d74ef6ff04b2a48a523))
+* leave a path in brackets after a naming word as written ([29716bd](https://github.com/alex-feel/secret-redactor/commit/29716bd30e7e11669e2e55077a088ef231aaba31))
+* leave a permission scope after a naming word as written ([5d9226a](https://github.com/alex-feel/secret-redactor/commit/5d9226ac359df7bf2e893756c9e182a30c2de4d0))
+* leave a placeholder name without a digit as written ([d053837](https://github.com/alex-feel/secret-redactor/commit/d0538371664c736cd8ffec7a84dd92b5a61c0832))
+* leave a quoted prompt after a naming word as written ([d053837](https://github.com/alex-feel/secret-redactor/commit/d0538371664c736cd8ffec7a84dd92b5a61c0832))
+* leave a relative file path in brackets after a secret name as written ([#184](https://github.com/alex-feel/secret-redactor/issues/184)) ([1104b87](https://github.com/alex-feel/secret-redactor/commit/1104b87bff92d162af11cc2804d3dce5c5d915bc))
+* leave a relative file path under a secret name as written ([5d9226a](https://github.com/alex-feel/secret-redactor/commit/5d9226ac359df7bf2e893756c9e182a30c2de4d0))
+* leave a repository file path with one short lowercase part as written ([#166](https://github.com/alex-feel/secret-redactor/issues/166)) ([551f86e](https://github.com/alex-feel/secret-redactor/commit/551f86e397ec8f1f250ae083b192d0e125b57673))
+* leave a request line with template parameters in braces as written ([#180](https://github.com/alex-feel/secret-redactor/issues/180)) ([d053837](https://github.com/alex-feel/secret-redactor/commit/d0538371664c736cd8ffec7a84dd92b5a61c0832))
+* leave a step symbol such as P2 or Px written for a password as written ([d053837](https://github.com/alex-feel/secret-redactor/commit/d0538371664c736cd8ffec7a84dd92b5a61c0832))
+* leave a step symbol such as Pw1 or PA written for a password as written ([1104b87](https://github.com/alex-feel/secret-redactor/commit/1104b87bff92d162af11cc2804d3dce5c5d915bc))
+* leave a store path of lowercase parts after a naming word as written ([1104b87](https://github.com/alex-feel/secret-redactor/commit/1104b87bff92d162af11cc2804d3dce5c5d915bc))
+* leave a table border drawn with box-drawing characters as written ([#170](https://github.com/alex-feel/secret-redactor/issues/170)) ([0c7ce7f](https://github.com/alex-feel/secret-redactor/commit/0c7ce7f41bfbd2ec5af79ac58a1ad66bf1b74c58))
+* leave a test name with a short prefix as written ([#179](https://github.com/alex-feel/secret-redactor/issues/179)) ([5d9226a](https://github.com/alex-feel/secret-redactor/commit/5d9226ac359df7bf2e893756c9e182a30c2de4d0))
+* leave a value right after a label word as written ([5d9226a](https://github.com/alex-feel/secret-redactor/commit/5d9226ac359df7bf2e893756c9e182a30c2de4d0))
+* leave a workload name with its generated tail as written ([#187](https://github.com/alex-feel/secret-redactor/issues/187)) ([7c2ae90](https://github.com/alex-feel/secret-redactor/commit/7c2ae90475bf8064ead14a3dce3c35b31e150e06))
+* leave an account no-reply address and a mail address of plain words and digits as written ([#185](https://github.com/alex-feel/secret-redactor/issues/185)) ([ed340ac](https://github.com/alex-feel/secret-redactor/commit/ed340ac28515a473f7551b0778cda33e1ac26a3c))
+* leave an assigned hex id the text shows elsewhere unmasked after a label too ([#163](https://github.com/alex-feel/secret-redactor/issues/163)) ([98d35e6](https://github.com/alex-feel/secret-redactor/commit/98d35e60b6c5f3d21af17ec29f27005657cdd4f3))
+* leave an HTML tag, a status line and a column definition after a naming word as written ([29716bd](https://github.com/alex-feel/secret-redactor/commit/29716bd30e7e11669e2e55077a088ef231aaba31))
+* leave code written after a word that names a secret as written ([#172](https://github.com/alex-feel/secret-redactor/issues/172)) ([fa74c39](https://github.com/alex-feel/secret-redactor/commit/fa74c396ba2871d4f83f4aba51b5b071ba3eeb6b))
+* leave code, markup and lists glued from plain words as written ([#193](https://github.com/alex-feel/secret-redactor/issues/193)) ([61f2085](https://github.com/alex-feel/secret-redactor/commit/61f2085bd7e845e37a1f9bb31ff1fffe9f7ea8c0))
+* leave five more stack-frame forms as written ([#173](https://github.com/alex-feel/secret-redactor/issues/173)) ([40c6c6f](https://github.com/alex-feel/secret-redactor/commit/40c6c6fb49476ee20e025400beadf48f56600951))
+* leave prose written without blanks as written ([5d9226a](https://github.com/alex-feel/secret-redactor/commit/5d9226ac359df7bf2e893756c9e182a30c2de4d0))
+* leave tagged image references, Helm chart references and stack frames without a source line as written ([#183](https://github.com/alex-feel/secret-redactor/issues/183)) ([a78ccc8](https://github.com/alex-feel/secret-redactor/commit/a78ccc8edf6ce44133c1dc4c8985aa594d0edd8d))
+* leave the CA certificate hash of a join command as written ([29716bd](https://github.com/alex-feel/secret-redactor/commit/29716bd30e7e11669e2e55077a088ef231aaba31))
+* leave the comma that separates listed assignments as written ([5d9226a](https://github.com/alex-feel/secret-redactor/commit/5d9226ac359df7bf2e893756c9e182a30c2de4d0))
+* leave the label of a marker comment unmasked with its id ([#162](https://github.com/alex-feel/secret-redactor/issues/162)) ([6ad1229](https://github.com/alex-feel/secret-redactor/commit/6ad1229b48d7847956876a5e52178f3a883b0346))
+* leave the next field after a short own value of a naming word as written ([1104b87](https://github.com/alex-feel/secret-redactor/commit/1104b87bff92d162af11cc2804d3dce5c5d915bc))
+* leave the query after a route segment that names a secret as written ([d053837](https://github.com/alex-feel/secret-redactor/commit/d0538371664c736cd8ffec7a84dd92b5a61c0832))
+* mark a connection port and a jdbc prefix as harmless ([15c4be9](https://github.com/alex-feel/secret-redactor/commit/15c4be9d2e95981d05f0d46c5e0e3e3b275a47e5))
+* read a braced connection-string value to its closing brace ([9dbc638](https://github.com/alex-feel/secret-redactor/commit/9dbc6383481f3ce619e26834eb7e4a2ac60d079a))
+* read a short route with a query piece by piece and report its code value alone ([d053837](https://github.com/alex-feel/secret-redactor/commit/d0538371664c736cd8ffec7a84dd92b5a61c0832))
+* read no braced value across a placeholder ([d053837](https://github.com/alex-feel/secret-redactor/commit/d0538371664c736cd8ffec7a84dd92b5a61c0832))
+* replace a copy of a found value glued to a one-letter option ([9dbc638](https://github.com/alex-feel/secret-redactor/commit/9dbc6383481f3ce619e26834eb7e4a2ac60d079a))
+* replace a later copy of a value found inside a longer finding ([d053837](https://github.com/alex-feel/secret-redactor/commit/d0538371664c736cd8ffec7a84dd92b5a61c0832))
+* replace no other copy of a value that is the same word as its own name ([#192](https://github.com/alex-feel/secret-redactor/issues/192)) ([a071e5d](https://github.com/alex-feel/secret-redactor/commit/a071e5d8e222f49b9e672c68f924ce1e270ffb4b))
+* replace only the password in a comma setting list that opens with a plain word ([d053837](https://github.com/alex-feel/secret-redactor/commit/d0538371664c736cd8ffec7a84dd92b5a61c0832))
+* run the steps again when a replacement removes the semicolon a skipped token rested on ([#169](https://github.com/alex-feel/secret-redactor/issues/169)) ([56e2a73](https://github.com/alex-feel/secret-redactor/commit/56e2a7374f848e3ff30ca874b3fbda59cbd6c25c))
+* set a sentence tail aside when a closing backtick follows it ([8e9d6f2](https://github.com/alex-feel/secret-redactor/commit/8e9d6f29241ff30db7229d74ef6ff04b2a48a523))
+
 ## [0.1.5](https://github.com/alex-feel/secret-redactor/compare/v0.1.4...v0.1.5) (2026-12-17)
 
 
