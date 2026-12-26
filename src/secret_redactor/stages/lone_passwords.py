@@ -9,6 +9,7 @@ text and code.
 
 import re
 from bisect import bisect_right
+from collections.abc import Collection
 
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
@@ -16,6 +17,8 @@ from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._password_shape import mixes_the_classes
 from secret_redactor.stages._password_shape import password_spans
@@ -77,6 +80,8 @@ class LonePasswords:
     Attributes:
         name: The stage name, `lone-passwords`.
         reach: How many lines above the value's line an account word may stand on.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
+            of lowercase words.
         placeholder: The placeholder form whose placeholders are hard delimiters.
         naming_words: The naming words whose pair words and password forms are account words.
     """
@@ -89,6 +94,7 @@ class LonePasswords:
         reach: int = 3,
         naming_words: NamingWords | None = None,
         min_length: int = 8,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Configure the stage.
@@ -100,10 +106,15 @@ class LonePasswords:
                 also given to `PasswordShapes`; the built-in English and Russian words when omitted.
                 Give the stage the words the other rule stages get.
             min_length: The shortest password reported, as `PasswordShapes` reads it.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, compared without regard to case; it must be the redactor's
+                `mark_kind_words`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
-            ConfigurationError: When `reach` or `min_length` is below 1.
+            ConfigurationError: When `reach` or `min_length` is below 1, or `mark_kind_words` is a
+                single string or a value that cannot be iterated, or holds an entry that is not a word
+                of ASCII letters and digits.
         """
         if reach < 1:
             raise ConfigurationError('reach must be at least 1')
@@ -111,6 +122,7 @@ class LonePasswords:
             raise ConfigurationError('min_length must be at least 1')
         self.reach = reach
         self.placeholder = placeholder
+        self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.naming_words = words = NamingWords.builtin() if naming_words is None else naming_words
         self._min_length = min_length
         forms = [*words.pairs, *(form for form, kind in words.kinds.items() if kind == 'password'), *_ACCOUNT_WORDS]
@@ -133,7 +145,7 @@ class LonePasswords:
         lines = _Lines(text)
         if not self._may_hold_a_finding(text, lines):
             return []
-        view = TextView(text, self.placeholder)
+        view = TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words)
         closed = ClosedTokens(view)
         found = {(span.start, span.end) for span in password_spans(view, self.naming_words, self._min_length, closed)}
         found |= self._whole_line_values(lines, closed)
@@ -190,7 +202,11 @@ class LonePasswords:
                 continue
             start = lines.start(index) + line.find(value)
             end = start + len(value)
-            spans = password_spans(TextView(f'`{value}`', self.placeholder), self.naming_words, self._min_length)
+            spans = password_spans(
+                TextView(f'`{value}`', self.placeholder, mark_kind_words=self.mark_kind_words),
+                self.naming_words,
+                self._min_length,
+            )
             if any((span.start, span.end) == (1, len(value) + 1) for span in spans) and closed.is_open(start, end):
                 found.add((start, end))
         return found

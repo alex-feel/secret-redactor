@@ -671,6 +671,24 @@ class TestConfiguration:
 
         assert redactor.redact(text) == 'mysql -p3307 -H "Authorization: Bearer [redacted token 1]"'
 
+    @pytest.mark.parametrize(
+        'build',
+        [
+            lambda: [Keywords(mark_kind_words=['mytool'])],
+            lambda: [widen(Keywords(mark_kind_words=['mytool']))],
+            lambda: [veto(FakeStage('m'), by=Allowlist(mark_kind_words=['mytool']))],
+        ],
+        ids=['alone', 'inside widen', 'by of a veto'],
+    )
+    def test_a_stage_leaving_other_mark_kinds_than_the_pipeline_is_rejected(self, build: Callable[[], Sequence[Step]]) -> None:
+        with pytest.raises(ConfigurationError, match=r"stage '.*' leaves other mark kinds"):
+            Pipeline(build(), placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    def test_stages_with_the_pipelines_mark_kinds_or_without_the_attribute_are_accepted(self) -> None:
+        steps: list[Step] = [Keywords(mark_kind_words={'MyTool'}), FakeStage('s')]
+
+        Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4, mark_kind_words=('mytool',))
+
     @pytest.mark.parametrize(('ports', 'expected'), [(None, '-p[redacted secret 1]'), (['3307'], '[redacted secret 1]')])
     def test_the_widening_reads_the_client_ports_of_the_pipeline(self, ports: list[str] | None, expected: str) -> None:
         text = 'mysql -h db -p3307'

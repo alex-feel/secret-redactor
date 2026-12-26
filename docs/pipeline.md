@@ -34,6 +34,8 @@ Building a redactor raises `ConfigurationError` when:
 - a stage with a `min_repeat_length` attribute, such as the built-in `Keywords`, is set lower than the redactor's `min_repeat_length`;
 - a stage with a `client_ports` attribute, such as the built-in `UrlCredentials`, `Keywords` and `Allowlist`, holds other client ports than the redactor's `client_ports`;
 - `client_ports` is a single string such as `'3306'` or a value that cannot be iterated, or holds an entry that is not a string of ASCII digits;
+- a stage with a `mark_kind_words` attribute, such as the built-in rule stages but `PrivateKeys`, and `Allowlist`, leaves other mark kinds than the redactor's `mark_kind_words`;
+- `mark_kind_words` is a single string such as `'password'` or a value that cannot be iterated, or holds an entry that is not a word of ASCII letters and digits;
 - `min_repeat_length` is below 1.
 
 ## Why every stage sees the original text
@@ -103,7 +105,7 @@ When a value found somewhere occurs again elsewhere in the text, the other occur
 
 ## A pipeline under full control
 
-`Redactor.default` and `default_steps` cover the common case, and both take a placeholder form and naming words of your choice ([Getting started](getting-started.md#what-the-default-pipeline-runs)). `default_steps` also takes the repeat length for its `Keywords` stage, which is to be the redactor's `min_repeat_length`, while `Redactor.default` uses the default 4 throughout. Both take the client ports, which `default_steps` gives to the allowlist and the rule stages that read the password glued to a client's `-p` and which are to be the redactor's `client_ports` ([Rules](rules.md#urlcredentials)). When you need more, build the stages yourself and list them in the order you want. The example below adds a rule stage of your own and a second model to the default model and the built-in rules, and it uses the order, a veto and a confirmation. It ships with the repository as `examples/custom_pipeline.py`:
+`Redactor.default` and `default_steps` cover the common case, and both take a placeholder form and naming words of your choice ([Getting started](getting-started.md#what-the-default-pipeline-runs)). `default_steps` also takes the repeat length for its `Keywords` stage, which is to be the redactor's `min_repeat_length`, while `Redactor.default` uses the default 4 throughout. Both take the client ports, which `default_steps` gives to the allowlist and the rule stages that read the password glued to a client's `-p` and which are to be the redactor's `client_ports` ([Rules](rules.md#urlcredentials)), and the mark kind words, which `default_steps` gives to the allowlist and the rule stages and which are to be the redactor's `mark_kind_words` ([Rules](rules.md#what-every-rule-shares)). When you need more, build the stages yourself and list them in the order you want. The example below adds a rule stage of your own and a second model to the default model and the built-in rules, and it uses the order, a veto and a confirmation. It ships with the repository as `examples/custom_pipeline.py`:
 
 ```python
 """A pipeline under full control: a custom rule, a second model, an order, a veto and a confirmation."""

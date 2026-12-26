@@ -7,6 +7,8 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._stage import Stage
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages.auth_headers import AuthHeaders
 from secret_redactor.stages.entropy import Entropy
@@ -26,6 +28,7 @@ def default_rules(
     naming_words: NamingWords | None = None,
     min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
     client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+    mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
 ) -> list[Stage]:
     """Build the built-in rule stages with their default settings, in their default order.
 
@@ -40,6 +43,9 @@ def default_rules(
         client_ports: The client ports given to `UrlCredentials` and `Keywords`, a collection of
             digit strings; it must be the redactor's `client_ports`, and a redactor refuses other
             ones.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+            `[REDACTED:password]`, given to every stage built here that reads the inert test, all but
+            `PrivateKeys`; it must be the redactor's `mark_kind_words`, and a redactor refuses other ones.
         naming_words: The naming words given to `KeyValues`, `Keywords`, `Entropy` and
             `LonePasswords`, used as given; the built-in English and Russian words when omitted. To
             add a language to the built-in words, merge them:
@@ -51,15 +57,20 @@ def default_rules(
     Returns:
         A new list of new stage objects.
     """
+    words = mark_kind_words_setting(mark_kind_words)
     return [
         PrivateKeys(placeholder=placeholder),
-        TokenShapes(placeholder=placeholder),
-        UrlCredentials(client_ports=client_ports, placeholder=placeholder),
-        AuthHeaders(placeholder=placeholder),
-        KeyValues(naming_words=naming_words, placeholder=placeholder),
+        TokenShapes(mark_kind_words=words, placeholder=placeholder),
+        UrlCredentials(client_ports=client_ports, mark_kind_words=words, placeholder=placeholder),
+        AuthHeaders(mark_kind_words=words, placeholder=placeholder),
+        KeyValues(naming_words=naming_words, mark_kind_words=words, placeholder=placeholder),
         Keywords(
-            naming_words=naming_words, min_repeat_length=min_repeat_length, client_ports=client_ports, placeholder=placeholder
+            naming_words=naming_words,
+            min_repeat_length=min_repeat_length,
+            client_ports=client_ports,
+            mark_kind_words=words,
+            placeholder=placeholder,
         ),
-        Entropy(naming_words=naming_words, placeholder=placeholder),
-        LonePasswords(naming_words=naming_words, placeholder=placeholder),
+        Entropy(naming_words=naming_words, mark_kind_words=words, placeholder=placeholder),
+        LonePasswords(naming_words=naming_words, mark_kind_words=words, placeholder=placeholder),
     ]

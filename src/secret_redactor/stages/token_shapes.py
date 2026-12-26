@@ -1,6 +1,7 @@
 """The stage that finds provider tokens by their shape."""
 
 import re
+from collections.abc import Collection
 from collections.abc import Sequence
 
 from secret_redactor._intervals import intersect
@@ -11,7 +12,10 @@ from secret_redactor._types import KIND_GRAMMAR
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._closed_tokens import ClosedTokens
-from secret_redactor.stages._inert import is_inert
+from secret_redactor.stages._inert import InertValues
+from secret_redactor.stages._inert import inert_values
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._token_shapes_data import TokenShape
 from secret_redactor.stages._token_shapes_data import builtin_token_shapes
 
@@ -55,6 +59,8 @@ class TokenShapes:
 
     Attributes:
         name: The stage name, `token-shapes`.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
+            of lowercase words.
         placeholder: The placeholder form whose placeholders the stage never reports.
     """
 
@@ -64,19 +70,27 @@ class TokenShapes:
         self,
         shapes: Sequence[TokenShape] | None = None,
         *,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
-        """Compile the shapes.
+        """Set the stage up and compile the shapes.
 
         Args:
             shapes: The shapes to look for; the built-in table when omitted.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, compared without regard to case; it must be the redactor's
+                `mark_kind_words`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         A shape whose pattern does not compile under `re.ASCII`, whose group is not a group of its
         pattern, or whose kind is not one or more lowercase ASCII words separated by single spaces fails
-        the construction with `ConfigurationError`.
+        the construction with `ConfigurationError`, and so does a `mark_kind_words` that is a single
+        string or a value that cannot be iterated, or holds an entry that is not a word of ASCII letters
+        and digits.
         """
         self.placeholder = placeholder
+        self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
+        self._inert = inert_values(self.mark_kind_words)
         chosen = builtin_token_shapes() if shapes is None else tuple(shapes)
         self._shapes = tuple((shape, _compile(shape)) for shape in chosen)
 
@@ -117,18 +131,18 @@ class TokenShapes:
                 if (
                     start < end
                     and not intersect((start, end), placeholders)
-                    and not _stands_in(text, start, end, shape)
-                    and not _body_stands_in(text, match, pattern)
+                    and not _stands_in(text, start, end, shape, self._inert)
+                    and not _body_stands_in(text, match, pattern, self._inert)
                 ):
                     spans.append(Span(start, end, shape.kind))
         return spans
 
 
-def _body_stands_in(text: str, match: re.Match[str], pattern: re.Pattern[str]) -> bool:
+def _body_stands_in(text: str, match: re.Match[str], pattern: re.Pattern[str], inert: InertValues) -> bool:
     """Tell whether the part of a match that a pattern names `body` stands in for a generated value.
 
     It does when the pattern has a group named `body`, that group took part in the match with at
-    least one character, and the characters it matched are inert (`is_inert`). A group that took no
+    least one character, and the characters it matched are inert (`inert`). A group that took no
     part in the match, or matched no character, leaves the match a token.
 
     Returns:
@@ -137,13 +151,13 @@ def _body_stands_in(text: str, match: re.Match[str], pattern: re.Pattern[str]) -
     if 'body' not in pattern.groupindex:
         return False
     start, end = match.span('body')
-    return start < end and is_inert(text, start, end)
+    return start < end and inert.is_inert(text, start, end)
 
 
-def _stands_in(text: str, start: int, end: int, shape: TokenShape) -> bool:
+def _stands_in(text: str, start: int, end: int, shape: TokenShape, inert: InertValues) -> bool:
     """Tell whether a match stands in for a token rather than being one.
 
-    It does when the matched text is inert as a whole (`is_inert`), or when, after the longest
+    It does when the matched text is inert as a whole (`inert`), or when, after the longest
     prefix the shape declares that the matched text starts with, at least one character follows and
     everything that follows is inert, as a prefix followed by sixteen of one character or by a run of
     `x` is. A prefix is compared without regard to case when the shape's pattern starts with `(?i)`,
@@ -152,11 +166,11 @@ def _stands_in(text: str, start: int, end: int, shape: TokenShape) -> bool:
     Returns:
         Whether the match stands in for a token.
     """
-    if is_inert(text, start, end):
+    if inert.is_inert(text, start, end):
         return True
     fold = shape.pattern.startswith('(?i)')
     matched = text[start:end].casefold() if fold else text[start:end]
     longest = max(
         (len(prefix) for prefix in shape.prefixes if matched.startswith(prefix.casefold() if fold else prefix)), default=0
     )
-    return 0 < longest < end - start and is_inert(text, start + longest, end)
+    return 0 < longest < end - start and inert.is_inert(text, start + longest, end)

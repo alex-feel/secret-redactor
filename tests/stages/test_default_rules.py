@@ -31,7 +31,9 @@ from secret_redactor.stages import _fillers
 from secret_redactor.stages import _harmless
 from secret_redactor.stages import _html_comments
 from secret_redactor.stages import _inert
+from secret_redactor.stages import _inert_tokens
 from secret_redactor.stages import _key_blocks
+from secret_redactor.stages import _mark_kind_words
 from secret_redactor.stages import _marks
 from secret_redactor.stages import _name_values
 from secret_redactor.stages import _naming_values
@@ -88,7 +90,9 @@ STAGE_MODULES = (
     _harmless,
     _html_comments,
     _inert,
+    _inert_tokens,
     _key_blocks,
+    _mark_kind_words,
     _marks,
     _name_values,
     _naming_values,

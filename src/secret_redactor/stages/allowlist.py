@@ -111,6 +111,8 @@ from secret_redactor.stages._counts import counts as read_counts
 from secret_redactor.stages._fillers import filler_values
 from secret_redactor.stages._harmless import BOX_DRAWING
 from secret_redactor.stages._html_comments import html_comments
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._name_values import is_word
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
@@ -435,6 +437,10 @@ class Allowlist:
     Attributes:
         name: The stage name, `allowlist`.
         veto_only: Always `True`.
+        client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
+            password, as a frozenset of digit strings.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
+            of lowercase words.
         placeholder: The placeholder form whose placeholders are hard delimiters.
         naming_words: The naming words whose values and identifier words are never marked, whose
             record endings name the public verification records it marks and whose plain endings
@@ -455,6 +461,7 @@ class Allowlist:
         max_token_count_length: int = DEFAULT_MAX_TOKEN_COUNT_LENGTH,
         min_hex_label_length: int = DEFAULT_MIN_HEX_LABEL_LENGTH,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -475,12 +482,17 @@ class Allowlist:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
                 password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
                 redactor refuses other ones.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, compared without regard to case; it must be the redactor's
+                `mark_kind_words`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
             ConfigurationError: When `max_token_count_length` is below 0, `min_hex_label_length`
                 is below 1, or `client_ports` is a single string or a value that cannot be iterated,
-                or holds an entry that is not a string of ASCII digits.
+                or holds an entry that is not a string of ASCII digits, or `mark_kind_words` is a single
+                string or a value that cannot be iterated, or holds an entry that is not a word of ASCII
+                letters and digits.
         """
         if max_token_count_length < 0:
             raise ConfigurationError('max_token_count_length must be at least 0')
@@ -489,9 +501,10 @@ class Allowlist:
         self.max_token_count_length = max_token_count_length
         self.min_hex_label_length = min_hex_label_length
         self.placeholder = placeholder
+        self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.client_ports = client_ports_setting(client_ports)
         self.token_shapes = builtin_token_shapes() if token_shapes is None else tuple(token_shapes)
-        token_shape_stage = TokenShapes(self.token_shapes, placeholder=placeholder)
+        token_shape_stage = TokenShapes(self.token_shapes, mark_kind_words=self.mark_kind_words, placeholder=placeholder)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
         naming_values = NamingValues(
             self.naming_words,
@@ -499,15 +512,19 @@ class Allowlist:
             min_length=DEFAULT_MIN_LENGTH,
             forms=WrittenForms.of(self.naming_words),
         )
-        self._key_values = KeyValues(naming_words=self.naming_words, placeholder=placeholder)
-        entropy = Entropy(naming_words=self.naming_words, placeholder=placeholder)
+        self._key_values = KeyValues(
+            naming_words=self.naming_words, mark_kind_words=self.mark_kind_words, placeholder=placeholder
+        )
+        entropy = Entropy(naming_words=self.naming_words, mark_kind_words=self.mark_kind_words, placeholder=placeholder)
         self._private_keys = PrivateKeys(placeholder=placeholder)
         self._exclusions = Exclusions(
             key_values=self._key_values,
             token_shapes=token_shape_stage,
             naming_values=naming_values,
             entropy=entropy,
-            lone_passwords=LonePasswords(naming_words=self.naming_words, placeholder=placeholder),
+            lone_passwords=LonePasswords(
+                naming_words=self.naming_words, mark_kind_words=self.mark_kind_words, placeholder=placeholder
+            ),
         )
         sensitive = {prefix for shape in self.token_shapes if not _ignores_case(shape) for prefix in shape.prefixes}
         insensitive = {prefix for shape in self.token_shapes if _ignores_case(shape) for prefix in shape.prefixes}
@@ -543,7 +560,7 @@ class Allowlist:
         Returns:
             The marked regions, sorted by start, each cut down by the exclusions.
         """
-        view = TextView(text, self.placeholder, client_ports=self.client_ports)
+        view = TextView(text, self.placeholder, client_ports=self.client_ports, mark_kind_words=self.mark_kind_words)
         separators = list_separators(view)
         kinds = {record.value: RECORD for record in verification_records(view, self.naming_words)}
         kinds.update((value, kind) for value, kind in marked_plain_values(view, self.naming_words) if value not in kinds)

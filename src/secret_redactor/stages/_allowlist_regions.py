@@ -186,7 +186,12 @@ def urls_behind_password_placeholders(view: TextView, placeholder: PlaceholderFo
     """
     written = placeholders_between_colon_and_at(view.text, view.placeholders)
     while written:
-        raw = TextView(write_as_passwords(view.text, written), placeholder, client_ports=view.client_ports)
+        raw = TextView(
+            write_as_passwords(view.text, written),
+            placeholder,
+            client_ports=view.client_ports,
+            mark_kind_words=view.mark_kind_words,
+        )
         urls = tuple(url for url in raw.urls if url.password in written)
         passwords = tuple(sorted({url.password for url in urls if url.password is not None}))
         if passwords == written:

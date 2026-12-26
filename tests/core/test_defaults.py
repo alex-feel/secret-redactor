@@ -24,6 +24,7 @@ from secret_redactor.stages import NamingWords
 from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import default_rules
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from tests.helpers import FakeStage
 
 FORM = PlaceholderFormat('<<{kind}:{n}>>')
@@ -144,9 +145,15 @@ class RecordingAllowlist(Allowlist):
         *,
         naming_words: NamingWords | None = None,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
-        super().__init__(naming_words=naming_words, client_ports=client_ports, placeholder=placeholder)
+        super().__init__(
+            naming_words=naming_words,
+            client_ports=client_ports,
+            mark_kind_words=mark_kind_words,
+            placeholder=placeholder,
+        )
         RecordingAllowlist.built.append(self)
 
 
