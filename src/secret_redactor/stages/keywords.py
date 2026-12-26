@@ -106,6 +106,10 @@ class Keywords:
 
     Attributes:
         name: The stage name, `keywords`.
+        client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
+            password, as a frozenset of digit strings.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
+            of lowercase words.
         placeholder: The placeholder form whose placeholders are hard delimiters.
         naming_words: The naming words, pair words, connector words and label words.
         max_gap: How far after a naming word a value may start.

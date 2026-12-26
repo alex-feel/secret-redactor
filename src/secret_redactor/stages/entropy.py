@@ -208,6 +208,8 @@ class Entropy:
 
     Attributes:
         name: The stage name, `entropy`.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
+            of lowercase words.
         placeholder: The placeholder form whose placeholders are hard delimiters.
         min_length: The shortest value scored. A query value under a code name in a route, and
             the first part of an image reference assigned to such a name, also pass by the lower

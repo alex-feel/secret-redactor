@@ -77,6 +77,8 @@ class KeyValues:
 
     Attributes:
         name: The stage name, `key-values`.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
+            of lowercase words.
         placeholder: The placeholder form whose placeholders are hard delimiters.
         min_length: The shortest value or quoted call argument reported.
         naming_words: The naming words whose identifier words and forms qualify a name.

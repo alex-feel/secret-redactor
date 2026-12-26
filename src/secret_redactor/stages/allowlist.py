@@ -437,6 +437,10 @@ class Allowlist:
     Attributes:
         name: The stage name, `allowlist`.
         veto_only: Always `True`.
+        client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
+            password, as a frozenset of digit strings.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
+            of lowercase words.
         placeholder: The placeholder form whose placeholders are hard delimiters.
         naming_words: The naming words whose values and identifier words are never marked, whose
             record endings name the public verification records it marks and whose plain endings

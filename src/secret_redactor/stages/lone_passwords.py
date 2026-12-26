@@ -80,6 +80,8 @@ class LonePasswords:
     Attributes:
         name: The stage name, `lone-passwords`.
         reach: How many lines above the value's line an account word may stand on.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
+            of lowercase words.
         placeholder: The placeholder form whose placeholders are hard delimiters.
         naming_words: The naming words whose pair words and password forms are account words.
     """
