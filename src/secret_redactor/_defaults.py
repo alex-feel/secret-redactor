@@ -13,6 +13,7 @@ from secret_redactor._stand_in import StandIn
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._default_rules import default_rules
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages.allowlist import Allowlist
 
@@ -26,6 +27,7 @@ def default_steps(
     naming_words: NamingWords | None = None,
     min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
     client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+    mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
     min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
 ) -> list[Step]:
     """Build the default steps around a model stage.
@@ -51,6 +53,9 @@ def default_steps(
         client_ports: The client ports given to the `Allowlist` and to the rule stages of
             `default_rules()` that read credential positions; it must be the redactor's
             `client_ports`, and a redactor refuses other ones.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, given to
+            the `Allowlist` and to the rule stages of `default_rules()`; it must be the redactor's
+            `mark_kind_words`, and a redactor refuses other ones.
         min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut, handed
             to `default_rules()` for its `KeyValues`, `Keywords` and `Entropy` stages; it must be the
             redactor's `min_field_name_letters`, and a redactor refuses another one.
@@ -61,13 +66,19 @@ def default_steps(
     return [
         veto(
             widen(StandIn(model, placeholder=placeholder)),
-            by=Allowlist(naming_words=naming_words, client_ports=client_ports, placeholder=placeholder),
+            by=Allowlist(
+                naming_words=naming_words,
+                client_ports=client_ports,
+                mark_kind_words=mark_kind_words,
+                placeholder=placeholder,
+            ),
         ),
         *default_rules(
             placeholder=placeholder,
             naming_words=naming_words,
             min_repeat_length=min_repeat_length,
             client_ports=client_ports,
+            mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
         ),
     ]

@@ -21,8 +21,8 @@ def client_ports_setting(ports: Collection[str]) -> frozenset[str]:
         The ports as a frozen set.
 
     Raises:
-        ConfigurationError: When the setting is a string or no collection, or a port is not a string
-            made of ASCII digits.
+        ConfigurationError: When the setting is a single string or a value that cannot be iterated,
+            or an entry is not a string made of ASCII digits.
     """
     if isinstance(ports, str) or not isinstance(ports, Iterable):
         raise ConfigurationError('client_ports must be a collection of digit strings, such as a list')

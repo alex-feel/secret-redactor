@@ -23,7 +23,6 @@ from itertools import accumulate
 from secret_redactor._intervals import Interval
 from secret_redactor._occurrences import after_option_letter
 from secret_redactor._occurrences import free_occurrences
-from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._own_names import under_own_name
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
@@ -79,7 +78,9 @@ class CredentialValues:
         text = view.text
         positions = {(position.start, position.end) for position in credential_positions(view)}
         values = {
-            text[start:end] for start, end in positions if end - start >= min_repeat_length and not is_inert(text, start, end)
+            text[start:end]
+            for start, end in positions
+            if end - start >= min_repeat_length and not view.inert.is_inert(text, start, end)
         }
         named = {text[start:end] for start, end in positions if under_own_name(text, start, end)}
         occurrences = [

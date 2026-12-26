@@ -4,6 +4,7 @@ import pytest
 
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages import NamingWords
+from secret_redactor.stages._inert import DEFAULT_INERT_VALUES
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._value_shapes import has_value_shape
 from secret_redactor.stages._written_forms import DEFAULT_MAX_FORM_LENGTH
@@ -488,9 +489,9 @@ def test_the_value_shape_test_rejects_each_form(value: str) -> None:
     start, end = 2, len(text)
     off = WrittenForms.of(NamingWords.builtin(), max_form_length=0)
 
-    assert not has_value_shape(text, start, end, min_length=1, forms=builtin_written_forms())
+    assert not has_value_shape(text, start, end, min_length=1, forms=builtin_written_forms(), inert=DEFAULT_INERT_VALUES)
     assert not TextView(text).is_value_shaped(start, end, min_length=1, forms=builtin_written_forms())
-    assert has_value_shape(text, start, end, min_length=1, forms=off)
+    assert has_value_shape(text, start, end, min_length=1, forms=off, inert=DEFAULT_INERT_VALUES)
     assert TextView(text).is_value_shaped(start, end, min_length=1, forms=off)
 
 
@@ -501,7 +502,7 @@ def test_the_value_shape_test_rejects_a_claim_pair_whatever_the_form_bound() -> 
 
     assert not builtin_written_forms().is_form(text, start, end)
     for forms in (builtin_written_forms(), off):
-        assert not has_value_shape(text, start, end, min_length=1, forms=forms)
+        assert not has_value_shape(text, start, end, min_length=1, forms=forms, inert=DEFAULT_INERT_VALUES)
         assert not TextView(text).is_value_shaped(start, end, min_length=1, forms=forms)
 
 
@@ -509,5 +510,5 @@ def test_the_value_shape_test_passes_a_pair_with_a_digit_in_its_value() -> None:
     text = 'k=role=admin2'
     start, end = 2, len(text)
 
-    assert has_value_shape(text, start, end, min_length=1, forms=builtin_written_forms())
+    assert has_value_shape(text, start, end, min_length=1, forms=builtin_written_forms(), inert=DEFAULT_INERT_VALUES)
     assert TextView(text).is_value_shaped(start, end, min_length=1, forms=builtin_written_forms())

@@ -6,6 +6,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from secret_redactor.stages._inert import DEFAULT_INERT_VALUES
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._value_shapes import has_value_shape
 from secret_redactor.stages._value_shapes import shannon_entropy
@@ -184,7 +185,9 @@ def test_a_query_clause_or_a_code_call_fails(value: str) -> None:
     view = TextView(value)
 
     assert not view.is_value_shaped(0, len(value), min_length=1, forms=builtin_written_forms())
-    assert not has_value_shape(view.text, 0, len(value), min_length=1, forms=builtin_written_forms())
+    assert not has_value_shape(
+        view.text, 0, len(value), min_length=1, forms=builtin_written_forms(), inert=DEFAULT_INERT_VALUES
+    )
 
 
 @pytest.mark.parametrize('value', NO_QUERY_CLAUSES + NO_CODE_CALLS)
@@ -192,7 +195,7 @@ def test_a_value_that_is_neither_a_query_clause_nor_a_code_call_keeps_its_shape(
     view = TextView(value)
 
     assert view.is_value_shaped(0, len(value), min_length=1, forms=builtin_written_forms())
-    assert has_value_shape(view.text, 0, len(value), min_length=1, forms=builtin_written_forms())
+    assert has_value_shape(view.text, 0, len(value), min_length=1, forms=builtin_written_forms(), inert=DEFAULT_INERT_VALUES)
 
 
 @pytest.mark.parametrize(
@@ -256,15 +259,19 @@ def test_the_inert_clause_reads_a_value_up_to_the_given_inert_end() -> None:
     view = TextView('password: <password>. next')
     start, end = interval_of(view.text, '<password>.')
 
-    assert not has_value_shape(view.text, start, end, min_length=1, forms=builtin_written_forms(), inert_end=end - 1)
-    assert has_value_shape(view.text, start, end, min_length=1, forms=builtin_written_forms())
+    assert not has_value_shape(
+        view.text, start, end, min_length=1, forms=builtin_written_forms(), inert_end=end - 1, inert=DEFAULT_INERT_VALUES
+    )
+    assert has_value_shape(view.text, start, end, min_length=1, forms=builtin_written_forms(), inert=DEFAULT_INERT_VALUES)
 
 
 def test_every_other_clause_reads_the_value_with_its_tail() -> None:
     view = TextView('password: Sunshine. next')
     start, end = interval_of(view.text, 'Sunshine.')
 
-    assert has_value_shape(view.text, start, end, min_length=1, forms=builtin_written_forms(), inert_end=end - 1)
+    assert has_value_shape(
+        view.text, start, end, min_length=1, forms=builtin_written_forms(), inert_end=end - 1, inert=DEFAULT_INERT_VALUES
+    )
     assert view.is_value_shaped(start, end, min_length=1, forms=builtin_written_forms(), inert_end=end - 1)
 
 

@@ -141,6 +141,7 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
         placeholder: PlaceholderFormat,
         naming_words: NamingWords | None,
         client_ports: Collection[str],
+        mark_kind_words: Collection[str],
         min_field_name_letters: int,
     ) -> list[Step]:
         given.append(naming_words)
@@ -149,6 +150,7 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
             placeholder=placeholder,
             naming_words=naming_words,
             client_ports=client_ports,
+            mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
         )
 
@@ -164,19 +166,30 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
     assert given[0] is words
 
 
-@pytest.mark.usefixtures('vendor')
 @pytest.mark.parametrize('ports', ['3306', ['33a6']], ids=['single string', 'letter'])
-def test_the_default_redactor_refuses_client_ports_that_are_no_collection_of_digit_strings(
-    tmp_path: Path, ports: Collection[str]
+def test_the_default_redactor_refuses_client_ports_that_are_no_collection_of_digit_strings_before_it_loads_the_model(
+    vendor: Vendor, tmp_path: Path, ports: Collection[str]
 ) -> None:
     with pytest.raises(ConfigurationError, match='client_ports'):
         Redactor.default(tmp_path, client_ports=ports)
+
+    assert vendor.built == []
 
 
 @pytest.mark.usefixtures('vendor')
 def test_the_default_redactor_leaves_the_client_ports_it_is_given(tmp_path: Path) -> None:
     with Redactor.default(tmp_path, client_ports=['3307']) as redactor:
         assert redactor.redact('mysql -h db -u root -p3307') == 'mysql -h db -u root -p3307'
+
+
+@pytest.mark.parametrize('words', ['token', 5, ['api-key'], [1]], ids=['single string', 'number', 'dash', 'no string'])
+def test_the_default_redactor_refuses_malformed_mark_kind_words_before_it_loads_the_model(
+    vendor: Vendor, tmp_path: Path, words: Collection[str]
+) -> None:
+    with pytest.raises(ConfigurationError, match='mark_kind_words'):
+        Redactor.default(tmp_path, mark_kind_words=words)
+
+    assert vendor.built == []
 
 
 @pytest.mark.parametrize('value', [0, -1, True, 2.0, '2', None])
@@ -187,6 +200,13 @@ def test_the_default_redactor_refuses_a_field_name_letter_count_before_it_builds
         Redactor.default(tmp_path, min_field_name_letters=cast('int', value))
 
     assert vendor.built == []
+
+
+@pytest.mark.usefixtures('vendor')
+def test_the_default_redactor_leaves_the_marks_of_the_mark_kind_words_it_is_given(tmp_path: Path) -> None:
+    with Redactor.default(tmp_path, mark_kind_words=['mytool']) as redactor:
+        assert redactor.redact('PASSWORD=[REDACTED:mytool]') == 'PASSWORD=[REDACTED:mytool]'
+        assert redactor.redact('PASSWORD=[REDACTED:password]') == 'PASSWORD=[redacted password 1]'
 
 
 @pytest.mark.usefixtures('vendor')

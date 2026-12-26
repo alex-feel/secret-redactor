@@ -5,7 +5,7 @@
 # fallback kind `secret`, as `key` does in English. [labels] lists each label word in the
 # nominative only, so an inflected form, such as `логина`, is no label. The tables mean what they
 # mean in `en.toml`; setting names are written in Latin letters, so this file lists no identifier
-# words and no record endings.
+# words, no record endings and no plain endings.
 
 [kinds]
 password = [

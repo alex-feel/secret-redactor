@@ -2,6 +2,7 @@
 
 import pytest
 
+from secret_redactor.stages._inert import DEFAULT_INERT_VALUES
 from secret_redactor.stages._scopes import is_scope
 from secret_redactor.stages._value_shapes import has_value_shape
 from secret_redactor.stages._written_forms import builtin_written_forms
@@ -70,7 +71,7 @@ NOT_SCOPES = (
 
 
 def has_shape(value: str) -> bool:
-    return has_value_shape(value, 0, len(value), min_length=1, forms=builtin_written_forms())
+    return has_value_shape(value, 0, len(value), min_length=1, forms=builtin_written_forms(), inert=DEFAULT_INERT_VALUES)
 
 
 @pytest.mark.parametrize('value', SCOPES)

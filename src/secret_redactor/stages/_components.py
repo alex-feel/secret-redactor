@@ -39,7 +39,8 @@ def token_components(view: TextView) -> list[Interval]:
     parameter it belongs to. Inside one token, the value of an assignment is split at no further
     `=`: a password may hold one, and a finding on part of such a value has to grow to all of it, so
     in `a=b=c` the components are `a` and `b=c`, except that an inner name that opens the value of a
-    command-line option and names a secret starts an assignment of its own (`option_inner_name`), so
+    command-line option and names a secret or ends in a plain ending of the built-in naming words
+    starts an assignment of its own (`option_inner_name`), so
     in `--from-literal=password=VALUE` the components are `from-literal`, `password` and `VALUE`.
     A value that is a token of its own, as in `NAME = VALUE`
     and `NAME: VALUE`, is split as every token is, so in `conf: a=b` the components are `conf`, `a` and

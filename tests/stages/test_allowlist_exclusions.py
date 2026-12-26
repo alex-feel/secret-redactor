@@ -436,6 +436,13 @@ class TestExclusions:
         assert unmarked_runs(query) == []
         assert unmarked_runs(query, custom) == [value]
 
+    def test_the_credential_positions_read_the_client_ports_of_the_allowlist(self) -> None:
+        digits = '1' * 16
+        text = f"mysql -p'{digits}'"
+
+        assert marked(text) == []
+        assert marked(text, Allowlist(client_ports=[digits])) == [(digits, 'filler')]
+
 
 def test_nothing_any_built_in_rule_reports_is_marked() -> None:
     rng = random.Random(21)

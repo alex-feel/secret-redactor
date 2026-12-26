@@ -31,9 +31,10 @@ the finding is cut as the value of a form field is. A bracketed name glued to `=
 is the field name of a form. An `&` escaped as `\\&` starts no field, so the text after it stays with the
 value before it.
 
-Once a plain field is cut, a field whose value is a stand-in (`is_inert`) is cut too, whatever its name. A
-kept field that follows a cut part starts at its value: its name and `&` are left in the text, so a
-placeholder never holds the name of a field.
+Once a plain field is cut, a field whose value is a stand-in (`InertValues.is_inert` of the view, which
+reads the stage's mark kind words) is cut too, whatever its name. A kept field that follows a cut part
+starts at its value: its name and `&` are left in the text, so a placeholder never holds the name of a
+field.
 
 The fields of a text are found in one scan, and each finding is cut by looking up its fields; parts that
 another finding of the same kind gave already from the same field to the same end are given once, so the
@@ -45,7 +46,6 @@ from bisect import bisect_left
 from itertools import accumulate
 
 from secret_redactor._intervals import Interval
-from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._naming_values import words_matcher
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._positions import credential_parameter_kind
@@ -124,7 +124,8 @@ class FieldRuns:
         plain_fields = [
             self._is_plain(name, value, end) for name, value, end in zip(self._names, self._value_starts, ends, strict=True)
         ]
-        inert_values = [is_inert(text, value, end) for value, end in zip(self._value_starts, ends, strict=True)]
+        inert = self._view.inert
+        inert_values = [inert.is_inert(text, value, end) for value, end in zip(self._value_starts, ends, strict=True)]
         self._plain_before = [0, *accumulate(plain_fields)]
         signatures = [_folded(name) in SIGNATURE_PARAMETERS for name in self._names]
         self._signatures_before = [0, *accumulate(signatures)]
@@ -189,12 +190,12 @@ class FieldRuns:
         text = self._view.text
         last = stop - 1
         last_plain = self._is_plain(self._names[last], self._value_starts[last], end)
-        last_inert = is_inert(text, self._value_starts[last], end)
+        last_inert = self._view.inert.is_inert(text, self._value_starts[last], end)
         head_end = self._starts[first]
         has_head = head_end > start
         head_plain = has_head and head_name is not None and self._is_plain(head_name, head_value, head_end)
         any_plain = head_plain or last_plain or self._plain_before[last] > self._plain_before[first]
-        head_cut = head_plain or (any_plain and has_head and is_inert(text, head_value, head_end))
+        head_cut = head_plain or (any_plain and has_head and self._view.inert.is_inert(text, head_value, head_end))
         last_cut = last_plain or (any_plain and last_inert)
         next_kept = self._next_kept_with_inert if any_plain else self._next_kept
         next_cut = self._next_cut_with_inert if any_plain else self._next_cut

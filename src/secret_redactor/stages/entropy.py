@@ -1,9 +1,11 @@
 """The stage that finds long random-looking values by their Shannon entropy."""
 
 import re
+from collections.abc import Collection
 
 from secret_redactor._intervals import Interval
 from secret_redactor._intervals import intersect
+from secret_redactor._intervals import union
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Kind
@@ -22,12 +24,19 @@ from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LE
 from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
 from secret_redactor.stages._field_runs import FieldRuns
 from secret_redactor.stages._harmless import image_reference
+from secret_redactor.stages._inert import InertValues
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._plain_values import blanked_plain_values
+from secret_redactor.stages._plain_values import commands_only
+from secret_redactor.stages._plain_values import holding_plain_values
 from secret_redactor.stages._records import holding_tokens
 from secret_redactor.stages._records import one_piece
 from secret_redactor.stages._records import verification_records
+from secret_redactor.stages._setting_names import names_value_alone
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._token_splits import split_assignment
@@ -56,8 +65,9 @@ class Entropy:
     the option; dashes after a leading bracket open no option, so `(--opt=VALUE)` is scored as
     `--opt=VALUE`, option included, and the `+` of an added line of a unified diff opens no name, so
     `+NAME=VALUE` is scored whole.
-    An option whose value opens with an inner name that names a secret, as `--from-literal=password=`
-    does, is scored from that inner name, so the option and the inner name stay outside the finding
+    An option whose value opens with an inner name that names a secret or ends in a plain ending of
+    the built-in naming words, as `--from-literal=password=` and `--from-literal=nextToken=` do, is
+    scored from that inner name, so the option and the inner name stay outside the finding
     (`option_inner_name`).
     When
     the name names a secret for `KeyValues` with the stage's naming words, as `DB_PASSWORD` does,
@@ -188,6 +198,19 @@ class Entropy:
     those whose name names no secret and whose value is a lowercase word, a mail address, an `http(s)`
     URL or nothing (`stages/_field_runs.py`).
 
+    A public key token or a page cursor assigned to a name that ends in a plain ending of the stage's
+    naming words, as `PublicKeyToken=VALUE` and `"nextPageToken": "VALUE"` (`plain_assignments`), is never
+    reported, and what else its token holds is scored as if the value were not there. Unlike a
+    record, which is left out only in one piece, a plain value is left out in every assignment form,
+    its name and value in one token or apart. It is read as any other value where its name stands
+    inside an HTML comment, inside the value of an assignment whose name names a secret, in a
+    credential position or in a value a naming word reads, where a token shape or a password shape
+    takes text glued in front of its ending, or where a finding of the stage's first reading takes
+    its name from outside its tokens, as in `sid=VALUE;nextToken = VALUE`, because a first pass that
+    replaced the text the name's reading rests on would leave the value for a second pass
+    (`plain_assignments`, `blanked_plain_values`). Under such a name, as under a name that names a
+    secret, a passing whole candidate gives its value alone.
+
     Attributes:
         name: The stage name, `entropy`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
@@ -206,8 +229,9 @@ class Entropy:
             for the stage to leave it as glued from plain parts.
         glued_min_mean_part_length: The least average length, in characters, of the parts between
             a glued candidate's structural marks for the stage to leave it.
-        naming_words: The naming words that tell a setting or parameter name that names a secret, and
-            whose record endings tell the name of a public verification record.
+        naming_words: The naming words that tell a setting or parameter name that names a secret,
+            whose record endings tell the name of a public verification record, and whose plain
+            endings tell a name whose public key token or page cursor the stage leaves out.
         min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut out of a
             value that spans a run of fields joined by `&`.
     """
@@ -225,6 +249,7 @@ class Entropy:
         random_tag_length: int = 16,
         glued_min_worded_share: float = DEFAULT_GLUED_MIN_WORDED_SHARE,
         glued_min_mean_part_length: int = DEFAULT_GLUED_MIN_MEAN_PART_LENGTH,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
@@ -234,7 +259,8 @@ class Entropy:
             naming_words: The naming words that tell a setting or parameter name that names a
                 secret, read as `KeyValues` reads them; the built-in English and Russian words when
                 omitted. Give the stage the words `KeyValues` gets, so both read the same names.
-                Their record endings decide which names are the names of public verification records.
+                Their record endings decide which names are the names of public verification records,
+                and their plain endings which names hold a public key token or a page cursor.
             min_length: The shortest value scored. Thirty-two characters is the length of the
                 shortest common generated keys and tokens, and below it ordinary long words,
                 identifiers and file names reach high entropy too often. A query value under a
@@ -267,6 +293,9 @@ class Entropy:
                 code, markup and lists are names, six characters or more on average in all but the
                 shortest, while the marks of a random value cut it into parts of two to four
                 characters.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, compared without regard to case; it must be the redactor's
+                `mark_kind_words`, and a redactor refuses other ones.
             min_field_name_letters: The fewest ASCII letters a field name holds for its plain field to be
                 cut out of a value that spans a run of fields joined by `&`; it must be the redactor's
                 `min_field_name_letters`, and a redactor refuses another one.
@@ -276,7 +305,9 @@ class Entropy:
             ConfigurationError: When `min_length`, `code_value_min_length`, `random_tag_length` or
                 `glued_min_mean_part_length` is below 1, `min_bits_per_char` or
                 `code_value_min_bits_per_char` is below 0, `glued_min_worded_share` is outside 0
-                to 1, or `min_field_name_letters` is no integer of 1 or more.
+                to 1, or `mark_kind_words` is a single string or a value that cannot be iterated, or
+                holds an entry that is not a word of ASCII letters and digits, or
+                `min_field_name_letters` is no integer of 1 or more.
         """
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')
@@ -302,15 +333,21 @@ class Entropy:
         self._glued = GluedBounds(glued_min_worded_share, glued_min_mean_part_length)
         self.min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
         self.placeholder = placeholder
+        self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
     def detect(self, text: str, /) -> list[Span]:
         """Find the high-entropy values in a text.
 
         The text is read once; when it holds a public verification record written in one piece
-        (`one_piece`), the findings that share a character with the tokens holding such a record
-        are replaced by the findings of a reading of the text with each such record written as
-        blanks, kept where they lie wholly inside those tokens.
+        (`one_piece`), or a value assigned to a name that ends in a plain ending of the stage's
+        naming words (`plain_assignments`), such as a public key token or a page cursor, the findings
+        that share a character with the tokens holding such a record or value are replaced by the
+        findings of a reading of the text with each such record, from its name through its value,
+        and each such value written as blanks, kept where they lie wholly inside those tokens. A
+        plain value is not blanked where a finding of the first reading takes its name from outside
+        its tokens (`blanked_plain_values`). The second reading takes only the commands that hold a
+        part of those tokens (`commands_only`), every other character written as a blank.
 
         Args:
             text: The text to search.
@@ -318,17 +355,17 @@ class Entropy:
         Returns:
             One span per value found, sorted by start.
         """
-        view = TextView(text, self.placeholder)
+        view = TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words)
         found = self._findings(view)
         records = one_piece(view, verification_records(view, self.naming_words))
-        if not records:
+        plain = blanked_plain_values(view, self.naming_words, found)
+        if not records and not plain:
             return found
-        region = holding_tokens(view, records)
-        blanked = list(text)
-        for record in records:
-            start, end = record.name[0], record.value[1]
+        region = union([*holding_tokens(view, records), *holding_plain_values(view, plain)])
+        blanked = commands_only(view, region)
+        for start, end in [*((record.name[0], record.value[1]) for record in records), *plain]:
             blanked[start:end] = ' ' * (end - start)
-        rescored = self._findings(TextView(''.join(blanked), self.placeholder))
+        rescored = self._findings(TextView(''.join(blanked), self.placeholder, mark_kind_words=self.mark_kind_words))
         kept = [span for span in found if not intersect((span.start, span.end), region)]
         kept += (span for span in rescored if intersect((span.start, span.end), region) == [(span.start, span.end)])
         return sorted(kept, key=lambda span: (span.start, span.end))
@@ -366,7 +403,7 @@ class Entropy:
             return [found for run in runs for found in self._candidate_findings(view, run, read_candidate(view.text, *run))]
         pieces = _route_reading(view.text, candidate)
         if pieces is None:
-            pieces = _image_reading(view.text, candidate, self.random_tag_length, self._glued)
+            pieces = _image_reading(view.text, candidate, self.random_tag_length, self._glued, view.inert)
         if pieces is None:
             scored = self._scored(view, token, candidate)
             return [] if scored is None else [scored]
@@ -375,7 +412,8 @@ class Entropy:
     def _scored(self, view: TextView, token: Interval, candidate: Candidate) -> Interval | None:
         """Return the finding a candidate gives: its value when that passes, else the whole piece when it passes.
 
-        When the whole piece passes and its name names a secret, the finding is the value alone. A
+        When the whole piece passes and its name names a secret or ends in a plain ending
+        (`_names_secret`), the finding is the value alone. A
         piece whose value is empty is scored without its separator and the `=` signs after it, and
         when that passes, the finding is the whole piece without one trailing sentence mark or
         unbalanced closer.
@@ -392,7 +430,7 @@ class Entropy:
         value_start, value_end = candidate.value
         value_end = strip_trailing_marks(text, value_start, value_end)
         value_entropy = shannon_entropy(text[value_start:value_end])
-        if excluded(text, value_start, value_end, self._glued) or value_entropy < self.min_bits_per_char:
+        if excluded(text, value_start, value_end, self._glued, view.inert) or value_entropy < self.min_bits_per_char:
             return None
         whole = self._passing(view, token, *candidate.piece)
         if whole is not None and self._names_secret(text, candidate):
@@ -400,13 +438,14 @@ class Entropy:
         return whole
 
     def _names_secret(self, text: str, candidate: Candidate) -> bool:
-        """Tell whether the name before a candidate's value names a secret for `KeyValues`.
+        """Tell whether the name before a candidate's value names it alone.
 
         Returns:
-            Whether the candidate opens with a name that names a secret.
+            Whether the candidate opens with a name that names a secret for `KeyValues` or ends in a
+            plain ending of the stage's naming words (`names_value_alone`).
         """
         split = split_assignment(text, *candidate.piece)
-        return split is not None and secret_name_kind(self.naming_words, text[slice(*split[0])]) is not None
+        return split is not None and names_value_alone(self.naming_words, text[slice(*split[0])])
 
     def _passing_piece(self, view: TextView, token: Interval, start: int, end: int) -> Interval | None:
         """Return the form of a piece of a route or part of an image reference that passes, with the lower floor.
@@ -429,7 +468,7 @@ class Entropy:
                 value = text[start:shape_end]
                 if (
                     len(value) >= self.code_value_min_length
-                    and not excluded(text, start, shape_end, self._glued)
+                    and not excluded(text, start, shape_end, self._glued, view.inert)
                     and any(character.isalpha() for character in value)
                     and any(character.isdigit() for character in value)
                     and shannon_entropy(value) >= self.code_value_min_bits_per_char
@@ -453,7 +492,7 @@ class Entropy:
             return None
         value = text[start:end]
         if (
-            excluded(text, shape_start, shape_end, self._glued)
+            excluded(text, shape_start, shape_end, self._glued, view.inert)
             or not any(character.isalpha() for character in value)
             or not any(character.isdigit() for character in value)
         ):
@@ -473,12 +512,14 @@ def _release_tag(tag: str, random_tag_length: int) -> bool:
     return not any(character.isupper() for character in tag) and (len(tag) < random_tag_length or '.' in tag or '-' in tag)
 
 
-def _image_reading(text: str, candidate: Candidate, random_tag_length: int, glued: GluedBounds) -> list[Interval] | None:
+def _image_reading(
+    text: str, candidate: Candidate, random_tag_length: int, glued: GluedBounds, inert: InertValues
+) -> list[Interval] | None:
     """Return the parts of a candidate, or of its value, that reads as an image reference with a release tag.
 
     The candidate's piece is tried first, then its value, each without the punctuation a sentence
     puts after it (`strip_trailing_marks`); the first that is an image reference (`image_reference`)
-    decides. A reference excluded whole by its shape (`excluded`, with the stage's glued bounds), or
+    decides. A reference excluded whole by its shape (`excluded`, with the stage's glued bounds and inert test), or
     one whose tag does not read as a release name (`_release_tag`), is scored whole, as
     `registry.example.com/team/app:` and a tag of 16 random letters and digits is. Otherwise its
     parts are the registry host, each path component, the tag and the digest, those present, left
@@ -493,7 +534,7 @@ def _image_reading(text: str, candidate: Candidate, random_tag_length: int, glue
         reference = image_reference(text, start, end)
         if reference is None:
             continue
-        if excluded(text, start, end, glued) or (
+        if excluded(text, start, end, glued, inert) or (
             reference.tag is not None and not _release_tag(text[slice(*reference.tag)], random_tag_length)
         ):
             return None

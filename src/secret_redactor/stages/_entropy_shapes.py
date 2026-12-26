@@ -7,7 +7,7 @@ from secret_redactor._intervals import Interval
 from secret_redactor.stages._harmless import is_harmless
 from secret_redactor.stages._harmless import noreply_address
 from secret_redactor.stages._harmless import plain_address
-from secret_redactor.stages._inert import is_inert
+from secret_redactor.stages._inert import InertValues
 
 __all__ = [
     'DEFAULT_GLUED_MIN_MEAN_PART_LENGTH',
@@ -165,12 +165,12 @@ def glued_from_plain_parts(text: str, start: int, end: int, bounds: GluedBounds)
     return letters >= 1 and worded / letters >= bounds.min_worded_share and total >= bounds.min_mean_part_length * len(parts)
 
 
-def excluded(text: str, start: int, end: int, bounds: GluedBounds) -> bool:
+def excluded(text: str, start: int, end: int, bounds: GluedBounds, inert: InertValues) -> bool:
     """Tell whether a value's shape excludes it from the entropy rule.
 
-    The shapes: hexadecimal digits alone, inert, harmless, identifier-like, an account's no-reply or a
-    plain mail address, a file path of plain parts, or a value glued from plain parts by structural
-    marks with the bounds given (`glued_from_plain_parts`).
+    The shapes: hexadecimal digits alone, inert by the stage's own test (`inert`), harmless,
+    identifier-like, an account's no-reply or a plain mail address, a file path of plain parts, or a
+    value glued from plain parts by structural marks with the bounds given (`glued_from_plain_parts`).
 
     Returns:
         Whether the value is excluded.
@@ -178,7 +178,7 @@ def excluded(text: str, start: int, end: int, bounds: GluedBounds) -> bool:
     value = text[start:end]
     return (
         all(character in _HEX_DIGITS for character in value)
-        or is_inert(text, start, end)
+        or inert.is_inert(text, start, end)
         or is_harmless(text, start, end)
         or _identifier_like(value)
         or noreply_address(value)

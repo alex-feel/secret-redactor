@@ -13,7 +13,6 @@ from secret_redactor.stages._candidates import Candidate
 from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
 from secret_redactor.stages._closed_tokens import ClosedTokens
-from secret_redactor.stages._inert import is_inert
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._text import TextView
 
@@ -74,6 +73,11 @@ def _tested(view: TextView, token: Interval, candidate: Candidate, min_length: i
         start, end = candidate.piece
     start, end = scored_form(text, token, start, end, min_length=min_length)
     value = text[start:end]
-    if len(value) >= min_length and value.isprintable() and mixes_the_classes(value) and not is_inert(text, start, end):
+    if (
+        len(value) >= min_length
+        and value.isprintable()
+        and mixes_the_classes(value)
+        and not view.inert.is_inert(text, start, end)
+    ):
         return start, end
     return None

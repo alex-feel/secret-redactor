@@ -22,7 +22,7 @@ from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._connection import starts_documented_parameter
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
-from secret_redactor.stages._setting_names import secret_name_kind
+from secret_redactor.stages._setting_names import names_value_alone
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._token_splits import OPTION_DASHES
 from secret_redactor.stages._token_splits import follows_option_dashes
@@ -212,20 +212,21 @@ OPTION_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*', re.ASCII)
 _OPTION_CHARACTER = re.compile(r'[A-Za-z0-9_.-]', re.ASCII)
 
 _BUILTIN_WORDS = NamingWords.builtin()
-"""The naming words that decide whether an option's inner name names a secret, whatever words a stage was built with."""
+"""The naming words that decide whether an option's inner name names its value alone, whatever words a stage was built with."""
 
 
 def option_inner_name(text: str, separator: int) -> Interval | None:
-    """Return the inner name that opens the value of a command-line option, when it names a secret.
+    """Return the inner name that opens the value of a command-line option, when it names its value alone.
 
     The `=` at `separator` ends the name of a command-line option at the start of a token
     (`OPTION_DASHES`), as in `--from-literal=`, and the option's value opens with an identifier-like
     name and a glued `=`, as in `--from-literal=password=VALUE`. When that inner name names a secret
-    by the built-in naming words (`secret_name_kind`), whatever words a stage was built with, it
+    or ends in a plain ending of the built-in naming words (`names_value_alone`), as `password` and
+    `nextToken` do, whatever words a stage was built with, it
     starts an assignment of its own: the value is what follows its `=`, and the inner name is a
     component of its own, so neither the option nor the inner name is swallowed by a finding on the
     value. An inner `password=` or `pwd=` is also read as `--password=` is (`_positions._option_position`).
-    An inner name that names no secret, as `username=` in `--from-literal=username=Admin7x`, leaves
+    Any other inner name, as `username=` in `--from-literal=username=Admin7x`, leaves
     the option's value as it was, and a naming word before the option still takes that value whole.
 
     Args:
@@ -234,7 +235,7 @@ def option_inner_name(text: str, separator: int) -> Interval | None:
 
     Returns:
         The inner name's interval, or `None` when the `=` ends no option name or the option's value
-        opens with no inner name that names a secret.
+        opens with no inner name that names its value alone.
     """
     if text[separator : separator + 1] != '=':
         return None
@@ -245,7 +246,7 @@ def option_inner_name(text: str, separator: int) -> Interval | None:
     if name_start == start or OPTION_NAME.fullmatch(text, name_start, separator) is None:
         return None
     inner = _INNER_NAME.match(text, separator + 1)
-    if inner is None or secret_name_kind(_BUILTIN_WORDS, inner.group()) is None:
+    if inner is None or not names_value_alone(_BUILTIN_WORDS, inner.group()):
         return None
     return inner.span()
 

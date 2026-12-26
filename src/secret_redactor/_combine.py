@@ -45,6 +45,8 @@ from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._components import token_components
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._own_names import under_own_name
 from secret_redactor.stages._text import TextView
 
@@ -109,6 +111,7 @@ class _Call:
     __slots__ = (
         '_client_ports',
         '_components',
+        '_mark_kind_words',
         '_marked',
         '_placeholder',
         '_returned',
@@ -125,12 +128,14 @@ class _Call:
         returned: dict[int, list[_Piece]],
         placeholder: PlaceholderFormat,
         client_ports: frozenset[str],
+        mark_kind_words: frozenset[str],
     ) -> None:
         self.text = text
         self.protected = protected
         self._returned = returned
         self._placeholder = placeholder
         self._client_ports = client_ports
+        self._mark_kind_words = mark_kind_words
         self._spans: dict[int, list[_Piece]] = {}
         self._marked: dict[int, list[Interval]] = {}
         self._components: tuple[list[Interval], list[int]] | None = None
@@ -157,7 +162,12 @@ class _Call:
     def view(self) -> TextView:
         """Return the view of the text that `widen` reads, built once per run."""
         if self._view is None:
-            self._view = TextView(self.text, self._placeholder, client_ports=self._client_ports)
+            self._view = TextView(
+                self.text,
+                self._placeholder,
+                client_ports=self._client_ports,
+                mark_kind_words=self._mark_kind_words,
+            )
         return self._view
 
     def components(self) -> tuple[list[Interval], list[int]]:
@@ -436,7 +446,7 @@ class Pipeline:
             and left to right.
     """
 
-    __slots__ = ('_letters', '_min_repeat_length', '_placeholder', '_ports', 'stages', 'steps')
+    __slots__ = ('_kinds', '_letters', '_min_repeat_length', '_placeholder', '_ports', 'stages', 'steps')
 
     def __init__(
         self,
@@ -445,6 +455,7 @@ class Pipeline:
         placeholder: PlaceholderFormat,
         min_repeat_length: int,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
     ) -> None:
         """Validate a step list.
@@ -456,6 +467,9 @@ class Pipeline:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port,
                 as a collection of digit strings; every stage with a `client_ports` attribute must
                 hold the same ones.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a
+                collection of words of ASCII letters and digits; every stage with a `mark_kind_words`
+                attribute must hold the same ones.
             min_field_name_letters: The fewest ASCII letters of a field name whose plain field the rule
                 stages cut out of a finding over a run of fields joined by `&`; every stage with a
                 `min_field_name_letters` attribute must hold the same value.
@@ -465,11 +479,15 @@ class Pipeline:
                 `by=` is not a stage, two different stages share a name, one stage both finds and vetoes,
                 a veto-only stage finds, a stage recognizes another placeholder form, a stage's
                 `min_repeat_length` attribute is lower than the pipeline's, a stage's `client_ports`
-                attribute differs from the pipeline's, `client_ports` is no collection of digit strings,
-                a stage's `min_field_name_letters` attribute differs from the pipeline's,
-                `min_field_name_letters` is no integer of 1 or more, or `min_repeat_length` is below 1. A
-                stage is what the run-time check of the `Stage` protocol accepts, so a stage class passed
-                without parentheses is built into the pipeline and its first call raises `StageError`.
+                attribute differs from the pipeline's, `client_ports` is a single string or a value
+                that cannot be iterated or holds an entry that is not a string of ASCII digits, a stage's
+                `mark_kind_words` attribute differs from the pipeline's, `mark_kind_words` is a single
+                string or a value that cannot be iterated or holds an entry that is not a word of ASCII
+                letters and digits, a stage's `min_field_name_letters` attribute differs from the
+                pipeline's, `min_field_name_letters` is no integer of 1 or more, or `min_repeat_length` is
+                below 1. A stage is what the run-time check of the `Stage` protocol accepts, so a stage
+                class passed without parentheses is built into the pipeline and its first call raises
+                `StageError`.
         """
         if min_repeat_length < 1:
             raise ConfigurationError('min_repeat_length must be 1 or more')
@@ -479,6 +497,7 @@ class Pipeline:
         self._placeholder = placeholder
         self._min_repeat_length = min_repeat_length
         self._ports = client_ports_setting(client_ports)
+        self._kinds = mark_kind_words_setting(mark_kind_words)
         self._letters = min_field_name_letters_setting(min_field_name_letters)
         roles: dict[int, set[_Role]] = {}
         stages: dict[int, Stage] = {}
@@ -510,6 +529,8 @@ class Pipeline:
             raise ConfigurationError(f'the stage {item.name!r} recognizes a placeholder form other than the redactor uses')
         if getattr(item, 'client_ports', self._ports) != self._ports:
             raise ConfigurationError(f'the stage {item.name!r} leaves other client ports than the redactor')
+        if getattr(item, 'mark_kind_words', self._kinds) != self._kinds:
+            raise ConfigurationError(f'the stage {item.name!r} leaves other mark kinds than the redactor')
         if getattr(item, 'min_field_name_letters', self._letters) != self._letters:
             raise ConfigurationError(f'the stage {item.name!r} cuts field names of another letter count than the redactor')
         counted = getattr(item, 'min_repeat_length', None)
@@ -535,7 +556,7 @@ class Pipeline:
         for _, _, kind, number in existing:
             numbers[kind] = max(numbers.get(kind, 0), number)
         returned = {id(stage): self._run(index, stage, text) for index, stage in enumerate(self.stages)}
-        call = _Call(text, protected, returned, self._placeholder, self._ports)
+        call = _Call(text, protected, returned, self._placeholder, self._ports, self._kinds)
         found = [
             _Found(start, end, piece.kind, piece.stage, step_index)
             for step_index, step in enumerate(self.steps)

@@ -22,7 +22,9 @@ from secret_redactor.stages import _connection
 from secret_redactor.stages._anchors import in_cut_token
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._inert import find_stand_ins
+from secret_redactor.stages._inert import inert_values
 from secret_redactor.stages._key_blocks import find_blocks
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._token_splits import split_markdown
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import urls_in_piece
@@ -133,21 +135,21 @@ class TextView:
             `<your api key>`, or a reference in double braces, as in `{{ secrets.token }}` and,
             with a `$` in front that opens it, `${{ secrets.GITHUB_TOKEN }}`, or a shell command
             substitution, with one `$` or make's `$$`, that holds no parenthesis but those of a
-            nested `$(NAME)`, as in `$(gcloud auth print-access-token)`, which
-            may hold spaces, or a Python environment lookup, as in `os.environ['DB_PASSWORD']`, whose key
-            may hold quotes) that opens where a value can, at the start of the text or after
-            whitespace, a quote, a backtick, `=`, `:` or a placeholder, and closes on its line
-            past the run of token characters it opens. A
-            match that closes inside that run, as `os.environ[NAME]` with an unquoted key does, is
-            none, so it is read as any value of one token: alone it is inert, and punctuation glued
-            after its closing bracket, as in `os.environ[NAME],`, stays part of the value, except
-            the sentence tail that the inert test sets aside after a separator or under a setting
-            name, unless the value is assigned with `=` or `:=` (`named_value_ends`). A
-            placeholder counts as a word of a stand-in, so a stand-in whose inner word a first pass
-            replaced is the same stand-in on a second pass, and a stand-in that a first pass left
-            glued to a placeholder still opens there. A bracket glued to other characters, as inside a
-            password that holds `<`, opens none, so a finding that takes it in never takes away a
-            stand-in that the first pass read.
+            nested `$(NAME)`, as in `$(gcloud auth print-access-token)`, which may hold spaces, a
+            Python environment lookup, as in `os.environ['DB_PASSWORD']`, whose key may hold quotes,
+            or an ERB tag that reads an environment variable, as in `<%= ENV['DB_PASSWORD'] %>`,
+            which may hold both) that opens where a value can, at the start of the text or after
+            whitespace, a quote, a backtick, `=`, `:` or a placeholder, and closes on its line past
+            the run of token characters it opens. A match that closes inside that run, as
+            `os.environ[NAME]` with an unquoted key does, is none, so it is read as any value of one
+            token: alone it is inert, and punctuation glued after its closing bracket, as in
+            `os.environ[NAME],`, stays part of the value, except the sentence tail that the inert
+            test sets aside after a separator or under a setting name, unless the value is assigned
+            with `=` or `:=` (`named_value_ends`). A placeholder counts as a word of a stand-in, so
+            a stand-in whose inner word a first pass replaced is the same stand-in on a second pass,
+            and a stand-in that a first pass left glued to a placeholder still opens there. A
+            bracket glued to other characters, as inside a password that holds `<`, opens none, so a
+            finding that takes it in never takes away a stand-in that the first pass read.
     """
 
     __slots__ = (
@@ -164,7 +166,9 @@ class TextView:
         '_substitutions',
         '_url_starts',
         'client_ports',
+        'inert',
         'key_blocks',
+        'mark_kind_words',
         'placeholders',
         'stand_ins',
         'text',
@@ -178,6 +182,7 @@ class TextView:
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         *,
         client_ports: frozenset[str] = DEFAULT_CLIENT_PORTS,
+        mark_kind_words: frozenset[str] = DEFAULT_MARK_KIND_WORDS,
     ) -> None:
         """Scan a text.
 
@@ -186,9 +191,13 @@ class TextView:
             placeholder: The placeholder form whose placeholders are hard delimiters.
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port,
                 not a password (`mysql_positions`).
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, which the inert test of the view reads (`inert`).
         """
         self.text = text
         self.client_ports = client_ports
+        self.mark_kind_words = mark_kind_words
+        self.inert = inert_values(mark_kind_words)
         self.placeholders: tuple[Interval, ...] = tuple((start, end) for start, end, _, _ in placeholder.finditer(text))
         self._placeholder_starts = [start for start, _ in self.placeholders]
         self._placeholder_ends = [end for _, end in self.placeholders]
@@ -508,7 +517,7 @@ class TextView:
             Whether the value passes every clause.
         """
         return not self.touches_placeholder(start, end) and has_value_shape(
-            self.text, start, end, min_length=min_length, forms=forms, inert_end=inert_end
+            self.text, start, end, min_length=min_length, forms=forms, inert=self.inert, inert_end=inert_end
         )
 
     def url_containing(self, offset: int) -> Url | None:

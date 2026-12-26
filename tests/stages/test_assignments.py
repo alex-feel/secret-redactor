@@ -8,6 +8,7 @@ import pytest
 from benchmark import synth
 from secret_redactor.stages._assignments import Assignment
 from secret_redactor.stages._assignments import assignments
+from secret_redactor.stages._assignments import option_inner_name
 from secret_redactor.stages._assignments import port_parameters
 from secret_redactor.stages._text import TextView
 from tests.stages.position_reading import PLACEHOLDER
@@ -150,3 +151,17 @@ def test_one_line_of_many_ports_is_read_in_linear_time() -> None:
     ports = port_parameters(text, found)
     assert time.perf_counter() - started < 5
     assert ports == []
+
+
+@pytest.mark.parametrize('inner', ['password', 'nextToken', 'PublicKeyToken'])
+def test_an_inner_name_that_names_a_secret_or_ends_in_a_plain_ending_starts_an_assignment(inner: str) -> None:
+    text = f'tool --from-literal={inner}=Qw7xZp2LmN4vB8kR'
+    start = text.index(inner)
+
+    assert option_inner_name(text, text.index('=')) == (start, start + len(inner))
+
+
+def test_an_inner_name_that_names_nothing_starts_no_assignment() -> None:
+    text = 'tool --from-literal=username=Admin7x'
+
+    assert option_inner_name(text, text.index('=')) is None
