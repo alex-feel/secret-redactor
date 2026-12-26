@@ -105,6 +105,7 @@ def test_a_field_name_of_letters_and_single_joins_is_cut(name: str) -> None:
         'bob@example.com',
         'bob%40example.com',
         'Bob.Smith99@Example.com',
+        'jürgen@exämple.de',
         'http://example.org/cb',
         'https://example.org/Cb9x',
         'https%3A%2F%2Fexample.org%2Fcb',
