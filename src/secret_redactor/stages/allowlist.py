@@ -61,6 +61,7 @@ wherever an exclusion cuts it, as a name the keyword rule reads after `key=` doe
 """
 
 import re
+from collections.abc import Collection
 from collections.abc import Iterator
 from collections.abc import Mapping
 from collections.abc import Sequence
@@ -104,6 +105,8 @@ from secret_redactor.stages._allowlist_regions import token_counts
 from secret_redactor.stages._allowlist_regions import urls_behind_password_placeholders
 from secret_redactor.stages._allowlist_regions import whole_values
 from secret_redactor.stages._assignments import attribute_names
+from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
+from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._counts import counts as read_counts
 from secret_redactor.stages._fillers import filler_values
 from secret_redactor.stages._harmless import BOX_DRAWING
@@ -360,7 +363,8 @@ class Allowlist:
 
     Every marked region is cut down by the exclusions: the credential positions (URL userinfo
     passwords, credential-named query and fragment values, connection-string passwords, `curl -u`
-    passwords, `/bot<id>:<token>` path segments and credential header values; a URL userinfo
+    passwords, the passwords glued to the `-p` of a MySQL or MariaDB client, `/bot<id>:<token>` path
+    segments and credential header values; a URL userinfo
     password or a query or fragment value under a name of `CREDENTIAL_PARAMETERS` that is a
     capitals stand-in, as `YOUR_API_KEY`, is no credential position here and is marked with its
     URL, because no rule reports it, unless the URL reading's own value runs on past it, as up to
@@ -450,6 +454,7 @@ class Allowlist:
         token_shapes: Sequence[TokenShape] | None = None,
         max_token_count_length: int = DEFAULT_MAX_TOKEN_COUNT_LENGTH,
         min_hex_label_length: int = DEFAULT_MIN_HEX_LABEL_LENGTH,
+        client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -467,11 +472,15 @@ class Allowlist:
                 because its own target ends in a hex id that starts with it; above 64, the most
                 digits of a hex id, no label is marked that way. Seven hex digits are the shortest
                 form Git abbreviates a commit id to by default.
+            client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
+                password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
+                redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
-            ConfigurationError: When `max_token_count_length` is below 0 or `min_hex_label_length`
-                is below 1.
+            ConfigurationError: When `max_token_count_length` is below 0, `min_hex_label_length`
+                is below 1, or `client_ports` is a single string or a value that cannot be iterated,
+                or holds an entry that is not a string of ASCII digits.
         """
         if max_token_count_length < 0:
             raise ConfigurationError('max_token_count_length must be at least 0')
@@ -480,6 +489,7 @@ class Allowlist:
         self.max_token_count_length = max_token_count_length
         self.min_hex_label_length = min_hex_label_length
         self.placeholder = placeholder
+        self.client_ports = client_ports_setting(client_ports)
         self.token_shapes = builtin_token_shapes() if token_shapes is None else tuple(token_shapes)
         token_shape_stage = TokenShapes(self.token_shapes, placeholder=placeholder)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
@@ -533,7 +543,7 @@ class Allowlist:
         Returns:
             The marked regions, sorted by start, each cut down by the exclusions.
         """
-        view = TextView(text, self.placeholder)
+        view = TextView(text, self.placeholder, client_ports=self.client_ports)
         separators = list_separators(view)
         kinds = {record.value: RECORD for record in verification_records(view, self.naming_words)}
         kinds.update((value, kind) for value, kind in marked_plain_values(view, self.naming_words) if value not in kinds)

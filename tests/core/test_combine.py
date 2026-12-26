@@ -24,7 +24,10 @@ from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.errors import StageError
+from secret_redactor.stages import Allowlist
+from secret_redactor.stages import AuthHeaders
 from secret_redactor.stages import Keywords
+from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages._text import TextView
 from tests.helpers import CountingFakeStage
 from tests.helpers import FakeStage
@@ -638,6 +641,43 @@ class TestConfiguration:
         with pytest.raises(ConfigurationError, match="stage 'other'"):
             Pipeline([CountingFakeStage('other', 3)], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
         Pipeline([CountingFakeStage('other', 4)], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    @pytest.mark.parametrize(
+        'build',
+        [
+            lambda: [UrlCredentials(client_ports=['3307'])],
+            lambda: [widen(UrlCredentials(client_ports=['3307']))],
+            lambda: [veto(FakeStage('m'), by=Allowlist(client_ports=['3307']))],
+        ],
+        ids=['alone', 'inside widen', 'by of a veto'],
+    )
+    def test_a_stage_leaving_other_client_ports_than_the_pipeline_is_rejected(
+        self, build: Callable[[], Sequence[Step]]
+    ) -> None:
+        with pytest.raises(ConfigurationError, match=r"stage '.*' leaves other client ports"):
+            Pipeline(build(), placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    def test_stages_with_the_pipelines_client_ports_or_without_the_attribute_are_accepted(self) -> None:
+        steps: list[Step] = [UrlCredentials(client_ports={'3307'}), FakeStage('s')]
+
+        Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4, client_ports=('3307',))
+
+    @pytest.mark.parametrize('ports', [[], ['3307'], ['3306', '33060']], ids=['none', 'other', 'two'])
+    def test_the_header_stage_reads_no_client_port_and_is_accepted_at_every_setting(self, ports: list[str]) -> None:
+        """A header value is no client password, so the header stage holds no client ports a redactor checks."""
+        text = 'mysql -p3307 -H "Authorization: Bearer site-challenge-7f3a"'
+
+        redactor = Redactor([AuthHeaders()], client_ports=ports)
+
+        assert redactor.redact(text) == 'mysql -p3307 -H "Authorization: Bearer [redacted token 1]"'
+
+    @pytest.mark.parametrize(('ports', 'expected'), [(None, '-p[redacted secret 1]'), (['3307'], '[redacted secret 1]')])
+    def test_the_widening_reads_the_client_ports_of_the_pipeline(self, ports: list[str] | None, expected: str) -> None:
+        text = 'mysql -h db -p3307'
+        model = FakeStage('model', spans=[Span(text.index('3307'), len(text), Kind.SECRET)])
+        redactor = Redactor([widen(model)]) if ports is None else Redactor([widen(model)], client_ports=ports)
+
+        assert redactor.redact(text) == 'mysql -h db ' + expected
 
     def test_combined_steps_describe_themselves(self) -> None:
         class Named:

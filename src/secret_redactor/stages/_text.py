@@ -20,6 +20,7 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor.stages import _connection
 from secret_redactor.stages._anchors import in_cut_token
+from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._inert import find_stand_ins
 from secret_redactor.stages._key_blocks import find_blocks
 from secret_redactor.stages._token_splits import split_markdown
@@ -162,6 +163,7 @@ class TextView:
         '_stops',
         '_substitutions',
         '_url_starts',
+        'client_ports',
         'key_blocks',
         'placeholders',
         'stand_ins',
@@ -170,14 +172,23 @@ class TextView:
         'urls',
     )
 
-    def __init__(self, text: str, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER) -> None:
+    def __init__(
+        self,
+        text: str,
+        placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
+        *,
+        client_ports: frozenset[str] = DEFAULT_CLIENT_PORTS,
+    ) -> None:
         """Scan a text.
 
         Args:
             text: The text to scan.
             placeholder: The placeholder form whose placeholders are hard delimiters.
+            client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port,
+                not a password (`mysql_positions`).
         """
         self.text = text
+        self.client_ports = client_ports
         self.placeholders: tuple[Interval, ...] = tuple((start, end) for start, end, _, _ in placeholder.finditer(text))
         self._placeholder_starts = [start for start, _ in self.placeholders]
         self._placeholder_ends = [end for _, end in self.placeholders]

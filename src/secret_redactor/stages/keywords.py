@@ -1,10 +1,14 @@
 """The stage that finds the value people write after a naming word, such as `password` or `пароль`."""
 
+from collections.abc import Collection
+
 from secret_redactor._occurrences import DEFAULT_MIN_REPEAT_LENGTH
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
+from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
+from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
@@ -125,6 +129,7 @@ class Keywords:
         min_label_words: int = DEFAULT_MIN_LABEL_WORDS,
         max_label_words: int = DEFAULT_MAX_LABEL_WORDS,
         max_form_length: int = DEFAULT_MAX_FORM_LENGTH,
+        client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -154,12 +159,16 @@ class Keywords:
                 characters hold every such form written text shows and keep the test from
                 reading a long value to its end. A claim pair, such as `plc=shared`, is not among
                 these forms: it has no bound, and this setting does not switch it.
+            client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
+                password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
+                redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
             ConfigurationError: When `max_gap` is below 0, or `min_length` or `min_repeat_length` is
                 below 1, or `min_label_words` is below 1, `max_label_words` below `min_label_words`
-                or `max_form_length` below 0.
+                or `max_form_length` below 0, or `client_ports` is a single string or a value that
+                cannot be iterated, or holds an entry that is not a string of ASCII digits.
         """
         if max_gap < 0:
             raise ConfigurationError('max_gap must be at least 0')
@@ -181,6 +190,7 @@ class Keywords:
         self.max_label_words = max_label_words
         self.max_form_length = max_form_length
         self.placeholder = placeholder
+        self.client_ports = client_ports_setting(client_ports)
         self._values = NamingValues(self.naming_words, max_gap=max_gap, min_length=min_length, forms=forms)
 
     def detect(self, text: str, /) -> list[Span]:
@@ -192,7 +202,7 @@ class Keywords:
         Returns:
             One span per value found, sorted by start.
         """
-        view = TextView(text, self.placeholder)
+        view = TextView(text, self.placeholder, client_ports=self.client_ports)
         closed = ClosedTokens(view)
         spans = {
             Span(value.start, value.end, value.kind)

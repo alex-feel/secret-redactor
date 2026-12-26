@@ -1,5 +1,7 @@
 """The default steps: a model stage that the allowlist cuts down, followed by the built-in rule stages."""
 
+from collections.abc import Collection
+
 from secret_redactor._combine import Step
 from secret_redactor._combine import veto
 from secret_redactor._combine import widen
@@ -8,6 +10,7 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._stage import Stage
 from secret_redactor._stand_in import StandIn
+from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._default_rules import default_rules
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages.allowlist import Allowlist
@@ -21,6 +24,7 @@ def default_steps(
     placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     naming_words: NamingWords | None = None,
     min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
+    client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
 ) -> list[Step]:
     """Build the default steps around a model stage.
 
@@ -42,6 +46,9 @@ def default_steps(
             when omitted.
         min_repeat_length: The repeat length handed to `default_rules()` for its `Keywords` stage; it
             must be the redactor's `min_repeat_length`, and a redactor refuses a lower one.
+        client_ports: The client ports given to the `Allowlist` and to the rule stages of
+            `default_rules()` that read the password glued to a client's `-p`; it must be the
+            redactor's `client_ports`, and a redactor refuses other ones.
 
     Returns:
         A new list of steps with new rule and allowlist stages.
@@ -49,7 +56,12 @@ def default_steps(
     return [
         veto(
             widen(StandIn(model, placeholder=placeholder)),
-            by=Allowlist(naming_words=naming_words, placeholder=placeholder),
+            by=Allowlist(naming_words=naming_words, client_ports=client_ports, placeholder=placeholder),
         ),
-        *default_rules(placeholder=placeholder, naming_words=naming_words, min_repeat_length=min_repeat_length),
+        *default_rules(
+            placeholder=placeholder,
+            naming_words=naming_words,
+            min_repeat_length=min_repeat_length,
+            client_ports=client_ports,
+        ),
     ]

@@ -62,11 +62,12 @@ REPLACED = {
 
 
 def test_a_password_typed_again_after_a_one_letter_option_takes_the_number_of_its_first_place() -> None:
+    """After a MySQL client the value glued to `-p` is found there and keeps the number of its first place."""
     text = 'DB_PASSWORD=' + V + '\nmysql -u app -p' + V + ' shop'
     redaction = Redactor(default_rules()).redact_with_findings(text)
 
     assert redaction.text == 'DB_PASSWORD=' + PASSWORD_1 + '\nmysql -u app -p' + PASSWORD_1 + ' shop'
-    assert [finding.stages == () for finding in redaction.findings] == [False, True]
+    assert [finding.stages == () for finding in redaction.findings] == [False, False]
     assert redacted_twice(text) == redaction.text
 
 
@@ -117,10 +118,10 @@ def test_a_naming_word_inside_a_copy_after_a_one_letter_option_names_nothing_aft
 def test_a_value_replaced_only_inside_a_longer_finding_is_replaced_after_a_one_letter_option() -> None:
     """A credential value that a rule reports alone inside a longer finding is copied after a one-letter option.
 
-    The value starts and ends with a letter or digit, so its occurrence after `-p` is replaced under
-    a placeholder of its own, and the naming word inside it names nothing after it, so a second pass
-    changes nothing.
+    The value starts and ends with a letter or digit, so its occurrence after `-p` is replaced, and the
+    naming word inside it names nothing after it, so a second pass changes nothing. After a MySQL
+    client the value glued to `-p` is found where it stands, as a password position.
     """
     text = 'AUTH_TOKEN="Authorization: Bearer ' + P + '"\nmysql -p' + P + ' `repo/admin`'
 
-    assert redacted_twice(text) == 'AUTH_TOKEN="' + TOKEN_1 + '"\nmysql -p' + TOKEN_2 + ' `repo/admin`'
+    assert redacted_twice(text) == 'AUTH_TOKEN="' + TOKEN_1 + '"\nmysql -p' + PASSWORD_1 + ' `repo/admin`'

@@ -19,6 +19,7 @@ import re
 from abc import ABC
 from abc import abstractmethod
 from bisect import bisect_right
+from collections.abc import Collection
 from collections.abc import Iterator
 from collections.abc import Mapping
 from collections.abc import Sequence
@@ -39,6 +40,8 @@ from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.errors import StageError
+from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
+from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._components import token_components
 from secret_redactor.stages._own_names import under_own_name
 from secret_redactor.stages._text import TextView
@@ -101,15 +104,31 @@ def _components(view: TextView) -> list[Interval]:
 class _Call:
     """The state of one run: the text, the protected placeholders and the spans each stage returned."""
 
-    __slots__ = ('_components', '_marked', '_placeholder', '_returned', '_spans', '_view', 'protected', 'text')
+    __slots__ = (
+        '_client_ports',
+        '_components',
+        '_marked',
+        '_placeholder',
+        '_returned',
+        '_spans',
+        '_view',
+        'protected',
+        'text',
+    )
 
     def __init__(
-        self, text: str, protected: list[Interval], returned: dict[int, list[_Piece]], placeholder: PlaceholderFormat
+        self,
+        text: str,
+        protected: list[Interval],
+        returned: dict[int, list[_Piece]],
+        placeholder: PlaceholderFormat,
+        client_ports: frozenset[str],
     ) -> None:
         self.text = text
         self.protected = protected
         self._returned = returned
         self._placeholder = placeholder
+        self._client_ports = client_ports
         self._spans: dict[int, list[_Piece]] = {}
         self._marked: dict[int, list[Interval]] = {}
         self._components: tuple[list[Interval], list[int]] | None = None
@@ -136,7 +155,7 @@ class _Call:
     def view(self) -> TextView:
         """Return the view of the text that `widen` reads, built once per run."""
         if self._view is None:
-            self._view = TextView(self.text, self._placeholder)
+            self._view = TextView(self.text, self._placeholder, client_ports=self._client_ports)
         return self._view
 
     def components(self) -> tuple[list[Interval], list[int]]:
@@ -415,22 +434,34 @@ class Pipeline:
             and left to right.
     """
 
-    __slots__ = ('_min_repeat_length', '_placeholder', 'stages', 'steps')
+    __slots__ = ('_min_repeat_length', '_placeholder', '_ports', 'stages', 'steps')
 
-    def __init__(self, steps: Sequence[Step], *, placeholder: PlaceholderFormat, min_repeat_length: int) -> None:
+    def __init__(
+        self,
+        steps: Sequence[Step],
+        *,
+        placeholder: PlaceholderFormat,
+        min_repeat_length: int,
+        client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+    ) -> None:
         """Validate a step list.
 
         Args:
             steps: The top-level steps.
             placeholder: The placeholder form of the redactor.
             min_repeat_length: The shortest value whose free copies are replaced too.
+            client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port,
+                as a collection of digit strings; every stage with a `client_ports` attribute must
+                hold the same ones.
 
         Raises:
             ConfigurationError: When the list is empty, a step is neither a stage nor a combined step, a
                 `by=` is not a stage, two different stages share a name, one stage both finds and vetoes,
                 a veto-only stage finds, a stage recognizes another placeholder form, a stage's
-                `min_repeat_length` attribute is lower than the pipeline's, or `min_repeat_length` is
-                below 1. A stage is what the run-time check of the `Stage`
+                `min_repeat_length` attribute is lower than the pipeline's, a stage's `client_ports`
+                attribute differs from the pipeline's, `client_ports` is a single string or a value
+                that cannot be iterated or holds an entry that is not a string of ASCII digits,
+                or `min_repeat_length` is below 1. A stage is what the run-time check of the `Stage`
                 protocol accepts, so a stage class passed without parentheses is built into the pipeline
                 and its first call raises `StageError`.
         """
@@ -441,6 +472,7 @@ class Pipeline:
             raise ConfigurationError('a redactor needs at least one step')
         self._placeholder = placeholder
         self._min_repeat_length = min_repeat_length
+        self._ports = client_ports_setting(client_ports)
         roles: dict[int, set[_Role]] = {}
         stages: dict[int, Stage] = {}
         names: dict[str, Stage] = {}
@@ -469,6 +501,8 @@ class Pipeline:
             raise ConfigurationError(f'two different stages share the name {item.name!r}')
         if getattr(item, 'placeholder', self._placeholder) != self._placeholder:
             raise ConfigurationError(f'the stage {item.name!r} recognizes a placeholder form other than the redactor uses')
+        if getattr(item, 'client_ports', self._ports) != self._ports:
+            raise ConfigurationError(f'the stage {item.name!r} leaves other client ports than the redactor')
         counted = getattr(item, 'min_repeat_length', None)
         if isinstance(counted, int) and counted < self._min_repeat_length:
             raise ConfigurationError(
@@ -492,7 +526,7 @@ class Pipeline:
         for _, _, kind, number in existing:
             numbers[kind] = max(numbers.get(kind, 0), number)
         returned = {id(stage): self._run(index, stage, text) for index, stage in enumerate(self.stages)}
-        call = _Call(text, protected, returned, self._placeholder)
+        call = _Call(text, protected, returned, self._placeholder, self._ports)
         found = [
             _Found(start, end, piece.kind, piece.stage, step_index)
             for step_index, step in enumerate(self.steps)
