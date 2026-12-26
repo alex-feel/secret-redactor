@@ -5,8 +5,6 @@ from collections.abc import Collection
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
-from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
-from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
@@ -40,17 +38,12 @@ class AuthHeaders:
     def __init__(
         self,
         *,
-        client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
 
         Args:
-            client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
-                password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
-                redactor refuses other ones. A single string, a value that cannot be iterated or an entry that
-                is not a string of ASCII digits raises `ConfigurationError`.
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
                 `[REDACTED:password]`, compared without regard to case; it must be the redactor's
                 `mark_kind_words`, and a redactor refuses other ones. A single string, a value that cannot
@@ -60,7 +53,6 @@ class AuthHeaders:
         """
         self.placeholder = placeholder
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
-        self.client_ports = client_ports_setting(client_ports)
 
     def detect(self, text: str, /) -> list[Span]:
         """Find the header values in a text.
@@ -71,7 +63,7 @@ class AuthHeaders:
         Returns:
             One span per header value, sorted by start.
         """
-        view = TextView(text, self.placeholder, client_ports=self.client_ports, mark_kind_words=self.mark_kind_words)
+        view = TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words)
         closed = ClosedTokens(view)
         return [
             Span(position.start, position.end, position.kind)

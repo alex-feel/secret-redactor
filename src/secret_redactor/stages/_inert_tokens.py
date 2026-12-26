@@ -8,7 +8,7 @@ from secret_redactor.stages._text import TextView
 __all__ = ['inert_token_end']
 
 _MASK_SEPARATOR = re.compile(r'(?:\*+|x+)[:=]', re.IGNORECASE)
-"""A run of `*` or of `x` with a `:` or `=` right after it, as in `password ***: value`."""
+"""A run of `*` or of `x` in either case with a `:` or `=` right after it, as in `password ***: value`."""
 
 
 def inert_token_end(view: TextView, start: int, *, min_length: int) -> int | None:
@@ -20,8 +20,8 @@ def inert_token_end(view: TextView, start: int, *, min_length: int) -> int | Non
     a separator starts past it rather than at a colon or an `=` inside it. A braced shell
     reference, `${...}` or `$${...}`, is read inside as before, so the default written in
     `${DB_PASSWORD:-value}` is still a value after its separator. So is a token that opens with
-    a run of `*` or `x` with a `:` or `=` right after it, so the value after `password ***: ` or
-    `password ****=` is still read after that separator.
+    a run of `*` or of `x` in either case with a `:` or `=` right after it, so the value after
+    `password ***: `, `password XXX: ` or `password ****=` is still read after that separator.
 
     Args:
         view: The scanned text.

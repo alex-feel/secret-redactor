@@ -18,7 +18,6 @@ from secret_redactor import default_steps
 from secret_redactor import veto
 from secret_redactor import widen
 from secret_redactor.stages import Allowlist
-from secret_redactor.stages import AuthHeaders
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import default_rules
@@ -169,7 +168,6 @@ def test_an_entry_that_is_no_string_of_ascii_digits_is_refused(ports: list[objec
 
 STRING_BUILDS: dict[str, Callable[[Collection[str]], object]] = {
     'url credentials': lambda value: UrlCredentials(client_ports=value),
-    'auth headers': lambda value: AuthHeaders(client_ports=value),
     'keywords': lambda value: Keywords(client_ports=value),
     'allowlist': lambda value: Allowlist(client_ports=value),
     'redactor': lambda value: Redactor([FakeStage('s')], client_ports=value),
