@@ -84,13 +84,9 @@ def _mark_pattern(words: frozenset[str]) -> str:
 
 
 class InertValues:
-    """The inert-value test, with the mark kinds of one `mark_kind_words` setting.
+    """The inert-value test, with the mark kinds of one `mark_kind_words` setting."""
 
-    Attributes:
-        mark_kind_words: The words a kind in another tool's redaction mark may be made of.
-    """
-
-    __slots__ = ('_pattern', 'mark_kind_words')
+    __slots__ = ('_pattern',)
 
     def __init__(self, mark_kind_words: frozenset[str]) -> None:
         """Compile the test.
@@ -98,7 +94,6 @@ class InertValues:
         Args:
             mark_kind_words: The checked mark kind words (`mark_kind_words_setting`).
         """
-        self.mark_kind_words = mark_kind_words
         self._pattern = _alternation([*_PATTERNS, _mark_pattern(mark_kind_words), *_SPACED])
 
     def is_inert(self, text: str, start: int = 0, end: int | None = None) -> bool:

@@ -834,7 +834,6 @@ def test_the_mark_kinds_follow_the_words_the_inert_values_are_built_from() -> No
     own = inert_values(frozenset({'mytool'}))
     empty = inert_values(frozenset())
 
-    assert own.mark_kind_words == frozenset({'mytool'})
     assert own.is_inert('[REDACTED:mytool]')
     assert own.is_inert('[REDACTED:MyTool-mytool]')
     assert not own.is_inert('[REDACTED:password]')
@@ -849,7 +848,6 @@ def test_the_mark_kinds_follow_the_words_the_inert_values_are_built_from() -> No
 def test_equal_word_sets_share_one_inert_value_object() -> None:
     assert inert_values(frozenset({'a', 'b'})) is inert_values(frozenset({'b', 'a'}))
     assert inert_values(DEFAULT_MARK_KIND_WORDS) is DEFAULT_INERT_VALUES
-    assert DEFAULT_INERT_VALUES.mark_kind_words == DEFAULT_MARK_KIND_WORDS
 
 
 @pytest.mark.parametrize('words', [DEFAULT_MARK_KIND_WORDS, frozenset({'token'}), frozenset()])
