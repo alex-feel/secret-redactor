@@ -82,6 +82,43 @@ def test_a_glued_password_after_a_quoted_option_argument_with_blanks_is_replaced
 
 
 @pytest.mark.parametrize(
+    'line',
+    [
+        'test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p{}"]',
+        "test: ['CMD', 'mysql', '-uroot', '-p{}']",
+        'ENTRYPOINT ["mysql","-uroot","-p{}","shop"]',
+    ],
+    ids=['compose healthcheck', 'single quotes', 'no blanks between the items'],
+)
+def test_a_glued_password_in_an_item_of_an_exec_array_is_replaced(line: str) -> None:
+    """A Compose healthcheck and a Dockerfile write the client's command as an array of quoted words."""
+    assert redacted_twice(line.format(V)) == line.format(PASSWORD_1)
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p$$MYSQL_ROOT_PASSWORD"]',
+        'command: ["docker", "run", "--name", "mysql", "-p3307:3306", "mysql:8"]',
+        '"runArgs": ["--name","mysql","-p3307:3306"]',
+        'docker run --name "mysql" -p3307:3306 mysql:8',
+        '{"cmd": "mysql", "note": "-pthread is a compiler flag"}',
+        '"tools": ["mysql", "psql"], "flags": ["-pthread", "-O2"]',
+    ],
+    ids=[
+        'a reference glued to the flag',
+        'the name is the argument of an option',
+        'the same without blanks',
+        'a quoted argument of an option in a shell command',
+        'a key between the name and the flag',
+        'the array ends before the flag',
+    ],
+)
+def test_what_is_no_glued_password_in_an_exec_array_stays_as_written(text: str) -> None:
+    assert redacted_twice(text) == text
+
+
+@pytest.mark.parametrize(
     'text',
     [
         'mysql -h db -u root -p3306',

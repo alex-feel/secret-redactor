@@ -603,6 +603,42 @@ def test_what_is_no_value_glued_to_a_clients_p_gives_no_client_password(text: st
     assert client_passwords(text) == []
 
 
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'test: ["CMD", "mysql", "-uroot", "-p{GLUED}"]',
+        f'test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p{GLUED}"]',
+        f"test: ['CMD', 'mysqladmin', 'ping', '-uroot', '-p{GLUED}']",
+        f'ENTRYPOINT ["mysql","-uroot","-p{GLUED}","shop"]',
+        f'["mysql" , "-e", "SELECT 1; SELECT 2", "-p{GLUED}"]',
+        f'["mysql", "--user=root", "-p{GLUED}"]',
+        f'"mysql" -uroot -p{GLUED}',
+    ],
+)
+def test_a_value_glued_to_p_in_an_item_of_an_exec_array_is_the_clients_password(text: str) -> None:
+    assert client_passwords(text) == [GLUED]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'command: ["docker", "run", "--name", "mysql", "-p3307:3306", "mysql:8"]',
+        '"runArgs": ["--name","mysql","-p3307:3306"]',
+        'docker run --name "mysql" -p3307:3306 mysql:8',
+        f'args: ["mysql", "shop", "prod", "-p{GLUED}"]',
+        f'["mysql", "--user=root", "shop", "-p{GLUED}"]',
+        f'["mysql", "-u", "root", "shop", "-p{GLUED}"]',
+        '{"cmd": "mysql", "note": "-pthread is a compiler flag"}',
+        '"tools": ["mysql", "psql"], "flags": ["-pthread", "-O2"]',
+        f'["mysql", "-uroot"], "-p{GLUED}"',
+        '["mysql", "-uroot", "-p", "shop"]',
+        '["mysql", "-uroot", "-p3306"]',
+    ],
+)
+def test_what_is_no_option_of_a_client_in_an_exec_array_gives_no_client_password(text: str) -> None:
+    assert client_passwords(text) == []
+
+
 @pytest.mark.parametrize('option', ['-password=', '-pwd='])
 def test_a_one_dash_password_option_after_a_client_keeps_the_option_position(option: str) -> None:
     assert found(f'mysql -u root {option}{GLUED}') == [(GLUED, Kind.PASSWORD, CredentialSource.CONNECTION_STRING)]
@@ -678,6 +714,11 @@ MEGABYTE = 1 << 20
         "mysql -e 'a b;' -pX ",
         "mysql -e 'a ",
         'mysql -e "a \'b ',
+        '"mysql", ',
+        '"mysql","-uroot","-pXy7kQ2",',
+        '"-x", "mysql", ',
+        '\' , "mysql" ',
+        '"mysql" ',
         PLACEHOLDER,
     ],
 )
@@ -705,6 +746,12 @@ def test_a_client_followed_by_many_glued_flags_finishes() -> None:
     text = 'mysql ' + '-pX ' * (MEGABYTE // 4)
 
     assert len(client_passwords(text)) == MEGABYTE // 4
+
+
+def test_a_quoted_client_followed_by_many_array_items_finishes() -> None:
+    text = '["mysql"' + ', "-pX"' * (MEGABYTE // 7)
+
+    assert len(client_passwords(text)) == MEGABYTE // 7
 
 
 # Properties
