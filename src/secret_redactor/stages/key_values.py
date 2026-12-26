@@ -77,9 +77,10 @@ class KeyValues:
     The value `sha256:` and 64 hex digits of `--discovery-token-ca-cert-hash`, the public-key hash a
     `kubeadm join` command pins, is no secret and is not reported (`pinned_hash_values`); a longer
     value that holds it, such as a quoted command with the option and its hash, is read as before.
-    A value that spans a run of fields joined by `&` loses its plain fields, those whose name names no
-    secret and whose value is a lowercase word, a mail address, an `http(s)` URL or nothing
-    (`stages/_field_runs.py`); a quoted call argument is never cut.
+    A value that spans a run of fields joined by `&` outside a URL, a signed run, a quoted value or a
+    setting value loses its plain fields, those whose name holds at least `min_field_name_letters` ASCII
+    letters and names no secret and whose value is a lowercase word, a mail address, an `http(s)` URL or
+    nothing (`stages/_field_runs.py`); a quoted call argument is never cut.
 
     Attributes:
         name: The stage name, `key-values`.

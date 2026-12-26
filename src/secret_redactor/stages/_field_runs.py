@@ -15,13 +15,13 @@ A finding is kept whole where a cut could split a secret or where a run of form 
 - when it starts inside a URL, which the URL readings read field by field already;
 - when a field of the run, or the name of its head, carries a request signature (`SIGNATURE_PARAMETERS`),
   since the signed fields and the signature together make one credential;
-- when it opens with a field name and its `=` and is the value of a name that names a secret, by the
-  naming words or as a whole word of one of their forms in any language, as the value of
-  `SAS_TOKEN=sv=...&sig=...` is;
+- when it opens with a field name and its `=` and is the value of a name that names a secret, as a URL
+  credential parameter name, by the naming words or as a whole word of one of their forms in any
+  language, as the value of `SAS_TOKEN=sv=...&sig=...` is;
 - when it does not open with a field name and is a quoted value or the value of a setting rather than of a
   form field: a quote or backtick right before it after any separator, a separator other than `=` (`:`,
   `=>`, `:=` or an operator that ends in `=`, such as `?=`, `||=` or `==`), blanks around `=`, `export`,
-  `set` or `ENV` in front, or a name in capitals that no `&` or `?` precedes.
+  `set` or `ENV` in front, or a name in capitals without bracketed keys that no `&` or `?` precedes.
 
 The name a finding is the value of is a letter of any script or `_`, then letters, digits, `_`, `.` or
 `-`, with optional bracketed keys whose last name is read, as in `$config['password']`; a single `.` or
@@ -241,7 +241,7 @@ class FieldRuns:
         return False
 
     def _is_plain(self, name: str, value_start: int, value_end: int) -> bool:
-        """Return whether a field is plain by its own text: a word-like name that names no secret and a plain value."""
+        """Return whether a field is plain by its own text: a name of enough letters naming no secret, and a plain value."""
         cut = self._cut_names.get(name)
         if cut is None:
             letters = len(name) - name.count('-') - name.count('_') - name.count('.')

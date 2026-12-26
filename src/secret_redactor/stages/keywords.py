@@ -88,9 +88,10 @@ class Keywords:
     A value slot that is the public-key hash a `kubeadm join` command pins after
     `--discovery-token-ca-cert-hash` yields nothing, so `token` in that option name and a naming
     word before the option report nothing there, while a longer slot that holds the hash, such as a
-    quoted command, is reported as before. A value that spans a run of fields joined by `&` loses its
-    plain fields, those whose name names no secret and whose value is a lowercase word, a mail address,
-    an `http(s)` URL or nothing (`stages/_field_runs.py`).
+    quoted command, is reported as before. A value that spans a run of fields joined by `&` outside a
+    URL, a signed run, a quoted value or a setting value loses its plain fields, those whose name holds
+    at least `min_field_name_letters` ASCII letters and names no secret and whose value is a lowercase
+    word, a mail address, an `http(s)` URL or nothing (`stages/_field_runs.py`).
 
     After a pair word, such as `creds` or `login`, the password of `USER:PASSWORD` or
     `USER / PASSWORD` is reported when it passes the value-shape test. A pair word that a `-` and
