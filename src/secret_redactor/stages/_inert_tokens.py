@@ -18,8 +18,8 @@ def inert_token_end(view: TextView, start: int, *, min_length: int) -> int | Non
     (`trailing_mark_end`), as `[REDACTED:password]` or `$env:DB_PASSWORD` in
     `--password $env:DB_PASSWORD`, stands where the value goes, so the search for a value after
     a separator starts past it rather than at a colon or an `=` inside it. A braced shell
-    reference, `${...}` or `$${...}`, is read inside as before, so the default written in
-    `${DB_PASSWORD:-value}` is still a value after its separator. So is a token that opens with
+    reference, `${...}` or `$${...}`, is read inside, so the default written in
+    `${DB_PASSWORD:-value}` is a value after its separator. So is a token that opens with
     a run of `*` or of `x` in either case with a `:` or `=` right after it, so the value after
     `password ***: `, `password XXX: ` or `password ****=` is still read after that separator.
 
