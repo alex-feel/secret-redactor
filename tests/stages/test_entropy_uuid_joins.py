@@ -4,8 +4,8 @@ A value that holds a uuid no ASCII letter or digit touches is cut at its uuids a
 `:`, `@` and `=`. When every other part is letters, letters followed by digits, or digits, and a part of eight letters
 or more reads as words averaging four letters or more, the value is a path, a name or a suffix around a uuid and is
 left. A path may open with `~/` or `~\\`. Uuids joined only to each other by `:` or `@`, as a credential pair writes
-them, stay scored. Every uuid is drawn at run time so that the line holding it is reported when the entropy rule reads
-it as any other candidate.
+them, stay scored. Every uuid is drawn at run time so that the longest token of the line holding it scores above the
+entropy rule's floor.
 """
 
 import pytest
@@ -99,7 +99,8 @@ def test_a_uuid_joined_to_plain_parts_is_left(value: str) -> None:
     assert found(text) == []
 
 
-def test_two_uuids_joined_by_a_dash_are_left() -> None:
+def test_two_uuids_joined_by_a_dash_stay_under_the_floor() -> None:
+    """Two uuids joined by a dash hold seventeen different characters at most, so they score under the floor."""
     first, second = pair('U-V')
     assert found(f'see {first}-{second} here') == []
 

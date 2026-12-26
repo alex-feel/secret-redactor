@@ -2,8 +2,8 @@
 
 A uuid alone scores under 4.0 bits per character, and a token that adds few new characters to it can stay under the
 floor. So each line is filled from a generator seeded by its own template until the line's longest token scores 4.05
-bits per character or more, and a line that asserts a value left then holds a value the entropy rule would report as
-any other candidate.
+bits per character or more, above the entropy rule's floor. The rule scores its own candidate, which can be shorter
+than the longest token, as the value of an assignment or a piece of a route is.
 """
 
 import random
