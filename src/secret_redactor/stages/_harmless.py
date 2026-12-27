@@ -17,8 +17,8 @@ forms: a file with one dot, as in `(Sender.java)`, a word in angle brackets, as 
 part before the blank of a
 `(Native Method)`, `(Native method)` or `(Unknown Source)` frame when the text goes on with the rest,
 whatever follows the tail's `)`; the allowlist uses
-every shape but the file named by a uuid, the stack frame, the test name, the .NET member path and the
-qualified class name. The
+every shape but the file named by a uuid, the test name, the .NET member path and the qualified class name, and of
+the stack frames only the frame with a source line as a whole value. The
 hash a `kubeadm join` command pins after `--discovery-token-ca-cert-hash` is no secret either:
 `pinned_hash_values` searches a text for the option with that value, and the named-value readings
 drop a value that is that hash. `image_reference` reads a container image reference with a `/` in its
