@@ -52,11 +52,16 @@ _LABEL_WORD = re.compile(r'[^\W\d_]+')
 """The letters of one word of a label, of any alphabet."""
 _LABEL_ENDS = ('...', '?', '!', '.', '\u2026')
 """The marks an interface label may end with, tried in this order."""
+_LABEL_END_LASTS = frozenset(mark[-1] for mark in _LABEL_ENDS)
+"""The last characters of the marks an interface label may end with."""
 _APOSTROPHES = "'\u2019"
 """The apostrophes a word of a label may hold inside it."""
 
 _CAST = re.compile(r'\(([a-z.]*)([A-Z][A-Za-z]*)(<[\w?,.<\[\]][\w?,.<>\[\]]*>|\[\])\)', re.ASCII)
 """A cast to a generic or array type written without blanks: package, type name, then arguments or `[]`."""
+
+_LABEL_QUOTES = ('"', "'", '`')
+"""The quotes an interface label stands between when a naming word inside it is read."""
 
 _LOCATION_MARKS = frozenset('-_.')
 """The single marks that may join the letters of one part of a store location."""
@@ -279,7 +284,8 @@ class WrittenForms:
         min_label_words: The fewest words of an interface label.
         max_label_words: The most words of an interface label.
         max_form_length: The most characters of any of the written forms, the store location
-            among them; 0 turns them all off.
+            among them; 0 turns them all off. It is also the most characters of a quoted interface
+            label a naming word stands in (`quoted_label_closer`), and 0 turns that reading off too.
     """
 
     label_words: frozenset[str]
@@ -354,6 +360,67 @@ class WrittenForms:
             or is_type_cast(text, start, end, max_length=length)
             or is_store_location(text, start, end, max_length=length)
         )
+
+    def quoted_label_closer(self, text: str, start: int, end: int) -> int:
+        """Find the closing quote of a quoted interface label that a naming word stands in.
+
+        The nearest of each quote before the word and the same quote after it, on the word's line
+        and within `max_form_length` characters of it, enclose a value; when that value is an
+        interface label (`is_interface_label`, with these bounds and label words) and the first
+        character after the closing quote and any blanks or tabs is neither `:` nor `=`, the word
+        names the label, as `password` in `"Reset password" -> "Send reset link"`. An apostrophe
+        counts as a quote only at the edge of a word: no letter or digit stands right before the
+        opening one or right after the closing one, so the apostrophes of `it's` and `don't` never
+        enclose a label. A label followed by `:` or `=` names an assignment, as
+        `"New password": "..."`, and its naming word still reads the value. At a
+        `max_form_length` of 0 no word is inside such a label. The label test runs only on a value
+        that opens with a letter and ends with a letter or the last character of an end mark, which
+        every label has, so a pair of quotes that can hold no label costs no test.
+
+        Args:
+            text: The text holding the word.
+            start: The offset of the word's first character.
+            end: The offset just past the word.
+
+        Returns:
+            The offset of the closing quote, or -1 when the word stands in no such label.
+        """
+        reach = self.max_form_length
+        low = max(0, start - reach)
+        high = min(len(text), end + reach)
+        line_start = max(low, text.rfind('\n', low, start) + 1)
+        line_end = text.find('\n', end, high)
+        if line_end < 0:
+            line_end = high
+        for quote in _LABEL_QUOTES:
+            opener = text.rfind(quote, line_start, start)
+            closer = text.find(quote, end, line_end)
+            if opener < 0 or closer < 0:
+                continue
+            if quote in _APOSTROPHES and (
+                (opener > 0 and text[opener - 1].isalnum()) or (closer + 1 < len(text) and text[closer + 1].isalnum())
+            ):
+                continue
+            if _LABEL_WORD.match(text, opener + 1, closer) is None or (
+                text[closer - 1] not in _LABEL_END_LASTS and _LABEL_WORD.match(text, closer - 1, closer) is None
+            ):
+                continue
+            if not is_interface_label(
+                text,
+                opener + 1,
+                closer,
+                words=self.label_words,
+                min_words=self.min_label_words,
+                max_words=self.max_label_words,
+                max_length=reach,
+            ):
+                continue
+            after = closer + 1
+            while after < line_end and text[after] in ' \t':
+                after += 1
+            if after >= line_end or text[after] not in ':=':
+                return closer
+        return -1
 
 
 @cache
