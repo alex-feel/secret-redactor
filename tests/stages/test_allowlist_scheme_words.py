@@ -8,9 +8,12 @@ from secret_redactor import Redactor
 from secret_redactor.stages import Allowlist
 from secret_redactor.stages import AuthHeaders
 from secret_redactor.stages import TokenShape
+from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import builtin_token_shapes
 from secret_redactor.stages import default_rules
+from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._positions import credential_positions
+from secret_redactor.stages._text import TextView
 from tests.stages.allowlist_marks import ALLOWLIST
 from tests.stages.allowlist_marks import marked
 from tests.stages.code_values import HEX_40
@@ -190,3 +193,52 @@ def test_the_mark_reads_the_credential_positions_once_per_text_and_only_beside_a
     Allowlist().detect(text)
 
     assert counter.count == calls
+
+
+THREE_HEADERS = f'Authorization: Bearer {V}\nAuthorization: Token {V[::-1]}\nAuthorization: Splunk {UUID}'
+"""A text of three headers whose values the header rule reports."""
+
+
+@pytest.mark.parametrize(
+    ('text', 'calls'),
+    [
+        (THREE_HEADERS, 1),
+        ('Authorization: Bearer $TOKEN', 1),
+        ('No header in this line.', 0),
+        ('Authorization: Bearer [redacted token 1]', 0),
+    ],
+)
+def test_the_mark_builds_the_closed_tokens_once_and_only_beside_a_header_pair(
+    monkeypatch: pytest.MonkeyPatch, text: str, calls: int
+) -> None:
+    counter = Calls(ClosedTokens)
+    monkeypatch.setattr('secret_redactor.stages.auth_headers.ClosedTokens', counter)
+
+    Allowlist().detect(text)
+
+    assert counter.count == calls
+
+
+def test_the_mark_indexes_no_text_of_its_own(monkeypatch: pytest.MonkeyPatch) -> None:
+    counter = Calls(TextView)
+    monkeypatch.setattr('secret_redactor.stages.auth_headers.TextView', counter)
+
+    assert ('Bearer ', 'scheme word') in marked(THREE_HEADERS)
+    assert counter.count == 0
+
+
+@pytest.mark.parametrize(('text', 'calls'), [(THREE_HEADERS, 2), ('No header in this line.', 1)])
+def test_the_mark_reads_the_token_shape_matches_once_per_text(monkeypatch: pytest.MonkeyPatch, text: str, calls: int) -> None:
+    original = TokenShapes.matches
+    count = 0
+
+    def counted(stage: TokenShapes, value: str) -> object:
+        nonlocal count
+        count += 1
+        return original(stage, value)
+
+    monkeypatch.setattr(TokenShapes, 'matches', counted)
+
+    Allowlist().detect(text)
+
+    assert count == calls
