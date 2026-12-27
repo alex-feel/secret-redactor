@@ -112,7 +112,7 @@ KEPT_REPLACED = {
 
 CUT_BY_A_QUOTE_OR_A_BLANK = [
     "password=$ENV{'DB_PASSWORD'}",
-    "password=#{ENV.fetch('DB_PASSWORD', 'Kq8vR2mZp4')}",
+    "password=#{ENV.fetch('DB_PASSWORD', 'review-state')}",
     'password=#{pass word}',
     "password=#{ENV['DB_PASSWORD']}",
 ]
