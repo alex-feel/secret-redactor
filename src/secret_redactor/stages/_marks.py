@@ -13,14 +13,21 @@ the mark stays out and the closer goes into the placeholder, as in `(see [redact
 except after the last piece of a route that `Entropy` reads, where both stay out (see below). A
 value after a separator or under a setting name keeps every mark and closer glued to it, except a
 sentence tail: a period, or a closing `»` whose opening `«` stands before the value on its line,
-or one of each. The shared value-shape test still judges a name that holds `.`, `_` or `-`
-without a run of `,`, `;`, `)`, `]` and `}` at its end (`is_name`), while a value it passes keeps
-that run in its span. A quoted value ends at its quote.
+or one of each; and except, for a value assigned with `=` or `:=`, the closer and the comma of a
+bracket that opened before it on its line (`bracket_closer_end`). The shared value-shape test
+still judges a name that holds `.`, `_` or `-` without a run of `,`, `;`, `)`, `]` and `}` at its
+end (`is_name`), while a value it passes keeps that run in its span. A quoted value ends at its quote.
 
 `bracketed_core` reads the inside of a value written in brackets, `(` or `[` with its matching
 closer at the end of the value or right before one sentence mark that ends it, as in
 `(~/.ssh/id_ed25519):`; the readings after a naming word and under a setting name leave a value
 whose inside is a path or a relative path to a file written as words (`is_bracketed_path`).
+
+`bracket_closer_end` sets aside the closer of a bracket that opened before the name of a value
+assigned with `=` or `:=`, and a comma glued to such a value inside a bracket, as in `get(url, auth=creds)`,
+so `KeyValues`, the separator reading of `Keywords` and the connection-string password read the
+value without them; `removes_bracket_opener` tells the redactor when a replacement takes away an
+opener that such a reading rested on.
 
 `named_value_ends` decides where a value after a separator or under a setting name ends: the inert
 test reads it without its sentence tail, and its span ends before the tail only when one or more
@@ -57,10 +64,18 @@ reported span from it: a route is read piece by piece up to where `strip_trailin
 so the last piece of a route ends there and both characters of the tail stay out of its span.
 """
 
+import re
+from bisect import bisect_left
+from collections.abc import Iterable
+
+from secret_redactor.stages._open_brackets import OpenBrackets
+
 __all__ = [
     'SENTENCE_MARKS',
+    'bracket_closer_end',
     'bracketed_core',
     'named_value_ends',
+    'removes_bracket_opener',
     'sentence_tail_start',
     'span_tail_start',
     'strip_trailing_mark',
@@ -71,6 +86,7 @@ __all__ = [
 SENTENCE_MARKS = frozenset('.,;:!?')
 """The marks that may end a sentence or a clause right after a value."""
 _OPENERS = {')': '(', ']': '[', '}': '{', '>': '<'}
+_ROUND_SQUARE_CURLY = ((')', '('), (']', '['), ('}', '{'))
 
 
 def named_value_ends(text: str, start: int, end: int, *, min_length: int) -> tuple[int, int]:
@@ -100,6 +116,73 @@ def named_value_ends(text: str, start: int, end: int, *, min_length: int) -> tup
         inert_end if inert_end - start >= min_length else end,
         span_end if span_end - start >= min_length else end,
     )
+
+
+def bracket_closer_end(text: str, start: int, end: int, brackets: OpenBrackets) -> int:
+    """Return the end of a value assigned with `=` without the closer of a bracket that opened before its name.
+
+    The last character of the value is set aside when it is `)`, `]` or `}` with more such closers
+    than matching openers in the value, and a matching opener stands open before the value on its
+    line, more of them than such closers between the start of the line and the value, as in
+    `get(url, auth=creds)` and `[auth=service]`: the closer belongs to the bracket around the
+    assignment, not to the value. Closers before it are set aside the same way while brackets
+    opened before the value remain for them, as in `mount(Adapter(auth=handler))`. A value assigned
+    otherwise, a closer whose opener is inside the value, as in `password=Pa55(w0rd)`, and a closer
+    with no open bracket left before the value stay. A `,` glued to the end of the value is set
+    aside first when a `(`, `[` or `{` stands open before the value on its line, as in
+    `get(url, auth=basic, timeout=10)`, because there it separates the arguments of a call or the
+    items of a list.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+        brackets: The open brackets of `text`.
+
+    Returns:
+        The end without the closers set aside.
+    """
+    if end - start < 2 or not _assigned_with_equals(text, start):
+        return end
+    if text[end - 1] == ',' and brackets.any_open(start):
+        end -= 1
+    original_end = end
+    while end - start >= 2:
+        closer = text[end - 1]
+        opener = _OPENERS.get(closer)
+        if opener is None or opener == '<' or brackets.balance(start, end, opener) >= 0:
+            break
+        if brackets.count(start, opener) <= text.count(closer, end, original_end):
+            break
+        end -= 1
+    return end
+
+
+def removes_bracket_opener(text: str, stretches: Iterable[tuple[int, int]]) -> bool:
+    """Tell whether replacing stretches of a text could take away the opener a later value's closer rests on.
+
+    `bracket_closer_end` sets a closer or comma aside by the brackets open before the value on its
+    line. When a replacement removes a `(`, `[` or `{` that stands open inside the replaced stretch,
+    a value after it on the same line that holds `=` may be read without that opener on the next
+    pass, so the redactor runs its steps again on its output.
+
+    Args:
+        text: The text holding the stretches.
+        stretches: The stretches, each as the offset of its first character and the offset just past it.
+
+    Returns:
+        Whether a stretch holds more of one such opener than of its closer and an `=` follows it on its line.
+    """
+    equals: list[int] | None = None
+    for start, end in stretches:
+        if not any(text.count(opener, start, end) > text.count(closer, start, end) for closer, opener in _ROUND_SQUARE_CURLY):
+            continue
+        if equals is None:
+            equals = [match.start() for match in re.finditer('[=\n]', text)]
+        index = bisect_left(equals, end)
+        if index < len(equals) and text[equals[index]] == '=':
+            return True
+    return False
 
 
 def span_tail_start(text: str, start: int, end: int) -> int:

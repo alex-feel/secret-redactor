@@ -25,6 +25,7 @@ from secret_redactor.stages._inert import find_stand_ins
 from secret_redactor.stages._inert import inert_values
 from secret_redactor.stages._key_blocks import find_blocks
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._open_brackets import OpenBrackets
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
 from secret_redactor.stages._token_splits import split_markdown
 from secret_redactor.stages._urls import Url
@@ -119,6 +120,8 @@ class TextView:
     Attributes:
         text: The text.
         placeholders: The recognized placeholders, sorted and never overlapping.
+        open_brackets: The round, square and curly brackets open before each offset on its line
+            (`OpenBrackets`), indexed on the first question.
         tokens: The tokens: maximal runs of characters other than whitespace, backticks, quotes and
             placeholder characters, sorted.
         urls: The URLs of every token piece (`split_markdown`), sorted, as `urls_in_piece` reads
@@ -146,7 +149,9 @@ class TextView:
             token: alone it is inert, and punctuation glued after its closing bracket, as in
             `os.environ[NAME],`, stays part of the value, except the sentence tail that the inert
             test sets aside after a separator or under a setting name, unless the value is assigned
-            with `=` or `:=` (`named_value_ends`). A placeholder counts as a word of a stand-in, so
+            with `=` or `:=` (`named_value_ends`), and except the closer and the comma of a bracket
+            that opened before a value assigned with `=` or `:=` on its line, as in
+            `connect(password=os.environ[name])` (`bracket_closer_end`). A placeholder counts as a word of a stand-in, so
             a stand-in whose inner word a first pass replaced is the same stand-in on a second pass,
             and a stand-in that a first pass left glued to a placeholder still opens there. A
             bracket glued to other characters, as inside a password that holds `<`, opens none, so a
@@ -170,6 +175,7 @@ class TextView:
         'inert',
         'key_blocks',
         'mark_kind_words',
+        'open_brackets',
         'password_option_clients',
         'placeholders',
         'stand_ins',
@@ -228,6 +234,7 @@ class TextView:
         )
         self._command_breaks = self._scan_command_breaks()
         self.urls: tuple[Url, ...] = tuple(self._scan_urls())
+        self.open_brackets = OpenBrackets(text)
         self._url_starts = [url.start for url in self.urls]
 
     def _scan_tokens(self) -> Iterator[Interval]:

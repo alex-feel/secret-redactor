@@ -1,14 +1,19 @@
 """Tests of how the built-in deterministic stages read the punctuation a sentence puts after a value."""
 
+import time
+
 import pytest
 
+from secret_redactor.stages._marks import bracket_closer_end
 from secret_redactor.stages._marks import bracketed_core
 from secret_redactor.stages._marks import named_value_ends
+from secret_redactor.stages._marks import removes_bracket_opener
 from secret_redactor.stages._marks import sentence_tail_start
 from secret_redactor.stages._marks import span_tail_start
 from secret_redactor.stages._marks import strip_trailing_mark
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._marks import trailing_mark_end
+from secret_redactor.stages._open_brackets import OpenBrackets
 
 # The trailing-mark strip
 
@@ -329,3 +334,92 @@ def test_the_inside_of_a_value_in_brackets_is_read_without_the_pair_and_one_mark
 )
 def test_a_value_that_is_not_written_in_one_bracket_pair_has_no_inside(value: str) -> None:
     assert bracketed_core(f'see {value} next', 4, 4 + len(value)) is None
+
+
+# The closer and the comma of a bracket around a value assigned with `=`
+
+
+def closer_end(text: str, value: str) -> int:
+    """Return where `bracket_closer_end` ends the last occurrence of a value that runs to the end of the text."""
+    start = text.rindex(value)
+    return bracket_closer_end(text, start, len(text), OpenBrackets(text))
+
+
+@pytest.mark.parametrize(
+    ('text', 'value', 'kept'),
+    [
+        pytest.param('f(a=))', ')', ')', id='one-character'),
+        pytest.param('token=Pa55(w0rd)', 'Pa55(w0rd)', 'Pa55(w0rd)', id='opener-inside-the-value'),
+        pytest.param('f(auth=handler))', 'handler))', 'handler)', id='two-closers-one-bracket'),
+        pytest.param('mount(Adapter(auth=handler))', 'handler))', 'handler', id='two-closers-two-brackets'),
+        pytest.param('[auth=creds)', 'creds)', 'creds)', id='round-closer-in-a-square-bracket'),
+        pytest.param('(auth=creds]', 'creds]', 'creds]', id='square-closer-in-a-round-bracket'),
+        pytest.param('{auth=creds}', 'creds}', 'creds', id='curly'),
+        pytest.param('run(token := creds)', 'creds)', 'creds', id='walrus-with-blanks'),
+        pytest.param('f(auth = creds)', 'creds)', 'creds', id='blanks-around-equals'),
+        pytest.param('call(auth: creds)', 'creds)', 'creds)', id='colon'),
+        pytest.param('f(a="xy)', 'xy)', 'xy)', id='quoted'),
+        pytest.param('fetch(url, auth=basic,', 'basic,', 'basic', id='comma-inside-a-bracket'),
+        pytest.param('f(g(auth=creds),', 'creds),', 'creds', id='closer-before-the-comma'),
+        pytest.param('auth=creds,', 'creds,', 'creds,', id='comma-outside-a-bracket'),
+        pytest.param('f(auth=creds,)', 'creds,)', 'creds,', id='comma-before-the-closer'),
+        pytest.param('client(\n  auth=creds)', 'creds)', 'creds)', id='bracket-on-an-earlier-line'),
+        pytest.param('login(auth=creds);', 'creds);', 'creds);', id='closer-before-another-character'),
+    ],
+)
+def test_the_closer_and_comma_of_a_bracket_opened_before_the_value_are_set_aside(text: str, value: str, kept: str) -> None:
+    start = text.rindex(value)
+
+    assert text[start : closer_end(text, value)] == kept
+
+
+@pytest.mark.parametrize(
+    ('text', 'value', 'expected'),
+    [
+        pytest.param('x = Wrap(key1, mode=fast)', 'Wrap(key1', True, id='round'),
+        pytest.param('x = Wrap[key1, mode=fast]', 'Wrap[key1', True, id='square'),
+        pytest.param('x = Wrap{key1, mode=fast}', 'Wrap{key1', True, id='curly'),
+        pytest.param('x = Wrap(key1, fast)', 'Wrap(key1', False, id='no-equals-after-it'),
+        pytest.param('x = Wrap(key1,\nmode=fast)', 'Wrap(key1', False, id='equals-on-the-next-line'),
+        pytest.param('x = Wrap(key1) mode=fast', 'Wrap(key1)', False, id='closer-in-the-stretch'),
+    ],
+)
+def test_a_replaced_stretch_that_holds_an_open_bracket_before_an_equals_sign_takes_an_opener_away(
+    text: str, value: str, expected: bool
+) -> None:
+    start = text.index(value)
+
+    assert removes_bracket_opener(text, [(start, start + len(value))]) is expected
+
+
+SLOWDOWN = 20
+"""How many times longer reading the values of one long line may take than reading the same values one per line.
+
+With every count read from one index of the text the work per value is constant; a count from the
+start of the line, or one over the characters of the value, grows with the line and passes it.
+"""
+
+MEGABYTE = 1 << 20
+
+
+def seconds_to_end_values(text: str, values: list[tuple[int, int]]) -> float:
+    """Return the fewest seconds of three readings of every value's end with one index of the text."""
+    timings = []
+    for _ in range(3):
+        started = time.perf_counter()
+        brackets = OpenBrackets(text)
+        for start, end in values:
+            bracket_closer_end(text, start, end, brackets)
+        timings.append(time.perf_counter() - started)
+    return min(timings)
+
+
+def test_the_values_of_one_long_line_end_about_as_fast_as_the_same_values_one_per_line() -> None:
+    unit = 'f(a=b)'
+    count = MEGABYTE // len(unit)
+    line = unit * count
+    lines = (unit + '\n') * count
+    long_values = [(index * len(unit) + 4, len(line)) for index in range(count)]
+    short_values = [(index * (len(unit) + 1) + 4, index * (len(unit) + 1) + 6) for index in range(count)]
+
+    assert seconds_to_end_values(line, long_values) < SLOWDOWN * seconds_to_end_values(lines, short_values)

@@ -27,6 +27,7 @@ from secret_redactor.stages._credential_values import CredentialValues
 from secret_redactor.stages._harmless import image_reference
 from secret_redactor.stages._harmless import pinned_hash_values
 from secret_redactor.stages._inert_tokens import inert_token_end
+from secret_redactor.stages._marks import bracket_closer_end
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._marks import trailing_mark_end
@@ -552,7 +553,8 @@ class NamingValues:
         separator (`glued_name`), is a connection-string parameter (`assigned_value`): after
         `access token`, that word is `token`, never the naming phrase as a whole, and after
         `--password` it is `password`, the name of an option, whose value takes the shared value
-        end, as no connection-string parameter's does.
+        end, as no connection-string parameter's does. Either end is read without the closer and
+        the comma of a bracket that opened before the value on its line (`bracket_closer_end`).
         When the separator is the `=` of a command-line option whose value opens with an inner name
         that names a secret or ends in a plain ending of the built-in naming words
         (`option_inner_name`), as in `--from-literal=password=...` and `--from-literal=nextToken=...`,
@@ -639,6 +641,7 @@ class NamingValues:
                 if inner is not None:
                     name, value_from = inner, inner[1] + 1
                 start, end = assigned_value(view, name, value_from)
+                end = bracket_closer_end(text, start, end, view.open_brackets)
                 if (
                     at == position
                     and start == at + length

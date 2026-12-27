@@ -43,8 +43,8 @@ JSON_PAGE = f'{{"items": [], "nextPageToken": "{PAGE}"}}'
 CLI_LINE = f'NextToken={LISTING}'
 SENTENCE_LINE = f'Send it back as continuationToken={SENTENCE}.'
 YAML_FIELD = f'pagination_token: {FIELD}'
-HARMLESS = [GLUED_FRAME, PAIR_FRAME, NULL_FRAME, LOAD_ERROR, JSON_PAGE, CLI_LINE, SENTENCE_LINE, YAML_FIELD]
-HARMLESS_IDS = ['glued frame', 'pair frame', 'null frame', 'load error', 'json page', 'cli line', 'sentence', 'yaml field']
+HARMLESS = [GLUED_FRAME, PAIR_FRAME, LOAD_ERROR, JSON_PAGE, CLI_LINE, SENTENCE_LINE, YAML_FIELD]
+HARMLESS_IDS = ['glued frame', 'pair frame', 'load error', 'json page', 'cli line', 'sentence', 'yaml field']
 
 
 def stand_in(*values: str) -> Redactor:
@@ -67,6 +67,15 @@ def test_the_rules_leave_a_public_key_token_and_a_page_cursor_as_written(text: s
 
     assert redaction.text == text
     assert redaction.findings == ()
+
+
+def test_the_rules_leave_a_null_public_key_token_as_written_with_any_naming_words() -> None:
+    """The comma and the closers after `null` belong to the brackets around the assembly reference, so `null` is inert."""
+    redaction = RULES.redact_with_findings(NULL_FRAME)
+
+    assert redaction.text == NULL_FRAME
+    assert redaction.findings == ()
+    assert WITHOUT_ENDINGS.redact(NULL_FRAME) == NULL_FRAME
 
 
 def test_a_copy_of_a_cursor_elsewhere_is_left_too() -> None:

@@ -191,7 +191,7 @@ def test_a_python_environment_lookup_with_a_quoted_key_is_inert(text: str) -> No
         ("    'PASSWORD': os.environ['DB_PASSWORD'],", []),
         ("connect(password=os.environ['DB_PASSWORD'])", []),
         ("    'PASSWORD': os.environ[DB_PASSWORD_VAR],", ['os.environ[DB_PASSWORD_VAR],']),
-        ('connect(password=os.environ[name])', ['os.environ[name])']),
+        ('connect(password=os.environ[name])', []),
         ('the password os.environ[NAME],', []),
         ('the password os.environ[NAME]).', ['os.environ[NAME])']),
         ('X-Api-Key: os.environ[NAME]. next', ['os.environ[NAME].']),
