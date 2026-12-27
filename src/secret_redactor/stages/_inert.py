@@ -166,9 +166,9 @@ class InertValues:
         dotted name of lowercase words or a name in capitals, as `@db.password@` or `@API_KEY@`,
         compared in its letter case, an environment or cache reference `$ENV{NAME}` or
         `$CACHE{NAME}`, an interpolation of one name, as `#{password}`, `#{Octopus.Action.Password}`
-        or `#{NAME}#`, a positional format field of one or two digits or none, as `{0}`, `{1:s}` or
-        `{}`, unless it is the value of a parameter of a `;`-separated connection string, as in
-        `Pwd={1};`, another redaction tool's mark, as
+        or `#{NAME}#`, a positional format field of one or two digits or none, with an optional width
+        and format part, as `{0}`, `{1:s}`, `{0,-12}` or `{}`, unless it is the value of a parameter
+        of a `;`-separated connection string, as in `Pwd={1};`, another redaction tool's mark, as
         `[REDACTED:password]`, `<redacted:api-key>` or `***REDACTED:token***`, whose kind is one to four
         words of `mark_kind_words` joined by single `-`, `_`, `.` or `:`, and `REDACTED` alone between
         runs of two or more `*`, and the words `changeme`, `null`, `none`, `true`, `false` and

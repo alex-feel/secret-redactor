@@ -74,7 +74,7 @@ class Keywords:
     as `username` or `login`, with one or more blanks between, is the label's and no candidate
     either. A naming word inside a quoted interface label, written between `"`, `'` or backticks on
     its line and followed by no `:` or `=`, names the label: a value read after it that holds
-    whitespace or starts inside the label is not reported, as the next label of
+    whitespace is not reported, as the next label of
     `"Reset password" -> "Send reset link"` (`WrittenForms.quoted_label_closer`). A value after a
     separator takes the connection-string value end when the word glued to the separator, the assignment name, is a
     connection-string parameter; that word leaves out the dashes of a command-line option, so in

@@ -67,10 +67,11 @@ patterns = [
   # as $opt{password}, and a quoted key, as $ENV{'NAME'}, stay values. The cost: a password
   # written exactly as such a reference is not reported.
   '\$(?:ENV|CACHE)\{[A-Za-z_][A-Za-z0-9_]*\}',
-  # an interpolation of one name, such as #{password}, #{Octopus.Action.Password}, #{@api_key} or
-  # #{keys[0]}, as Ruby, Octopus Deploy and the Replace Tokens task (#{NAME}#) write it; an
-  # expression, as #{ENV.fetch('X', 'default')}, stays a value. The cost: a password written as
-  # such a name in #{...}, as #{Summer}, is not reported.
+  # an interpolation of one name, such as #{password}, #{Octopus.Action.Password}, #{@api_key},
+  # #{keys[0]} or #{ENV['DB_PASSWORD']}, as Ruby, Octopus Deploy and the Replace Tokens task
+  # (#{NAME}#) write it, with an index of any characters but brackets, braces and blanks, quotes
+  # included; an expression, as #{ENV.fetch('X', 'default')}, stays a value. The cost: a password
+  # written as such a name in #{...}, as #{Summer}, is not reported.
   '#\{[@$]?[^\W\d][\w.-]*(?:\[[^\[\]{}\s]*\])?\}#?',
   # a reference to a directory followed by a path under it, such as $(CONFIG_DIR)/keys/app.pem,
   # ${CERT_DIR}/tls.key or $HOME/.ssh/id_ed25519: a name of letters, digits and _ as make, a shell
