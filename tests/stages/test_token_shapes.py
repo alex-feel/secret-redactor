@@ -159,6 +159,7 @@ def test_the_shapes_that_end_at_the_token_alphabet_are_the_reviewed_ones() -> No
         'doppler-service-token',
         'gcp-api-key',
         'heroku-api-key-v2',
+        'hubspot-private-app-token',
         'huggingface-access-token',
         'huggingface-organization-api-token',
         'jwt',

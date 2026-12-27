@@ -3,14 +3,15 @@
 Source: the rules of the file `config/gitleaks.toml` of gitleaks (https://github.com/gitleaks/gitleaks)
 at tag v8.30.1, Copyright (c) 2019 Zachary Rice, distributed under the MIT License, whose text
 `THIRD_PARTY_NOTICES.md` carries. Every shape below keeps the id of the gitleaks rule it adapts, with one
-exception: `telegram-bot-token` rewrites the rule `telegram-bot-api-token` and carries a new id. Nine shapes
+exception: `telegram-bot-token` rewrites the rule `telegram-bot-api-token` and carries a new id. Ten shapes
 are no gitleaks rule: `discord-webhook-url` is written from the URL form the provider publishes for its
 webhooks, the seven `doppler-*` shapes from the token formats Doppler publishes (a type code between
 `dp.` and `.`, a service token's optional environment part, and 40 to 44 letters and digits, named
-`body`), and `launchdarkly-sdk-key` from the key prefix LaunchDarkly publishes for its SDK keys,
-followed by a lowercase uuid; they are written for Python `re` directly rather than converted, and
-each Doppler shape and the LaunchDarkly shape carry the guards that rule 4 and rule 5 give an adapted
-pattern.
+`body`), `launchdarkly-sdk-key` from the key prefix LaunchDarkly publishes for its SDK keys,
+followed by a lowercase uuid, and `hubspot-private-app-token` from the form of a HubSpot private app
+access token, `pat-`, the region code `na1` or `eu1`, `-` and a lowercase uuid; they are written for
+Python `re` directly rather than converted, and each Doppler shape, the LaunchDarkly shape and the
+HubSpot shape carry the guards that rule 4 and rule 5 give an adapted pattern.
 
 Two shapes are rewritten to stand without a nearby naming word, which the gitleaks rules require and
 which tokens pasted in URLs and sentences lack: `telegram-bot-token` is `telegram-bot-api-token` without
@@ -367,6 +368,12 @@ _BUILTIN_TOKEN_SHAPES = (
         r'(?<![A-Za-z0-9_])sdk-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
         r'(?![A-Za-z0-9_+/=-])',
         prefixes=('sdk-',),
+    ),
+    _shape(
+        'hubspot-private-app-token',
+        r'(?<![A-Za-z0-9_])pat-(?:na1|eu1)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+        r'(?![A-Za-z0-9_+/=-])',
+        prefixes=('pat-na1-', 'pat-eu1-'),
     ),
 )
 
