@@ -204,8 +204,9 @@ def documented_host(value: str, endpoints: re.Pattern[str] | None) -> bool:
 def host_values(view: TextView, assigned: Sequence[Assignment], endpoints: re.Pattern[str] | None) -> list[Interval]:
     """Return the values of the assignments `assigned` that are host values (`documented_host`), without trailing marks.
 
-    The value is tested without the punctuation a sentence puts after it (`strip_trailing_marks`);
-    a value whose first character lies in a URL is left to the URL reading.
+    The value is tested without the punctuation a sentence puts after it (`strip_trailing_marks`).
+    No value here lies inside a URL but one that opens with it, since `assignments` leaves a name
+    inside a URL to the URL reading, and a value that opens with a scheme is no host value.
 
     Returns:
         The values, sorted by start.
@@ -215,7 +216,7 @@ def host_values(view: TextView, assigned: Sequence[Assignment], endpoints: re.Pa
     for assignment in assigned:
         start, end = assignment.value
         end = strip_trailing_marks(text, start, end)
-        if start < end and view.url_containing(start) is None and documented_host(text[start:end], endpoints):
+        if start < end and documented_host(text[start:end], endpoints):
             found.append((start, end))
     return found
 
