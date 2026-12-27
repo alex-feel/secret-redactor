@@ -35,6 +35,8 @@ AS_WRITTEN = [
     'token: #{API_TOKEN}#',
     'password="#{@db_password}"',
     'password=#{keys[0]}',
+    'password="#{ENV[\'DB_PASSWORD\']}"',
+    'password: "#{ENV[\'DB_PASSWORD\']}"',
     'Server=db;Uid=app;Pwd=#{DbPassword};',
     'password=#{Summer}',
     'password={0}',
