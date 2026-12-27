@@ -297,6 +297,29 @@ def _separator_length(text: str, position: int) -> int:
     return 0
 
 
+def _names_its_label(forms: WrittenForms, text: str, word: tuple[int, int], slot: tuple[int, int]) -> bool:
+    """Tell whether a naming word names the quoted interface label it stands in rather than the value read after it.
+
+    The word stands inside such a label (`WrittenForms.quoted_label_closer`), and the value read
+    after it either starts at or before the label's closing quote or holds a whitespace character,
+    as the next label of `"Reset password" -> "Send reset link"` does. A value of one token after
+    the closing quote, as in ``the `admin password` is `...` ``, is still read.
+
+    Args:
+        forms: The written forms of the stage, with its label words and bounds.
+        text: The scanned text.
+        word: The span of the naming word.
+        slot: The span of the value read after it.
+
+    Returns:
+        Whether the value is left unread.
+    """
+    closer = forms.quoted_label_closer(text, *word)
+    if closer < 0:
+        return False
+    return slot[0] <= closer or any(character.isspace() for character in text[slot[0] : slot[1]])
+
+
 class NamingValues:
     """Reads the value that follows each naming word and pair word of a text, on the same line.
 
@@ -341,7 +364,10 @@ class NamingValues:
     only a later value of hexadecimal digits alone that holds a digit is read (`is_hex`), and the
     first later value of `min_length` or more of any other form ends the search with nothing. A
     quoted value right after a label word, such as `username` or `login`, with one or more blanks
-    between, is the label's and no candidate either. A token of the third form is a
+    between, is the label's and no candidate either. A naming word inside a quoted interface label
+    (`WrittenForms.quoted_label_closer`) names the label: the value read after it is dropped when
+    it starts at or before the label's closing quote or holds whitespace, as the next label of
+    `"Reset password" -> "Send reset link"`. A token of the third form is a
     candidate only when it
     has the shape of a secret (`has_value_shape`), because the word after a naming word is
     usually the next word of the sentence; only its part before `](` is judged, and a word or a
@@ -434,6 +460,8 @@ class NamingValues:
                     credentials = CredentialValues(view, match.re, min_repeat_length=min_repeat_length)
                 bound = credentials.bound(*match.span())
             slot = self._value_slot(view, match.span(), bound)
+            if slot is not None and _names_its_label(self.forms, text, match.span(), slot):
+                continue
             if slot is not None and intersect(slot, pinned) != [slot]:
                 values.append(NamingValue(*slot, self._naming_kinds[(match.lastindex or 1) - 1], match.span()))
         for match in self._pairs.finditer(text) if self._pairs else ():
