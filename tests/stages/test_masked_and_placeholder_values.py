@@ -174,16 +174,16 @@ def test_token_shapes_leaves_a_webhook_url_whose_body_is_a_placeholder_name_with
 @pytest.mark.parametrize(
     ('text', 'value'),
     [
-        ('token: abcd****wxyz,', 'abcd****wxyz,'),
-        ('password: abcd****wxyz,', 'abcd****wxyz,'),
-        ('password: abcd****wxyz)', 'abcd****wxyz)'),
-        ('password: your_api_key_123,', 'your_api_key_123,'),
-        ('password: example2024,', 'example2024,'),
-        ('TOKEN=Sample-123;', 'Sample-123;'),
+        ('token: abcd*wxyz,', 'abcd*wxyz,'),
+        ('password: abcd*wxyz,', 'abcd*wxyz,'),
+        ('password: abcd*wxyz)', 'abcd*wxyz)'),
+        ('password: yourself_key_123,', 'yourself_key_123,'),
+        ('password: yourself2024,', 'yourself2024,'),
+        ('TOKEN=Samples-123;', 'Samples-123;'),
     ],
 )
 @pytest.mark.parametrize('stage', [KeyValues(), Keywords()], ids=['key-values', 'keywords'])
-def test_a_masked_or_placeholder_value_with_a_glued_mark_is_still_reported(
+def test_a_neighbor_of_the_masked_and_placeholder_forms_with_a_glued_mark_is_reported_with_it(
     stage: KeyValues | Keywords, text: str, value: str
 ) -> None:
     assert detected(stage, text) == [value]

@@ -163,7 +163,7 @@ def test_a_trailing_mark_stays_when_the_token_without_it_is_shorter_than_min_len
     assert found(f'the password is {short}. next') == [(f'{short}.', Kind.PASSWORD)]
     assert found(f'the password is {exact}. next') == [(exact, Kind.PASSWORD)]
     assert found(f'the password is {short[:6]}. next') == []
-    assert found('the password ${NAME}, is unset') == [('${NAME},', Kind.PASSWORD)]
+    assert found('the password Zr5mQ8x, is unset') == [('Zr5mQ8x,', Kind.PASSWORD)]
     assert found('the password ${NAMES}, is unset') == []
 
 

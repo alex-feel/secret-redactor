@@ -118,10 +118,45 @@ def _is_positional_field(text: str, start: int, stop: int) -> bool:
     return not named
 
 
+_CODE_MARKS = ',;)]}.:'
+"""The marks glued after a value that `InertValues.is_inert_before_marks` sets aside."""
+_CODE_MARK = f'[{re.escape(_CODE_MARKS)}]'
+_TO_THE_END = re.compile(r'(\]\*)?\\Z\)')
+"""The end of a lookahead that reads to the end of the value, after a run of one class or not."""
+_PATH_TAIL = r'/[\w.-](?:[\w.-]|/(?=[\w.-]))*/?'
+"""The segments of a path under a reference, as the data file writes them."""
+
+
+def _before_marks(patterns: list[str]) -> re.Pattern[str]:
+    """Compile the inert patterns followed by one or more code marks, matched over a whole value.
+
+    A pattern that reads to the end of the value with `\\Z` reads to the end of its inert part there,
+    so only code marks may follow that point. A lookahead that reads a run of one character class to
+    the end, as the placeholder name's `(?=[a-z0-9_.-]*\\Z)` does, takes the longest run without giving
+    any of it back: the value is such a run followed by code marks exactly when its longest run of the
+    class is followed by code marks alone, and the lookahead then fails at once on a long run that
+    other characters follow. The segments of a path under a reference may end on any of their
+    periods, so a lookahead first asks that the longest path there is followed by code marks alone;
+    without it, a long run of periods inside the path that other characters follow would be given
+    back one period at a time, each time reading the run again. Both keep the test linear.
+
+    Returns:
+        The pattern, compiled without regard to case.
+    """
+    end = f'(?={_CODE_MARK}*+\\Z))'
+
+    def to_the_end(match: re.Match[str]) -> str:
+        return (']*+' if match.group(1) else '') + end
+
+    guard = f'(?={_PATH_TAIL.replace(")*/?", ")*+/?")}{_CODE_MARK}*+\\Z)'
+    body = _TO_THE_END.sub(to_the_end, '|'.join(f'(?:{pattern})' for pattern in patterns))
+    return re.compile(f'(?:{body.replace(_PATH_TAIL, guard + _PATH_TAIL)}){_CODE_MARK}+', re.IGNORECASE)
+
+
 class InertValues:
     """The inert-value test, with the mark kinds of one `mark_kind_words` setting."""
 
-    __slots__ = ('_pattern',)
+    __slots__ = ('_before_marks', '_pattern')
 
     def __init__(self, mark_kind_words: frozenset[str]) -> None:
         """Compile the test.
@@ -129,7 +164,9 @@ class InertValues:
         Args:
             mark_kind_words: The checked mark kind words (`mark_kind_words_setting`).
         """
-        self._pattern = _alternation([*_PATTERNS, _mark_pattern(mark_kind_words), *_SPACED])
+        patterns = [*_PATTERNS, _mark_pattern(mark_kind_words), *_SPACED]
+        self._pattern = _alternation(patterns)
+        self._before_marks = _before_marks(patterns)
 
     def is_inert(self, text: str, start: int = 0, end: int | None = None) -> bool:
         """Tell whether a value stands in for a secret rather than being one.
@@ -193,6 +230,39 @@ class InertValues:
         if stop - start <= _LONGEST_WORD and text[start:stop].casefold() in _WORDS:
             return True
         return self._pattern.fullmatch(text, start, stop) is not None or _is_positional_field(text, start, stop)
+
+    def is_inert_before_marks(self, text: str, start: int, end: int) -> bool:
+        """Tell whether a value that ends in a run of code marks is inert once a tail of that run is set aside.
+
+        The marks are `,`, `;`, `)`, `]`, `}`, `.` and `:`. The value is inert this way exactly when
+        some cut after its first character has only those marks between it and the end of the value
+        and the value up to the cut is inert by `is_inert`, read where it stands, so a stand-in keeps
+        its own closer, as `${NAME}` does in `${NAME},`, a value of marks alone is never cut to
+        nothing, and a positional field right before a `;` stays a value. The cuts are not tried one
+        by one: the words are compared on the few cuts short enough, the patterns are matched once
+        with the marks after them, and the positional field has one cut, after its closing brace, so
+        the time stays linear in the length of the value.
+
+        Args:
+            text: The text holding the value.
+            start: The offset of the value's first character.
+            end: The offset just past the value.
+
+        Returns:
+            Whether `text[start:end]` is inert without a tail of the run of code marks it ends in.
+        """
+        run = end
+        while run > start and text[run - 1] in _CODE_MARKS:
+            run -= 1
+        first = max(run, start + 1)
+        if first >= end:
+            return False
+        if any(text[start:cut].casefold() in _WORDS for cut in range(first, min(end - 1, start + _LONGEST_WORD) + 1)):
+            return True
+        if self._before_marks.fullmatch(text, start, end) is not None:
+            return True
+        cut = text.find('}', start, end) + 1
+        return first <= cut < end and _is_positional_field(text, start, cut)
 
 
 @cache

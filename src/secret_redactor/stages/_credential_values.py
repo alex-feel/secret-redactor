@@ -3,7 +3,8 @@
 A credential value is the value of a credential position (`credential_positions`), whatever its
 length and whether or not it is a stand-in, and every other occurrence in the same text of the
 exact text of such a value that the redactor replaces as a copy once a rule reports the value
-alone: no stand-in, at least `min_repeat_length` characters long, with no letter or digit touching
+alone: no stand-in, also not one with a run of `,`, `;`, `)`, `]`, `}`, `.` and `:` glued after it
+(`InertValues.is_inert_before_marks`), at least `min_repeat_length` characters long, with no letter or digit touching
 it but the letter of a one-letter option such as the `-p` of `-pVALUE` (`free_occurrences`),
 overlapping no placeholder, and, for a value that stands under its own name at one of its credential
 positions (`under_own_name`), as in `X-Api-Key: X-Api-Key`, only right after such an option. Whether a
@@ -81,7 +82,9 @@ class CredentialValues:
         values = {
             text[start:end]
             for start, end in positions
-            if end - start >= min_repeat_length and not view.inert.is_inert(text, start, end)
+            if end - start >= min_repeat_length
+            and not view.inert.is_inert(text, start, end)
+            and not view.inert.is_inert_before_marks(text, start, end)
         }
         options = password_options(view.password_option_clients)
         named = {text[start:end] for start, end in positions if under_own_name(text, start, end, password_options=options)}

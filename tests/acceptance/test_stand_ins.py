@@ -190,12 +190,12 @@ def test_a_python_environment_lookup_with_a_quoted_key_is_inert(text: str) -> No
         ('connect(\n    password=os.environ[name]\n)', []),
         ("    'PASSWORD': os.environ['DB_PASSWORD'],", []),
         ("connect(password=os.environ['DB_PASSWORD'])", []),
-        ("    'PASSWORD': os.environ[DB_PASSWORD_VAR],", ['os.environ[DB_PASSWORD_VAR],']),
-        ('connect(password=os.environ[name])', ['os.environ[name])']),
+        ("    'PASSWORD': os.getenv[DB_PASSWORD_VAR],", ['os.getenv[DB_PASSWORD_VAR],']),
+        ('connect(password=os.getenv[name])', ['os.getenv[name])']),
         ('the password os.environ[NAME],', []),
-        ('the password os.environ[NAME]).', ['os.environ[NAME])']),
-        ('X-Api-Key: os.environ[NAME]. next', ['os.environ[NAME].']),
-        ('Server=db.example.com;Password=os.environ[NAME]. next', ['os.environ[NAME].']),
+        ('the password os.getenv[NAME]).', ['os.getenv[NAME])']),
+        ('X-Api-Key: os.getenv[NAME]. next', ['os.getenv[NAME].']),
+        ('Server=db.example.com;Password=os.getenv[NAME]. next', ['os.getenv[NAME].']),
     ],
 )
 def test_a_python_environment_lookup_with_an_unquoted_key_keeps_the_punctuation_glued_after_it(

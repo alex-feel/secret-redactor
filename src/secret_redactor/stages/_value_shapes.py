@@ -103,7 +103,9 @@ def has_value_shape(
     A stage that judges what is harmless reads the values a rule would report beside a
     placeholder too, so it tests the shape of a value apart from where it stands.
 
-    A value is rejected when it is shorter than `min_length`, is inert (`inert`), is a CLI flag
+    A value is rejected when it is shorter than `min_length`, is inert (`inert`), also once a run of
+    `,`, `;`, `)`, `]`, `}`, `.` and `:` glued after it is set aside (`InertValues.is_inert_before_marks`,
+    which reads the whole value, not only up to `inert_end`), is a CLI flag
     (`-` or `--`, then letters joined by `-`, with an optional `=value`), is a path (`is_path`: a
     POSIX path that starts with `/`, `./`, `../` or `~/`, or a Windows drive path), is an HTTP method
     word in capitals, one space and such a path or a path whose segments may be template parameters
@@ -159,6 +161,7 @@ def has_value_shape(
     return not (
         end - start < min_length
         or inert.is_inert(text, start, end if inert_end is None else inert_end)
+        or inert.is_inert_before_marks(text, start, end)
         or _FLAG.match(text, start, end) is not None
         or is_path(text, start, end)
         or is_relative_file_path(text, start, end)

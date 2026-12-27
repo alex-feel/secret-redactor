@@ -152,7 +152,7 @@ def test_a_value_before_a_list_comma_reads_as_it_does_before_a_blank(text: str) 
         ),
         pytest.param('password=' + SECRET + ',\nregion=eu1', 'password=' + PASSWORD + '\nregion=eu1', id='line-break'),
         pytest.param('password=' + SECRET + ', -Dregion=eu1', 'password=' + PASSWORD + ' -Dregion=eu1', id='dashed-name'),
-        pytest.param('--password=P4, --region=eu', '--password=' + PASSWORD + ' --region=eu', id='option-then-option'),
+        pytest.param('--password=P123, --region=eu', '--password=' + PASSWORD + ' --region=eu', id='option-then-option'),
         pytest.param('password=' + SECRET + ', region==eu1', 'password=' + PASSWORD + ' region==eu1', id='double-equals'),
         pytest.param(
             'password=' + SECRET + ', ' + russian.LOGIN + '=app',
@@ -182,8 +182,8 @@ def test_a_value_before_a_list_comma_reads_as_it_does_before_a_blank(text: str) 
         pytest.param(
             '`password=' + SECRET + ',` region=eu1', '`password=' + PASSWORD + '` region=eu1', id='comma-before-backtick'
         ),
-        pytest.param('show_password: false,', 'show_password: ' + PASSWORD, id='false-at-the-end'),
-        pytest.param('password=os.environ[NAME],', 'password=' + PASSWORD, id='lookup-at-the-end'),
+        pytest.param('show_password: ready,', 'show_password: ' + PASSWORD, id='word-at-the-end'),
+        pytest.param('password=os.getenv[NAME],', 'password=' + PASSWORD, id='lookup-at-the-end'),
     ],
 )
 def test_other_commas_go_into_the_placeholder(text: str, expected: str) -> None:

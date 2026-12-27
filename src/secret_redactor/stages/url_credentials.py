@@ -49,7 +49,9 @@ class UrlCredentials:
     An option whose value opens with an inner `password=` or `pwd=`, as `--from-literal=password=...`
     does, gives the value after that inner name the same way.
     A value that stands in for a secret, such as
-    `${DB_PASSWORD}` or `***` and a value shorter than `min_length` are not reported, and nothing
+    `${DB_PASSWORD}` or `***`, also with a run of `,`, `;`, `)`, `]`, `}`, `.` and `:` glued after it,
+    as `$PW;` (`InertValues.is_inert_before_marks`), and a value shorter than `min_length` are not
+    reported, and nothing
     is reported in a token that a placeholder borders, nor anchors there: such a value, URL,
     connection-string parameter, option, `curl` or flag is the rest of a token whose other part a
     placeholder replaced.
@@ -135,6 +137,7 @@ class UrlCredentials:
             if position.source in _SOURCES
             and position.end - position.start >= self.min_length
             and not view.inert.is_inert(text, position.start, position.end)
+            and not view.inert.is_inert_before_marks(text, position.start, position.end)
             and not (position.source in URL_STAND_IN_SOURCES and is_url_stand_in(text, position.start, position.end))
             and closed.reportable(position.start, position.end, position.anchors)
         ]

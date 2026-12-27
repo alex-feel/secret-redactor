@@ -283,9 +283,9 @@ def test_a_stand_in_glued_to_a_clients_p_is_not_reported(stand_in: str) -> None:
 
 
 @pytest.mark.parametrize('flag', ['-p', '--password='])
-def test_a_stand_in_with_a_mark_glued_after_it_is_reported_after_the_flag_as_after_the_option(flag: str) -> None:
+def test_a_value_with_a_mark_glued_after_it_is_reported_after_the_flag_as_after_the_option(flag: str) -> None:
     """The option form is a control on both trees."""
-    assert found(f'mysql -u app {flag}${{DB_PASS}}, shop') == [('${DB_PASS},', Kind.PASSWORD)]
+    assert found(f'mysql -u app {flag}Zr5mQ8x, shop') == [('Zr5mQ8x,', Kind.PASSWORD)]
 
 
 @pytest.mark.parametrize('flag', ['-p', '--password='])

@@ -100,8 +100,12 @@ def _reports(view: TextView, closed: ClosedTokens, position: CredentialPosition)
     """Tell whether the stage reports a header value.
 
     Returns:
-        Whether the value is not inert and no placeholder borders its token or the token of an anchor.
+        Whether the value is not inert, also once the code marks glued after it are set aside
+        (`InertValues.is_inert_before_marks`), and no placeholder borders its token or the token of an anchor.
     """
-    return not view.inert.is_inert(view.text, position.start, position.end) and closed.reportable(
-        position.start, position.end, position.anchors
+    inert = view.inert
+    return (
+        not inert.is_inert(view.text, position.start, position.end)
+        and not inert.is_inert_before_marks(view.text, position.start, position.end)
+        and closed.reportable(position.start, position.end, position.anchors)
     )
