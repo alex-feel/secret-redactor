@@ -19,6 +19,7 @@ from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._assignments import call_arguments
 from secret_redactor.stages._candidates import link_targets
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._endpoint_suffixes import endpoint_pattern
 from secret_redactor.stages._entropy_shapes import UuidJoinBounds
 from secret_redactor.stages._harmless import DIGEST
 from secret_redactor.stages._harmless import HEX_ID
@@ -71,6 +72,7 @@ class Exclusions:
         self._naming_values = naming_values
         self._entropy = entropy
         self._uuid_joins = UuidJoinBounds(entropy.uuid_joined_long_part_length, entropy.uuid_joined_min_mean_word_length)
+        self._endpoints = endpoint_pattern(entropy.endpoint_suffixes)
         self._lone_passwords = lone_passwords
 
     def excluded(
@@ -90,7 +92,7 @@ class Exclusions:
         name that names a secret less every character `KeyValues` reports in the text. The freed
         intervals and the counts are merged once and handed to every plain-named assignment as one
         set, so the work stays linear in the text.
-        The port values and endpoint lists of the text (`connection_parts`) and its marked mail
+        The port values, endpoint lists and host values of the text (`connection_parts`) and its marked mail
         addresses (`marked_addresses`) are freed as the shown hex ids are. Every value the entropy
         stage or the lone-password stage reports is never marked. The `jdbc:` prefixes before the
         URLs of the text are left to the URL reading with the URLs, so an assigned value that opens
@@ -112,7 +114,7 @@ class Exclusions:
         )
         links = link_targets(view)
         addresses = [address for address, _ in marked_addresses(view)]
-        freed = union([*shown, *records, *(part for part, _ in connection_parts(view)), *addresses])
+        freed = union([*shown, *records, *(part for part, _ in connection_parts(view, self._endpoints)), *addresses])
         plain_counts: list[Interval] = []
         secret_counts: list[Interval] = []
         closed = None
