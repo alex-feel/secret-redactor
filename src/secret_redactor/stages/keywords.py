@@ -72,8 +72,11 @@ class Keywords:
     is reported (`is_hex`), and the first later value of `min_length` or more of any other form ends
     the search with nothing. A quoted value right after a label word, such
     as `username` or `login`, with one or more blanks between, is the label's and no candidate
-    either. A value after a separator takes the
-    connection-string value end when the word glued to the separator, the assignment name, is a
+    either. A naming word inside a quoted interface label, written between `"`, `'` or backticks on
+    its line and followed by no `:` or `=`, names the label: a value read after it that holds
+    whitespace is not reported, as the next label of
+    `"Reset password" -> "Send reset link"` (`WrittenForms.quoted_label_closer`). A value after a
+    separator takes the connection-string value end when the word glued to the separator, the assignment name, is a
     connection-string parameter; that word leaves out the dashes of a command-line option, so in
     `--password=` it is `password`, and an option is a connection-string parameter only as any
     other name is, when a separator that starts the next parameter follows its value. A token of the third form is a candidate
@@ -131,7 +134,8 @@ class Keywords:
         max_label_words: The most words of an interface label the value-shape test rejects.
         max_form_length: The most characters of a written form (a store location, a key template,
             an interface label or a generic cast) the value-shape test rejects; a claim pair is no
-            such form and has no bound.
+            such form and has no bound. It is also the most characters of a quoted interface label
+            a naming word stands in, and 0 turns that reading off too.
         min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut out of a
             value that spans a run of fields joined by `&`.
         password_option_clients: The clients that take their password as the word after one of their
@@ -182,7 +186,9 @@ class Keywords:
                 of the test, and 0 turns the written forms off. Two hundred
                 characters hold every such form written text shows and keep the test from
                 reading a long value to its end. A claim pair, such as `plc=shared`, is not among
-                these forms: it has no bound, and this setting does not switch it.
+                these forms: it has no bound, and this setting does not switch it. The bound is also
+                the most characters of a quoted interface label a naming word stands in, and 0
+                turns that reading off too.
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
                 password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
                 redactor refuses other ones.

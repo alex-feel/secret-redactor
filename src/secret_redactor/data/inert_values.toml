@@ -57,6 +57,22 @@ patterns = [
   # between percent signs that the shell expands; any other character inside makes it a value.
   # The cost: a password written exactly as such a name between percent signs is not reported.
   '%[A-Za-z_][A-Za-z0-9_]*%',
+  # a build-time token between @ signs that names a property: a dotted name of lowercase words,
+  # as @db.password@, or a name in capitals, as @API_KEY@, as Maven resource filtering and Ant
+  # filter sets write it; it is compared in its letter case, so @pass@ or @Summer2024@ stays a
+  # value. The cost: a password written as such a name between @ signs is not reported.
+  '(?-i:@[a-z][a-z0-9_-]*\.[a-z0-9_.-]*[a-z0-9_-]@|@[A-Z][A-Z0-9_]*@)',
+  # an environment or cache reference in braces after a word, $ENV{NAME} as Perl and CMake write
+  # it and $CACHE{NAME} as CMake writes it, with a name of letters, digits and _; any other hash,
+  # as $opt{password}, and a quoted key, as $ENV{'NAME'}, stay values. The cost: a password
+  # written exactly as such a reference is not reported.
+  '\$(?:ENV|CACHE)\{[A-Za-z_][A-Za-z0-9_]*\}',
+  # an interpolation of one name, such as #{password}, #{Octopus.Action.Password}, #{@api_key},
+  # #{keys[0]} or #{ENV['DB_PASSWORD']}, as Ruby, Octopus Deploy and the Replace Tokens task
+  # (#{NAME}#) write it, with an index of any characters but brackets, braces and blanks, quotes
+  # included; an expression, as #{ENV.fetch('X', 'default')}, stays a value. The cost: a password
+  # written as such a name in #{...}, as #{Summer}, is not reported.
+  '#\{[@$]?[^\W\d][\w.-]*(?:\[[^\[\]{}\s]*\])?\}#?',
   # a reference to a directory followed by a path under it, such as $(CONFIG_DIR)/keys/app.pem,
   # ${CERT_DIR}/tls.key or $HOME/.ssh/id_ed25519: a name of letters, digits and _ as make, a shell
   # or a template writes it, with one $ in front, or make's $$ in a recipe or a := assignment, then

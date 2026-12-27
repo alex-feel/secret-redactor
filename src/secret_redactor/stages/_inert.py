@@ -3,7 +3,9 @@
 The inert values ship as `data/inert_values.toml`: whole words, patterns of a whole value, patterns
 of filler written in place of a generated value, and the patterns of the stand-ins that may span
 tokens because they may hold a character that ends a token; the words a kind in another redaction
-tool's mark may be made of come from the setting `mark_kind_words` (`InertValues`). Filler is one
+tool's mark may be made of come from the setting `mark_kind_words` (`InertValues`). A positional
+format field such as `{0}` is the one form read in code (`_is_positional_field`), because it is
+inert only where it stands: not as the value of a parameter of a connection string. Filler is one
 ASCII letter or digit in one case repeated sixteen times or more, alone or after at most three
 labels of one to ten letters each ending in `_`, `.` or `-`, or a uuid of one repeated hexadecimal
 digit in one case; `is_filler` tests a value against those forms alone. Five of the stand-ins may
@@ -83,6 +85,39 @@ def _mark_pattern(words: frozenset[str]) -> str:
     return rf'\[redacted:{kind}\]|<redacted:{kind}>|\*{{2,}}redacted(?::{kind})?\*{{2,}}'
 
 
+_POSITIONAL_FIELD = re.compile(r'\{(?:\d{1,2})?(?:,\s*-?\d+)?(?::[^{}\s]*)?\}')
+"""A positional format field of one or two digits or none, with an optional width and format part."""
+
+
+def _is_positional_field(text: str, start: int, stop: int) -> bool:
+    """Tell whether a value is a positional format field that is not a connection-string parameter.
+
+    A field such as `{0}`, `{1:s}`, `{0,-12}` or `{}` is inert unless it is the value of a parameter
+    of a `;`-separated connection string: a `;` and a name that opens with a character other than
+    whitespace stand before the `=` that ends right at the value, or a `;` follows its closing brace.
+    The name holds no `;`, `=` or line break, so the scan back stops at the nearest of those.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        stop: The offset just past the value.
+
+    Returns:
+        Whether `text[start:stop]` is such a field outside a connection-string parameter.
+    """
+    if _POSITIONAL_FIELD.fullmatch(text, start, stop) is None:
+        return False
+    if text.startswith(';', stop):
+        return False
+    if start < 1 or text[start - 1] != '=':
+        return True
+    index = start - 2
+    while index >= 0 and text[index] not in ';=\n':
+        index -= 1
+    named = 0 <= index < start - 2 and text[index] == ';' and not text[index + 1].isspace()
+    return not named
+
+
 class InertValues:
     """The inert-value test, with the mark kinds of one `mark_kind_words` setting."""
 
@@ -127,7 +162,13 @@ class InertValues:
         `[parameters('adminPassword')]` or `[variables('dbPassword')]`, a Symfony environment variable
         parameter, as `%env(DB_PASSWORD)%`, a Grafana configuration variable, as `$__env{DB_PASSWORD}`,
         `$__file{...}` or `$__vault{...}`, an ERB tag that reads an environment variable and holds
-        nothing else, as `<%= ENV['DB_PASSWORD'] %>`, another redaction tool's mark, as
+        nothing else, as `<%= ENV['DB_PASSWORD'] %>`, a build-time token between `@` signs that is a
+        dotted name of lowercase words or a name in capitals, as `@db.password@` or `@API_KEY@`,
+        compared in its letter case, an environment or cache reference `$ENV{NAME}` or
+        `$CACHE{NAME}`, an interpolation of one name, as `#{password}`, `#{Octopus.Action.Password}`
+        or `#{NAME}#`, a positional format field of one or two digits or none, with an optional width
+        and format part, as `{0}`, `{1:s}`, `{0,-12}` or `{}`, unless it is the value of a parameter
+        of a `;`-separated connection string, as in `Pwd={1};`, another redaction tool's mark, as
         `[REDACTED:password]`, `<redacted:api-key>` or `***REDACTED:token***`, whose kind is one to four
         words of `mark_kind_words` joined by single `-`, `_`, `.` or `:`, and `REDACTED` alone between
         runs of two or more `*`, and the words `changeme`, `null`, `none`, `true`, `false` and
@@ -151,7 +192,7 @@ class InertValues:
         stop = len(text) if end is None else end
         if stop - start <= _LONGEST_WORD and text[start:stop].casefold() in _WORDS:
             return True
-        return self._pattern.fullmatch(text, start, stop) is not None
+        return self._pattern.fullmatch(text, start, stop) is not None or _is_positional_field(text, start, stop)
 
 
 @cache
