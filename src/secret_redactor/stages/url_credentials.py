@@ -44,7 +44,8 @@ class UrlCredentials:
     whole, the password of a `curl -u USER:...` argument, the password glued to the `-p` of a MySQL or
     MariaDB client (`mysql -u app -p...`), the word after the password option of a client whose
     documentation prints its password there (`sqlcmd -P ...`, `redis-cli -a ...`,
-    `docker login -p ...`, `ldapsearch -w ...`), and the token of a `/bot<id>:<token>` URL path segment.
+    `docker login -p ...`, `ldapsearch -w ...`), also as the quoted item after that option in a
+    bracketed list (`["redis-cli", "-a", "..."]`), and the token of a `/bot<id>:<token>` URL path segment.
     An option whose value opens with an inner `password=` or `pwd=`, as `--from-literal=password=...`
     does, gives the value after that inner name the same way.
     A value that stands in for a secret, such as

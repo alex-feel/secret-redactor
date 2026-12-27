@@ -37,6 +37,8 @@ from secret_redactor.stages._command_words import COMMAND_ENDS
 from secret_redactor.stages._command_words import command_words
 from secret_redactor.stages._command_words import escaped_quote_value
 from secret_redactor.stages._connection import PASSWORD_PARAMETER
+from secret_redactor.stages._list_items import is_option_item
+from secret_redactor.stages._list_option_passwords import list_option_passwords
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._option_passwords import option_passwords
 from secret_redactor.stages._paths import password_name_before_path
@@ -183,7 +185,10 @@ class CredentialSource(StrEnum):
     CLIENT_PASSWORD = 'client password'
     """The password glued to the `-p` of a MySQL or MariaDB client, as in `mysql -u app -pPASS`."""
     OPTION_PASSWORD = 'option password'
-    """The word after a client's password option, as in `sqlcmd -U app -P PASS`."""
+    """The word after a client's password option, as in `sqlcmd -U app -P PASS`, or the item after it in a list.
+
+    The list form is a bracketed list of quoted items, as in `["sqlcmd", "-P", "PASS"]`.
+    """
     BOT_PATH = 'bot path'
     """The `<id>:<token>` part of a `/bot<id>:<token>` URL path segment."""
     HEADER = 'header'
@@ -595,7 +600,7 @@ def _names_an_argument(text: str, client: re.Match[str]) -> bool:
     item = _item_before(text, client.start() - 1)
     if item is None:
         return _is_option_argument(text, client.start() - 1)
-    return item.startswith('-') and item != '--'
+    return is_option_item(item)
 
 
 def _array_reach(text: str, start: int, end: int) -> int:
@@ -657,7 +662,8 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     which continues onto the next line after a line ending in `\\`; the password glued to the `-p` of a
     MySQL or MariaDB client earlier in the same command (`mysql_positions`); the word after the
     password option of a client of the view's table, as `sqlcmd -P PASS`, `redis-cli -a PASS` or
-    `ldapsearch -w PASS` (`option_passwords`); the `<id>:<token>` part of a
+    `ldapsearch -w PASS` (`option_passwords`), also as the item after that option in a bracketed list,
+    as `["redis-cli", "-a", "PASS"]` (`list_option_passwords`); the `<id>:<token>` part of a
     `/bot<id>:<token>` URL path segment; and the values of `Authorization: Bearer|Token|Basic`, of
     `Authorization:` after a scheme word of `VENDOR_SCHEMES` (a value of 8 characters or more that
     holds an ASCII digit and passes the shared value-shape test) and of the headers in
@@ -689,7 +695,8 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     positions.update(mysql_positions(view))
     positions.update(
         CredentialPosition(start, end, Kind.PASSWORD, CredentialSource.OPTION_PASSWORD, (client, option))
-        for start, end, client, option in option_passwords(view)
+        for reader in (option_passwords, list_option_passwords)
+        for start, end, client, option in reader(view)
     )
     bounded = (replace(position, end=view.stand_in_bound(position.start, position.end)) for position in positions)
     kept = {position for position in bounded if position.start < position.end}
