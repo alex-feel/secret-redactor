@@ -24,6 +24,7 @@ from secret_redactor.stages import NamingWords
 from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import default_rules
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
+from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
 from tests.helpers import FakeStage
@@ -154,6 +155,7 @@ class RecordingAllowlist(Allowlist):
         *,
         naming_words: NamingWords | None = None,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        endpoint_suffixes: Collection[str] = DEFAULT_ENDPOINT_SUFFIXES,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
@@ -161,6 +163,7 @@ class RecordingAllowlist(Allowlist):
         super().__init__(
             naming_words=naming_words,
             client_ports=client_ports,
+            endpoint_suffixes=endpoint_suffixes,
             mark_kind_words=mark_kind_words,
             password_option_clients=password_option_clients,
             placeholder=placeholder,

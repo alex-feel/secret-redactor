@@ -141,6 +141,7 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
         placeholder: PlaceholderFormat,
         naming_words: NamingWords | None,
         client_ports: Collection[str],
+        endpoint_suffixes: Collection[str],
         mark_kind_words: Collection[str],
         min_field_name_letters: int,
         password_option_clients: Collection[str],
@@ -151,6 +152,7 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
             placeholder=placeholder,
             naming_words=naming_words,
             client_ports=client_ports,
+            endpoint_suffixes=endpoint_suffixes,
             mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
             password_option_clients=password_option_clients,
@@ -226,6 +228,29 @@ def test_the_default_redactor_reads_the_password_option_clients_it_is_given(tmp_
     with Redactor.default(tmp_path, password_option_clients=['oc login -p']) as redactor:
         assert redactor.redact(f'oc login -u dev -p {value}') == 'oc login -u dev -p [redacted password 1]'
         assert redactor.redact(f'sqlcmd -U sa -P {value}') == f'sqlcmd -U sa -P {value}'
+
+
+@pytest.mark.parametrize(
+    'suffixes',
+    ['.rds.amazonaws.com', ['rds.amazonaws.com'], [5]],
+    ids=['single string', 'no leading dot', 'no string'],
+)
+def test_the_default_redactor_refuses_malformed_endpoint_suffixes_before_it_builds_the_model(
+    vendor: Vendor, tmp_path: Path, suffixes: Collection[str]
+) -> None:
+    with pytest.raises(ConfigurationError, match='endpoint_suffixes'):
+        Redactor.default(tmp_path, endpoint_suffixes=suffixes)
+
+    assert vendor.built == []
+
+
+@pytest.mark.usefixtures('vendor')
+def test_the_default_redactor_reads_the_endpoint_suffixes_it_is_given(tmp_path: Path) -> None:
+    text = 'connect to prod-orders.cq7v2kx9m4tz.us-east-1.rds.amazonaws.com now'
+    with Redactor.default(tmp_path) as redactor:
+        assert redactor.redact(text) == text
+    with Redactor.default(tmp_path, endpoint_suffixes=[]) as redactor:
+        assert redactor.redact(text) == 'connect to [redacted secret 1] now'
 
 
 @pytest.mark.usefixtures('vendor')

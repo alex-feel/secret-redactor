@@ -109,6 +109,8 @@ from secret_redactor.stages._assignments import attribute_names
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._counts import counts as read_counts
+from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES
+from secret_redactor.stages._endpoint_suffixes import endpoint_suffixes_setting
 from secret_redactor.stages._entropy_shapes import UuidJoinBounds
 from secret_redactor.stages._fillers import filler_values
 from secret_redactor.stages._harmless import BOX_DRAWING
@@ -452,6 +454,8 @@ class Allowlist:
         veto_only: Always `True`.
         client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
             password, as a frozenset of digit strings.
+        endpoint_suffixes: The endings of the endpoint host names the allowlist's own entropy reading
+            leaves, as a frozenset.
         mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
             of lowercase words.
         password_option_clients: The clients that take their password as the word after one of their
@@ -476,6 +480,7 @@ class Allowlist:
         max_token_count_length: int = DEFAULT_MAX_TOKEN_COUNT_LENGTH,
         min_hex_label_length: int = DEFAULT_MIN_HEX_LABEL_LENGTH,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        endpoint_suffixes: Collection[str] = DEFAULT_ENDPOINT_SUFFIXES,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
@@ -498,6 +503,9 @@ class Allowlist:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
                 password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
                 redactor refuses other ones.
+            endpoint_suffixes: The endings of the host names of service endpoints that admit no caller
+                by the host alone, which the allowlist's own entropy reading leaves; it must be the
+                redactor's `endpoint_suffixes`, and a redactor refuses other ones.
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
                 `[REDACTED:password]`, compared without regard to case; it must be the redactor's
                 `mark_kind_words`, and a redactor refuses other ones.
@@ -512,7 +520,9 @@ class Allowlist:
                 or holds an entry that is not a string of ASCII digits, or `mark_kind_words` is a single
                 string or a value that cannot be iterated, or holds an entry that is not a word of ASCII
                 letters and digits, or `password_option_clients` is a single string or a value that cannot
-                be iterated, or holds an entry that is not client words followed by one option.
+                be iterated, or holds an entry that is not client words followed by one option, or
+                `endpoint_suffixes` is a single string or a value that cannot be iterated, or holds an
+                entry that is not a host ending.
         """
         if max_token_count_length < 0:
             raise ConfigurationError('max_token_count_length must be at least 0')
@@ -523,6 +533,7 @@ class Allowlist:
         self.placeholder = placeholder
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.client_ports = client_ports_setting(client_ports)
+        self.endpoint_suffixes = endpoint_suffixes_setting(endpoint_suffixes)
         self.password_option_clients = password_option_clients_setting(password_option_clients)
         self.token_shapes = builtin_token_shapes() if token_shapes is None else tuple(token_shapes)
         token_shape_stage = TokenShapes(self.token_shapes, mark_kind_words=self.mark_kind_words, placeholder=placeholder)
@@ -536,7 +547,12 @@ class Allowlist:
         self._key_values = KeyValues(
             naming_words=self.naming_words, mark_kind_words=self.mark_kind_words, placeholder=placeholder
         )
-        entropy = Entropy(naming_words=self.naming_words, mark_kind_words=self.mark_kind_words, placeholder=placeholder)
+        entropy = Entropy(
+            naming_words=self.naming_words,
+            endpoint_suffixes=self.endpoint_suffixes,
+            mark_kind_words=self.mark_kind_words,
+            placeholder=placeholder,
+        )
         self._uuid_joins = UuidJoinBounds(entropy.uuid_joined_long_part_length, entropy.uuid_joined_min_mean_word_length)
         self._private_keys = PrivateKeys(placeholder=placeholder)
         self._exclusions = Exclusions(

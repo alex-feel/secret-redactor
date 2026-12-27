@@ -43,6 +43,8 @@ from secret_redactor.errors import StageError
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._components import token_components
+from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES
+from secret_redactor.stages._endpoint_suffixes import endpoint_suffixes_setting
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
@@ -449,7 +451,17 @@ class Pipeline:
             and left to right.
     """
 
-    __slots__ = ('_clients', '_kinds', '_letters', '_min_repeat_length', '_placeholder', '_ports', 'stages', 'steps')
+    __slots__ = (
+        '_clients',
+        '_endpoints',
+        '_kinds',
+        '_letters',
+        '_min_repeat_length',
+        '_placeholder',
+        '_ports',
+        'stages',
+        'steps',
+    )
 
     def __init__(
         self,
@@ -458,6 +470,7 @@ class Pipeline:
         placeholder: PlaceholderFormat,
         min_repeat_length: int,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        endpoint_suffixes: Collection[str] = DEFAULT_ENDPOINT_SUFFIXES,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
@@ -471,6 +484,9 @@ class Pipeline:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port,
                 as a collection of digit strings; every stage with a `client_ports` attribute must
                 hold the same ones.
+            endpoint_suffixes: The endings of the host names of service endpoints that admit no caller
+                by the host alone, as a collection such as `['.rds.amazonaws.com']`; every stage with an
+                `endpoint_suffixes` attribute must hold the same ones.
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a
                 collection of words of ASCII letters and digits; every stage with a `mark_kind_words`
                 attribute must hold the same ones.
@@ -488,7 +504,9 @@ class Pipeline:
                 `min_repeat_length` attribute is lower than the pipeline's, a stage's `client_ports`
                 attribute differs from the pipeline's, `client_ports` is a single string or a value
                 that cannot be iterated or holds an entry that is not a string of ASCII digits, a stage's
-                `mark_kind_words` attribute differs from the pipeline's, `mark_kind_words` is a single
+                `endpoint_suffixes` attribute differs from the pipeline's, `endpoint_suffixes` is a single
+                string or a value that cannot be iterated or holds an entry that is not a host ending, a
+                stage's `mark_kind_words` attribute differs from the pipeline's, `mark_kind_words` is a single
                 string or a value that cannot be iterated or holds an entry that is not a word of ASCII
                 letters and digits, a stage's `min_field_name_letters` attribute differs from the
                 pipeline's, `min_field_name_letters` is no integer of 1 or more, a stage's
@@ -507,6 +525,7 @@ class Pipeline:
         self._min_repeat_length = min_repeat_length
         self._ports = client_ports_setting(client_ports)
         self._kinds = mark_kind_words_setting(mark_kind_words)
+        self._endpoints = endpoint_suffixes_setting(endpoint_suffixes)
         self._letters = min_field_name_letters_setting(min_field_name_letters)
         self._clients = password_option_clients_setting(password_option_clients)
         roles: dict[int, set[_Role]] = {}
@@ -541,6 +560,8 @@ class Pipeline:
             raise ConfigurationError(f'the stage {item.name!r} leaves other client ports than the redactor')
         if getattr(item, 'mark_kind_words', self._kinds) != self._kinds:
             raise ConfigurationError(f'the stage {item.name!r} leaves other mark kinds than the redactor')
+        if getattr(item, 'endpoint_suffixes', self._endpoints) != self._endpoints:
+            raise ConfigurationError(f'the stage {item.name!r} leaves other endpoint hosts than the redactor')
         if getattr(item, 'min_field_name_letters', self._letters) != self._letters:
             raise ConfigurationError(f'the stage {item.name!r} cuts field names of another letter count than the redactor')
         if getattr(item, 'password_option_clients', self._clients) != self._clients:
