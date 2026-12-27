@@ -46,7 +46,7 @@ def redacted_twice(text: str) -> str:
         ('retry with ' + P, 'retry with ' + TOKEN_2),
         ('then ' + P + ' and ' + P + ' ok', 'then ' + TOKEN_2 + ' and ' + TOKEN_2 + ' ok'),
         ('set "' + P + '" here', 'set "' + TOKEN_2 + '" here'),
-        ('mysql -p' + P, 'mysql -p' + TOKEN_2),
+        ('sshpass -p' + P, 'sshpass -p' + TOKEN_2),
     ],
     ids=['bare', 'every occurrence', 'quoted', 'after a one-letter option'],
 )

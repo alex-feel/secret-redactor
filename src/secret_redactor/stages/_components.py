@@ -10,6 +10,7 @@ from secret_redactor._intervals import Interval
 from secret_redactor.stages._assignments import option_inner_name
 from secret_redactor.stages._marks import span_tail_start
 from secret_redactor.stages._positions import curl_positions
+from secret_redactor.stages._positions import mysql_positions
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._token_splits import split_assignment
 from secret_redactor.stages._token_splits import split_markdown
@@ -32,7 +33,8 @@ def token_components(view: TextView) -> list[Interval]:
     value splits further where a `;`, `&` or `,` starts the next parameter
     (`parameter_boundaries`), text that opens with no such name, as the host list of a Redis
     client string or the end of a braced ODBC value does, splits there too, and the argument of
-    `curl -u` splits into user and password. The separators between components belong to none, so
+    `curl -u` splits into user and password, and the `-p` of a MySQL or MariaDB client into the flag and
+    its glued password (`mysql_positions`). The separators between components belong to none, so
     growing a finding to the components it shares a character with never swallows the name of the assignment or
     parameter it belongs to. Inside one token, the value of an assignment is split at no further
     `=`: a password may hold one, and a finding on part of such a value has to grow to all of it, so
@@ -59,7 +61,10 @@ def token_components(view: TextView) -> list[Interval]:
         The non-empty components, sorted and never overlapping.
     """
     text = view.text
-    curl_passwords = [position.start for position in curl_positions(view)]
+    passwords = sorted(
+        {(position.start, position.start - 1) for position in curl_positions(view)}
+        | {(position.start, position.start) for position in mysql_positions(view)}
+    )
     urls = {url.start: url for url in view.urls}
     parts: list[Interval] = []
     for token_start, token_end in view.tokens:
@@ -68,11 +73,11 @@ def token_components(view: TextView) -> list[Interval]:
             url_start = find_url(text, piece_start, piece_end)
             while url_start is not None:
                 url = urls[url_start]
-                _plain_components(view, curl_passwords, position, url_start, parts)
+                _plain_components(view, passwords, position, url_start, parts)
                 parts.extend(_url_components(url))
                 position = url.end + 1
                 url_start = find_url(text, url.end, piece_end)
-            _plain_components(view, curl_passwords, position, piece_end, parts)
+            _plain_components(view, passwords, position, piece_end, parts)
     return [piece for start, end in parts if start < end for piece in _script_pieces(text, *_without_tail(text, start, end))]
 
 
@@ -115,12 +120,12 @@ def _url_components(url: Url) -> list[Interval]:
     return parts
 
 
-def _plain_components(view: TextView, curl_passwords: list[int], start: int, end: int, parts: list[Interval]) -> None:
+def _plain_components(view: TextView, passwords: list[Interval], start: int, end: int, parts: list[Interval]) -> None:
     text = view.text
-    index = bisect_left(curl_passwords, start + 1)
-    if index < len(curl_passwords) and curl_passwords[index] < end:
-        password = curl_passwords[index]
-        parts.extend(((start, password - 1), (password, end)))
+    index = bisect_left(passwords, (start + 1,))
+    if index < len(passwords) and passwords[index][0] < end:
+        password, flag_end = passwords[index]
+        parts.extend(((start, flag_end), (password, end)))
         return
     while start < end:
         split = split_assignment(text, start, end)

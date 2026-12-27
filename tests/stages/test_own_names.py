@@ -9,6 +9,8 @@ import pytest
 
 from secret_redactor.stages._own_names import under_own_name
 from secret_redactor.stages._own_names import value_core
+from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
+from secret_redactor.stages._password_option_clients import password_options
 
 URL_USER = 'https://' + 'token:token' + '@example.com/'
 
@@ -108,6 +110,104 @@ def test_a_name_is_read_across_any_run_of_blanks_around_its_sign(blanks: int) ->
 @pytest.mark.parametrize('length', LENGTHS)
 def test_a_name_longer_than_its_value_is_no_such_name(length: int) -> None:
     assert not own(long_name(length + len('password')) + '=password', 'password')
+
+
+AFTER_A_PASSWORD_FLAG = {
+    'flag': 'mysql -u root -ppassword',
+    'quote before the flag': '"-p\'password',
+    'quote after the flag': 'mysql -p"password',
+    'escaped double quote': 'mysql -p\\"password',
+    'escaped single quote': "mysql -p\\'password",
+    'capital letter': 'mysql -pPassword',
+    'another tool': 'sshpass -ppassword',
+}
+
+
+@pytest.mark.parametrize('text', AFTER_A_PASSWORD_FLAG.values(), ids=AFTER_A_PASSWORD_FLAG.keys())
+def test_the_word_password_glued_to_a_p_flag_at_a_token_start_stands_under_the_flags_name(text: str) -> None:
+    value = text[text.index('-p') + 2 :].lstrip('\\"\'')
+    assert own(text, value)
+
+
+NOT_AFTER_A_PASSWORD_FLAG = {
+    'another naming word': ('mysql -psecret', 'secret'),
+    'pass': ('mysql -ppass', 'pass'),
+    'passwd': ('mysql -ppasswd', 'passwd'),
+    'token': ('mysql -ptoken', 'token'),
+    'no token start': ('x-ppassword', 'password'),
+}
+
+
+@pytest.mark.parametrize(('text', 'value'), NOT_AFTER_A_PASSWORD_FLAG.values(), ids=NOT_AFTER_A_PASSWORD_FLAG.keys())
+def test_another_word_after_a_p_flag_or_a_flag_inside_a_word_stands_under_no_name(text: str, value: str) -> None:
+    """Controls on both trees."""
+    assert not own(text, value)
+
+
+def test_the_word_password_after_a_p_flag_and_a_blank_stands_under_no_name() -> None:
+    """A control on both trees."""
+    assert not own('mysql -p password', 'password')
+
+
+def own_after_option(text: str, value: str, options: frozenset[str] | None = None) -> bool:
+    """Read the last occurrence of a value in a text with the options of a password-option table.
+
+    Returns:
+        Whether that occurrence stands under its own name.
+    """
+    start = text.rindex(value)
+    table = password_options(DEFAULT_PASSWORD_OPTION_CLIENTS) if options is None else options
+    return under_own_name(text, start, start + len(value), password_options=table)
+
+
+AFTER_A_PASSWORD_OPTION = {
+    'sqlcmd': ('sqlcmd -P password', 'password'),
+    'redis-cli': ('redis-cli -a password', 'password'),
+    'redis-cli pass': ('redis-cli --pass password', 'password'),
+    'docker login': ('docker login -p password', 'password'),
+    'ldapsearch': ('ldapsearch -w password', 'password'),
+    'tab': ('sqlcmd -P\tpassword', 'password'),
+    'capital letter': ('sqlcmd -P Password', 'Password'),
+    'capitals': ('sqlcmd -P PASSWORD', 'PASSWORD'),
+    'double quote': ('sqlcmd -P "password', 'password'),
+    'single quote': ("sqlcmd -P 'password", 'password'),
+    'escaped quote': ('redis-cli -a \\"password', 'password'),
+    'two blanks': ('sqlcmd -P  password', 'password'),
+    'underscore': ('sqlcmd -P Pass_Word', 'Pass_Word'),
+    'dash': ('sqlcmd -P pass-word', 'pass-word'),
+    'sentence mark': ('sqlcmd -P password.', 'password.'),
+    'marks at both ends': ('sqlcmd -P *password*', '*password*'),
+}
+
+
+@pytest.mark.parametrize(('text', 'value'), AFTER_A_PASSWORD_OPTION.values(), ids=AFTER_A_PASSWORD_OPTION.keys())
+def test_the_word_password_after_a_password_option_and_blanks_stands_under_the_options_name(text: str, value: str) -> None:
+    assert own_after_option(text, value)
+
+
+NOT_AFTER_A_PASSWORD_OPTION = {
+    'glued': ('sqlcmd -Ppassword', 'password'),
+    'option inside a word': ('x-P password', 'password'),
+    'user option': ('sqlcmd -u password', 'password'),
+    'other option': ('tool -x password', 'password'),
+    'secret': ('sqlcmd -P secret', 'secret'),
+    'pass': ('sqlcmd -P pass', 'pass'),
+    'passwd': ('sqlcmd -P passwd', 'passwd'),
+    'token': ('sqlcmd -P token', 'token'),
+    'longer word': ('sqlcmd -P password1', 'password1'),
+}
+
+
+@pytest.mark.parametrize(('text', 'value'), NOT_AFTER_A_PASSWORD_OPTION.values(), ids=NOT_AFTER_A_PASSWORD_OPTION.keys())
+def test_another_word_or_another_option_stands_under_no_options_name(text: str, value: str) -> None:
+    """Controls on both trees."""
+    assert not own_after_option(text, value)
+
+
+def test_the_word_password_after_an_option_reads_the_options_it_is_given() -> None:
+    assert not own('sqlcmd -P password', 'password')
+    assert own_after_option('dbtool -h db -pw password', 'password', password_options(frozenset({'dbtool -pw'})))
+    assert not own_after_option('dbtool -h db -pw password', 'password')
 
 
 class CountedText(str):

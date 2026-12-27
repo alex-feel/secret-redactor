@@ -18,25 +18,33 @@ from secret_redactor.stages import _allowlist_regions
 from secret_redactor.stages import _anchors
 from secret_redactor.stages import _assignments
 from secret_redactor.stages import _candidates
+from secret_redactor.stages import _client_ports
 from secret_redactor.stages import _closed_tokens
 from secret_redactor.stages import _code_values
+from secret_redactor.stages import _command_words
 from secret_redactor.stages import _components
 from secret_redactor.stages import _connection
 from secret_redactor.stages import _counts
 from secret_redactor.stages import _credential_values
 from secret_redactor.stages import _default_rules
 from secret_redactor.stages import _entropy_shapes
+from secret_redactor.stages import _field_name_letters
+from secret_redactor.stages import _field_runs
 from secret_redactor.stages import _fillers
 from secret_redactor.stages import _harmless
 from secret_redactor.stages import _html_comments
 from secret_redactor.stages import _inert
+from secret_redactor.stages import _inert_tokens
 from secret_redactor.stages import _key_blocks
+from secret_redactor.stages import _mark_kind_words
 from secret_redactor.stages import _marks
 from secret_redactor.stages import _name_values
 from secret_redactor.stages import _naming_values
 from secret_redactor.stages import _naming_words
 from secret_redactor.stages import _next_field
+from secret_redactor.stages import _option_passwords
 from secret_redactor.stages import _own_names
+from secret_redactor.stages import _password_option_clients
 from secret_redactor.stages import _password_shape
 from secret_redactor.stages import _paths
 from secret_redactor.stages import _plain_values
@@ -74,25 +82,33 @@ STAGE_MODULES = (
     _anchors,
     _assignments,
     _candidates,
+    _client_ports,
     _closed_tokens,
     _code_values,
+    _command_words,
     _components,
     _connection,
     _counts,
     _credential_values,
     _default_rules,
     _entropy_shapes,
+    _field_name_letters,
+    _field_runs,
     _fillers,
     _harmless,
     _html_comments,
     _inert,
+    _inert_tokens,
     _key_blocks,
+    _mark_kind_words,
     _marks,
     _name_values,
     _naming_values,
     _naming_words,
     _next_field,
+    _option_passwords,
     _own_names,
+    _password_option_clients,
     _password_shape,
     _plain_values,
     _paths,

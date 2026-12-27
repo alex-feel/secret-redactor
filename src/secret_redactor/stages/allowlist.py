@@ -61,6 +61,7 @@ wherever an exclusion cuts it, as a name the keyword rule reads after `key=` doe
 """
 
 import re
+from collections.abc import Collection
 from collections.abc import Iterator
 from collections.abc import Mapping
 from collections.abc import Sequence
@@ -104,15 +105,21 @@ from secret_redactor.stages._allowlist_regions import token_counts
 from secret_redactor.stages._allowlist_regions import urls_behind_password_placeholders
 from secret_redactor.stages._allowlist_regions import whole_values
 from secret_redactor.stages._assignments import attribute_names
+from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
+from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._counts import counts as read_counts
 from secret_redactor.stages._fillers import filler_values
 from secret_redactor.stages._harmless import BOX_DRAWING
 from secret_redactor.stages._html_comments import html_comments
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._name_values import is_word
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
+from secret_redactor.stages._password_option_clients import password_option_clients_setting
 from secret_redactor.stages._plain_values import marked_plain_values
 from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import is_url_stand_in
@@ -360,7 +367,9 @@ class Allowlist:
 
     Every marked region is cut down by the exclusions: the credential positions (URL userinfo
     passwords, credential-named query and fragment values, connection-string passwords, `curl -u`
-    passwords, `/bot<id>:<token>` path segments and credential header values; a URL userinfo
+    passwords, the passwords glued to the `-p` of a MySQL or MariaDB client, the word after a
+    client's password option, `/bot<id>:<token>` path segments and credential header values; a URL
+    userinfo
     password or a query or fragment value under a name of `CREDENTIAL_PARAMETERS` that is a
     capitals stand-in, as `YOUR_API_KEY`, is no credential position here and is marked with its
     URL, because no rule reports it, unless the URL reading's own value runs on past it, as up to
@@ -431,6 +440,12 @@ class Allowlist:
     Attributes:
         name: The stage name, `allowlist`.
         veto_only: Always `True`.
+        client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
+            password, as a frozenset of digit strings.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
+            of lowercase words.
+        password_option_clients: The clients that take their password as the word after one of their
+            options, as a frozenset of entries such as `'sqlcmd -P'`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
         naming_words: The naming words whose values and identifier words are never marked, whose
             record endings name the public verification records it marks and whose plain endings
@@ -450,6 +465,9 @@ class Allowlist:
         token_shapes: Sequence[TokenShape] | None = None,
         max_token_count_length: int = DEFAULT_MAX_TOKEN_COUNT_LENGTH,
         min_hex_label_length: int = DEFAULT_MIN_HEX_LABEL_LENGTH,
+        client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
+        password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -467,11 +485,24 @@ class Allowlist:
                 because its own target ends in a hex id that starts with it; above 64, the most
                 digits of a hex id, no label is marked that way. Seven hex digits are the shortest
                 form Git abbreviates a commit id to by default.
+            client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
+                password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
+                redactor refuses other ones.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, compared without regard to case; it must be the redactor's
+                `mark_kind_words`, and a redactor refuses other ones.
+            password_option_clients: The clients that take their password as the word after one of their
+                options, each entry a client's words and then that option, as in `'sqlcmd -P'`; it must be
+                the redactor's `password_option_clients`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
-            ConfigurationError: When `max_token_count_length` is below 0 or `min_hex_label_length`
-                is below 1.
+            ConfigurationError: When `max_token_count_length` is below 0, `min_hex_label_length`
+                is below 1, or `client_ports` is a single string or a value that cannot be iterated,
+                or holds an entry that is not a string of ASCII digits, or `mark_kind_words` is a single
+                string or a value that cannot be iterated, or holds an entry that is not a word of ASCII
+                letters and digits, or `password_option_clients` is a single string or a value that cannot
+                be iterated, or holds an entry that is not client words followed by one option.
         """
         if max_token_count_length < 0:
             raise ConfigurationError('max_token_count_length must be at least 0')
@@ -480,8 +511,11 @@ class Allowlist:
         self.max_token_count_length = max_token_count_length
         self.min_hex_label_length = min_hex_label_length
         self.placeholder = placeholder
+        self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
+        self.client_ports = client_ports_setting(client_ports)
+        self.password_option_clients = password_option_clients_setting(password_option_clients)
         self.token_shapes = builtin_token_shapes() if token_shapes is None else tuple(token_shapes)
-        token_shape_stage = TokenShapes(self.token_shapes, placeholder=placeholder)
+        token_shape_stage = TokenShapes(self.token_shapes, mark_kind_words=self.mark_kind_words, placeholder=placeholder)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
         naming_values = NamingValues(
             self.naming_words,
@@ -489,15 +523,19 @@ class Allowlist:
             min_length=DEFAULT_MIN_LENGTH,
             forms=WrittenForms.of(self.naming_words),
         )
-        self._key_values = KeyValues(naming_words=self.naming_words, placeholder=placeholder)
-        entropy = Entropy(naming_words=self.naming_words, placeholder=placeholder)
+        self._key_values = KeyValues(
+            naming_words=self.naming_words, mark_kind_words=self.mark_kind_words, placeholder=placeholder
+        )
+        entropy = Entropy(naming_words=self.naming_words, mark_kind_words=self.mark_kind_words, placeholder=placeholder)
         self._private_keys = PrivateKeys(placeholder=placeholder)
         self._exclusions = Exclusions(
             key_values=self._key_values,
             token_shapes=token_shape_stage,
             naming_values=naming_values,
             entropy=entropy,
-            lone_passwords=LonePasswords(naming_words=self.naming_words, placeholder=placeholder),
+            lone_passwords=LonePasswords(
+                naming_words=self.naming_words, mark_kind_words=self.mark_kind_words, placeholder=placeholder
+            ),
         )
         sensitive = {prefix for shape in self.token_shapes if not _ignores_case(shape) for prefix in shape.prefixes}
         insensitive = {prefix for shape in self.token_shapes if _ignores_case(shape) for prefix in shape.prefixes}
@@ -533,7 +571,13 @@ class Allowlist:
         Returns:
             The marked regions, sorted by start, each cut down by the exclusions.
         """
-        view = TextView(text, self.placeholder)
+        view = TextView(
+            text,
+            self.placeholder,
+            client_ports=self.client_ports,
+            mark_kind_words=self.mark_kind_words,
+            password_option_clients=self.password_option_clients,
+        )
         separators = list_separators(view)
         kinds = {record.value: RECORD for record in verification_records(view, self.naming_words)}
         kinds.update((value, kind) for value, kind in marked_plain_values(view, self.naming_words) if value not in kinds)

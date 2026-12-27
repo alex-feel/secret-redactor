@@ -1,10 +1,13 @@
 """The stage that finds the values of authorization and API-key headers."""
 
+from collections.abc import Collection
+
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.stages._closed_tokens import ClosedTokens
-from secret_redactor.stages._inert import is_inert
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
@@ -27,18 +30,31 @@ class AuthHeaders:
 
     Attributes:
         name: The stage name, `auth-headers`.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
+            of lowercase words.
         placeholder: The placeholder form whose placeholders are hard delimiters.
     """
 
     name = 'auth-headers'
 
-    def __init__(self, *, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER) -> None:
-        """Set the placeholder form.
+    def __init__(
+        self,
+        *,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
+        placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
+    ) -> None:
+        """Set the stage up.
 
         Args:
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, compared without regard to case; it must be the redactor's
+                `mark_kind_words`, and a redactor refuses other ones. A single string, a value that cannot
+                be iterated or an entry that is not a word of ASCII letters and digits raises
+                `ConfigurationError`.
             placeholder: The placeholder form the redactor uses.
         """
         self.placeholder = placeholder
+        self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
 
     def detect(self, text: str, /) -> list[Span]:
         """Find the header values in a text.
@@ -49,12 +65,12 @@ class AuthHeaders:
         Returns:
             One span per header value, sorted by start.
         """
-        view = TextView(text, self.placeholder)
+        view = TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words)
         closed = ClosedTokens(view)
         return [
             Span(position.start, position.end, position.kind)
             for position in credential_positions(view)
             if position.source is CredentialSource.HEADER
-            and not is_inert(text, position.start, position.end)
+            and not view.inert.is_inert(text, position.start, position.end)
             and closed.reportable(position.start, position.end, position.anchors)
         ]

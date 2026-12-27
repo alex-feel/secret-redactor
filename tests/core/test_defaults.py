@@ -4,6 +4,7 @@ A fake stage stands in for the model, so these tests need no model files.
 """
 
 import random
+from collections.abc import Collection
 from typing import ClassVar
 
 import pytest
@@ -22,6 +23,9 @@ from secret_redactor.stages import Allowlist
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import PasswordShapes
 from secret_redactor.stages import default_rules
+from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
 from tests.helpers import FakeStage
 
 FORM = PlaceholderFormat('<<{kind}:{n}>>')
@@ -122,6 +126,14 @@ def test_steps_built_for_another_placeholder_form_are_refused() -> None:
         Redactor(default_steps(model_reporting()), placeholder=FORM)
 
 
+def test_steps_built_for_another_field_name_letter_count_need_the_redactor_set_alike() -> None:
+    steps = default_steps(model_reporting(), min_field_name_letters=3)
+
+    Redactor(steps, min_field_name_letters=3)
+    with pytest.raises(ConfigurationError, match='another letter count'):
+        Redactor(default_steps(model_reporting(), min_field_name_letters=3))
+
+
 def test_the_model_findings_never_reach_a_placeholder() -> None:
     text = 'a [redacted token 1] b'
     model = FakeStage('model', find=lambda read: [Span(0, len(read), Kind.SECRET)])
@@ -138,9 +150,21 @@ class RecordingAllowlist(Allowlist):
     built: ClassVar[list[Allowlist]] = []
 
     def __init__(
-        self, *, naming_words: NamingWords | None = None, placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER
+        self,
+        *,
+        naming_words: NamingWords | None = None,
+        client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
+        password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
+        placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
-        super().__init__(naming_words=naming_words, placeholder=placeholder)
+        super().__init__(
+            naming_words=naming_words,
+            client_ports=client_ports,
+            mark_kind_words=mark_kind_words,
+            password_option_clients=password_option_clients,
+            placeholder=placeholder,
+        )
         RecordingAllowlist.built.append(self)
 
 

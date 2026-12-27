@@ -19,7 +19,11 @@ _NAME_BEFORE = re.compile(
 `=`, `:`, `:=` or `=>` with blanks and an opening quote around it, or an option of one or two dashes
 and blanks."""
 
+_PASSWORD_FLAG_BEFORE = re.compile(r'(?<![^\s`"\'])-p(?:\\?["\'])?\Z')
+"""A `-p` password flag that opens a token, with an opening quote or an escaped one, right before a value glued to it."""
+
 _QUOTES = '"\''
+_OPENERS = '`"\''
 _BLANKS = ' \t'
 _SIGNS = ':=>'
 
@@ -85,14 +89,52 @@ def _name_floor(text: str, start: int, most: int) -> int:
     return at
 
 
-def under_own_name(text: str, start: int, end: int) -> bool:
+def _after_password_option(text: str, start: int, options: frozenset[str]) -> bool:
+    """Tell whether one of a table's password options and blanks stand right before a value.
+
+    The option opens a token, and an opening quote or an escaped one may stand between the blanks
+    and the value, as in `-P "PASS"`.
+
+    Returns:
+        Whether an option of `options`, at the text start or after whitespace, a backtick or a quote,
+        ends right before the blanks.
+    """
+    at = start
+    if at >= 2 and text[at - 2] == '\\' and text[at - 1] in _QUOTES:
+        at -= 2
+    elif at and text[at - 1] in _QUOTES:
+        at -= 1
+    blank = _back(text, at, _BLANKS)
+    if blank == at:
+        return False
+    for option in options:
+        first = blank - len(option)
+        if (
+            first >= 0
+            and text.startswith(option, first)
+            and (first == 0 or text[first - 1] in _OPENERS or text[first - 1].isspace())
+        ):
+            return True
+    return False
+
+
+def under_own_name(text: str, start: int, end: int, *, password_options: frozenset[str] = frozenset()) -> bool:
     """Tell whether a value stands right after a name that equals it and names a secret.
 
     The name and the value are compared without case, without the name's `_` and `-`, and without
     the characters other than letters and digits at the value's ends, as in `password=password`,
     `PASSWORD: password`, `api_key=apikey`, `self.token = token` and `--password password`; the
     name must hold a built-in naming or identifier word, so a URL user name before a password equal
-    to it (`root:root@`) is no such name. A name of any length is read.
+    to it (`root:root@`) is no such name. A name of any length is read. A value glued to a `-p` flag
+    that opens a token, as in `mysql -u root -ppassword`, stands under the flag's name when it is the
+    word `password`, the flag's long name, and so does the word `password` after one of the password
+    options of a client table and blanks, as in `sqlcmd -U sa -P password`.
+
+    Args:
+        text: The text.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+        password_options: The options of the password-option clients (`password_options`).
 
     Returns:
         Whether the name right before `text[start:end]` equals the value.
@@ -100,5 +142,9 @@ def under_own_name(text: str, start: int, end: int) -> bool:
     core = value_core(text[start:end])
     if not core:
         return False
+    if _PASSWORD_FLAG_BEFORE.search(text, max(0, start - 4), start) is not None:
+        return core == 'password'
+    if core == 'password' and _after_password_option(text, start, password_options):
+        return True
     match = _NAME_BEFORE.search(text, _name_floor(text, start, len(core)), start)
     return match is not None and _folded(match['name']) == core and any(word in core for word in _SECRET_WORDS)

@@ -7,6 +7,7 @@ of each call local, so one redactor may serve any number of threads and tasks wh
 import asyncio
 import os
 from bisect import bisect_right
+from collections.abc import Collection
 from collections.abc import Sequence
 from typing import Self
 
@@ -22,8 +23,16 @@ from secret_redactor._stage import SupportsClose
 from secret_redactor._types import Finding
 from secret_redactor._types import Redaction
 from secret_redactor.errors import RedactorClosedError
+from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
+from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import skip_semicolons
+from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
+from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
+from secret_redactor.stages._password_option_clients import password_option_clients_setting
 from secret_redactor.stages.newmean import NewmeanStage
 
 
@@ -120,13 +129,25 @@ class Redactor:
         *,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
+        client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
+        min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
+        password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
     ) -> None:
         """Build a redactor.
 
         Building raises `ConfigurationError` when the steps are empty or malformed, two different
         stages share a name, one stage both finds and vetoes, a veto-only stage finds, a stage
         recognizes another placeholder form, a stage's `min_repeat_length` attribute is lower than
-        the redactor's, or `min_repeat_length` is below 1.
+        the redactor's, a stage's `client_ports` attribute differs from the redactor's, `client_ports`
+        is a single string or a value that cannot be iterated or holds an entry that is not a string of
+        ASCII digits, a stage's `mark_kind_words` attribute differs from the redactor's,
+        `mark_kind_words` is a single string or a value that cannot be iterated or holds an entry that
+        is not a word of ASCII letters and digits, a stage's `min_field_name_letters` attribute differs
+        from the redactor's, `min_field_name_letters` is no integer of 1 or more, a stage's
+        `password_option_clients` attribute differs from the redactor's, `password_option_clients` is a
+        single string or a value that cannot be iterated or holds an entry that is not client words
+        followed by one option, or `min_repeat_length` is below 1.
 
         Args:
             steps: The pipeline: stages, and steps built with `veto`, `confirm` and `widen`, whose
@@ -135,8 +156,32 @@ class Redactor:
             min_repeat_length: The shortest found value whose other free occurrences are replaced too.
                 A `Keywords` stage among the steps takes the same value, as
                 `default_rules(min_repeat_length=...)` gives it.
+            client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port,
+                not a password, as a collection of digit strings. Every stage among the steps that
+                reads the password glued to a client's `-p` takes the same value, as
+                `default_rules(client_ports=...)` gives it.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, as a collection of words of ASCII letters and digits. Every stage
+                among the steps that reads the inert test takes the same value, as
+                `default_rules(mark_kind_words=...)` gives it.
+            min_field_name_letters: The fewest ASCII letters of a field name whose plain field the rule
+                stages cut out of a finding over a run of fields joined by `&`. Every stage among the
+                steps that cuts such fields takes the same value, as
+                `default_rules(min_field_name_letters=...)` gives it.
+            password_option_clients: The clients that take their password as the word after one of
+                their options, as a collection of entries such as `'sqlcmd -P'`. Every stage among the
+                steps that reads the credential positions takes the same value, as
+                `default_rules(password_option_clients=...)` gives it.
         """
-        self._pipeline = Pipeline(steps, placeholder=placeholder, min_repeat_length=min_repeat_length)
+        self._pipeline = Pipeline(
+            steps,
+            placeholder=placeholder,
+            min_repeat_length=min_repeat_length,
+            client_ports=client_ports,
+            mark_kind_words=mark_kind_words,
+            min_field_name_letters=min_field_name_letters,
+            password_option_clients=password_option_clients,
+        )
         self._placeholder = placeholder
         self._owned: list[SupportsClose] = []
         self._closed = False
@@ -146,6 +191,10 @@ class Redactor:
         cls,
         model_dir: str | os.PathLike[str],
         *,
+        client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
+        min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
+        password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         sensitivity: float = 0.0,
         naming_words: NamingWords | None = None,
@@ -158,6 +207,18 @@ class Redactor:
 
         Args:
             model_dir: A directory holding the pinned model files, as `fetch_model` writes them.
+            client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port,
+                not a password, as a collection of digit strings, given to `default_steps` and to
+                the redactor.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a
+                collection of words of ASCII letters and digits, given to `default_steps` and to the
+                redactor.
+            min_field_name_letters: The fewest ASCII letters of a field name whose plain field the rule
+                stages cut out of a finding over a run of fields joined by `&`, given to `default_steps`
+                and to the redactor.
+            password_option_clients: The clients that take their password as the word after one of
+                their options, as a collection of entries such as `'sqlcmd -P'`, given to
+                `default_steps` and to the redactor.
             placeholder: The form of the placeholders the redactor writes and protects.
             sensitivity: The model's threshold setting, passed to `NewmeanStage` unchanged.
             naming_words: The naming words, passed to `default_steps` unchanged; the built-in English
@@ -166,9 +227,28 @@ class Redactor:
         Returns:
             A redactor that owns its model stage.
         """
+        client_ports = client_ports_setting(client_ports)
+        mark_kind_words = mark_kind_words_setting(mark_kind_words)
+        min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
+        password_option_clients = password_option_clients_setting(password_option_clients)
         model = NewmeanStage(model_dir, sensitivity=sensitivity)
-        steps = default_steps(model, placeholder=placeholder, naming_words=naming_words)
-        redactor = cls(steps, placeholder=placeholder)
+        steps = default_steps(
+            model,
+            placeholder=placeholder,
+            naming_words=naming_words,
+            client_ports=client_ports,
+            mark_kind_words=mark_kind_words,
+            min_field_name_letters=min_field_name_letters,
+            password_option_clients=password_option_clients,
+        )
+        redactor = cls(
+            steps,
+            placeholder=placeholder,
+            client_ports=client_ports,
+            mark_kind_words=mark_kind_words,
+            min_field_name_letters=min_field_name_letters,
+            password_option_clients=password_option_clients,
+        )
         redactor._take_ownership(model)
         return redactor
 

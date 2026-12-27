@@ -2,6 +2,7 @@
 
 import random
 import uuid
+from typing import cast
 
 import pytest
 from hypothesis import given
@@ -679,6 +680,25 @@ def test_thresholds_are_settings() -> None:
         Entropy(min_length=0)
     with pytest.raises(ConfigurationError, match='min_bits_per_char'):
         Entropy(min_bits_per_char=-1.0)
+
+
+FIELD_VALUE = 'K' + synth.random_string(random.Random(20261226), synth.ALNUM, 32) + '7'
+"""A made-up random value of 34 letters and digits for a run of fields joined by `&`."""
+
+
+def test_the_letters_of_a_field_name_that_can_be_cut_are_a_setting() -> None:
+    stage = Entropy(min_field_name_letters=3)
+
+    assert Entropy().min_field_name_letters == 2
+    assert stage.min_field_name_letters == 3
+    assert found(f'username=bob&token={FIELD_VALUE}&scope=read') == [FIELD_VALUE]
+    assert found(f'username=bob&token={FIELD_VALUE}&sc=read', stage) == [f'{FIELD_VALUE}&sc=read']
+
+
+@pytest.mark.parametrize('value', [0, -1, True, 2.0, '2', None])
+def test_a_field_name_letter_count_that_is_no_integer_of_one_or_more_is_refused(value: object) -> None:
+    with pytest.raises(ConfigurationError, match='min_field_name_letters must be an integer of 1 or more'):
+        Entropy(min_field_name_letters=cast('int', value))
 
 
 def test_the_stage_recognizes_its_own_placeholder_form() -> None:

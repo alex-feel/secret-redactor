@@ -51,11 +51,11 @@ def test_a_value_under_a_query_name_that_names_a_secret_stays_replaced() -> None
     assert 'key-values' in stages
 
 
-def test_form_fields_beside_a_password_stay_one_finding() -> None:
+def test_plain_form_fields_beside_a_password_come_back() -> None:
     text = f'username=bob&password={R14}&scope=read'
 
-    assert redact(text) == 'username=[redacted password 1]'
-    assert [value for value, _, _ in findings(text)] == [f'bob&password={R14}&scope=read']
+    assert redact(text) == 'username=bob&password=[redacted password 1]&scope=read'
+    assert [value for value, _, _ in findings(text)] == [R14]
 
 
 def test_a_long_random_value_is_replaced_alone() -> None:

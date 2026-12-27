@@ -24,7 +24,12 @@ from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.errors import StageError
+from secret_redactor.stages import Allowlist
+from secret_redactor.stages import AuthHeaders
+from secret_redactor.stages import Entropy
 from secret_redactor.stages import Keywords
+from secret_redactor.stages import UrlCredentials
+from secret_redactor.stages import default_rules
 from secret_redactor.stages._text import TextView
 from tests.helpers import CountingFakeStage
 from tests.helpers import FakeStage
@@ -548,6 +553,36 @@ class TestConfiguration:
         with pytest.raises(ConfigurationError, match='min_repeat_length'):
             Pipeline([FakeStage('s')], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=value)
 
+    @pytest.mark.parametrize('letters', [1, 3], ids=['lower', 'higher'])
+    def test_a_stage_cutting_fields_by_another_letter_count_than_the_pipeline_is_rejected(self, letters: int) -> None:
+        with pytest.raises(ConfigurationError, match=r"stage 'keywords' cuts field names of another letter count"):
+            Pipeline([Keywords(min_field_name_letters=letters)], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    def test_stages_with_the_pipelines_letter_count_or_without_the_attribute_are_accepted(self) -> None:
+        steps: list[Step] = [Keywords(min_field_name_letters=3), FakeStage('s')]
+
+        Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4, min_field_name_letters=3)
+
+    @pytest.mark.parametrize('value', [0, True, 2.0, '2'])
+    def test_a_redactor_given_a_letter_count_that_is_no_integer_of_one_or_more_is_refused(self, value: object) -> None:
+        with pytest.raises(ConfigurationError, match='min_field_name_letters must be an integer of 1 or more'):
+            Redactor([FakeStage('s')], min_field_name_letters=cast(int, value))
+
+    def test_a_redactor_and_its_rules_cut_by_the_same_letter_count(self) -> None:
+        value = 'K' + synth.random_string(random.Random(20261226), synth.ALNUM, 16) + '7'
+        text = f'username=bob&token={value}&sc=read'
+
+        redactor = Redactor(default_rules(min_field_name_letters=3), min_field_name_letters=3)
+
+        assert redactor.redact(text) == 'username=bob&token=[redacted token 1]'
+        assert Redactor(default_rules()).redact(text) == 'username=bob&token=[redacted token 1]&sc=read'
+
+    def test_rules_and_a_redactor_of_different_letter_counts_are_refused(self) -> None:
+        with pytest.raises(ConfigurationError, match='another letter count'):
+            Redactor(default_rules(min_field_name_letters=3))
+        with pytest.raises(ConfigurationError, match='another letter count'):
+            Redactor(default_rules(), min_field_name_letters=3)
+
     def test_the_same_stage_object_may_appear_in_several_places(self) -> None:
         stage = FakeStage('s')
 
@@ -638,6 +673,84 @@ class TestConfiguration:
         with pytest.raises(ConfigurationError, match="stage 'other'"):
             Pipeline([CountingFakeStage('other', 3)], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
         Pipeline([CountingFakeStage('other', 4)], placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    @pytest.mark.parametrize(
+        'build',
+        [
+            lambda: [UrlCredentials(client_ports=['3307'])],
+            lambda: [widen(UrlCredentials(client_ports=['3307']))],
+            lambda: [veto(FakeStage('m'), by=Allowlist(client_ports=['3307']))],
+        ],
+        ids=['alone', 'inside widen', 'by of a veto'],
+    )
+    def test_a_stage_leaving_other_client_ports_than_the_pipeline_is_rejected(
+        self, build: Callable[[], Sequence[Step]]
+    ) -> None:
+        with pytest.raises(ConfigurationError, match=r"stage '.*' leaves other client ports"):
+            Pipeline(build(), placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    def test_stages_with_the_pipelines_client_ports_or_without_the_attribute_are_accepted(self) -> None:
+        steps: list[Step] = [UrlCredentials(client_ports={'3307'}), FakeStage('s')]
+
+        Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4, client_ports=('3307',))
+
+    @pytest.mark.parametrize('ports', [[], ['3307'], ['3306', '33060']], ids=['none', 'other', 'two'])
+    def test_the_header_stage_reads_no_client_port_and_is_accepted_at_every_setting(self, ports: list[str]) -> None:
+        """A header value is no client password, so the header stage holds no client ports a redactor checks."""
+        text = 'mysql -p3307 -H "Authorization: Bearer site-challenge-7f3a"'
+
+        redactor = Redactor([AuthHeaders()], client_ports=ports)
+
+        assert redactor.redact(text) == 'mysql -p3307 -H "Authorization: Bearer [redacted token 1]"'
+
+    @pytest.mark.parametrize(
+        'build',
+        [
+            lambda: [UrlCredentials(password_option_clients=['oc login -p'])],
+            lambda: [widen(UrlCredentials(password_option_clients=['oc login -p']))],
+            lambda: [veto(FakeStage('m'), by=Allowlist(password_option_clients=['oc login -p']))],
+        ],
+        ids=['alone', 'inside widen', 'by of a veto'],
+    )
+    def test_a_stage_reading_other_password_option_clients_than_the_pipeline_is_rejected(
+        self, build: Callable[[], Sequence[Step]]
+    ) -> None:
+        with pytest.raises(ConfigurationError, match=r"stage '.*' reads other password option clients"):
+            Pipeline(build(), placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    def test_stages_with_the_pipelines_password_option_clients_or_without_the_attribute_are_accepted(self) -> None:
+        steps: list[Step] = [UrlCredentials(password_option_clients={'oc login -p'}), FakeStage('s')]
+
+        Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4, password_option_clients=('oc login -p',))
+
+    def test_the_header_stage_and_entropy_hold_no_password_option_clients(self) -> None:
+        Redactor([AuthHeaders(), Entropy()], password_option_clients=[])
+
+    @pytest.mark.parametrize(
+        'build',
+        [
+            lambda: [Keywords(mark_kind_words=['mytool'])],
+            lambda: [widen(Keywords(mark_kind_words=['mytool']))],
+            lambda: [veto(FakeStage('m'), by=Allowlist(mark_kind_words=['mytool']))],
+        ],
+        ids=['alone', 'inside widen', 'by of a veto'],
+    )
+    def test_a_stage_leaving_other_mark_kinds_than_the_pipeline_is_rejected(self, build: Callable[[], Sequence[Step]]) -> None:
+        with pytest.raises(ConfigurationError, match=r"stage '.*' leaves other mark kinds"):
+            Pipeline(build(), placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    def test_stages_with_the_pipelines_mark_kinds_or_without_the_attribute_are_accepted(self) -> None:
+        steps: list[Step] = [Keywords(mark_kind_words={'MyTool'}), FakeStage('s')]
+
+        Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4, mark_kind_words=('mytool',))
+
+    @pytest.mark.parametrize(('ports', 'expected'), [(None, '-p[redacted secret 1]'), (['3307'], '[redacted secret 1]')])
+    def test_the_widening_reads_the_client_ports_of_the_pipeline(self, ports: list[str] | None, expected: str) -> None:
+        text = 'mysql -h db -p3307'
+        model = FakeStage('model', spans=[Span(text.index('3307'), len(text), Kind.SECRET)])
+        redactor = Redactor([widen(model)]) if ports is None else Redactor([widen(model)], client_ports=ports)
+
+        assert redactor.redact(text) == 'mysql -h db ' + expected
 
     def test_combined_steps_describe_themselves(self) -> None:
         class Named:

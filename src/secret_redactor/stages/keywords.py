@@ -1,15 +1,26 @@
 """The stage that finds the value people write after a naming word, such as `password` or `пароль`."""
 
+from collections.abc import Collection
+
 from secret_redactor._occurrences import DEFAULT_MIN_REPEAT_LENGTH
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
+from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
+from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
+from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
+from secret_redactor.stages._field_runs import FieldRuns
+from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
 from secret_redactor.stages._naming_values import DEFAULT_MIN_LENGTH
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
+from secret_redactor.stages._password_option_clients import password_option_clients_setting
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._written_forms import DEFAULT_MAX_FORM_LENGTH
 from secret_redactor.stages._written_forms import DEFAULT_MAX_LABEL_WORDS
@@ -79,7 +90,13 @@ class Keywords:
     A value slot that is the public-key hash a `kubeadm join` command pins after
     `--discovery-token-ca-cert-hash` yields nothing, so `token` in that option name and a naming
     word before the option report nothing there, while a longer slot that holds the hash, such as a
-    quoted command, is reported as before.
+    quoted command, is reported as before. A value that spans a run of fields joined by `&` loses its
+    plain fields, those whose name holds at least `min_field_name_letters` ASCII letters and names no
+    secret and whose value is a lowercase word, a mail address, an `http(s)` URL or nothing
+    (`stages/_field_runs.py`). It stays whole where it starts inside a URL or the run is signed, where
+    it opens with a field name and is the value of a name that names a secret, and where it opens with
+    no field name and is a quoted value or a setting value; a form body quoted or set as a whole, as in
+    `curl -d "user=bob&password=...&scope=read"`, opens with a field name and is cut.
 
     After a pair word, such as `creds` or `login`, the password of `USER:PASSWORD` or
     `USER / PASSWORD` is reported when it passes the value-shape test. A pair word that a `-` and
@@ -100,6 +117,10 @@ class Keywords:
 
     Attributes:
         name: The stage name, `keywords`.
+        client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
+            password, as a frozenset of digit strings.
+        mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
+            of lowercase words.
         placeholder: The placeholder form whose placeholders are hard delimiters.
         naming_words: The naming words, pair words, connector words and label words.
         max_gap: How far after a naming word a value may start.
@@ -111,6 +132,10 @@ class Keywords:
         max_form_length: The most characters of a written form (a store location, a key template,
             an interface label or a generic cast) the value-shape test rejects; a claim pair is no
             such form and has no bound.
+        min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut out of a
+            value that spans a run of fields joined by `&`.
+        password_option_clients: The clients that take their password as the word after one of their
+            options, as a frozenset of entries such as `'sqlcmd -P'`.
     """
 
     name = 'keywords'
@@ -125,6 +150,10 @@ class Keywords:
         min_label_words: int = DEFAULT_MIN_LABEL_WORDS,
         max_label_words: int = DEFAULT_MAX_LABEL_WORDS,
         max_form_length: int = DEFAULT_MAX_FORM_LENGTH,
+        client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
+        min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
+        password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -154,12 +183,29 @@ class Keywords:
                 characters hold every such form written text shows and keep the test from
                 reading a long value to its end. A claim pair, such as `plc=shared`, is not among
                 these forms: it has no bound, and this setting does not switch it.
+            client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
+                password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
+                redactor refuses other ones.
+            mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
+                `[REDACTED:password]`, compared without regard to case; it must be the redactor's
+                `mark_kind_words`, and a redactor refuses other ones.
+            min_field_name_letters: The fewest ASCII letters a field name holds for its plain field to be
+                cut out of a value that spans a run of fields joined by `&`; it must be the redactor's
+                `min_field_name_letters`, and a redactor refuses another one.
+            password_option_clients: The clients that take their password as the word after one of their
+                options, each entry a client's words and then that option, as in `'sqlcmd -P'`; it must be
+                the redactor's `password_option_clients`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
             ConfigurationError: When `max_gap` is below 0, or `min_length` or `min_repeat_length` is
                 below 1, or `min_label_words` is below 1, `max_label_words` below `min_label_words`
-                or `max_form_length` below 0.
+                or `max_form_length` below 0, or `client_ports` is a single string or a value that
+                cannot be iterated, or holds an entry that is not a string of ASCII digits, or
+                `mark_kind_words` is a single string or a value that cannot be iterated, or holds an
+                entry that is not a word of ASCII letters and digits, or `min_field_name_letters` is
+                no integer of 1 or more, or `password_option_clients` is a single string or a value that
+                cannot be iterated, or holds an entry that is not client words followed by one option.
         """
         if max_gap < 0:
             raise ConfigurationError('max_gap must be at least 0')
@@ -181,6 +227,10 @@ class Keywords:
         self.max_label_words = max_label_words
         self.max_form_length = max_form_length
         self.placeholder = placeholder
+        self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
+        self.client_ports = client_ports_setting(client_ports)
+        self.min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
+        self.password_option_clients = password_option_clients_setting(password_option_clients)
         self._values = NamingValues(self.naming_words, max_gap=max_gap, min_length=min_length, forms=forms)
 
     def detect(self, text: str, /) -> list[Span]:
@@ -192,11 +242,19 @@ class Keywords:
         Returns:
             One span per value found, sorted by start.
         """
-        view = TextView(text, self.placeholder)
+        view = TextView(
+            text,
+            self.placeholder,
+            client_ports=self.client_ports,
+            mark_kind_words=self.mark_kind_words,
+            password_option_clients=self.password_option_clients,
+        )
         closed = ClosedTokens(view)
+        runs = FieldRuns(view, self.naming_words, min_field_name_letters=self.min_field_name_letters)
         spans = {
-            Span(value.start, value.end, value.kind)
+            Span(*part, value.kind)
             for value in self._values.find(view, min_repeat_length=self.min_repeat_length, route_queries=False)
             if closed.is_open(*value.word) and closed.is_open(value.start, value.end)
+            for part in runs.parts(value.start, value.end, value.kind)
         }
         return sorted(spans, key=lambda span: (span.start, span.end, span.kind))

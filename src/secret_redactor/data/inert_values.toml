@@ -4,7 +4,7 @@
 # TokenShapes leaves a match that is one, or is one after the longest prefix its shape declares.
 
 # Whole values compared without regard to case.
-words = ['', '...', '%s', 'changeme', 'null', 'none', 'true', 'false']
+words = ['', '...', '%s', 'changeme', 'null', 'none', 'true', 'false', 'redacted']
 
 # Regular expressions that must match the whole value, compared without regard to case unless a
 # pattern says that it compares the letter case.
@@ -49,8 +49,9 @@ patterns = [
   '(?-i:[A-Z]{2})',
   # one word in square brackets, such as [REDACTED], [MASKED], [hidden] or [пароль]: letters of any
   # alphabet in any case, joined by single -, _ or . as a word is; a digit, a blank or any other mark
-  # inside makes it a value. The cost: a password of letters alone written in square brackets is
-  # not reported, in a credential position either.
+  # inside makes it a value. Another tool's mark with a kind, as [REDACTED:password], is read from
+  # the mark kind words instead (data/mark_kind_words.toml). The cost: a password of letters alone
+  # written in square brackets is not reported, in a credential position either.
   '\[[^\W\d_](?:[^\W\d_]|[-_.](?=[^\W\d_]))*\]',
   # a Windows batch or cmd reference, such as %DB_PASSWORD%, a name of letters, digits and _
   # between percent signs that the shell expands; any other character inside makes it a value.
@@ -75,6 +76,30 @@ patterns = [
   '(?:[\w.+/=:-]{0,8}[0-9_.+/=:-])?x{8,}(?:[0-9_.+/=:-][\w.+/=:-]{0,8})?',
   '[\w.+/=:-]{0,8}[_.+/=:-]x{4,}(?:[0-9_.+/=:-][\w.+/=:-]{0,8})?',
   '(?:[\w.+/=:-]{0,8}[0-9_.+/=:-])?x{4,}[_.+/=:-][\w.+/=:-]{0,8}',
+  # a PowerShell variable reference with a scope modifier or a variable drive, such as
+  # $env:DB_PASSWORD, $script:ApiKey, $global:Token or $using:Password: one of the scopes
+  # global, local, private, script, using and workflow, or the drives env and variable, a colon
+  # and a name of ASCII letters, digits and _ that does not open with a digit. The cost: a
+  # password written exactly as such a reference is not reported.
+  '\$(?:env|global|local|private|script|using|workflow|variable):[A-Za-z_][A-Za-z0-9_]*',
+  # a cmd reference read with delayed expansion, such as !DB_PASSWORD!, a name of ASCII letters,
+  # digits and _ that does not open with a digit, between exclamation points. The cost: a password
+  # written exactly as such a name between exclamation points is not reported.
+  '![A-Za-z_][A-Za-z0-9_]*!',
+  # an Azure Resource Manager template expression that reads a parameter or a variable, such as
+  # [parameters('adminPassword')] or [variables('dbPassword')]: a name of letters, digits, _ . and -
+  # in single quotes. The cost: a password written exactly as such an expression is not reported.
+  '\[(?:parameters|variables)\(\x27[A-Za-z_][\w.-]*\x27\)\]',
+  # a Symfony environment variable parameter, such as %env(DB_PASSWORD)% or
+  # %env(key:database_password:json:file:SECRETS_FILE)%: env( and processors, each a name of
+  # letters, digits, _ and . followed by a colon, then the variable name and )%. A processor
+  # argument names a parameter or a key, never a literal value. The cost: a password written
+  # exactly as such a parameter is not reported.
+  '%env\([A-Za-z0-9_.:]*[A-Za-z0-9_]\)%',
+  # a Grafana configuration variable, $__env{NAME}, $__file{path} or $__vault{reference}, which
+  # Grafana replaces with the value read from that provider. The cost: a password written
+  # exactly as such a variable is not reported.
+  '\$__(?:env|file|vault)\{[^{}\s]+\}',
 ]
 
 # Regular expressions of filler written in place of a generated value. They are compared like the
@@ -95,10 +120,10 @@ filler_patterns = [
 
 # Regular expressions of the stand-ins that may span tokens, because they may hold a character that
 # ends a token: spaces in the angle-bracket, double-brace and command-substitution forms, quotes in
-# a Python environment lookup. They are compared like the patterns above. A value that opens with
-# one of these, whose closing bracket stands later on the same line past the end of the token it
-# opens, is read to that closing bracket, across its spaces or quotes, by every rule, and is then
-# inert as a whole. One that holds no such character, as os.environ[NAME] with an unquoted key, is
+# a Python environment lookup, spaces and quotes in an ERB tag that reads an environment variable.
+# They are compared like the patterns above. A value that opens with one of these, whose closing
+# bracket stands later on the same line past the end of the token it opens, is read to that closing
+# bracket, across its spaces or quotes, by every rule, and is then inert as a whole. One that holds no such character, as os.environ[NAME] with an unquoted key, is
 # one token and is read like any inert value of one token: punctuation glued after its closing
 # bracket, such as a comma or a closing parenthesis, stays part of the value, which is then no
 # inert value; a period or a paired closing guillemet after it, read after a separator or under a
@@ -130,6 +155,10 @@ spaced_patterns = [
   # key holds no whitespace, so a value that runs into a space inside the brackets stays a value,
   # and only a quoted key makes the lookup span tokens
   'os\.environ\[([^\[\]\s]*)\]',
+  # an ERB expression tag that reads an environment variable and holds nothing else, such as
+  # <%= ENV['DB_PASSWORD'] %>, <%= ENV.fetch("DB_PASSWORD") %> or <%= ENV.fetch('X', nil) %>;
+  # a default other than nil, as a literal string, makes it a value
+  '<%=(\s*ENV(?:\[\s*(?:\x27[A-Za-z_]\w*\x27|"[A-Za-z_]\w*")\s*\]|\.fetch\(\s*(?:\x27[A-Za-z_]\w*\x27|"[A-Za-z_]\w*")\s*(?:,\s*nil\s*)?\))\s*)-?%>',
 ]
 substitution_patterns = [
   # a shell command substitution, such as $(gcloud auth print-access-token) or $(cat token.txt),

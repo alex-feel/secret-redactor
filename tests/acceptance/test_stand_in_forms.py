@@ -59,6 +59,7 @@ def redacted(text: str) -> str:
         'SIGNING_KEY := $(abspath $(BUILD_DIR)/signing/release.key)',
         'API_KEY := $$(cat $(KEY_FILE))',
         f'{russian.NEW} {russian.PASSWORD}: [{russian.PASSWORD}]',
+        'password: !DB_PASS!',
     ],
 )
 def test_a_stand_in_form_comes_back_as_written(text: str) -> None:
@@ -92,7 +93,6 @@ def generated_with(*marks: str) -> str:
         ('password: [MASKED]xxxx', 'password: [redacted password 1]'),
         ('password: [REDACTED FOR PRIVACY]', 'password: [redacted password 1] FOR PRIVACY]'),
         ('set PWD=%DB_PASS:~0,8%', 'set PWD=[redacted password 1]'),
-        ('password: !DB_PASS!', 'password: [redacted password 1]'),
         ('password: %APPDATA%\\app\\secret.key', 'password: [redacted password 1]'),
         ('SECRET_KEY=%APPDATA%\\app\\secret.key', 'SECRET_KEY=[redacted secret 1]'),
         ('API_KEY := $$((1+2))', 'API_KEY := [redacted api key 1]'),

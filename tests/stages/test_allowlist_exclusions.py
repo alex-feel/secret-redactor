@@ -436,6 +436,31 @@ class TestExclusions:
         assert unmarked_runs(query) == []
         assert unmarked_runs(query, custom) == [value]
 
+    def test_the_credential_positions_read_the_client_ports_of_the_allowlist(self) -> None:
+        digits = '1' * 16
+        text = f"mysql -p'{digits}'"
+
+        assert marked(text) == []
+        assert marked(text, Allowlist(client_ports=[digits])) == [(digits, 'filler')]
+
+    def test_the_credential_positions_read_the_password_option_clients_of_the_allowlist(self) -> None:
+        digits = '1' * 16
+        text = f'sqlcmd -U sa -P {digits}'
+
+        assert marked(text) == []
+        assert marked(text, Allowlist(password_option_clients=[])) == [(digits, 'filler')]
+
+    def test_the_raw_view_reads_the_password_option_clients_of_the_allowlist(self) -> None:
+        text = 'redis-cli -a redis://app:[redacted password 1]@cache.example.com/0'
+
+        own = marked(text)
+        empty = marked(text, Allowlist(password_option_clients=[]))
+
+        assert ('[redacted password 1]', 'placeholder') in own
+        assert ('redis://app:', 'url part') not in own
+        assert ('redis://app:', 'url part') in empty
+        assert ('@cache.example.com/0', 'url part') in empty
+
 
 def test_nothing_any_built_in_rule_reports_is_marked() -> None:
     rng = random.Random(21)
