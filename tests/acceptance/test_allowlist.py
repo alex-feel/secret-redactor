@@ -46,8 +46,9 @@ def test_harmless_values_under_plain_names_are_vetoed_and_secret_names_keep_thei
     docs = f'https://example.com/files/{synth.random_string(rng, synth.ALNUM, 64)}'
     commit = synth.make_hex(rng, 40)
     reset = f'https://example.com/reset/{synth.random_string(rng, synth.ALNUM, 40)}'
-    text = f'image: {digest}\nDocs: {docs}\nCOMMIT={commit}\nDB_PASSWORD={reset}'
-    model = FakeStage('model', values={value: Kind.SECRET for value in (digest, docs, commit, reset)})
+    named = synth.make_hex(rng, 40)
+    text = f'image: {digest}\nDocs: {docs}\nBUILD={commit}\nDB_PASSWORD={reset}\nCOMMIT={named}'
+    model = FakeStage('model', values={value: Kind.SECRET for value in (digest, docs, commit, reset, named)})
 
     redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
 
@@ -78,12 +79,44 @@ def test_a_commit_id_before_a_closer_and_a_mark_stays_when_the_model_flags_it(te
 def test_a_hex_id_assigned_and_shown_nowhere_else_is_left_to_the_model_with_either_equals_form(separator: str) -> None:
     rng = random.Random(11)
     commit = synth.make_hex(rng, 40)
-    text = f'[build]\ncommit{separator}{commit}\nsee {commit[::-1]}'
+    text = f'[build]\nbuild_ref{separator}{commit}\nsee {commit[::-1]}'
     model = FakeStage('model', values={commit: Kind.SECRET, commit[::-1]: Kind.SECRET})
 
     redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
 
     assert [text[finding.start : finding.end] for finding in redaction.findings] == [commit]
+
+
+@pytest.mark.parametrize(('template', 'digits'), [('head_sha: {}', 40), ('hash: {}', 64)])
+def test_a_hex_digest_under_a_digest_name_stays_as_written_when_the_model_flags_it(template: str, digits: int) -> None:
+    value = synth.make_hex(random.Random(13), digits)
+    text = template.format(value)
+    model = FakeStage('model', values={value: Kind.SECRET})
+
+    redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
+
+    assert redaction.text == text
+    assert redaction.findings == ()
+
+
+@pytest.mark.parametrize(
+    ('template', 'digits'),
+    [
+        ('X-Hub-Signature-256: sha256={}', 64),
+        ('{{"auth_date": 1700000000, "hash": "{}"}}', 64),
+        ('api_hash: {}', 32),
+    ],
+)
+def test_a_hex_value_under_a_material_label_a_proof_or_another_hash_name_keeps_the_model_finding(
+    template: str, digits: int
+) -> None:
+    value = synth.make_hex(random.Random(14), digits)
+    text = template.format(value)
+    model = FakeStage('model', values={value: Kind.SECRET})
+
+    redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
+
+    assert [text[finding.start : finding.end] for finding in redaction.findings] == [value]
 
 
 def test_a_whole_url_model_finding_is_cut_down_to_the_credential_value_a_rule_reports() -> None:
