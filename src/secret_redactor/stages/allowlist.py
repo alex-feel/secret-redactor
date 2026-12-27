@@ -3,7 +3,8 @@
 A model reads context, and now and then it flags what only looks like a secret: a commit id, a
 digest, the host and path of a link. The allowlist marks such shapes, and `veto(model, by=Allowlist())`
 removes their characters from the model's findings. It never marks a character a rule with its
-default settings could report: the credential positions, the token-shape matches, the values read
+default settings could report, the `scheme word` at the end of this text being the one exception:
+the credential positions, the token-shape matches, the values read
 after a naming word, read without the stop of `Keywords` at the end of a credential value and
 after a naming word that is the last segment of a route before its query, and the
 value side of every assignment are cut out of every region it marks, computed by the same
@@ -58,7 +59,11 @@ string beside a documented parameter, the host list that opens a Redis connectio
 of an assignment whose name names a secret. The name of the
 `key="NAME" value="VALUE"` attribute pair of an XML element is marked `setting name` when it names a
 secret, whatever its value, because no rule reports a name made of words, and it stays unmarked
-wherever an exclusion cuts it, as a name the keyword rule reads after `key=` does.
+wherever an exclusion cuts it, as a name the keyword rule reads after `key=` does. The scheme word
+of an `Authorization` header and the blanks after it, as `Bearer ` before a value the header rule
+reports, are marked `scheme word`, so a model finding that takes the word with the value is cut back
+to the value; only the credential positions and the token-shape matches cut that mark, so it can
+stand on a word a rule stage reports too, which that stage still replaces.
 """
 
 import re
@@ -89,6 +94,7 @@ from secret_redactor.stages._allowlist_regions import LINK_TARGET
 from secret_redactor.stages._allowlist_regions import PLACEHOLDER
 from secret_redactor.stages._allowlist_regions import PROVIDER_PREFIX
 from secret_redactor.stages._allowlist_regions import RECORD
+from secret_redactor.stages._allowlist_regions import SCHEME_WORD_KIND
 from secret_redactor.stages._allowlist_regions import SETTING_NAME_KIND
 from secret_redactor.stages._allowlist_regions import TOKEN_COUNT_KIND
 from secret_redactor.stages._allowlist_regions import URL_PART
@@ -124,6 +130,7 @@ from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPT
 from secret_redactor.stages._password_option_clients import password_option_clients_setting
 from secret_redactor.stages._plain_values import marked_plain_values
 from secret_redactor.stages._positions import credential_parameter_kind
+from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._setting_names import plain_ending
@@ -131,6 +138,7 @@ from secret_redactor.stages._text import TextView
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import jdbc_prefixes
 from secret_redactor.stages._written_forms import WrittenForms
+from secret_redactor.stages.auth_headers import AuthHeaders
 from secret_redactor.stages.entropy import Entropy
 from secret_redactor.stages.key_values import KeyValues
 from secret_redactor.stages.lone_passwords import LonePasswords
@@ -172,7 +180,7 @@ def _prefix_pattern(prefixes: set[str], flags: int) -> re.Pattern[str] | None:
 
 
 class Allowlist:
-    """Marks harmless shapes for a veto, never a character a rule could report.
+    """Marks harmless shapes for a veto, never a character a rule could report but a scheme word.
 
     The marked classes, each named by the kind of its spans:
 
@@ -349,6 +357,12 @@ class Allowlist:
       `key=`, stays unmarked, in a token that a placeholder borders too; a name that names no
       secret, and a name in any other form, as in `NAME=...`, the reversed order or `name="..."`,
       are not marked;
+    - `scheme word`: the scheme word of an `Authorization` header and the blanks after it, as
+      `Bearer ` in `Authorization: Bearer ...`, wherever `AuthHeaders` reports the value after it
+      (`AuthHeaders.scheme_words`), so a model finding that takes the word with the value is cut
+      back to the value the rule replaces; the mark is cut only by the credential positions and the
+      token-shape matches, not by the other exclusions below, so it stands under
+      `"Authorization": "..."` too, where the whole assigned value is otherwise never marked;
     - `no reply address`: an account's no-reply address, as code hosts write it for a commit author,
       digits, `+` or `-`, a login of 1 to 39 characters, optionally `[bot]`, `@` and a host with a
       `noreply` label (`_harmless.noreply_address`), standing apart in the text outside every URL,
@@ -441,7 +455,10 @@ class Allowlist:
     `Entropy` itself reports, the sixth what `LonePasswords` itself reports, and the last two come
     from the reader of quoted call arguments (`call_argument_records`), which `KeyValues` uses
     too. So no part of a value the rule stages report with
-    their default settings is ever marked. A `Keywords`, `Entropy` or `LonePasswords` step set to
+    their default settings is ever marked, but for one exception: a `scheme word`, which only the
+    credential positions and the token-shape matches cut, stays marked where a rule stage reports it
+    too, as `Keywords` may after a naming word earlier on the line, and that stage still replaces it,
+    because a veto cuts only the step it wraps. A `Keywords`, `Entropy` or `LonePasswords` step set to
     report more than its defaults keeps its own findings, because a veto
     cuts only the step it wraps.
 
@@ -526,6 +543,8 @@ class Allowlist:
         self.password_option_clients = password_option_clients_setting(password_option_clients)
         self.token_shapes = builtin_token_shapes() if token_shapes is None else tuple(token_shapes)
         token_shape_stage = TokenShapes(self.token_shapes, mark_kind_words=self.mark_kind_words, placeholder=placeholder)
+        self._token_shape_stage = token_shape_stage
+        self._auth_headers = AuthHeaders(mark_kind_words=self.mark_kind_words, placeholder=placeholder)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
         naming_values = NamingValues(
             self.naming_words,
@@ -575,6 +594,8 @@ class Allowlist:
         `token count`; and
         so are the filler values of the text (`_fillers.filler_values`), marked as `filler`, and the
         setting names of the text (`_setting_names`), marked as `setting name` in both readings.
+        The scheme words of the text (`_scheme_words`) are marked as `scheme word` once, after both
+        readings, cut only by the credential positions and the token-shape matches.
 
         Args:
             text: The text to search.
@@ -604,6 +625,7 @@ class Allowlist:
             shown = shown_hex_ids(text, candidates, spans, marker_ids)
             if shown:
                 spans = self._spans(view, separators, shown, records, counts, fillers, names, frozenset(tokens), kinds)
+        spans += self._scheme_words(view)
         return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
 
     def _spans(
@@ -771,6 +793,24 @@ class Allowlist:
         """
         text = view.text
         return [name for name in attribute_names(view) if self._key_values.name_kind(text[name[0] : name[1]]) is not None]
+
+    def _scheme_words(self, view: TextView) -> list[Span]:
+        """Return the scheme word, with the blanks after it, of each `Authorization` header whose value `AuthHeaders` reports.
+
+        The rule replaces the value, and the word before it is public vocabulary, so a model finding
+        that takes the word with the value is cut back to the value (`AuthHeaders.scheme_words`).
+        Every credential position and every token-shape match of the text stays unmarked.
+        """
+        words = self._auth_headers.scheme_words(view)
+        if not words:
+            return []
+        kept = union(
+            [
+                *((position.start, position.end) for position in credential_positions(view)),
+                *((span.start, span.end) for span in self._token_shape_stage.matches(view.text)),
+            ]
+        )
+        return [Span(start, end, SCHEME_WORD_KIND) for word in words for start, end in subtract(word, kept)]
 
     def _names_credential(self, name: str) -> bool:
         """Tell whether a URL query or fragment parameter name keeps its value unmarked.

@@ -2,13 +2,16 @@
 
 from collections.abc import Collection
 
+from secret_redactor._intervals import Interval
 from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
+from secret_redactor.stages._positions import CredentialPosition
 from secret_redactor.stages._positions import CredentialSource
+from secret_redactor.stages._positions import authorization_schemes
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
 
@@ -70,7 +73,35 @@ class AuthHeaders:
         return [
             Span(position.start, position.end, position.kind)
             for position in credential_positions(view)
-            if position.source is CredentialSource.HEADER
-            and not view.inert.is_inert(text, position.start, position.end)
-            and closed.reportable(position.start, position.end, position.anchors)
+            if position.source is CredentialSource.HEADER and _reports(view, closed, position)
         ]
+
+    def scheme_words(self, view: TextView, /) -> list[Interval]:
+        """Find the scheme words of the `Authorization` headers whose value the stage reports.
+
+        Args:
+            view: The scanned text, scanned with the stage's placeholder form and mark-kind words.
+
+        Returns:
+            One interval per such header, from the start of the scheme word to the start of the
+            value, the blanks between them included, sorted by start.
+        """
+        closed: ClosedTokens | None = None
+        words: list[Interval] = []
+        for word, position in authorization_schemes(view):
+            if closed is None:
+                closed = ClosedTokens(view)
+            if _reports(view, closed, position):
+                words.append(word)
+        return sorted(words)
+
+
+def _reports(view: TextView, closed: ClosedTokens, position: CredentialPosition) -> bool:
+    """Tell whether the stage reports a header value.
+
+    Returns:
+        Whether the value is not inert and no placeholder borders its token or the token of an anchor.
+    """
+    return not view.inert.is_inert(view.text, position.start, position.end) and closed.reportable(
+        position.start, position.end, position.anchors
+    )

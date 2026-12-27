@@ -590,8 +590,8 @@ def test_a_url_inside_a_style_value_after_a_naming_word_is_not_marked() -> None:
 def test_a_uuid_or_a_hex_id_after_a_vendor_scheme_word_is_no_harmless_mark() -> None:
     hex_id = synth.make_hex(random.Random(22), 40)
 
-    assert marked(f'Authorization: Splunk {UUID}') == []
-    assert marked(f'Authorization: GenieKey {hex_id}') == []
+    assert marked(f'Authorization: Splunk {UUID}') == [('Splunk ', 'scheme word')]
+    assert marked(f'Authorization: GenieKey {hex_id}') == [('GenieKey ', 'scheme word')]
 
 
 @pytest.mark.parametrize(

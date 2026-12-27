@@ -218,6 +218,58 @@ def test_a_path_that_joins_a_uuid_to_plain_parts_comes_back_as_written_on_two_pa
     assert redactor.redact(first) == text
 
 
+BEARER = 'q7' + 'Lm2xR9' + 'vT4kWp8'
+"""A made-up credential of letters and digits, written after an `Authorization` scheme word."""
+
+
+def vetoed(text: str, flagged: str, *, rules: bool = False) -> str:
+    model = FakeStage('model', values={flagged: Kind.TOKEN})
+    vetoed_step = veto(widen(model), by=Allowlist())
+    return Redactor([vetoed_step, *default_rules()] if rules else [vetoed_step]).redact(text)
+
+
+@pytest.mark.parametrize(
+    ('text', 'flagged', 'expected'),
+    [
+        (f'Authorization: Bearer {BEARER}', f'Bearer {BEARER}', 'Authorization: Bearer [redacted token 1]'),
+        (
+            f'{{"Authorization": "Bearer {BEARER}"}}',
+            f'Bearer {BEARER}',
+            '{"Authorization": "Bearer [redacted token 1]"}',
+        ),
+        (f'token = "Bearer {BEARER}"', f'Bearer {BEARER}', 'token = "[redacted token 1]"'),
+        (
+            'Authorization: Bearer [redacted token 1]',
+            'Bearer [redacted token 1]',
+            'Authorization: [redacted token 2][redacted token 1]',
+        ),
+        (
+            f'Authorization: Bearer {BEARER}',
+            f'Authorization: Bearer {BEARER}',
+            '[redacted token 1]Bearer [redacted token 2]',
+        ),
+        (
+            'Authorization: Bearer $(vault read {{ secret path }})',
+            'Bearer $(vault',
+            'Authorization: [redacted token 1] read {{ secret path }})',
+        ),
+    ],
+)
+def test_a_model_finding_keeps_the_scheme_word_before_a_value_the_header_rule_reports(
+    text: str, flagged: str, expected: str
+) -> None:
+    assert vetoed(text, flagged) == expected
+
+
+def test_a_scheme_word_a_rule_stage_also_reports_is_still_replaced_by_that_stage() -> None:
+    text = f'curl https://api.example.com/v1/token -H "Authorization: Bearer {BEARER}"'
+
+    assert vetoed(text, f'Bearer {BEARER}', rules=True) == 'curl https://api.example.com/v1/token -H "[redacted token 1]"'
+    assert vetoed(text, f'Bearer {BEARER}') == (
+        'curl https://api.example.com/v1/token -H "Authorization: Bearer [redacted token 1]"'
+    )
+
+
 @pytest.mark.model
 def test_the_default_pipeline_leaves_a_commit_link_after_a_plain_name_as_written(model_dir: Path) -> None:
     commit = synth.make_hex(random.Random(14), 40)
