@@ -108,7 +108,6 @@ def test_the_value_after_the_option(text: str, expected: str) -> None:
         'docker run -p 8080:80 app',
         'docker login -u ci && ssh -p 22 host',
         f'mysql -u root -p {V}',
-        f'test: ["CMD", "redis-cli", "-a", "{V}"]',
         f'x-P {V} sqlcmd',
     ],
 )

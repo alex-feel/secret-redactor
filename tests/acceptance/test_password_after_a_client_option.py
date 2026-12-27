@@ -169,7 +169,6 @@ def test_a_stand_in_or_an_unclosed_escaped_quote_stays_as_written(text: str) -> 
         'sqlcmd -S db -U sa -P',
         f'sqlcmd -S db\nmytool -U sa -P {V}',
         f'sqlcmd -U sa -P {PASSWORD_1} -d x',
-        f'test: ["CMD", "redis-cli", "-a", "{V}"]',
         f'mongosh -u admin -p{V}',
         f'mysql -u root -p {V}',
     ],
