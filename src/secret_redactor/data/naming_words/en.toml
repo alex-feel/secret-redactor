@@ -18,6 +18,14 @@
 # [plain] lists the endings that make a setting name holding a naming word name no secret: the public
 # key token of a .NET assembly name (`PublicKeyToken`), and the page cursors that list operations of
 # public APIs return and take back (`nextPageToken`, `NextToken`, `continuationToken`, ...).
+# [digests] holds the words that say a hex id of 32, 40 or 64 digits assigned under a name is a digest,
+# a content version or a commit id, which the allowlist marks so a model finding on it is cut:
+# `words` the last word of letters of the name (`sha256`, `head_sha`, `source_revision`), `joined`
+# the last two components joined (`ETag`, `md5`), `hashed` the word before a last `hash` that
+# names what was hashed (`commit_hash`, `info_hash`); a name that is `hash` alone counts too unless
+# a `proof` field stands in its group of lines, as `auth_date` beside the hash of Telegram Mini App
+# init data. A `material` word in the name, or in the label whose value is the assignment, as in
+# `X-Hub-Signature-256: sha256=...`, keeps the value unmarked.
 
 [kinds]
 password = ['password', 'passwords', 'passwd', 'pwd', 'passphrase']
@@ -56,3 +64,14 @@ words = [
   'starting token',
   'continuation token',
 ]
+
+[digests]
+words = ['checksum', 'commit', 'digest', 'rev', 'revision', 'sha', 'shasum', 'version']
+joined = ['etag', 'md5']
+hashed = ['block', 'commit', 'content', 'data', 'file', 'info', 'transaction', 'tx']
+material = [
+  'access', 'cookie', 'csrf', 'email', 'entropy', 'hmac', 'invite', 'iv', 'key', 'login', 'mnemonic',
+  'nonce', 'otp', 'private', 'remember', 'reset', 'salt', 'salted', 'seed', 'sig', 'signature',
+  'signing', 'user', 'webhook',
+]
+proof = ['auth_date']

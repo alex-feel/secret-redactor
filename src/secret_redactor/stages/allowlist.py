@@ -28,8 +28,9 @@ also shows it where the stage marks it, in a URL, standing alone or as the id of
 because the reader gets it there anyway; it stays unmarked wherever a rule could report it, where
 `Keywords` would read it but for its stop at the end of a credential value or but for the naming
 word being the last segment of a route before its query, and inside a value whose name names a
-secret. The value of a public verification record, the string a provider issues
-to be published so that it can check who controls a site or a domain, as in
+secret. One whose name says it is a digest, as in `head_sha: <id>`, is marked the same way though
+the text shows it nowhere else (`_digest_names.named_hex_ids`). The value of a public verification
+record, the string a provider issues to be published so that it can check who controls a site or a domain, as in
 `example-site-verification=...`, is marked too, outside every HTML comment and with the same
 exclusions, and needs no second occurrence in the text. So are the public key token of an assembly
 name and a page cursor under a setting name that ends in a plain ending of the naming words, as in
@@ -117,6 +118,7 @@ from secret_redactor.stages._assignments import attribute_names
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._counts import counts as read_counts
+from secret_redactor.stages._digest_names import named_hex_ids
 from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES
 from secret_redactor.stages._endpoint_suffixes import endpoint_suffixes_setting
 from secret_redactor.stages._entropy_shapes import UuidJoinBounds
@@ -218,10 +220,10 @@ class Allowlist:
       `[1a2b3c4](https://git.example.com/app/commit/<40 digits>)` (`_allowlist_regions.commit_labels`);
       a hex id passed as a quoted argument of a call assigned to a name that names a
       secret is not marked when it stands on the line of the call, is no filler and is no
-      assignment of its own (see the exclusions below); a hex id inside a token is marked in one
-      case: a bare hex id assigned to a
-      name that names no secret, as in `site-challenge=id`, when the text also shows it (see the
-      exclusions below);
+      assignment of its own (see the exclusions below); a hex id inside a token is marked in two
+      cases: a bare hex id assigned to a
+      name that names no secret, as in `site-challenge=id`, when the text also shows it, and one
+      assigned to a name that says it is a digest, as in `head_sha: id` (see the exclusions below);
     - `digest`: a `sha1:`, `sha256:` or `sha512:` digest as a token, with the image name and `@`, or
       the option and `=`, before it, set apart as a hex id is, and the hash after
       `--discovery-token-ca-cert-hash` and a blank, which no rule reads, is marked whole outside the
@@ -429,7 +431,9 @@ class Allowlist:
     `site-challenge=<id>` beside `https://app.example.com/.well-known/site-challenge/<id>`; the
     assigned id alone is marked `hex id`, tested without the punctuation a sentence puts after it,
     and every other exclusion still cuts it, so a value a rule reports, such as the one after
-    `key=`, stays unmarked. The id is freed also in the value of every other assignment that
+    `key=`, stays unmarked. A bare hex id of 32, 40 or 64 digits whose name says it is a digest
+    (`_digest_names.named_hex_ids`), as in `head_sha: <id>`, is marked and freed the same way though
+    the text shows it nowhere else. The id is freed also in the value of every other assignment that
     holds it, as in `Body: site-challenge=<id>`, behind a URL or a Markdown link that value opens
     with too, unless that assignment's name names a secret. The value of a public verification
     record is the fifth: it is marked `verification record` and freed in its own assignment and in
@@ -456,8 +460,8 @@ class Allowlist:
     A setting name is freed as a shown hex id is, from the value side of the assignment `key` it is
     the value of and of every assignment whose name names no secret and whose value holds it, and
     every other exclusion still cuts it. Any other bare hex id or uuid that is no filler stays
-    unmarked, because a secret has that shape too, and so does one that is only assigned, once or
-    more. A command substitution assigned whole, as in
+    unmarked, because a secret has that shape too, and so does one that is only assigned under any
+    other name, once or more. A command substitution assigned whole, as in
     `TOKEN=$(curl -s https://auth.example.com/token)`, is no value of its own under any name: what
     stands inside it is judged part by part, so the host and path of such a URL are marked. The
     first four exclusions come from the same recognizers and the same value end the rule stages
@@ -488,8 +492,9 @@ class Allowlist:
             options, as a frozenset of entries such as `'sqlcmd -P'`.
         placeholder: The placeholder form whose placeholders are hard delimiters.
         naming_words: The naming words whose values and identifier words are never marked, whose
-            record endings name the public verification records it marks and whose plain endings
-            name the public key tokens and page cursors it marks.
+            record endings name the public verification records it marks, whose plain endings
+            name the public key tokens and page cursors it marks and whose digest words say which
+            assigned hex ids are digests it marks.
         token_shapes: The token shapes whose matches are never marked and whose prefixes are.
         max_token_count_length: The most digits of a token count.
         min_hex_label_length: The fewest hex digits of a commit-id link label.
@@ -607,12 +612,13 @@ class Allowlist:
         their values are marked as `verification record` and freed in every assignment whose value
         holds them unless that assignment's name names a secret (`Exclusions._assigned_value`), in every
         reading. The public key tokens and page cursors the stage marks (`marked_plain_values`) are
-        marked with their own kinds and freed as the record values are. The text is read once; when
-        it assigns a bare hex id that is no record value outside every HTML comment
-        (`assigned_hex_ids`) and that reading marks the same id at
-        another place, in a URL part, as a hex id or inside the id of a comment marker
-        (`shown_hex_ids`), it is read once more with those assigned ids marked too, each freed the
-        same way. The ids that reading marks show no other id, and a record mark shows none, so no
+        marked with their own kinds and freed as the record values are. The bare hex ids the text
+        assigns outside every HTML comment that are no record value (`assigned_hex_ids`) are found
+        first, and those whose name says they are digests (`_digest_names.named_hex_ids`) are marked
+        and freed in the first reading; they show no other id. When that reading marks another
+        assigned id at another place, in a URL part, as a hex id or inside the id of a comment marker
+        (`shown_hex_ids`), the text is read once more with those ids marked too, each freed the
+        same way, and only then. The ids that reading marks show no other id, and a record mark shows none, so no
         third reading is needed. The counts of the text (`_counts.counts`) are read once too, and
         marked as `count` and freed in every assignment whose value holds them in both readings; the
         token counts (`token_counts`) are read once with them, freed as they are and marked as
@@ -643,12 +649,14 @@ class Allowlist:
         counts = sorted([*read_counts(view, self._private_keys), *tokens])
         fillers = filler_values(view, self._private_keys)
         names = self._setting_names(view)
-        spans = self._spans(view, separators, frozenset(), records, counts, fillers, names, frozenset(tokens), kinds)
         candidates = assigned_hex_ids(view, records)
+        named = named_hex_ids(view, candidates, self.naming_words.digests) if candidates else frozenset()
+        spans = self._spans(view, separators, named, records, counts, fillers, names, frozenset(tokens), kinds)
         if candidates:
             marker_ids = [value for _, value in self._comment_markers(text)]
-            shown = shown_hex_ids(text, candidates, spans, marker_ids)
-            if shown:
+            regions = [span for span in spans if (span.start, span.end) not in named]
+            shown = shown_hex_ids(text, candidates, regions, marker_ids) | named
+            if shown != named:
                 spans = self._spans(view, separators, shown, records, counts, fillers, names, frozenset(tokens), kinds)
         spans += self._scheme_words(view)
         return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))

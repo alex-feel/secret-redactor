@@ -76,7 +76,7 @@ PROTECTED_TEMPLATES = (
     'export T={value}',
     '"{word}": "{value}"',
     '{word}_ref: {value}',
-    'Commit := {value}',
+    'Build := {value}',
     'Server=db.example.com;Password={value};',
     'curl -u admin:{value} https://api.example.com/v1',
     'Authorization: Bearer {value}',
