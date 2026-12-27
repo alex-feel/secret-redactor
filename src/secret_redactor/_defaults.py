@@ -15,6 +15,7 @@ from secret_redactor.stages._default_rules import default_rules
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._naming_words import NamingWords
+from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
 from secret_redactor.stages.allowlist import Allowlist
 
 __all__ = ['default_steps']
@@ -29,6 +30,7 @@ def default_steps(
     client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
     mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
     min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
+    password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
 ) -> list[Step]:
     """Build the default steps around a model stage.
 
@@ -59,6 +61,10 @@ def default_steps(
         min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut, handed
             to `default_rules()` for its `KeyValues`, `Keywords` and `Entropy` stages; it must be the
             redactor's `min_field_name_letters`, and a redactor refuses another one.
+        password_option_clients: The clients that take their password as the word after one of their
+            options, given to the `Allowlist` and to the rule stages of `default_rules()` that read the
+            credential positions; it must be the redactor's `password_option_clients`, and a redactor
+            refuses other ones.
 
     Returns:
         A new list of steps with new rule and allowlist stages.
@@ -70,6 +76,7 @@ def default_steps(
                 naming_words=naming_words,
                 client_ports=client_ports,
                 mark_kind_words=mark_kind_words,
+                password_option_clients=password_option_clients,
                 placeholder=placeholder,
             ),
         ),
@@ -80,5 +87,6 @@ def default_steps(
             client_ports=client_ports,
             mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
+            password_option_clients=password_option_clients,
         ),
     ]

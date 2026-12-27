@@ -25,6 +25,7 @@ from secret_redactor.stages._inert import find_stand_ins
 from secret_redactor.stages._inert import inert_values
 from secret_redactor.stages._key_blocks import find_blocks
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
+from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
 from secret_redactor.stages._token_splits import split_markdown
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import urls_in_piece
@@ -169,6 +170,7 @@ class TextView:
         'inert',
         'key_blocks',
         'mark_kind_words',
+        'password_option_clients',
         'placeholders',
         'stand_ins',
         'text',
@@ -183,6 +185,7 @@ class TextView:
         *,
         client_ports: frozenset[str] = DEFAULT_CLIENT_PORTS,
         mark_kind_words: frozenset[str] = DEFAULT_MARK_KIND_WORDS,
+        password_option_clients: frozenset[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
     ) -> None:
         """Scan a text.
 
@@ -193,10 +196,13 @@ class TextView:
                 not a password (`mysql_positions`).
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
                 `[REDACTED:password]`, which the inert test of the view reads (`inert`).
+            password_option_clients: The clients that take their password as the word after one of
+                their options, each entry a client's words and then that option (`option_passwords`).
         """
         self.text = text
         self.client_ports = client_ports
         self.mark_kind_words = mark_kind_words
+        self.password_option_clients = password_option_clients
         self.inert = inert_values(mark_kind_words)
         self.placeholders: tuple[Interval, ...] = tuple((start, end) for start, end, _, _ in placeholder.finditer(text))
         self._placeholder_starts = [start for start, _ in self.placeholders]

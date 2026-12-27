@@ -3,8 +3,8 @@
 A credential position is a place whose value is a credential by its position alone, whatever the
 value looks like: a URL userinfo password, a credential-named URL query or fragment value, a
 connection-string password, the value of a command-line option named `password` or `pwd`, the
-password of a `curl -u` argument, the password glued to the `-p` of a MySQL or MariaDB client, the token
-segment of a
+password of a `curl -u` argument, the password glued to the `-p` of a MySQL or MariaDB client, the
+password written after the password option of a client such as `sqlcmd -P`, the token segment of a
 `/bot<id>:<token>` URL path, and an authorization header value. The rule stages report what these
 recognizers find, and the allowlist never vetoes a character of them, so both sides see the same
 positions. A URL userinfo password or a query or fragment value under a name of
@@ -33,8 +33,12 @@ from secret_redactor.stages._assignments import connection_value
 from secret_redactor.stages._assignments import list_comma_end
 from secret_redactor.stages._assignments import option_inner_name
 from secret_redactor.stages._assignments import separates_parameters
+from secret_redactor.stages._command_words import COMMAND_ENDS
+from secret_redactor.stages._command_words import command_words
+from secret_redactor.stages._command_words import escaped_quote_value
 from secret_redactor.stages._connection import PASSWORD_PARAMETER
 from secret_redactor.stages._marks import strip_trailing_marks
+from secret_redactor.stages._option_passwords import option_passwords
 from secret_redactor.stages._paths import password_name_before_path
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._token_splits import option_name_start
@@ -149,13 +153,6 @@ _MYSQL_CLIENT = re.compile(
 _SHORT_PASSWORD_FLAG = re.compile(r'(?<![^\s`"\'])-p(?=[^\s-])', re.ASCII)
 """The `-p` of a client, at the start of a token, with a value glued to it."""
 
-_COMMAND_PIECE = re.compile(r'\'[^\'\n]*\'|"[^"\n]*"|(?:\\(?!\r?\n)|[^\s\\\'"])+|[\'"]')
-"""A piece of a word of a shell command.
-
-A piece is a quote closed on its line with what it encloses, a run of characters other than
-whitespace, a quote and a `\\` that continues the line, or a quote not closed on its line.
-"""
-
 _GLUED_STAND_IN = re.compile(r'\{\{[^{}\n]*\}\}|<[^<>\n]*>')
 """A reference in double braces or a word in angle brackets that may hold blanks, glued to the `-p` flag."""
 
@@ -165,9 +162,6 @@ _CLIENT_LONG_OPTION = re.compile(
     re.ASCII,
 )
 """A long option name of these clients that begins with `p`, written after one dash where two were meant."""
-
-_COMMAND_ENDS = ';&|'
-"""The shell's control characters, which end a command where they stand unquoted."""
 
 _ARRAY_ITEM = re.compile(r'[ \t]*,[ \t]*(?:"(?P<double>[^"\n]*)"|\'(?P<single>[^\'\n]*)\')')
 """The next item of an exec array: a comma and a string quoted on its line, with blanks around the comma."""
@@ -188,6 +182,8 @@ class CredentialSource(StrEnum):
     """The password of the `USER:PASS` argument of `curl -u` or `curl --user`."""
     CLIENT_PASSWORD = 'client password'
     """The password glued to the `-p` of a MySQL or MariaDB client, as in `mysql -u app -pPASS`."""
+    OPTION_PASSWORD = 'option password'
+    """The word after a client's password option, as in `sqlcmd -U app -P PASS`."""
     BOT_PATH = 'bot path'
     """The `<id>:<token>` part of a `/bot<id>:<token>` URL path segment."""
     HEADER = 'header'
@@ -205,7 +201,8 @@ class CredentialPosition:
         source: The recognizer that found it.
         anchors: The offsets the recognizer anchored at: the start of the URL, of the header name and of
             the quote before it, of the connection-string parameter name, of the dashes of an option, of
-            `curl` and of its flag, or of a MySQL or MariaDB client's name and of its `-p`.
+            `curl` and of its flag, of a MySQL or MariaDB client's name and of its `-p`, or of a client
+            of the password-option table and of its option.
             A rule stage reports no position with an anchor in a token that a placeholder borders.
             Positions are compared without their anchors, so one value two anchors reach is one position.
     """
@@ -453,7 +450,8 @@ def _glued_value(view: TextView, at: int) -> tuple[int, int] | None:
     and a quote with no closing quote on its line, as the `"` that ends a JSON string in
     `"mysql -p"}`, are no glued value, and a glued `;`, `&` or `|` leaves an empty one. An escaped
     quote opens the value as a quote does, so in `-p\\"PASS\\"` inside a JSON string the value is
-    `PASS`, up to the same escaped quote on its line; without one nothing is glued. Any other value
+    `PASS`, up to the same escaped quote on its line; without one nothing is glued
+    (`escaped_quote_value`). Any other value
     follows the shared value end (`TextView.value_at`), runs through a stand-in that spans tokens
     (`_through_stand_in`) and, unquoted, ends before its first `;`, `&` or `|`.
 
@@ -462,9 +460,9 @@ def _glued_value(view: TextView, at: int) -> tuple[int, int] | None:
     """
     text = view.text
     glued = text[at]
-    if glued == '\\' and text[at + 1 : at + 2] in {'"', "'"}:
-        close = text.find(text[at : at + 2], at + 2)
-        return (at + 2, close) if close >= 0 and '\n' not in text[at + 2 : close] else None
+    escaped = escaped_quote_value(text, at)
+    if escaped is not None:
+        return escaped
     if glued == '`':
         return None
     if glued in '"\'':
@@ -477,7 +475,7 @@ def _glued_value(view: TextView, at: int) -> tuple[int, int] | None:
     start, end = view.value_at(at)
     end = _through_stand_in(view, start, end)
     if glued not in '"\'':
-        end = next((offset for offset in range(start, end) if text[offset] in _COMMAND_ENDS), end)
+        end = next((offset for offset in range(start, end) if text[offset] in COMMAND_ENDS), end)
     return start, end
 
 
@@ -500,27 +498,7 @@ def _is_option_argument(text: str, start: int) -> bool:
     word = blank
     while word > 0 and not text[word - 1].isspace():
         word -= 1
-    return word < blank and text[word] == '-' and text[blank - 1] not in _COMMAND_ENDS and text[word:blank] != '--'
-
-
-def _command_words(text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
-    """Yield the start and end of each word of a shell command between two offsets.
-
-    A word is a run of pieces with nothing between them (`_COMMAND_PIECE`): whitespace and a `\\`
-    that continues the line stand between words. A quote closed on its line takes what it encloses
-    into the word, blanks and `;` included, as the statement in
-    `mysql -e 'CREATE DATABASE shop;' -u root` is one argument; a quote not closed on its line is a
-    character like any other.
-    """
-    first = last = -1
-    for piece in _COMMAND_PIECE.finditer(text, start, end):
-        if piece.start() != last:
-            if last >= 0:
-                yield first, last
-            first = piece.start()
-        last = piece.end()
-    if last >= 0:
-        yield first, last
+    return word < blank and text[word] == '-' and text[blank - 1] not in COMMAND_ENDS and text[word:blank] != '--'
 
 
 def _options_reach(text: str, start: int, end: int) -> int:
@@ -530,8 +508,8 @@ def _options_reach(text: str, start: int, end: int) -> int:
     do, or is the one word right after the name, as `shop` is in `mysql shop -pPASS`, so a sentence
     that names a client before another command's `-p` reads no such flag. A `\\` that ends a line
     continues the command and is no word, and an argument quoted on its line is one word
-    (`_command_words`), as in `-e 'CREATE DATABASE shop;'`, while a word that ends in `;`, `&` or
-    `|` ends it (`_COMMAND_ENDS`), so in `mysql -u root -p; ssh -p2222` the second flag is another
+    (`command_words`), as in `-e 'CREATE DATABASE shop;'`, while a word that ends in `;`, `&` or
+    `|` ends it (`COMMAND_ENDS`), so in `mysql -u root -p; ssh -p2222` the second flag is another
     command's. The words are read once, from `start` up to `end`, the next client's name.
 
     Returns:
@@ -540,11 +518,11 @@ def _options_reach(text: str, start: int, end: int) -> int:
         none: a flag at or before it follows only such words.
     """
     previous_option = True
-    for first, last in _command_words(text, start, end):
+    for first, last in command_words(text, start, end):
         is_option = text[first] == '-'
         if not is_option and not previous_option:
             return first
-        if text[last - 1] in _COMMAND_ENDS:
+        if text[last - 1] in COMMAND_ENDS:
             return last
         previous_option = is_option and '=' not in text[first:last]
     return end
@@ -661,7 +639,9 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     list is no part of it (`list_comma_end`); the password after the first
     `:` of the argument of `curl -u` or `curl --user`, with `curl` earlier in the same command,
     which continues onto the next line after a line ending in `\\`; the password glued to the `-p` of a
-    MySQL or MariaDB client earlier in the same command (`mysql_positions`); the `<id>:<token>` part of a
+    MySQL or MariaDB client earlier in the same command (`mysql_positions`); the word after the
+    password option of a client of the view's table, as `sqlcmd -P PASS`, `redis-cli -a PASS` or
+    `ldapsearch -w PASS` (`option_passwords`); the `<id>:<token>` part of a
     `/bot<id>:<token>` URL path segment; and the values of `Authorization: Bearer|Token|Basic`, of
     `Authorization:` after a scheme word of `VENDOR_SCHEMES` (a value of 8 characters or more that
     holds an ASCII digit and passes the shared value-shape test) and of the headers in
@@ -691,6 +671,10 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     positions.update(_connection_positions(view))
     positions.update(curl_positions(view))
     positions.update(mysql_positions(view))
+    positions.update(
+        CredentialPosition(start, end, Kind.PASSWORD, CredentialSource.OPTION_PASSWORD, (client, option))
+        for start, end, client, option in option_passwords(view)
+    )
     bounded = (replace(position, end=view.stand_in_bound(position.start, position.end)) for position in positions)
     kept = {position for position in bounded if position.start < position.end}
     return sorted(kept, key=lambda position: (position.start, position.end, position.source))

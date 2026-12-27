@@ -21,6 +21,7 @@ from secret_redactor.stages import _candidates
 from secret_redactor.stages import _client_ports
 from secret_redactor.stages import _closed_tokens
 from secret_redactor.stages import _code_values
+from secret_redactor.stages import _command_words
 from secret_redactor.stages import _components
 from secret_redactor.stages import _connection
 from secret_redactor.stages import _counts
@@ -41,7 +42,9 @@ from secret_redactor.stages import _name_values
 from secret_redactor.stages import _naming_values
 from secret_redactor.stages import _naming_words
 from secret_redactor.stages import _next_field
+from secret_redactor.stages import _option_passwords
 from secret_redactor.stages import _own_names
+from secret_redactor.stages import _password_option_clients
 from secret_redactor.stages import _password_shape
 from secret_redactor.stages import _paths
 from secret_redactor.stages import _plain_values
@@ -82,6 +85,7 @@ STAGE_MODULES = (
     _client_ports,
     _closed_tokens,
     _code_values,
+    _command_words,
     _components,
     _connection,
     _counts,
@@ -102,7 +106,9 @@ STAGE_MODULES = (
     _naming_values,
     _naming_words,
     _next_field,
+    _option_passwords,
     _own_names,
+    _password_option_clients,
     _password_shape,
     _plain_values,
     _paths,

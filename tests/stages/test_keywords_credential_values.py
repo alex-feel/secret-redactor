@@ -17,6 +17,7 @@ from secret_redactor.stages._credential_values import CredentialValues
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._own_names import under_own_name
+from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._written_forms import builtin_written_forms
@@ -100,6 +101,13 @@ def test_a_naming_word_glued_to_a_clients_p_follows_the_client_ports_of_the_rule
 
     assert found(text, Keywords(naming_words=words)) == [RANDOM]
     assert found(text, Keywords(naming_words=words, client_ports=[])) == []
+
+
+def test_a_naming_word_after_a_clients_password_option_follows_the_password_option_clients_of_the_rule() -> None:
+    text = "sqlcmd -U sa -P 'token': " + RANDOM
+
+    assert found(text) == []
+    assert found(text, Keywords(password_option_clients=[])) == [RANDOM]
 
 
 def test_a_header_value_with_a_comma_is_reported_alone() -> None:
@@ -345,6 +353,29 @@ def test_an_occurrence_of_a_value_under_its_own_name_at_its_position_bounds_noth
     values = credential_values(text)
     assert values.bound(*word_inside(text, text.rindex(API_KEY))) is None
     assert values.bound(*word_inside(text, position[0])) == position[1]
+
+
+def option_credential_values(text: str, clients: frozenset[str]) -> CredentialValues:
+    naming = NamingValues(NamingWords.builtin(), max_gap=40, min_length=8, forms=builtin_written_forms())._naming
+    assert naming is not None
+    return CredentialValues(TextView(text, password_option_clients=clients), naming, min_repeat_length=4)
+
+
+def test_the_word_password_after_a_clients_password_option_bounds_nothing_at_its_later_occurrence() -> None:
+    text = 'sqlcmd -U sa -P password.\nthe password. value is read'
+    position = (text.index('password.'), text.index('password.') + len('password.'))
+    later = text.rindex('password.')
+    word = (later, later + len('password'))
+
+    assert position in {(found.start, found.end) for found in credential_positions(TextView(text))}
+    assert option_credential_values(text, DEFAULT_PASSWORD_OPTION_CLIENTS).bound(*word) is None
+
+
+def test_another_word_after_a_clients_password_option_bounds_its_later_occurrence() -> None:
+    """A control on the built tree: only the word `password` stands under the option's name."""
+    text = 'sqlcmd -U sa -P secret.\nthe secret. value is read'
+    later = text.rindex('secret.')
+    assert option_credential_values(text, DEFAULT_PASSWORD_OPTION_CLIENTS).bound(later, later + len('secret')) == later + 7
 
 
 def test_an_occurrence_of_a_value_under_its_own_name_after_a_one_letter_option_bounds_its_word() -> None:

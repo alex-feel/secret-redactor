@@ -26,6 +26,7 @@ from secret_redactor.errors import ConfigurationError
 from secret_redactor.errors import StageError
 from secret_redactor.stages import Allowlist
 from secret_redactor.stages import AuthHeaders
+from secret_redactor.stages import Entropy
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import default_rules
@@ -701,6 +702,29 @@ class TestConfiguration:
         redactor = Redactor([AuthHeaders()], client_ports=ports)
 
         assert redactor.redact(text) == 'mysql -p3307 -H "Authorization: Bearer [redacted token 1]"'
+
+    @pytest.mark.parametrize(
+        'build',
+        [
+            lambda: [UrlCredentials(password_option_clients=['oc login -p'])],
+            lambda: [widen(UrlCredentials(password_option_clients=['oc login -p']))],
+            lambda: [veto(FakeStage('m'), by=Allowlist(password_option_clients=['oc login -p']))],
+        ],
+        ids=['alone', 'inside widen', 'by of a veto'],
+    )
+    def test_a_stage_reading_other_password_option_clients_than_the_pipeline_is_rejected(
+        self, build: Callable[[], Sequence[Step]]
+    ) -> None:
+        with pytest.raises(ConfigurationError, match=r"stage '.*' reads other password option clients"):
+            Pipeline(build(), placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    def test_stages_with_the_pipelines_password_option_clients_or_without_the_attribute_are_accepted(self) -> None:
+        steps: list[Step] = [UrlCredentials(password_option_clients={'oc login -p'}), FakeStage('s')]
+
+        Pipeline(steps, placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4, password_option_clients=('oc login -p',))
+
+    def test_the_header_stage_and_entropy_hold_no_password_option_clients(self) -> None:
+        Redactor([AuthHeaders(), Entropy()], password_option_clients=[])
 
     @pytest.mark.parametrize(
         'build',

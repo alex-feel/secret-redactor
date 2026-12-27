@@ -722,6 +722,22 @@ MEGABYTE = 1 << 20
         '{"db":"mysql"},',
         '=mysql;',
         '{"DBInstanceIdentifier":"db-1","Engine":"mysql","Port":3306},',
+        'sqlcmd -U a -P Xy7kQ2 ',
+        'sqlcmd ',
+        'sqlcmd \\\n',
+        'sqlcmd -P ; ',
+        'docker login -u ci -p Xy7kQ2 ',
+        'helm registry login ',
+        'sshpass -f f ssh -p 22 ',
+        'sshpass -p X ssh -p 22 h ',
+        'redis-cli --pass Xy7kQ2 ',
+        'cqlsh -- ',
+        '`sqlcmd` -P x ',
+        'sqlcmd -Q "a -- b" -P x ',
+        'sqlcmd "a -P x\n',
+        'redis-cli -a \\"X\\" ',
+        'sqlcmd -S [redacted secret 1] -U a -P Xy7kQ2 ',
+        '[redacted secret 1] sqlcmd -P Xy7kQ2 ',
         PLACEHOLDER,
     ],
 )
@@ -749,6 +765,26 @@ def test_a_client_followed_by_many_glued_flags_finishes() -> None:
     text = 'mysql ' + '-pX ' * (MEGABYTE // 4)
 
     assert len(client_passwords(text)) == MEGABYTE // 4
+
+
+def option_passwords(text: str) -> list[CredentialPosition]:
+    return [
+        position for position in credential_positions(TextView(text)) if position.source is CredentialSource.OPTION_PASSWORD
+    ]
+
+
+@pytest.mark.parametrize(('client', 'unit'), [('sqlcmd ', '-P X '), ('sshpass ', '-p X '), ('docker login ', '-p X ')])
+def test_a_client_followed_by_many_password_options_finishes(client: str, unit: str) -> None:
+    text = client + unit * (MEGABYTE // len(unit))
+
+    assert len(option_passwords(text)) == MEGABYTE // len(unit)
+
+
+@pytest.mark.parametrize('unit', ['-Q "a -- b" ', '-S [redacted secret 1] -P X '])
+def test_a_client_followed_by_many_options_it_reads_no_password_of_finishes(unit: str) -> None:
+    text = 'sqlcmd ' + unit * (MEGABYTE // len(unit))
+
+    assert option_passwords(text) == []
 
 
 def test_a_quoted_client_followed_by_many_array_items_finishes() -> None:
