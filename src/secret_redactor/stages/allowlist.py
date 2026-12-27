@@ -46,7 +46,9 @@ whitespace or an end of the text stands on at least one side of it and no exclus
 every private key block and outside the parts of a URL the stage never marks. The name a Kubernetes
 controller gives a workload or a machine, words and the generated tail it draws, as in
 `payments/billing-api-...`, is marked too as a token of its own, because the entropy rule leaves it,
-unless an exclusion cuts it. A dummy value of one
+unless an exclusion cuts it. So is a stack frame as the JVM prints it with a source line, as in
+`org.example.queue.Sender.runOnce(Sender.java:243)`, as a token of its own or a piece of one, for the same
+reason and with the same exclusions. A dummy value of one
 letter or digit repeated sixteen times or more, alone or after up to three short labels, or a uuid
 of one repeated hexadecimal digit, is marked `filler` under any name, because no rule reports it,
 outside the credential positions and every private key block. A mail address of word and digit parts
@@ -242,6 +244,13 @@ class Allowlist:
       inside a larger token piece, as in `{pod="..."}`, or the value of an assignment, as after
       `pod=` or `name:`, so a model finding there stays and the redactor then replaces every
       other occurrence of that name as a copy, a marked one included;
+    - `stack frame`: a stack frame as the JVM prints it with a source line (`STACK_FRAME`), as in
+      `org.example.queue.Sender.runOnce(Sender.java:243)`, as a token of its own or a piece of one, set
+      apart as a hex id is; `Entropy` leaves such a frame, so a model finding on it is cut, also on a
+      secret written in a frame's shape; every exclusion still cuts the mark, so a frame-shaped value in
+      a credential position, read by `Keywords` after a naming word or standing as the value of an
+      assignment stays unmarked, and a frame without a source line, or with a JSON-escaped line break
+      glued to it, is not marked;
     - `comment marker`: the marker a tool leaves in an HTML comment, `<!-- label:id -->` on one
       line with nothing else in the comment, a label of two lowercase words joined by `-`, such as
       `review-state`, the id of 32 or 64 digits glued to the colon, and blanks after `<!--` and

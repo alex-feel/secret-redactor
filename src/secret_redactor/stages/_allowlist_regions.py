@@ -31,6 +31,7 @@ from secret_redactor.stages._harmless import DIGEST
 from secret_redactor.stages._harmless import HEADER_NAME
 from secret_redactor.stages._harmless import HEX_ID
 from secret_redactor.stages._harmless import PACKAGE_FILE
+from secret_redactor.stages._harmless import STACK_FRAME
 from secret_redactor.stages._harmless import UUID
 from secret_redactor.stages._harmless import WORKLOAD_NAME
 from secret_redactor.stages._harmless import mail_addresses
@@ -67,6 +68,7 @@ ENDPOINTS_KIND = 'endpoints'
 SETTING_NAME_KIND = 'setting name'
 PLACEHOLDER = 'placeholder'
 WORKLOAD_NAME_KIND = 'workload name'
+STACK_FRAME_KIND = 'stack frame'
 NOREPLY_KIND = 'no reply address'
 MAIL_KIND = 'mail address'
 
@@ -265,16 +267,17 @@ def _relative(text: str, start: int, end: int) -> Iterator[Interval]:
 
 
 def whole_values(view: TextView, uuid_joins: UuidJoinBounds) -> Iterator[tuple[Interval, str]]:
-    """Yield the token pieces that are a whole hex id, digest, uuid, package file name, bot command or workload name,
-    or a joined uuid.
+    """Yield the token pieces that are a whole hex id, digest, uuid, package file name, bot command, workload name or
+    stack frame, or a joined uuid.
 
     A piece is a token split at Markdown link syntax, without the `[` or `(` it opens with; one
     more opening `<` or `{` is set aside. The piece is tested without the punctuation a sentence
     puts after a value, one unbalanced closer and one sentence mark in either order, before
     whitespace or the end of the text (`strip_trailing_marks`), as in `id.`, `(id)`, `(id).`,
     `(see id).` and `(It is in id.)`; a piece that a closing quote or backtick ends is tested with
-    that punctuation. None
-    of these values ends in such a character itself, so that one end decides.
+    that punctuation. None of these values but the stack frame ends in such a character itself, so
+    that one end decides; a stack frame ends in the `)` of its source line, which its own `(`
+    balances, so that `)` is no part of the tail.
 
     A piece that no shape matches whole is a `joined uuid` when it is a path or a file name that
     joins a uuid to plain parts with the bounds `uuid_joins` (`joined_uuid_path`), because the
@@ -307,6 +310,8 @@ def _whole_value_kind(text: str, start: int, end: int, uuid_joins: UuidJoinBound
     for shape, kind in _WHOLE_VALUES:
         if start < end and shape.fullmatch(text, start, end) is not None:
             return kind
+    if start < end and text[end - 1] == ')' and STACK_FRAME.fullmatch(text, start, end) is not None:
+        return STACK_FRAME_KIND
     if start < end and joined_uuid_path(text[start:end], uuid_joins):
         return JOINED_UUID_KIND
     return None
