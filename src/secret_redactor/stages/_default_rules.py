@@ -7,6 +7,8 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._stage import Stage
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
+from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES
+from secret_redactor.stages._endpoint_suffixes import endpoint_suffixes_setting
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
@@ -30,6 +32,7 @@ def default_rules(
     naming_words: NamingWords | None = None,
     min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
     client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+    endpoint_suffixes: Collection[str] = DEFAULT_ENDPOINT_SUFFIXES,
     mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
     min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
     password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
@@ -47,6 +50,9 @@ def default_rules(
         client_ports: The client ports given to `UrlCredentials` and `Keywords`, a collection of
             digit strings; it must be the redactor's `client_ports`, and a redactor refuses other
             ones.
+        endpoint_suffixes: The endings of the host names of service endpoints that admit no caller
+            by the host alone, given to `Entropy`; it must be the redactor's `endpoint_suffixes`, and
+            a redactor refuses other ones.
         mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
             `[REDACTED:password]`, given to every stage built here that reads the inert test, all but
             `PrivateKeys`; it must be the redactor's `mark_kind_words`, and a redactor refuses other ones.
@@ -69,6 +75,7 @@ def default_rules(
         A new list of new stage objects.
     """
     words = mark_kind_words_setting(mark_kind_words)
+    endpoints = endpoint_suffixes_setting(endpoint_suffixes)
     return [
         PrivateKeys(placeholder=placeholder),
         TokenShapes(mark_kind_words=words, placeholder=placeholder),
@@ -96,6 +103,7 @@ def default_rules(
         ),
         Entropy(
             naming_words=naming_words,
+            endpoint_suffixes=endpoints,
             mark_kind_words=words,
             min_field_name_letters=min_field_name_letters,
             placeholder=placeholder,

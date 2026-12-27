@@ -8,6 +8,10 @@ from secret_redactor.stages._harmless import UUID
 from secret_redactor.stages._harmless import is_harmless
 from secret_redactor.stages._harmless import noreply_address
 from secret_redactor.stages._harmless import plain_address
+from secret_redactor.stages._host_names import endpoint_host
+from secret_redactor.stages._host_names import host_list
+from secret_redactor.stages._host_names import host_start
+from secret_redactor.stages._host_names import sql_server_value
 from secret_redactor.stages._inert import InertValues
 
 __all__ = [
@@ -249,13 +253,24 @@ def uuid_joined(value: str, bounds: UuidJoinBounds) -> bool:
     return all(_worded_part(part, bounds) for part in parts)
 
 
-def excluded(text: str, start: int, end: int, bounds: GluedBounds, uuid_joins: UuidJoinBounds, inert: InertValues) -> bool:
+def excluded(
+    text: str,
+    start: int,
+    end: int,
+    bounds: GluedBounds,
+    uuid_joins: UuidJoinBounds,
+    inert: InertValues,
+    endpoints: re.Pattern[str] | None,
+) -> bool:
     """Tell whether a value's shape excludes it from the entropy rule.
 
     The shapes: hexadecimal digits alone, inert by the stage's own test (`inert`), harmless,
     identifier-like, an account's no-reply or a plain mail address, a file path of plain parts, a
     value glued from plain parts by structural marks with the bounds given (`glued_from_plain_parts`),
-    or a uuid joined to plain parts with the bounds given (`uuid_joined`).
+    a uuid joined to plain parts with the bounds given (`uuid_joined`), one host name with an optional
+    port that ends in an ending of `endpoints` (`endpoint_host`), a host list, read with the host and
+    `:` that a name-value split took off before it put back (`host_list`, `host_start`), or a SQL
+    Server server value (`sql_server_value`).
 
     Returns:
         Whether the value is excluded.
@@ -271,4 +286,7 @@ def excluded(text: str, start: int, end: int, bounds: GluedBounds, uuid_joins: U
         or _file_path_like(value)
         or glued_from_plain_parts(text, start, end, bounds)
         or uuid_joined(value, uuid_joins)
+        or endpoint_host(value, endpoints)
+        or host_list(text[host_start(text, start) : end])
+        or sql_server_value(value)
     )
