@@ -93,9 +93,9 @@ def test_a_shape_of_the_callers_own_reports_a_value_beside_the_form(value: str) 
         '1A',
         'pX',
         '\u04202',
-        'P2,',
-        'P2.',
-        'P2)',
+        'P123,',
+        'P123.',
+        'P123)',
         'pw1',
         'PAB',
         'Pwd1',
@@ -103,10 +103,10 @@ def test_a_shape_of_the_callers_own_reports_a_value_beside_the_form(value: str) 
         'pA',
         'PA1',
         'Pa',
-        'Pw1,',
-        'Pw1.',
-        'PA.',
-        'PA)',
+        'Pw123,',
+        'Pw123.',
+        'PAB.',
+        'PAB)',
     ],
 )
 def test_url_credentials_report_a_value_beside_the_form(value: str) -> None:
@@ -181,11 +181,11 @@ def test_a_shape_of_the_callers_own_reads_a_wider_step_symbol_after_its_declared
 
 
 def test_url_credentials_keep_a_semicolon_after_an_option_value() -> None:
-    assert found(UrlCredentials(), '--password=P4;') == ['P4;']
+    assert found(UrlCredentials(), '--password=P123;') == ['P123;']
 
 
-def test_auth_headers_report_a_symbol_with_a_glued_comma() -> None:
-    assert found(AuthHeaders(), 'Authorization: Bearer P2,') == ['P2,']
+def test_auth_headers_report_a_value_beside_the_form_with_a_glued_comma() -> None:
+    assert found(AuthHeaders(), 'Authorization: Bearer P123,') == ['P123,']
 
 
 @pytest.mark.parametrize(

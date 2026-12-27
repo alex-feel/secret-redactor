@@ -256,13 +256,23 @@ def test_value_shape_reads_only_the_given_range() -> None:
 
 
 def test_the_inert_clause_reads_a_value_up_to_the_given_inert_end() -> None:
+    view = TextView('password: <password>! next')
+    start, end = interval_of(view.text, '<password>!')
+
+    assert not has_value_shape(
+        view.text, start, end, min_length=1, forms=builtin_written_forms(), inert_end=end - 1, inert=DEFAULT_INERT_VALUES
+    )
+    assert has_value_shape(view.text, start, end, min_length=1, forms=builtin_written_forms(), inert=DEFAULT_INERT_VALUES)
+
+
+def test_a_stand_in_before_glued_code_marks_is_rejected_with_or_without_an_inert_end() -> None:
     view = TextView('password: <password>. next')
     start, end = interval_of(view.text, '<password>.')
 
     assert not has_value_shape(
         view.text, start, end, min_length=1, forms=builtin_written_forms(), inert_end=end - 1, inert=DEFAULT_INERT_VALUES
     )
-    assert has_value_shape(view.text, start, end, min_length=1, forms=builtin_written_forms(), inert=DEFAULT_INERT_VALUES)
+    assert not has_value_shape(view.text, start, end, min_length=1, forms=builtin_written_forms(), inert=DEFAULT_INERT_VALUES)
 
 
 def test_every_other_clause_reads_the_value_with_its_tail() -> None:
