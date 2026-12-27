@@ -191,11 +191,10 @@ def test_a_value_that_is_no_frame_or_has_characters_after_one_is_still_reported(
     assert found(text) == [value]
 
 
-def test_the_allowlist_marks_nothing_of_a_frame_in_a_further_form() -> None:
-    url = 'https://example.com/docs/a.html'
-    text = f'at {HEAD}.send-Q7xK2mP(Scopes.common.kt:28) see {url}'
+def test_the_allowlist_marks_a_frame_in_a_further_form_as_a_stack_frame() -> None:
+    frame = f'{HEAD}.send-Q7xK2mP(Scopes.common.kt:28)'
 
-    assert [value for value, _ in marked(text)] == [url]
+    assert marked(f'at {frame} see the log') == [(frame, 'stack frame')]
 
 
 @pytest.mark.parametrize(
