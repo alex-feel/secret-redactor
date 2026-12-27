@@ -17,8 +17,9 @@ call assigned to a name that names a secret is never marked either when `KeyValu
 when it is a hex id of 32, 40 or 64 digits that stands on the line of the call, is no filler and is
 no assignment of its own, so a model finding on such an argument stands. Under a name that names no
 secret, a URL value is judged part by part,
-a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
-digest is marked, because no rule reports any of them. So is the whole marker a tool leaves in an
+a value that opens with a Markdown link is judged as the same link standing alone, a prefixed
+digest is marked, and so is a path or a file name that joins a uuid to plain parts, because no rule
+reports any of them. So is the whole marker a tool leaves in an
 HTML comment that holds nothing else, `<!-- label:id -->`, its label, its colon and a hex id of 32
 or 64 digits glued to the colon, as a `comment marker`, unless the label names a secret. A bare hex
 id assigned to a name that names no secret outside an HTML comment is marked too when the same text
@@ -108,6 +109,7 @@ from secret_redactor.stages._assignments import attribute_names
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._counts import counts as read_counts
+from secret_redactor.stages._entropy_shapes import UuidJoinBounds
 from secret_redactor.stages._fillers import filler_values
 from secret_redactor.stages._harmless import BOX_DRAWING
 from secret_redactor.stages._html_comments import html_comments
@@ -214,6 +216,12 @@ class Allowlist:
       value side of an assignment, while after the option and `=` it is the value side of an
       assignment whose name names a secret and stays unmarked;
     - `uuid`: a uuid as a token of its own, set apart as a hex id is;
+    - `joined uuid`: a path or a file name that joins a uuid to plain parts, as a token of its own or
+      a piece of one, set apart as a hex id is: it holds `/`, or a `\\` before its last character, or
+      ends in a dot and one to five ASCII letters and digits with at least one letter, and the
+      entropy rule leaves it as a uuid joined to plain parts, as in `uploads/<uuid>.png`, so a model
+      finding on it is cut; a piece inside a relative link target keeps `link target`, and a piece
+      that starts or ends in a URL is left to the URL reading;
     - `package file`: a wheel or source archive file name as a token of its own, set apart as a hex
       id is;
     - `bot command`: a chat command addressed to a bot as a token of its own: a `/`, a command of 1
@@ -385,7 +393,7 @@ class Allowlist:
     digits, no filler and not itself the value of an assignment (`call_arguments`), so a model
     finding on such a key stands. So is every such argument `KeyValues` reports
     (`KeyValues.argument_spans`), as every value a rule stage reports is. Under a name that names
-    no secret for `KeyValues`, seven values are the exception: a URL value is judged part by part, as a URL
+    no secret for `KeyValues`, eight values are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
     alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,
     40 or 64 digits that the text also shows where the stage marks it, provided the assignment
@@ -410,7 +418,9 @@ class Allowlist:
     assignment that holds it, as the shown hex id is, unless that assignment's name names a secret. A
     public key token or a page cursor the stage marks (`marked_plain_values`) is the seventh: it is
     freed as a record value is, in its own assignment and in every plain-named assignment around it,
-    with the same exclusions, and a value that is both keeps the kind `verification record`. A count or
+    with the same exclusions, and a value that is both keeps the kind `verification record`. A path or a
+    file name that joins a uuid to plain parts (`joined uuid`) is the eighth: it is freed as a prefixed
+    digest value is, without the punctuation a sentence puts after it. A count or
     a token count is freed in the value of every assignment that holds it, under any name: under a name that names
     a secret, less every character `KeyValues` reports in the text, and not at all where a
     placeholder keeps `KeyValues` from reading the assignment, as in
@@ -527,6 +537,7 @@ class Allowlist:
             naming_words=self.naming_words, mark_kind_words=self.mark_kind_words, placeholder=placeholder
         )
         entropy = Entropy(naming_words=self.naming_words, mark_kind_words=self.mark_kind_words, placeholder=placeholder)
+        self._uuid_joins = UuidJoinBounds(entropy.uuid_joined_long_part_length, entropy.uuid_joined_min_mean_word_length)
         self._private_keys = PrivateKeys(placeholder=placeholder)
         self._exclusions = Exclusions(
             key_values=self._key_values,
@@ -677,7 +688,7 @@ class Allowlist:
         yield from ((target, LINK_TARGET) for target in relative_link_targets(view))
         yield from ((label, HEX) for label in commit_labels(view, min_length=self.min_hex_label_length))
         taken = set(records)
-        wholes = [whole for whole in whole_values(view) if whole[0] not in taken]
+        wholes = [whole for whole in whole_values(view, self._uuid_joins) if whole[0] not in taken]
         yield from wholes
         yield from ((value, (kinds or {}).get(value, RECORD)) for value in records)
         yield from ((marker, COMMENT_MARKER_KIND) for marker, _ in self._comment_markers(view.text))

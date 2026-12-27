@@ -16,6 +16,7 @@ from secret_redactor.stages import Allowlist
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import default_rules
 from tests.helpers import FakeStage
+from tests.stages.uuid_draws import pair
 
 
 def test_allowlist_vetoes_harmless_shapes_and_keeps_every_credential() -> None:
@@ -170,6 +171,51 @@ def test_a_link_with_credentials_after_a_plain_name_keeps_only_its_password_mask
 
     assert redaction.text == text.replace(password, '[redacted password 1]')
     assert [text[finding.start : finding.end] for finding in redaction.findings] == [password]
+
+
+JOINED, _ = pair('joined uuid marks')
+"""A drawn uuid, written `<U>` in the lines of the joined uuid tests."""
+
+
+@pytest.mark.parametrize('template', ['saved to uploads/<U>.png', 'file: logs/session-<U>.log'])
+def test_a_model_finding_on_a_path_that_joins_a_uuid_to_plain_parts_is_cut(template: str) -> None:
+    text = template.replace('<U>', JOINED)
+    model = FakeStage('model', values={JOINED: Kind.SECRET})
+
+    redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
+
+    assert redaction.text == text
+    assert not redaction.findings
+
+
+@pytest.mark.parametrize(
+    ('template', 'flagged', 'found'),
+    [
+        ('api_key = /var/log/app/session-<U>.log', '<U>', '/var/log/app/session-<U>.log'),
+        ('{\\"token\\":\\"<U>\\"}', '<U>', '<U>\\'),
+        ('open https://<U>@api.example.com/v1/items now', '<U>', '<U>'),
+        ('open https://tok123@files.example.com/uploads/<U>.png now', 'tok123', 'tok123'),
+    ],
+)
+def test_a_model_finding_beside_a_joined_uuid_that_gets_no_mark_stands(template: str, flagged: str, found: str) -> None:
+    text = template.replace('<U>', JOINED)
+    model = FakeStage('model', values={flagged.replace('<U>', JOINED): Kind.SECRET})
+
+    redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
+
+    assert [text[finding.start : finding.end] for finding in redaction.findings] == [found.replace('<U>', JOINED)]
+    assert redaction.text != text
+
+
+def test_a_path_that_joins_a_uuid_to_plain_parts_comes_back_as_written_on_two_passes() -> None:
+    text = f'saved to uploads/{JOINED}.png'
+    model = FakeStage('model', values={JOINED: Kind.SECRET})
+    redactor = Redactor([veto(widen(model), by=Allowlist()), *default_rules()])
+
+    first = redactor.redact(text)
+
+    assert first == text
+    assert redactor.redact(first) == text
 
 
 @pytest.mark.model
