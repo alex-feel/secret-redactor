@@ -113,19 +113,19 @@ def test_the_stages_hold_the_value_given_as_a_frozenset() -> None:
 
 
 @pytest.mark.parametrize(
-    ('text', 'value', 'kind'),
+    ('text', 'value', 'kinds'),
     [
-        (f'[db]: {RDS}', RDS, 'link target'),
-        (f'REDIS={CACHE}:6379,ssl=True,abortConnect=False', f'{CACHE}:6379', 'endpoints'),
+        (f'[db]: {RDS}', RDS, ['host', 'link target']),
+        (f'REDIS={CACHE}:6379,ssl=True,abortConnect=False', f'{CACHE}:6379', ['endpoints']),
     ],
     ids=['reference definition', 'redis connection string'],
 )
-def test_the_allowlists_own_entropy_reading_follows_its_setting(text: str, value: str, kind: str) -> None:
+def test_the_allowlists_own_entropy_reading_follows_its_setting(text: str, value: str, kinds: list[str]) -> None:
     start = text.index(value)
 
-    marks = [(span.start, span.end, span.kind) for span in Allowlist().detect(text)]
+    marks = sorted((span.start, span.end, span.kind) for span in Allowlist().detect(text))
 
-    assert marks == [(start, start + len(value), kind)]
+    assert marks == [(start, start + len(value), kind) for kind in kinds]
     assert Allowlist(endpoint_suffixes=[]).detect(text) == []
 
 

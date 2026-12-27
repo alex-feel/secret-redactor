@@ -107,7 +107,6 @@ def test_beside_a_raw_password_the_password_alone_is_replaced(text: str, flagged
         ('set port=5432 and retry', '5432', f'set port={FLAGGED} and retry'),
         ('PGHOST=db.example.com PGPORT=5432', '5432', f'PGHOST=db.example.com PGPORT={FLAGGED}'),
         ('{"host": "db.example.com", "port": 5432}', '5432', f'{{"host": "db.example.com", "port": {FLAGGED}'),
-        ('db1.example.net:27017,db2.example.net:27017', 'db1.example.net:27017,db2.example.net:27017', FLAGGED),
         ('deploy.bot:48213,role=admin', 'deploy.bot:48213', f'{FLAGGED},role=admin'),
         ('jdbc:oracle:thin:@db.example.com:1521:orcl', 'jdbc:', f'{FLAGGED}oracle:thin:@db.example.com:1521:orcl'),
         ('xjdbc:mysql://db.example.com/app', 'xjdbc:', f'{FLAGGED}mysql://db.example.com/app'),

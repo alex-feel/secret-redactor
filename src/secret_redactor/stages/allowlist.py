@@ -56,8 +56,10 @@ outside the credential positions and every private key block. A mail address of 
 and an account's no-reply address, as a commit trailer writes it, are marked wherever they stand apart
 outside a URL, because the entropy rule leaves them, and in the value of an assignment whose name names
 no secret. The port of a key-value connection
-string beside a documented parameter, the host list that opens a Redis connection string and the
-`jdbc:` prefix of a JDBC URL are marked too, because no rule reports them, except inside the value
+string beside a documented parameter, the host list that opens a Redis connection string, the
+`jdbc:` prefix of a JDBC URL and a host value the entropy rule leaves (a host under a listed
+endpoint ending, a host list or a SQL Server server value) are marked too, because no rule reports
+them, except inside the value
 of an assignment whose name names a secret. The name of the
 `key="NAME" value="VALUE"` attribute pair of an XML element is marked `setting name` when it names a
 secret, whatever its value, because no rule reports a name made of words, and it stays unmarked
@@ -118,6 +120,7 @@ from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._counts import counts as read_counts
 from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES
+from secret_redactor.stages._endpoint_suffixes import endpoint_pattern
 from secret_redactor.stages._endpoint_suffixes import endpoint_suffixes_setting
 from secret_redactor.stages._entropy_shapes import UuidJoinBounds
 from secret_redactor.stages._fillers import filler_values
@@ -357,7 +360,18 @@ class Allowlist:
       endpoints joined by `,`, each port of one to five digits and at most 65535, at the start of a
       token or after `=`, when a `,` and an option that StackExchange.Redis documents follow it
       with its `=` (`_connection.endpoint_lists`); a host without a port, a list with a blank after
-      a comma, a list inside a URL and a list before any other name stay unmarked;
+      a comma, a list inside a URL and a list before any other name get no `endpoints` mark, and
+      one of them that is a host value is marked `host`;
+    - `host`: a host value the entropy rule leaves (`_allowlist_regions.documented_host`): a host
+      list, a SQL Server server value, or one lowercase host name, optionally with a port, under an
+      entry of `endpoint_suffixes`; marked as a token piece, as a `hex id` is, and as the value of
+      an assignment outside a URL, without the punctuation a sentence puts after it, and freed in
+      the value of every assignment that holds it unless that assignment's name names a secret;
+      the value may have any length, so a short value the entropy rule never reads, as
+      `db.example.com,1433`, is marked too; every other exclusion still cuts it, so a host a rule
+      reports, a value read after a naming word and a host in a URL stay unmarked; a host that is
+      a relative link target is marked `host` and `link target`, a host value that lies wholly
+      inside an endpoint list keeps `endpoints` alone, and a joined uuid keeps that kind;
     - `setting name`: the name of the `key="NAME" value="..."` attribute pair of an XML element, as
       `KeyValues` reads it, when the name names a secret for `KeyValues`, such as
       `ClearTextPassword`, whatever its value: empty, a placeholder, a word or the secret itself;
@@ -451,8 +465,9 @@ class Allowlist:
     placeholder keeps `KeyValues` from reading the assignment, as in
     `DB_PASSWORD: 52/714[redacted secret 1]`. A filler value is freed from the value side of its own
     assignment under any name, a name that names a secret included, and stays unmarked where that
-    assignment stands inside the value of another one. A port value and an endpoint list are freed
-    in the value of every assignment that holds them, unless that assignment's name names a secret.
+    assignment stands inside the value of another one. A port value, an endpoint list and a host
+    value are freed in the value of every assignment that holds them, unless that assignment's name
+    names a secret.
     A setting name is freed as a shown hex id is, from the value side of the assignment `key` it is
     the value of and of every assignment whose name names no secret and whose value holds it, and
     every other exclusion still cuts it. Any other bare hex id or uuid that is no filler stays
@@ -481,7 +496,7 @@ class Allowlist:
         client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
             password, as a frozenset of digit strings.
         endpoint_suffixes: The endings of the endpoint host names the allowlist's own entropy reading
-            leaves, as a frozenset.
+            leaves and the allowlist marks `host`, as a frozenset.
         mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
             of lowercase words.
         password_option_clients: The clients that take their password as the word after one of their
@@ -530,7 +545,8 @@ class Allowlist:
                 password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
                 redactor refuses other ones.
             endpoint_suffixes: The endings of the host names of service endpoints that admit no caller
-                by the host alone, which the allowlist's own entropy reading leaves; it must be the
+                by the host alone, which the allowlist's own entropy reading leaves and the allowlist
+                marks `host`; it must be the
                 redactor's `endpoint_suffixes`, and a redactor refuses other ones.
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
                 `[REDACTED:password]`, compared without regard to case; it must be the redactor's
@@ -582,6 +598,7 @@ class Allowlist:
             placeholder=placeholder,
         )
         self._uuid_joins = UuidJoinBounds(entropy.uuid_joined_long_part_length, entropy.uuid_joined_min_mean_word_length)
+        self._endpoints = endpoint_pattern(self.endpoint_suffixes)
         self._private_keys = PrivateKeys(placeholder=placeholder)
         self._exclusions = Exclusions(
             key_values=self._key_values,
@@ -735,12 +752,12 @@ class Allowlist:
         yield from ((target, LINK_TARGET) for target in relative_link_targets(view))
         yield from ((label, HEX) for label in commit_labels(view, min_length=self.min_hex_label_length))
         taken = set(records)
-        wholes = [whole for whole in whole_values(view, self._uuid_joins) if whole[0] not in taken]
+        wholes = [whole for whole in whole_values(view, self._uuid_joins, self._endpoints) if whole[0] not in taken]
         yield from wholes
         yield from ((value, (kinds or {}).get(value, RECORD)) for value in records)
         yield from ((marker, COMMENT_MARKER_KIND) for marker, _ in self._comment_markers(view.text))
         yield from ((count, TOKEN_COUNT_KIND if count in tokens else COUNT_KIND) for count in counts)
-        yield from connection_parts(view)
+        yield from connection_parts(view, self._endpoints)
         yield from ((prefix, URL_PART) for prefix in jdbc_prefixes(view.text, view.urls))
         yield from ((value, HEX) for value in sorted(shown))
         yield from ((name, HEADER_NAME_KIND) for name in header_names(view.text))

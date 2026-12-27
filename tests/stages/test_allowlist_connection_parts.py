@@ -98,7 +98,6 @@ def test_a_jdbc_prefix_is_marked_as_a_url_part(text: str, expected: list[tuple[s
         ('set port=5432 and retry', []),
         ('PGHOST=db.example.com PGPORT=5432', []),
         ('{"host": "db.example.com", "port": 5432}', []),
-        ('db1.example.net:27017,db2.example.net:27017', []),
         ('deploy.bot:48213,role=admin', []),
         ('jdbc:oracle:thin:@db.example.com:1521:orcl', []),
         ('xjdbc:mysql://db.example.com/app', [('mysql://db.example.com/app', 'url part')]),
