@@ -10,10 +10,11 @@ after a naming word that is the last segment of a route before its query, and th
 value side of every assignment are cut out of every region it marks, computed by the same
 recognizers and the same value end the rule stages use, also in a token that a placeholder borders,
 where the rules report nothing, and so is every value the entropy rule or the lone-password rule
-reports with its default settings. A URL userinfo password or a query or fragment value under a
-name of `CREDENTIAL_PARAMETERS` that is a capitals stand-in, as `YOUR_API_KEY`, is no credential
-position here and is marked with its URL, because no rule reports it, unless the URL reading's own
-value runs on past it, as up to the `)` that closes a command substitution. A quoted argument of a
+reports with its default settings and the stage's endpoint suffixes. A URL userinfo password or a
+query or fragment value under a name of `CREDENTIAL_PARAMETERS` that is a capitals stand-in, as
+`YOUR_API_KEY`, is no credential position here and is marked with its URL, because no rule reports
+it, unless the URL reading's own value runs on past it, as up to the `)` that closes a command
+substitution. A quoted argument of a
 call assigned to a name that names a secret is never marked either when `KeyValues` reports it, or
 when it is a hex id of 32, 40 or 64 digits that stands on the line of the call, is no filler and is
 no assignment of its own, so a model finding on such an argument stands. Under a name that names no
@@ -411,9 +412,11 @@ class Allowlist:
     in for a token, the values read after a naming word or a pair word with the default reach and length of
     `Keywords` and without its stop at the end of a credential value, and after a naming word that
     is the last segment of a route before its query, the value side of every
-    assignment outside a URL, every value `Entropy` reports with its default settings and the
-    stage's naming words, and every value `LonePasswords` reports with its default settings and those
-    words. A quoted argument of a call assigned to a name that names a secret for
+    assignment outside a URL, every value `Entropy` reports with its default settings, the
+    stage's naming words and the stage's `endpoint_suffixes`, and every value `LonePasswords` reports
+    with its default settings and those words. `Entropy` leaves a host under a listed endpoint suffix,
+    a host list and a SQL Server server value, so a `link target` or `endpoints` mark reaches them,
+    while none of the three gets a mark of its own. A quoted argument of a call assigned to a name that names a secret for
     `KeyValues`, on the line of the call, is cut out too when it is a hex id of 32, 40 or 64
     digits, no filler and not itself the value of an assignment (`call_arguments`), so a model
     finding on such a key stands. So is every such argument `KeyValues` reports

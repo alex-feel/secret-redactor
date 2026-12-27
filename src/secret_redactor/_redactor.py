@@ -144,7 +144,9 @@ class Redactor:
         recognizes another placeholder form, a stage's `min_repeat_length` attribute is lower than
         the redactor's, a stage's `client_ports` attribute differs from the redactor's, `client_ports`
         is a single string or a value that cannot be iterated or holds an entry that is not a string of
-        ASCII digits, a stage's `mark_kind_words` attribute differs from the redactor's,
+        ASCII digits, a stage's `endpoint_suffixes` attribute differs from the redactor's,
+        `endpoint_suffixes` is a single string or a value that cannot be iterated or holds an entry that
+        is not a host ending, a stage's `mark_kind_words` attribute differs from the redactor's,
         `mark_kind_words` is a single string or a value that cannot be iterated or holds an entry that
         is not a word of ASCII letters and digits, a stage's `min_field_name_letters` attribute differs
         from the redactor's, `min_field_name_letters` is no integer of 1 or more, a stage's
