@@ -8,6 +8,8 @@ import pytest
 from secret_redactor import Finding
 from secret_redactor import PlaceholderFormat
 from secret_redactor import Redaction
+from secret_redactor import Redactor
+from secret_redactor.stages import default_rules
 from tests.helpers import check_redaction
 
 V = 'Ab3d' + 'Ef5h'
@@ -209,3 +211,10 @@ def test_a_value_under_its_own_name_inside_a_finding_leaves_its_other_occurrence
         Finding(at, at + len(WORD), 'password', (), password(1)),
     ]
     check_redaction(text, redaction_of(text, findings))
+
+
+def test_a_copy_judged_on_the_text_of_a_run_that_an_opener_taken_away_started_passes() -> None:
+    """A call whose first run replaced an open bracket before an `=` made a further run, whose copies the checks accept."""
+    text = 'key=ABCD' + '1234(x, token=creds) creds)ABCD' + '1234(x'
+
+    check_redaction(text, Redactor(default_rules()).redact_with_findings(text))

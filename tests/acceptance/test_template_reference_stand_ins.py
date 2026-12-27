@@ -19,6 +19,7 @@ REPLACED = 'password=[redacted password 1]'
 
 AS_WRITTEN = [
     'password=@db.password@',
+    '(password=@db.password@)',
     'spring.datasource.password=@DB_PASSWORD@',
     'mysql --password=@API_KEY@ app',
     'api_key: "@API_KEY@"',
@@ -106,7 +107,7 @@ KEPT_REPLACED = {
     'password=@pass@.': REPLACED,
     'password=Pass#{word}.': REPLACED,
     'password=$opt{password}.': REPLACED,
-    '(password=@pass@)': '(password=[redacted password 1]',
+    '(password=@pass@)': '(password=[redacted password 1])',
     'password = @pass@;': 'password = [redacted password 1]',
 }
 

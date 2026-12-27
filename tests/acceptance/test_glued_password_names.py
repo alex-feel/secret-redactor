@@ -83,7 +83,6 @@ def test_a_harmless_value_under_a_glued_name_stays_as_written(text: str) -> None
         ('sets changepassword=required, then logs out', 'required,'),
         ('sets changepassword=required!', 'required!'),
         ('sets changepassword=required; then logs out', 'required;'),
-        ('(sets changepassword=required)', 'required)'),
         ('the password: required.', 'required.'),
     ],
 )
@@ -94,6 +93,13 @@ def test_a_plain_value_with_a_glued_sentence_mark_under_a_glued_name_is_replaced
 
     assert [(text[f.start : f.end], f.kind) for f in redaction.findings] == [(value, Kind.PASSWORD)]
     assert redactor.redact(redaction.text) == redaction.text
+
+
+def test_a_closer_of_a_bracket_around_a_glued_name_is_no_mark() -> None:
+    """The closer belongs to the bracket opened before the name, so the value reads as it does bare."""
+    text = '(sets changepassword=required)'
+
+    assert Redactor(default_rules()).redact(text) == text
 
 
 @pytest.mark.parametrize('text', ['sets nopassword=true.', 'sets showpassword: false', 'sets changepassword=required'])

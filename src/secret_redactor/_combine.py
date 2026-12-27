@@ -408,6 +408,10 @@ class Combination:
     numbers: Mapping[str, int]
 
 
+_FREE_RUN = re.compile(rb'\x00+')
+"""A run of characters that no region holds, in the bytes of `_Occupied`."""
+
+
 class _Occupied:
     """A growing set of the characters of a text that regions hold.
 
@@ -427,6 +431,10 @@ class _Occupied:
 
     def add(self, start: int, end: int) -> None:
         self._taken[start:end] = b'\x01' * (end - start)
+
+    def longest_free(self) -> int:
+        """Return the length of the longest run of characters that no region holds."""
+        return max((match.end() - match.start() for match in _FREE_RUN.finditer(self._taken)), default=0)
 
 
 def _precedence(found: _Found) -> tuple[bool, int, int, int, int, str]:
@@ -646,24 +654,28 @@ class Pipeline:
         copy is taken only where it overlaps no placeholder, region or earlier copy. No copy is taken
         of a value that stands under its own name at a place that gives it, a region with its text or a
         single finding that gives the inner value, as in `password=password`, except right after a
-        one-letter option such as `-p`.
+        one-letter option such as `-p`. A value longer than every stretch of the text that no
+        placeholder or region holds has no copy, so it is never searched for, nor its text taken.
 
         Returns:
             The copies, as regions that report no stage.
         """
+        occupied = _Occupied(len(text), [*protected, *((region.start, region.end) for region in regions)])
+        room = occupied.longest_free()
+        fitting = [region for region in regions if region.end - region.start <= room]
         values: dict[str, Region] = {}
-        for region in sorted(regions, key=lambda region: region.start):
+        for region in sorted(fitting, key=lambda region: region.start):
             value = text[region.start : region.end]
             if len(value) >= self._min_repeat_length:
                 values.setdefault(value, region)
         inner: dict[str, list[_Found]] = {}
         for item in sorted(found, key=lambda item: (item.start, item.end)):
-            if text[item.start].isalnum() and text[item.end - 1].isalnum():
+            if item.end - item.start <= room and text[item.start].isalnum() and text[item.end - 1].isalnum():
                 inner.setdefault(text[item.start : item.end], []).append(item)
         options = password_options(self._clients)
         named = {
             text[region.start : region.end]
-            for region in regions
+            for region in fitting
             if under_own_name(text, region.start, region.end, password_options=options)
         }
         named.update(
@@ -676,7 +688,6 @@ class Pipeline:
                 values.setdefault(value, Region(items[0].start, items[0].end, min(items, key=_precedence).kind, ()))
         if not values:
             return []
-        occupied = _Occupied(len(text), [*protected, *((region.start, region.end) for region in regions)])
         occurrences = free_occurrences(text, values)
         copies: list[Region] = []
         for value, first in sorted(values.items(), key=lambda item: (-len(item[0]), item[1].start)):

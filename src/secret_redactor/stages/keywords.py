@@ -77,7 +77,8 @@ class Keywords:
     whitespace is not reported, as the next label of
     `"Reset password" -> "Send reset link"` (`WrittenForms.quoted_label_closer`). A value after a
     separator takes the connection-string value end when the word glued to the separator, the assignment name, is a
-    connection-string parameter; that word leaves out the dashes of a command-line option, so in
+    connection-string parameter, and ends before the closer and the comma of a bracket that opened
+    before it on its line (`bracket_closer_end`); that word leaves out the dashes of a command-line option, so in
     `--password=` it is `password`, and an option is a connection-string parameter only as any
     other name is, when a separator that starts the next parameter follows its value. A token of the third form is a candidate
     only when it passes the shared value-shape test, because the word after a

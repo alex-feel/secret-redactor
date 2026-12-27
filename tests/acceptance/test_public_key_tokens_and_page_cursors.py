@@ -70,7 +70,7 @@ def test_the_rules_leave_a_public_key_token_and_a_page_cursor_as_written(text: s
 
 
 def test_the_rules_leave_a_null_public_key_token_with_or_without_the_plain_endings() -> None:
-    """A null token before the closing brackets of its frame is a stand-in before glued code marks."""
+    """The closers after `null` belong to the brackets around the assembly reference, so `null` is a stand-in."""
     assert WITHOUT_ENDINGS.redact(NULL_FRAME) == NULL_FRAME
 
     redaction = RULES.redact_with_findings(NULL_FRAME)

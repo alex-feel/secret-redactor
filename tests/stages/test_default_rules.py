@@ -47,6 +47,7 @@ from secret_redactor.stages import _name_values
 from secret_redactor.stages import _naming_values
 from secret_redactor.stages import _naming_words
 from secret_redactor.stages import _next_field
+from secret_redactor.stages import _open_brackets
 from secret_redactor.stages import _option_passwords
 from secret_redactor.stages import _own_names
 from secret_redactor.stages import _password_option_clients
@@ -116,6 +117,7 @@ STAGE_MODULES = (
     _naming_values,
     _naming_words,
     _next_field,
+    _open_brackets,
     _option_passwords,
     _own_names,
     _password_option_clients,
