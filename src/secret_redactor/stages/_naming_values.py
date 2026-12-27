@@ -301,9 +301,9 @@ def _names_its_label(forms: WrittenForms, text: str, word: tuple[int, int], slot
     """Tell whether a naming word names the quoted interface label it stands in rather than the value read after it.
 
     The word stands inside such a label (`WrittenForms.quoted_label_closer`), and the value read
-    after it either starts at or before the label's closing quote or holds a whitespace character,
-    as the next label of `"Reset password" -> "Send reset link"` does. A value of one token after
-    the closing quote, as in ``the `admin password` is `...` ``, is still read.
+    after it holds a whitespace character, as the next label of `"Reset password" -> "Send reset link"`
+    does. A value of one token after the label, as in ``the `admin password` is `...` ``, is still
+    read.
 
     Args:
         forms: The written forms of the stage, with its label words and bounds.
@@ -314,10 +314,9 @@ def _names_its_label(forms: WrittenForms, text: str, word: tuple[int, int], slot
     Returns:
         Whether the value is left unread.
     """
-    closer = forms.quoted_label_closer(text, *word)
-    if closer < 0:
+    if not any(character.isspace() for character in text[slot[0] : slot[1]]):
         return False
-    return slot[0] <= closer or any(character.isspace() for character in text[slot[0] : slot[1]])
+    return forms.quoted_label_closer(text, *word) >= 0
 
 
 class NamingValues:
@@ -366,8 +365,7 @@ class NamingValues:
     quoted value right after a label word, such as `username` or `login`, with one or more blanks
     between, is the label's and no candidate either. A naming word inside a quoted interface label
     (`WrittenForms.quoted_label_closer`) names the label: the value read after it is dropped when
-    it starts at or before the label's closing quote or holds whitespace, as the next label of
-    `"Reset password" -> "Send reset link"`. A token of the third form is a
+    it holds whitespace, as the next label of `"Reset password" -> "Send reset link"`. A token of the third form is a
     candidate only when it
     has the shape of a secret (`has_value_shape`), because the word after a naming word is
     usually the next word of the sentence; only its part before `](` is judged, and a word or a
