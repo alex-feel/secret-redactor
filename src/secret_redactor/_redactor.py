@@ -37,6 +37,10 @@ from secret_redactor.stages._marks import removes_bracket_opener
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
 from secret_redactor.stages._password_option_clients import password_option_clients_setting
+from secret_redactor.stages._url_examples import DEFAULT_URL_EXAMPLE_WORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_PASSWORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_USERS
+from secret_redactor.stages._url_examples import url_examples_setting
 from secret_redactor.stages.newmean import NewmeanStage
 
 
@@ -140,6 +144,9 @@ class Redactor:
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
+        url_example_words: Collection[str] = DEFAULT_URL_EXAMPLE_WORDS,
+        url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
+        url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
     ) -> None:
         """Build a redactor.
 
@@ -148,13 +155,18 @@ class Redactor:
         recognizes another placeholder form, a stage's `min_repeat_length` attribute is lower than
         the redactor's, a stage's `client_ports` attribute differs from the redactor's, `client_ports`
         is a single string or a value that cannot be iterated or holds an entry that is not a string of
-        ASCII digits, a stage's `mark_kind_words` attribute differs from the redactor's,
+        ASCII digits, a stage's `endpoint_suffixes` attribute differs from the redactor's,
+        `endpoint_suffixes` is a single string or a value that cannot be iterated or holds an entry that
+        is not a host ending, a stage's `mark_kind_words` attribute differs from the redactor's,
         `mark_kind_words` is a single string or a value that cannot be iterated or holds an entry that
         is not a word of ASCII letters and digits, a stage's `min_field_name_letters` attribute differs
         from the redactor's, `min_field_name_letters` is no integer of 1 or more, a stage's
         `password_option_clients` attribute differs from the redactor's, `password_option_clients` is a
         single string or a value that cannot be iterated or holds an entry that is not client words
-        followed by one option, or `min_repeat_length` is below 1.
+        followed by one option, a stage's `url_example_words`, `url_template_users` or
+        `url_template_passwords` attribute differs from the redactor's, one of those three is a single
+        string or a value that cannot be iterated or holds an entry that is not a non-empty string free of
+        whitespace, `/`, `?`, `#` and `@` (and, for the users, `:`), or `min_repeat_length` is below 1.
 
         Args:
             steps: The pipeline: stages, and steps built with `veto`, `confirm` and `widen`, whose
@@ -182,6 +194,16 @@ class Redactor:
                 their options, as a collection of entries such as `'sqlcmd -P'`. Every stage among the
                 steps that reads the credential positions takes the same value, as
                 `default_rules(password_option_clients=...)` gives it.
+            url_example_words: The words left as a URL userinfo password at a local or documentation
+                host, compared as written, as in `DEFAULT_URL_EXAMPLE_WORDS | {'changeit'}`. Every stage
+                among the steps that reads them, `UrlCredentials` and `Allowlist`, takes the same value,
+                as `default_rules(url_example_words=...)` gives it.
+            url_template_passwords: The passwords of the template pair, left with a user of
+                `url_template_users` at any host. Every stage among the steps that reads them takes the
+                same value, as `default_rules(url_template_passwords=...)` gives it.
+            url_template_users: The user names of the template pair, left with a password of
+                `url_template_passwords` at any host. Every stage among the steps that reads them takes
+                the same value, as `default_rules(url_template_users=...)` gives it.
         """
         self._pipeline = Pipeline(
             steps,
@@ -192,6 +214,9 @@ class Redactor:
             mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
             password_option_clients=password_option_clients,
+            url_example_words=url_example_words,
+            url_template_passwords=url_template_passwords,
+            url_template_users=url_template_users,
         )
         self._placeholder = placeholder
         self._owned: list[SupportsClose] = []
@@ -207,6 +232,9 @@ class Redactor:
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
+        url_example_words: Collection[str] = DEFAULT_URL_EXAMPLE_WORDS,
+        url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
+        url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         sensitivity: float = 0.0,
         naming_words: NamingWords | None = None,
@@ -233,6 +261,12 @@ class Redactor:
             password_option_clients: The clients that take their password as the word after one of
                 their options, as a collection of entries such as `'sqlcmd -P'`, given to
                 `default_steps` and to the redactor.
+            url_example_words: The words left as a URL userinfo password at a local or documentation
+                host, as a collection of strings, given to `default_steps` and to the redactor.
+            url_template_passwords: The passwords of the template pair, left with a user of
+                `url_template_users` at any host, given to `default_steps` and to the redactor.
+            url_template_users: The user names of the template pair, left with a password of
+                `url_template_passwords` at any host, given to `default_steps` and to the redactor.
             placeholder: The form of the placeholders the redactor writes and protects.
             sensitivity: The model's threshold setting, passed to `NewmeanStage` unchanged.
             naming_words: The naming words, passed to `default_steps` unchanged; the built-in English
@@ -246,6 +280,9 @@ class Redactor:
         mark_kind_words = mark_kind_words_setting(mark_kind_words)
         min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
         password_option_clients = password_option_clients_setting(password_option_clients)
+        url_example_words = url_examples_setting('url_example_words', url_example_words)
+        url_template_passwords = url_examples_setting('url_template_passwords', url_template_passwords)
+        url_template_users = url_examples_setting('url_template_users', url_template_users, user=True)
         model = NewmeanStage(model_dir, sensitivity=sensitivity)
         steps = default_steps(
             model,
@@ -256,6 +293,9 @@ class Redactor:
             mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
             password_option_clients=password_option_clients,
+            url_example_words=url_example_words,
+            url_template_passwords=url_template_passwords,
+            url_template_users=url_template_users,
         )
         redactor = cls(
             steps,
@@ -265,6 +305,9 @@ class Redactor:
             mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
             password_option_clients=password_option_clients,
+            url_example_words=url_example_words,
+            url_template_passwords=url_template_passwords,
+            url_template_users=url_template_users,
         )
         redactor._take_ownership(model)
         return redactor
