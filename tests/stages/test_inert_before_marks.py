@@ -59,6 +59,18 @@ def test_a_positional_field_right_before_a_semicolon_stays_a_value() -> None:
     assert before_marks('{0})', 'password=')
 
 
+def test_a_braced_name_before_marks_is_read_where_it_stands() -> None:
+    assert before_marks('{password},')
+    assert before_marks('{password}),', 'password=')
+    assert before_marks('{api_key!r}.', 'api_key=')
+    assert before_marks('{db_password},', 'Server=db;Password=')
+    assert before_marks('{password};', 'password=')
+    assert not before_marks('{Summer},', 'Server=db;Pwd=')
+    assert not before_marks('{Summer};', 'Pwd=')
+    assert not before_marks('{pass word},', 'password=')
+    assert not before_marks('{password}!,', 'password=')
+
+
 def test_the_mark_kind_words_of_the_object_reach_the_reading() -> None:
     assert before_marks('[REDACTED:password],', inert=PASSWORD_MARKS)
     assert not before_marks('[REDACTED:token],', inert=PASSWORD_MARKS)
@@ -77,7 +89,8 @@ CORES = [
     *['<password>', '<your api key>', '{{ secrets.token }}', '${{ secrets.TOKEN }}', "os.environ['DB_PASSWORD']"],
     *['os.environ[NAME]', "<%= ENV['DB_PASSWORD'] %>", '$(gcloud auth print-access-token)'],
     *['{0}', '{}', '{12}', '{1:s}', '{0,-12}', '{0:yyyy-MM-dd}'],
-    *['your', 'a-your', 'yourself2024', '${', '{password}', '{123}', 'P123', '$HOME/', 'os.getenv[NAME]'],
+    *['{password}', '{api_key!r}', '{pwd}', '{Summer}', '{_}', '{pass word}', '{password!x}'],
+    *['your', 'a-your', 'yourself2024', '${', '{123}', 'P123', '$HOME/', 'os.getenv[NAME]'],
     *[RANDOM, 'plain', 'a'],
 ]
 """One value of every inert form and the near misses of those forms."""

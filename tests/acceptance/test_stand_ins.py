@@ -7,7 +7,8 @@ double-brace form, with and without the `$` in front that a GitHub Actions expre
 generated value still reports the value whole, so reading the stand-in whole costs no secret. The
 forms the change leaves alone keep their findings: a bracket that does not close on the line, a
 value whose angle brackets hold other punctuation, a bracket form without spaces, the other inert
-forms with spaces in them, and the forms that are no inert value in a credential position. A
+forms with spaces in them, and a braced name in a connection-string parameter whose name it neither
+holds nor sits in, while one that holds the parameter's name stays as written. A
 Python environment lookup with a quoted key, as in `os.environ['DB_PASSWORD']`, spans tokens the
 same way and is never reported either, whatever follows its closing bracket. A lookup with an
 unquoted key is one token and is read as any inert value of one token: alone it stays as written,
@@ -219,11 +220,12 @@ def test_a_value_after_a_python_environment_lookup_on_the_same_line_is_still_rep
 @pytest.mark.parametrize(
     ('text', 'expected'),
     [
-        ('Server=db.example.com;Database=app;User Id=app;Password={password};', ['{password}']),
-        ('Server=db.example.com;Database=app;User Id=app;Password={db_password};', ['{db_password}']),
+        ('Server=db.example.com;Database=app;User Id=app;Password={password};', []),
+        ('Server=db.example.com;Database=app;User Id=app;Password={db_password};', []),
+        ('Server=db.example.com;Database=app;User Id=app;Pwd={Summer};', ['{Summer}']),
     ],
 )
-def test_other_template_forms_stay_values_in_a_credential_position(text: str, expected: list[str]) -> None:
+def test_a_braced_name_that_holds_the_parameter_name_is_left_in_a_connection_string(text: str, expected: list[str]) -> None:
     assert reported(text) == expected
 
 
