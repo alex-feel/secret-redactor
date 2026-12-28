@@ -156,8 +156,9 @@ class Entropy:
     uuids and the joins `-`, `_`, `.`, `/`, `\\`, `:`, `@` and `=` a name as the identifier-like clause
     reads one and a part of `uuid_joined_long_part_length` letters or more averaging
     `uuid_joined_min_mean_word_length` letters per word, the leading `~` of a path that opens with
-    `~/` or `~\\` counting as such a name, while uuids joined only by `:` or `@` are
-    scored (`uuid_joined`), a test name with a short prefix, as a whole value (one to
+    `~/` or `~\\` counting as such a name, while uuids joined only to each other are scored when
+    a `:` or `@` stands among the joins or a `.` joins two of them (`uuid_joined`), a test name
+    with a short prefix, as a whole value (one to
     eight ASCII letters, one to four digits and `_`, then a sentence of ASCII letters and digits in
     camel case that opens with a lowercase letter or with a capital and a lowercase letter and holds
     at least three more words, each opened by a capital or a run of digits, no digit right before a
