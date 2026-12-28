@@ -342,9 +342,32 @@ def test_a_replaced_open_bracket_with_an_equals_sign_after_it_on_its_line_starts
 @pytest.mark.parametrize(
     ('text', 'value'),
     [
+        pytest.param('x = key1) run(mode=fast', 'key1)', id='round'),
+        pytest.param('x = key1] run[mode=fast', 'key1]', id='square'),
+        pytest.param('x = key1} run{mode=fast', 'key1}', id='curly'),
+    ],
+)
+def test_a_replaced_closer_without_its_opener_with_an_equals_sign_after_it_on_its_line_starts_a_further_run(
+    text: str, value: str
+) -> None:
+    model = FakeStage('model', values={value: 'secret'})
+    redactor = Redactor([model])
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert len(model.calls) == 2
+    assert redaction.text == text.replace(value, secret(1))
+    check_redaction(text, redaction)
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
         pytest.param('x = Wrap(key1, fast)', 'Wrap(key1', id='no-equals-after-it'),
         pytest.param('x = Wrap(key1,\nmode=fast)', 'Wrap(key1', id='equals-on-the-next-line'),
-        pytest.param('x = Wrap(key1) mode=fast', 'Wrap(key1)', id='closer-in-the-value'),
+        pytest.param('x = Wrap(key1) mode=fast', 'Wrap(key1)', id='opener-and-closer-in-the-value'),
+        pytest.param('x = key1) fast', 'key1)', id='closer-alone-no-equals-after-it'),
+        pytest.param('x = key1)\nrun(mode=fast', 'key1)', id='closer-alone-equals-on-the-next-line'),
     ],
 )
 def test_a_replaced_bracket_no_later_value_on_its_line_rests_on_starts_no_further_run(text: str, value: str) -> None:

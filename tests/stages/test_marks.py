@@ -6,8 +6,8 @@ import pytest
 
 from secret_redactor.stages._marks import bracket_closer_end
 from secret_redactor.stages._marks import bracketed_core
+from secret_redactor.stages._marks import changes_open_brackets
 from secret_redactor.stages._marks import named_value_ends
-from secret_redactor.stages._marks import removes_bracket_opener
 from secret_redactor.stages._marks import sentence_tail_start
 from secret_redactor.stages._marks import span_tail_start
 from secret_redactor.stages._marks import strip_trailing_mark
@@ -381,15 +381,22 @@ def test_the_closer_and_comma_of_a_bracket_opened_before_the_value_are_set_aside
         pytest.param('x = Wrap{key1, mode=fast}', 'Wrap{key1', True, id='curly'),
         pytest.param('x = Wrap(key1, fast)', 'Wrap(key1', False, id='no-equals-after-it'),
         pytest.param('x = Wrap(key1,\nmode=fast)', 'Wrap(key1', False, id='equals-on-the-next-line'),
-        pytest.param('x = Wrap(key1) mode=fast', 'Wrap(key1)', False, id='closer-in-the-stretch'),
+        pytest.param('x = Wrap(key1) mode=fast', 'Wrap(key1)', False, id='opener-and-closer-in-the-stretch'),
+        pytest.param('x = key1) run(mode=fast', 'key1)', True, id='round-closer-alone'),
+        pytest.param('x = key1] run[mode=fast', 'key1]', True, id='square-closer-alone'),
+        pytest.param('x = key1} run{mode=fast', 'key1}', True, id='curly-closer-alone'),
+        pytest.param('x = key1)) Wrap(mode=fast', 'key1))', True, id='two-closers'),
+        pytest.param('x = (key1)) mode=fast', '(key1))', True, id='one-closer-more-than-openers'),
+        pytest.param('x = key1) fast', 'key1)', False, id='closer-alone-no-equals-after-it'),
+        pytest.param('x = key1)\nrun(mode=fast', 'key1)', False, id='closer-alone-equals-on-the-next-line'),
     ],
 )
-def test_a_replaced_stretch_that_holds_an_open_bracket_before_an_equals_sign_takes_an_opener_away(
+def test_a_replaced_stretch_that_holds_a_bracket_without_its_pair_before_an_equals_sign_changes_the_open_brackets(
     text: str, value: str, expected: bool
 ) -> None:
     start = text.index(value)
 
-    assert removes_bracket_opener(text, [(start, start + len(value))]) is expected
+    assert changes_open_brackets(text, [(start, start + len(value))]) is expected
 
 
 SLOWDOWN = 20

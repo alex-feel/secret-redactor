@@ -172,3 +172,19 @@ def test_a_replacement_that_takes_an_opener_away_gives_the_stable_output_in_one_
 
     assert RULES.redact(output) == output
     assert output == 'x_auth = ' + SECRET + ', resource_token=' + TOKEN_PH
+
+
+@pytest.mark.parametrize(
+    ('closer', 'opener'),
+    [(')', '('), (']', '['), ('}', '{')],
+)
+def test_a_replacement_that_takes_a_closer_without_its_opener_away_gives_the_stable_output_in_one_call(
+    closer: str, opener: str
+) -> None:
+    """The first call returns what a second call on its output returns, though the first run left a later bracket open."""
+    value = 'Xk3vQ9' + closer + 'pL2mZr7Tb'
+    text = 'secret=' + value + ' run' + opener + 'a,password=sunshine'
+    output = RULES.redact(text)
+
+    assert RULES.redact(output) == output
+    assert output == 'secret=' + SECRET + ' run' + opener + 'a,password=' + PASSWORD
