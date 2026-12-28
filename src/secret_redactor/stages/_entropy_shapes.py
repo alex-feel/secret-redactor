@@ -173,12 +173,15 @@ def _pinned_reference(value: str) -> bool:
 
 
 def _hex_run(part: str) -> bool:
-    """Tell whether a part is a run of lowercase hexadecimal digits that holds a digit, as a content address writes it.
+    """Tell whether a part is a run of lowercase hexadecimal digits, as a content address writes it.
+
+    It is asked only of parts outside the identifier grammar, and a run of `a` to `f` alone is inside
+    it, so a run it finds holds a digit.
 
     Returns:
         Whether the part is such a run.
     """
-    return _LOWERCASE_HEX.fullmatch(part) is not None and not part.isalpha()
+    return _LOWERCASE_HEX.fullmatch(part) is not None
 
 
 def _content_address_parts(value: str, bounds: UuidJoinBounds, min_length: int) -> int | None:
