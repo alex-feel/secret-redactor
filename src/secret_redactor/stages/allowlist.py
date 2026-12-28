@@ -261,9 +261,10 @@ class Allowlist:
       it opens with `/`, `\\`, `~`, `.` or a drive, ends in a dot and one to five ASCII letters, or is
       a reference pinned to a commit, as in `/var/lib/docker/overlay2/<hex>/merged` and
       `actions/checkout@<hex>`, so a model finding on it is cut; a path whose odd parts hold no such
-      run, an image reference and a path glued to its name by `=` or `:` get no mark, a piece inside
-      a relative link target keeps `link target`, and a piece that starts or ends in a URL is left to
-      the URL reading;
+      run, an image reference and a path glued to its name by `=` get no mark, and so does a path
+      glued to its name by `:` unless it ends in such an extension, where the name and the `:` are
+      marked with it; a piece inside a relative link target keeps `link target`, and a piece that
+      starts or ends in a URL is left to the URL reading;
     - `package file`: a wheel or source archive file name as a token of its own, set apart as a hex
       id is;
     - `bot command`: a chat command addressed to a bot as a token of its own: a `/`, a command of 1
