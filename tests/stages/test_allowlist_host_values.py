@@ -14,6 +14,7 @@ import pytest
 from benchmark import synth
 from secret_redactor.stages import DEFAULT_ENDPOINT_SUFFIXES
 from secret_redactor.stages import Allowlist
+from secret_redactor.stages import Entropy
 from secret_redactor.stages._allowlist_regions import connection_parts
 from secret_redactor.stages._allowlist_regions import documented_host
 from secret_redactor.stages._allowlist_regions import whole_values
@@ -231,7 +232,7 @@ def fewest_seconds(read: Callable[[TextView], object], view: TextView) -> float:
 
 
 def read_whole_values(view: TextView) -> list[tuple[tuple[int, int], str]]:
-    return list(whole_values(view, UuidJoinBounds(), PATTERN))
+    return list(whole_values(view, UuidJoinBounds(), PATTERN, Entropy().min_length))
 
 
 def read_connection_parts(view: TextView) -> list[tuple[tuple[int, int], str]]:

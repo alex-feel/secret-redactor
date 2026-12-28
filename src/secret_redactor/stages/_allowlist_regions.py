@@ -26,6 +26,7 @@ from secret_redactor.stages._candidates import link_targets
 from secret_redactor.stages._components import token_components
 from secret_redactor.stages._connection import endpoint_lists
 from secret_redactor.stages._entropy_shapes import UuidJoinBounds
+from secret_redactor.stages._entropy_shapes import hashed_path
 from secret_redactor.stages._entropy_shapes import uuid_joined
 from secret_redactor.stages._harmless import BOT_COMMAND
 from secret_redactor.stages._harmless import DIGEST
@@ -57,6 +58,7 @@ HEX = 'hex id'
 DIGEST_KIND = 'digest'
 UUID_KIND = 'uuid'
 JOINED_UUID_KIND = 'joined uuid'
+HASHED_PATH_KIND = 'hashed path'
 PACKAGE_FILE_KIND = 'package file'
 BOT_COMMAND_KIND = 'bot command'
 COMMENT_MARKER_KIND = 'comment marker'
@@ -77,6 +79,9 @@ WORKLOAD_NAME_KIND = 'workload name'
 STACK_FRAME_KIND = 'stack frame'
 NOREPLY_KIND = 'no reply address'
 MAIL_KIND = 'mail address'
+
+_LINK_AND_URL_LEFT_OUT = frozenset({JOINED_UUID_KIND, HASHED_PATH_KIND})
+"""The whole-value kinds left out inside a relative link target and where a piece starts or ends in a URL."""
 
 _WHOLE_VALUES = (
     (HEX_ID, HEX),
@@ -319,10 +324,10 @@ def _relative(text: str, start: int, end: int) -> Iterator[Interval]:
 
 
 def whole_values(
-    view: TextView, uuid_joins: UuidJoinBounds, endpoints: re.Pattern[str] | None
+    view: TextView, uuid_joins: UuidJoinBounds, endpoints: re.Pattern[str] | None, min_length: int
 ) -> Iterator[tuple[Interval, str]]:
     """Yield the token pieces that are a whole hex id, digest, uuid, package file name, bot command, workload name or
-    stack frame, or a joined uuid or a host value.
+    stack frame, or a joined uuid, a host value or a hashed path.
 
     A piece is a token split at Markdown link syntax, without the `[` or `(` it opens with; one
     more opening `<` or `{` is set aside. The piece is tested without the punctuation a sentence
@@ -341,6 +346,10 @@ def whole_values(
 
     A piece that is neither is a `host` when it is a host value with the listed endings
     `endpoints` (`documented_host`), because the entropy rule leaves it.
+
+    A piece that is none of these is a `hashed path` when it is a path that the entropy rule leaves
+    because of a content address it holds (`hashed_path`, with the bounds `uuid_joins` and the odd
+    part shorter than `min_length`), and is left out where a joined uuid is.
     """
     text = view.text
     linked: list[Interval] | None = None
@@ -349,8 +358,8 @@ def whole_values(
             if text[start] in _OPENERS:
                 start += 1
             form_end = strip_trailing_marks(text, start, end)
-            kind = _whole_value_kind(text, start, form_end, uuid_joins, endpoints)
-            if kind == JOINED_UUID_KIND:
+            kind = _whole_value_kind(text, start, form_end, uuid_joins, endpoints, min_length)
+            if kind in _LINK_AND_URL_LEFT_OUT:
                 if linked is None:
                     linked = union(relative_link_targets(view))
                 if (
@@ -364,7 +373,7 @@ def whole_values(
 
 
 def _whole_value_kind(
-    text: str, start: int, end: int, uuid_joins: UuidJoinBounds, endpoints: re.Pattern[str] | None
+    text: str, start: int, end: int, uuid_joins: UuidJoinBounds, endpoints: re.Pattern[str] | None, min_length: int
 ) -> str | None:
     for shape, kind in _WHOLE_VALUES:
         if start < end and shape.fullmatch(text, start, end) is not None:
@@ -375,6 +384,8 @@ def _whole_value_kind(
         return JOINED_UUID_KIND
     if start < end and documented_host(text[start:end], endpoints):
         return HOST_KIND
+    if start < end and hashed_path(text[start:end], uuid_joins, min_length):
+        return HASHED_PATH_KIND
     return None
 
 

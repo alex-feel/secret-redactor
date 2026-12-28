@@ -10,6 +10,7 @@ import pytest
 
 from secret_redactor.stages import DEFAULT_ENDPOINT_SUFFIXES
 from secret_redactor.stages import Allowlist
+from secret_redactor.stages import Entropy
 from secret_redactor.stages._allowlist_regions import joined_uuid_path
 from secret_redactor.stages._allowlist_regions import whole_values
 from secret_redactor.stages._endpoint_suffixes import endpoint_pattern
@@ -202,7 +203,7 @@ def fewest_seconds(read: Callable[[TextView], object], view: TextView) -> float:
 
 
 def read_whole_values(view: TextView) -> object:
-    return list(whole_values(view, UuidJoinBounds(), endpoint_pattern(DEFAULT_ENDPOINT_SUFFIXES)))
+    return list(whole_values(view, UuidJoinBounds(), endpoint_pattern(DEFAULT_ENDPOINT_SUFFIXES), Entropy().min_length))
 
 
 @pytest.mark.parametrize('template', ['[shot](uploads/<U>.png)', '[doc](docs/setup.md) saved to uploads/<U>.png'])

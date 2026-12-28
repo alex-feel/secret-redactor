@@ -21,6 +21,7 @@ from secret_redactor.stages._candidates import link_targets
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._endpoint_suffixes import endpoint_pattern
 from secret_redactor.stages._entropy_shapes import UuidJoinBounds
+from secret_redactor.stages._entropy_shapes import hashed_path
 from secret_redactor.stages._harmless import DIGEST
 from secret_redactor.stages._harmless import HEX_ID
 from secret_redactor.stages._inert import is_filler
@@ -78,6 +79,7 @@ class Exclusions:
         self._entropy = entropy
         self._uuid_joins = UuidJoinBounds(entropy.uuid_joined_long_part_length, entropy.uuid_joined_min_mean_word_length)
         self._endpoints = endpoint_pattern(entropy.endpoint_suffixes)
+        self._min_length = entropy.min_length
         self._lone_passwords = lone_passwords
         self._url_examples = url_examples
 
@@ -192,7 +194,8 @@ class Exclusions:
         standing alone, its label and target marked or left as they are there, while what follows
         the link's `)` is never marked, the intervals of `shown` apart; a value that is a prefixed digest,
         such as `sha256:...` or `app@sha256:...`, is no secret, nor is a path or a file name that joins
-        a uuid to plain parts (`joined_uuid_path`); any other value, a bare hex id or
+        a uuid to plain parts (`joined_uuid_path`), nor a path the entropy rule leaves because of a
+        content address it holds (`hashed_path`); any other value, a bare hex id or
         uuid that is no filler included, is never marked, because a secret has that shape too. Each interval in
         `shown` (sorted, no two overlapping) is freed in every such plain-named value that holds it:
         in the value it is itself, in the value of an assignment it stands inside, as in
@@ -232,7 +235,11 @@ class Exclusions:
             parts = subtract((start, end), [(start, link_end)])
         else:
             form_end = strip_trailing_marks(text, start, end)
-            if DIGEST.fullmatch(text, start, form_end) is not None or joined_uuid_path(text[start:form_end], self._uuid_joins):
+            if (
+                DIGEST.fullmatch(text, start, form_end) is not None
+                or joined_uuid_path(text[start:form_end], self._uuid_joins)
+                or hashed_path(text[start:form_end], self._uuid_joins, self._min_length)
+            ):
                 parts = subtract((start, end), [(start, form_end)])
             else:
                 parts = [(start, end)]

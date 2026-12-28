@@ -148,9 +148,19 @@ class Entropy:
     that shape is left too), identifier-like (at least three parts joined by one or more of `_`,
     `-`, `.`, `/`, `\\`, `:` and `@`, each made of letters, digits, or letters followed by digits,
     as a POSIX or Windows path of plain parts is), a file path that holds `/` or `\\`, splits so
-    into at least three parts, all so made but for one of one to eight lowercase
-    ASCII letters and digits, and ends in a dot and one to five ASCII letters (`_file_path_like`, as
-    `deploy/e2e-suites/smoke-run.yaml` is), a value glued from plain parts, that holds a structural
+    into at least three parts, all so made but for one of lowercase ASCII letters and digits shorter
+    than `min_length`, and ends in a dot and one to five ASCII letters (`_file_path_like`, as
+    `deploy/e2e-suites/smoke-run.yaml` is), a path of plain parts and content addresses that holds
+    `/` or `\\` and no uuid and splits so into at least three parts, the leading `~` of a home path
+    set aside, every part outside the identifier grammar a run of lowercase hexadecimal digits with a
+    digit, of any length, or, at most once, a part of lowercase ASCII letters and digits shorter than
+    `min_length`, where a path with such a run also opens with `/`, `\\`, `~`, `.` or a drive letter
+    and `:`, ends in a dot and one to five ASCII letters or is a reference pinned to a commit
+    (`owner/repo@` and 40 lowercase hexadecimal digits), and its other parts pass the word test of a
+    part beside a uuid (`_content_address_parts`, as `/var/lib/docker/overlay2/<hex>/merged`,
+    `actions/checkout@<hex>` and `config/crd/bases/payments.example.org_v1beta1_paymentrequests`
+    are), neither path form reaching a value read as a container image reference where a part is
+    odd, which the image reading judges instead, a value glued from plain parts, that holds a structural
     mark and a letter, every part between marks a name, at least `glued_min_worded_share` of its letters in words
     and parts of at least `glued_min_mean_part_length` characters on average, as glued code, markup
     and lists are (`glued_from_plain_parts`), a uuid joined to plain parts, every part between the
@@ -239,7 +249,8 @@ class Entropy:
         placeholder: The placeholder form whose placeholders are hard delimiters.
         min_length: The shortest value scored. A query value under a code name in a route, and
             the first part of an image reference assigned to such a name, also pass by the lower
-            floor of `code_value_min_length`.
+            floor of `code_value_min_length`. It also bounds the one odd lowercase part of a path
+            that the path shapes leave.
         min_bits_per_char: The lowest entropy, in bits per character, of a value reported. Such a
             query value or part also passes by the lower floor of `code_value_min_bits_per_char`.
         code_value_min_length: The shortest query value under a code name, `code`, `sig` or a name
@@ -295,7 +306,8 @@ class Entropy:
                 shortest common generated keys and tokens, and below it ordinary long words,
                 identifiers and file names reach high entropy too often. A query value under a
                 code name in a route, and the first part of an image reference assigned to such a
-                name, also pass by the lower floor of `code_value_min_length`.
+                name, also pass by the lower floor of `code_value_min_length`. It also bounds the one
+                odd lowercase part of a path that the path shapes leave.
             min_bits_per_char: The lowest entropy reported, in bits per character. A random string of
                 32 or more characters drawn from letters, digits and punctuation scores well above 4,
                 while text, identifiers and hexadecimal ids score below it. Such a query value or
@@ -459,7 +471,14 @@ class Entropy:
         pieces = _route_reading(view.text, candidate)
         if pieces is None:
             pieces = _image_reading(
-                view.text, candidate, self.random_tag_length, self._glued, self._uuid_joins, view.inert, self._endpoints
+                view.text,
+                candidate,
+                self.random_tag_length,
+                self._glued,
+                self._uuid_joins,
+                view.inert,
+                self._endpoints,
+                self.min_length,
             )
         if pieces is None:
             scored = self._scored(view, token, candidate)
@@ -483,7 +502,7 @@ class Entropy:
             return self._passing(view, token, *candidate.piece)
         value_start, value_end = candidate.value
         value_end = strip_trailing_marks(text, value_start, value_end)
-        if excluded(text, value_start, value_end, self._glued, self._uuid_joins, view.inert, self._endpoints):
+        if excluded(text, value_start, value_end, self._glued, self._uuid_joins, view.inert, self._endpoints, self.min_length):
             return None
         value = self._passing(view, token, *candidate.value)
         if value is not None:
@@ -526,7 +545,9 @@ class Entropy:
                 value = text[start:shape_end]
                 if (
                     len(value) >= self.code_value_min_length
-                    and not excluded(text, start, shape_end, self._glued, self._uuid_joins, view.inert, self._endpoints)
+                    and not excluded(
+                        text, start, shape_end, self._glued, self._uuid_joins, view.inert, self._endpoints, self.min_length
+                    )
                     and any(character.isalpha() for character in value)
                     and any(character.isdigit() for character in value)
                     and shannon_entropy(value) >= self.code_value_min_bits_per_char
@@ -550,7 +571,7 @@ class Entropy:
             return None
         value = text[start:end]
         if (
-            excluded(text, shape_start, shape_end, self._glued, self._uuid_joins, view.inert, self._endpoints)
+            excluded(text, shape_start, shape_end, self._glued, self._uuid_joins, view.inert, self._endpoints, self.min_length)
             or not any(character.isalpha() for character in value)
             or not any(character.isdigit() for character in value)
         ):
@@ -578,13 +599,14 @@ def _image_reading(
     uuid_joins: UuidJoinBounds,
     inert: InertValues,
     endpoints: re.Pattern[str] | None,
+    min_length: int,
 ) -> list[Interval] | None:
     """Return the parts of a candidate, or of its value, that reads as an image reference with a release tag.
 
     The candidate's piece is tried first, then its value, each without the punctuation a sentence
     puts after it (`strip_trailing_marks`); the first that is an image reference (`image_reference`)
-    decides. A reference excluded whole by its shape (`excluded`, with the stage's glued bounds, inert test and
-    endpoint suffixes), or one whose tag does not read as a release name (`_release_tag`), is scored whole, as
+    decides. A reference excluded whole by its shape (`excluded`, with the stage's glued bounds, inert test,
+    endpoint suffixes and `min_length`), or one whose tag does not read as a release name (`_release_tag`), is scored whole, as
     `registry.example.com/team/app:` and a tag of 16 random letters and digits is. Otherwise its
     parts are the registry host, each path component, the tag and the digest, those present, left
     to right.
@@ -598,7 +620,7 @@ def _image_reading(
         reference = image_reference(text, start, end)
         if reference is None:
             continue
-        if excluded(text, start, end, glued, uuid_joins, inert, endpoints) or (
+        if excluded(text, start, end, glued, uuid_joins, inert, endpoints, min_length) or (
             reference.tag is not None and not _release_tag(text[slice(*reference.tag)], random_tag_length)
         ):
             return None

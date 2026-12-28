@@ -22,14 +22,15 @@ when it is a hex id of 32, 40 or 64 digits that stands on the line of the call, 
 no assignment of its own, so a model finding on such an argument stands. Under a name that names no
 secret, a URL value is judged part by part,
 a value that opens with a Markdown link is judged as the same link standing alone, a prefixed
-digest is marked, and so is a path or a file name that joins a uuid to plain parts, because no rule
-reports any of them. So is the whole marker a tool leaves in an
-HTML comment that holds nothing else, `<!-- label:id -->`, its label, its colon and a hex id of 32
-or 64 digits glued to the colon, as a `comment marker`, unless the label names a secret. A bare hex
-id assigned to a name that names no secret outside an HTML comment is marked too when the same text
-also shows it where the stage marks it, in a URL, standing alone or as the id of such a marker,
-because the reader gets it there anyway; it stays unmarked wherever a rule could report it, where
-`Keywords` would read it but for its stop at the end of a credential value or but for the naming
+digest is marked, and so is a path or a file name that joins a uuid to plain parts, and a path that
+the entropy rule leaves because of a content address it holds, because no rule reports any of them.
+So is the whole marker a tool leaves in an HTML comment that holds nothing else,
+`<!-- label:id -->`, its label, its colon and a hex id of 32 or 64 digits glued to the colon, as a
+`comment marker`, unless the label names a secret. A bare hex id assigned to a name that names no
+secret outside an HTML comment is marked too when the same text also shows it where the stage
+marks it, in a URL, standing alone or as the id of such a marker, because the reader gets it there
+anyway; it stays unmarked wherever a rule could report it, where `Keywords` would read it but for
+its stop at the end of a credential value or but for the naming
 word being the last segment of a route before its query, and inside a value whose name names a
 secret. One whose name says it is a digest, as in `head_sha: <id>`, is marked the same way though
 the text shows it nowhere else (`_digest_names.named_hex_ids`). The value of a public verification
@@ -250,6 +251,14 @@ class Allowlist:
       entropy rule leaves it as a uuid joined to plain parts, as in `uploads/<uuid>.png`, so a model
       finding on it is cut; a piece inside a relative link target keeps `link target`, and a piece
       that starts or ends in a URL is left to the URL reading;
+    - `hashed path`: a path that the entropy rule leaves because of a run of lowercase hexadecimal
+      digits with a digit in it, as a token of its own or a piece of one, set apart as a hex id is:
+      it opens with `/`, `\\`, `~`, `.` or a drive, ends in a dot and one to five ASCII letters, or is
+      a reference pinned to a commit, as in `/var/lib/docker/overlay2/<hex>/merged` and
+      `actions/checkout@<hex>`, so a model finding on it is cut; a path whose odd parts hold no such
+      run, an image reference and a path glued to its name by `=` or `:` get no mark, a piece inside
+      a relative link target keeps `link target`, and a piece that starts or ends in a URL is left to
+      the URL reading;
     - `package file`: a wheel or source archive file name as a token of its own, set apart as a hex
       id is;
     - `bot command`: a chat command addressed to a bot as a token of its own: a `/`, a command of 1
@@ -446,7 +455,7 @@ class Allowlist:
     digits, no filler and not itself the value of an assignment (`call_arguments`), so a model
     finding on such a key stands. So is every such argument `KeyValues` reports
     (`KeyValues.argument_spans`), as every value a rule stage reports is. Under a name that names
-    no secret for `KeyValues`, eight values are the exception: a URL value is judged part by part, as a URL
+    no secret for `KeyValues`, nine values are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
     alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,
     40 or 64 digits that the text also shows where the stage marks it, provided the assignment
@@ -475,7 +484,9 @@ class Allowlist:
     freed as a record value is, in its own assignment and in every plain-named assignment around it,
     with the same exclusions, and a value that is both keeps the kind `verification record`. A path or a
     file name that joins a uuid to plain parts (`joined uuid`) is the eighth: it is freed as a prefixed
-    digest value is, without the punctuation a sentence puts after it. A count or
+    digest value is, without the punctuation a sentence puts after it. A path that the entropy rule
+    leaves because of a content address it holds (`hashed path`) is the ninth: it is freed as a
+    prefixed digest value is, where the name and the value stand in separate tokens. A count or
     a token count is freed in the value of every assignment that holds it, under any name: under a name that names
     a secret, less every character `KeyValues` reports in the text, and not at all where a
     placeholder keeps `KeyValues` from reading the assignment, as in
@@ -640,6 +651,7 @@ class Allowlist:
         )
         self._uuid_joins = UuidJoinBounds(entropy.uuid_joined_long_part_length, entropy.uuid_joined_min_mean_word_length)
         self._endpoints = endpoint_pattern(self.endpoint_suffixes)
+        self._min_length = entropy.min_length
         self._private_keys = PrivateKeys(placeholder=placeholder)
         self._exclusions = Exclusions(
             key_values=self._key_values,
@@ -798,7 +810,9 @@ class Allowlist:
         yield from ((target, LINK_TARGET) for target in relative_link_targets(view))
         yield from ((label, HEX) for label in commit_labels(view, min_length=self.min_hex_label_length))
         taken = set(records)
-        wholes = [whole for whole in whole_values(view, self._uuid_joins, self._endpoints) if whole[0] not in taken]
+        wholes = [
+            whole for whole in whole_values(view, self._uuid_joins, self._endpoints, self._min_length) if whole[0] not in taken
+        ]
         yield from wholes
         yield from ((value, (kinds or {}).get(value, RECORD)) for value in records)
         yield from ((marker, COMMENT_MARKER_KIND) for marker, _ in self._comment_markers(view.text))
