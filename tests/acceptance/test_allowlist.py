@@ -192,7 +192,7 @@ def test_a_model_finding_on_a_path_that_joins_a_uuid_to_plain_parts_is_cut(templ
     ('template', 'flagged', 'found'),
     [
         ('api_key = /var/log/app/session-<U>.log', '<U>', '/var/log/app/session-<U>.log'),
-        ('{\\"token\\":\\"<U>\\"}', '<U>', '<U>\\'),
+        ('{\\"token\\":\\"<U>\\"}', '<U>', '<U>'),
         ('open https://<U>@api.example.com/v1/items now', '<U>', '<U>'),
         ('open https://tok123@files.example.com/uploads/<U>.png now', 'tok123', 'tok123'),
     ],

@@ -26,6 +26,7 @@ from secret_redactor.stages._entropy_shapes import GluedBounds
 from secret_redactor.stages._entropy_shapes import UuidJoinBounds
 from secret_redactor.stages._entropy_shapes import excluded
 from secret_redactor.stages._entropy_shapes import identifier_like_segment
+from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
 from secret_redactor.stages._field_runs import FieldRuns
@@ -389,6 +390,7 @@ class Entropy:
         self._endpoints = endpoint_pattern(self.endpoint_suffixes)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
+    @reads_escaped_quotes
     def detect(self, text: str, /) -> list[Span]:
         """Find the high-entropy values in a text.
 

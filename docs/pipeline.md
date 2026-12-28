@@ -50,7 +50,7 @@ Within a run, every stage receives the same text, never text another stage chang
 
 ## Placeholders already in the text
 
-Before any step is evaluated, the redactor finds the placeholders of its own form already in the text. Their characters are protected. Every span a stage returns as a finding is cut against them, and a piece the cut leaves over that holds no letter and no digit is dropped. A span a stage returned that touches no placeholder is kept whole, whatever it holds. The same cut runs once more on the united findings of all steps. So no finding ever covers part of a placeholder, whatever a stage returns. The spans of a `by` stage only mark characters, so a veto and a confirmation use them as the stage returned them.
+Before any step is evaluated, the redactor finds the placeholders of its own form already in the text. Their characters are protected. Every span a stage returns as a finding is cut against them, and a piece the cut leaves over that holds no letter and no digit is dropped. A span a stage returned that touches no placeholder is kept whole, whatever it holds, except that one that reaches into the escape of a quote ends before it ([Merging and kinds](#merging-and-kinds)). The same cut runs once more on the united findings of all steps. So no finding ever covers part of a placeholder, whatever a stage returns. The spans of a `by` stage only mark characters, so a veto and a confirmation use them as the stage returned them.
 
 ## `veto(step, by=stage)`
 
@@ -95,7 +95,7 @@ Where the wrapper cuts a span at the edge of such a token, a piece left over tha
 
 ## Merging and kinds
 
-After the steps are united and cut against the placeholders, findings that overlap or touch merge into one region. A region's `stages` lists the stages that found part of it, in the order the stages run.
+Before a finding of any step, a model's included, is cut against the placeholders, a finding that ends inside the backslashes that escape a double quote, or right after them, ends before them, unless it starts inside them, so the quote keeps every level of its escaping ([Rules](rules.md#what-every-rule-shares)): a finding on `VALUE\` in `{\"token\":\"VALUE\"}` comes back as `VALUE`, and backslashes of the value before the escape stay in the finding. Before `'`, a finding that ends with the backslash before the quote, the last of a run of odd length, leaves that backslash in the text, unless the finding is that backslash alone. The cost: a value whose last character is a backslash, between quotes in a format where a backslash escapes nothing, as an XML attribute or a shell's single quotes, shows that backslash after its placeholder, as in `value="[redacted password 1]\"`. After the steps are united and cut against the placeholders, findings that overlap or touch merge into one region. A region's `stages` lists the stages that found part of it, in the order the stages run.
 
 A value is the exact text of a region. All regions with the same value get one kind, chosen over every finding of every occurrence of that value:
 

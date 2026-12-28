@@ -120,6 +120,7 @@ from secret_redactor.stages._counts import counts as read_counts
 from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES
 from secret_redactor.stages._endpoint_suffixes import endpoint_suffixes_setting
 from secret_redactor.stages._entropy_shapes import UuidJoinBounds
+from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._fillers import filler_values
 from secret_redactor.stages._harmless import BOX_DRAWING
 from secret_redactor.stages._html_comments import html_comments
@@ -600,6 +601,7 @@ class Allowlist:
             if pattern is not None
         )
 
+    @reads_escaped_quotes
     def detect(self, text: str, /) -> list[Span]:
         """Mark the harmless regions of a text.
 
