@@ -260,10 +260,8 @@ def test_a_query_value_or_an_option_value_under_another_name_is_read_as_without_
     assert RULES.redact(text) == WITHOUT_ENDINGS.redact(text)
 
 
-def test_a_model_finding_on_a_first_query_value_replaces_the_route_whole() -> None:
-    value = cursor(61)
-
-    assert assert_second_pass_changes_nothing(stand_in(value), ROUTE) == 'GET [redacted secret 1]'
+def test_a_model_finding_on_a_first_query_cursor_of_a_route_is_cut() -> None:
+    assert assert_second_pass_changes_nothing(stand_in(cursor(61)), ROUTE) == ROUTE
 
 
 @pytest.mark.parametrize('text', [OPTION, HELM, LATER_QUERY, f'client.list(limit=20, nextToken={cursor(61)})'])
@@ -274,11 +272,12 @@ def test_a_model_finding_on_a_marked_cursor_is_cut(text: str) -> None:
 @pytest.mark.parametrize(
     ('text', 'expected'),
     [
-        (f'GET /api/items?nextToken={cursor(61)}&limit=20', 'GET [redacted secret 1]&limit=20'),
+        (f'GET /api/items?nextToken={cursor(61)}&limit=20', 'GET /api/items?nextToken=[redacted secret 1]&limit=20'),
         (f'/api/items?limit=20&nextToken={cursor(61)}&sort=asc', '/api/items?limit=20&nextToken=[redacted secret 1]&sort=asc'),
         (f'client.list(nextToken={cursor(61)})', '[redacted secret 1]'),
+        (f'GET items?nextToken={cursor(61)}', 'GET [redacted secret 1]'),
     ],
-    ids=['first followed', 'later followed', 'glued call'],
+    ids=['first followed', 'later followed', 'glued call', 'route without a slash'],
 )
 def test_a_model_finding_on_an_unmarked_cursor_stands(text: str, expected: str) -> None:
     assert assert_second_pass_changes_nothing(stand_in(cursor(61)), text) == expected

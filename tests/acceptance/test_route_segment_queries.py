@@ -151,7 +151,7 @@ def test_the_rules_leave_both_copies_of_a_shown_hex_id_in_a_route_query() -> Non
     assert redact(ID_IN_A_ROUTE) == ID_IN_A_ROUTE
 
 
-def test_a_model_finding_on_the_id_widens_to_the_route_and_stands_beside_the_allowlist() -> None:
+def test_a_model_finding_on_the_id_stays_on_the_value_and_its_copy_is_replaced() -> None:
     head = ROUTE_WITH_THE_ID.removesuffix(HEX32)
 
     def flag(text: str) -> list[Span]:
@@ -161,8 +161,10 @@ def test_a_model_finding_on_the_id_widens_to_the_route_and_stands_beside_the_all
     redactor = Redactor([veto(widen(FakeStage('model', find=flag)), by=Allowlist()), *default_rules()])
     redaction = redactor.redact_with_findings(ID_IN_A_ROUTE)
 
-    assert [(ID_IN_A_ROUTE[f.start : f.end], f.stages) for f in redaction.findings] == [(ROUTE_WITH_THE_ID, ('model',))]
-    assert redaction.text == f'{SHOWN_ID}\nGET [redacted secret 1]'
+    assert [(ID_IN_A_ROUTE[f.start : f.end], f.stages) for f in redaction.findings] == [(HEX32, ()), (HEX32, ('model',))]
+    assert redaction.text == (
+        f'See https://app.example.com/.well-known/site-challenge/[redacted secret 1]\nGET {head}[redacted secret 1]'
+    )
 
 
 @pytest.mark.model
