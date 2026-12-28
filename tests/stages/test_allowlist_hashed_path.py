@@ -33,7 +33,10 @@ from tests.stages.test_entropy_content_addresses import UUID
 KIND = 'hashed path'
 
 MARKS = [
-    (f'cache C:\\Users\\runner\\AppData\\Local\\Temp\\{H32}\\out here', [f'C:\\Users\\runner\\AppData\\Local\\Temp\\{H32}\\out']),
+    (
+        f'cache C:\\Users\\runner\\AppData\\Local\\Temp\\{H32}\\out here',
+        [f'C:\\Users\\runner\\AppData\\Local\\Temp\\{H32}\\out'],
+    ),
     (f'built ./dist/cache/{H56}/bundle today', [f'./dist/cache/{H56}/bundle']),
     (f'rm -rf ~/.cache/bazel/_bazel_dev/{H32}/execroot/app', [f'~/.cache/bazel/_bazel_dev/{H32}/execroot/app']),
     (f'layer /srv/blobs/sha256/{H64}/data now', [f'/srv/blobs/sha256/{H64}/data']),
