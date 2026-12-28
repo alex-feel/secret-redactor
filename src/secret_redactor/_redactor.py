@@ -23,6 +23,7 @@ from secret_redactor._stage import SupportsClose
 from secret_redactor._types import Finding
 from secret_redactor._types import Redaction
 from secret_redactor.errors import RedactorClosedError
+from secret_redactor.stages._assignments import removes_next_assignment
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import skip_semicolons
@@ -119,10 +120,11 @@ def _replace(text: str, combination: Combination, placeholder: PlaceholderFormat
 class Redactor:
     """Finds secrets in text through a pipeline of steps and replaces each with a numbered placeholder.
 
-    Every stage sees the caller's text, and, when a run replaced a `;` that a skipped token rested on
-    or an open bracket before an `=` on its line, the redactor's own output in a further run. A
-    failing stage fails the whole call with `StageError`, and no call returns anything before every
-    stage returned and every span was checked.
+    Every stage sees the caller's text, and, when a run replaced a `;` that a skipped token rested on,
+    an open bracket before an `=` on its line, or the name of the next assignment after a list comma,
+    the redactor's own output in a further run. A failing stage fails the whole call with
+    `StageError`, and no call returns anything before every stage returned and every span was
+    checked.
     """
 
     __slots__ = ('_closed', '_owned', '_pipeline', '_placeholder')
@@ -278,11 +280,14 @@ class Redactor:
         `;` that the decision to skip a token rested on, a `;` whose parameter name could reach a word
         and its `=` behind a placeholder, or a `(`, `[` or `{` that stands open in the replaced text
         with an `=` after it on its line, which a closer or comma set aside after a later value may
-        have rested on, the redactor runs its steps again on that run's output, and repeats while a
-        run replaces such a `;` or opener. The findings of every run are reported against `text`,
-        with one numbering by each value's first occurrence there. The last run replaces no such `;`
-        or opener, so the second-pass guarantee of the built-in rule stages covers this case; a model
-        stage reads context, so for a pipeline with one that guarantee is measured rather than built in.
+        have rested on, or a stretch that starts inside the blanks, name and sign of the next
+        assignment after a `,` glued to a value, past the first blank, which that `,` was set aside
+        for, the redactor runs its steps again on that run's output, and repeats while a run
+        replaces such a `;`, opener or name. The findings of every run are reported against `text`,
+        with one numbering by each value's first occurrence there. The last run replaces none of
+        them, so the second-pass guarantee of the built-in rule stages covers this case; a model
+        stage reads context, so for a pipeline with one that guarantee is measured rather than built
+        in.
 
         Args:
             text: The text to redact.
@@ -306,15 +311,19 @@ class Redactor:
         return _replace(text, combination, self._placeholder)
 
     def _needs_another_run(self, text: str, regions: Sequence[Region]) -> bool:
-        """Tell whether a run's regions hold a `;` of its text that a skipped token rested on, or a bracket opener.
+        """Tell whether a run's regions hold a `;` that a skipped token rested on, a bracket opener, or a listed name.
 
         A region that holds an open `(`, `[` or `{` with an `=` after it on its line counts too
-        (`removes_bracket_opener`): a closer or comma set aside after a later value rested on it.
+        (`removes_bracket_opener`): a closer or comma set aside after a later value rested on it. So
+        does a region that starts inside the next assignment after a `,` glued to a value, past
+        the first blank (`removes_next_assignment`): that `,` was set aside for it.
 
         Returns:
-            Whether a region holds the offset of a `;` that `skip_semicolons` finds, or such an opener.
+            Whether a region holds the offset of a `;` that `skip_semicolons` finds, such an opener,
+            or starts inside such an assignment.
         """
-        if removes_bracket_opener(text, ((region.start, region.end) for region in regions)):
+        stretches = [(region.start, region.end) for region in regions]
+        if removes_bracket_opener(text, stretches) or removes_next_assignment(text, stretches):
             return True
         if not regions or ';' not in text:
             return False
@@ -329,7 +338,7 @@ class Redactor:
         return False
 
     def _further_runs(self, text: str, first: Combination) -> Combination:
-        """Run the steps again on each run's output while a run replaces a `;` a skipped token rested on, or a bracket opener.
+        """Run the steps again on each run's output while a run replaces a `;`, opener or listed name a reading rested on.
 
         A later run's regions lie outside every placeholder of its text, so each maps to one stretch
         of `text` that no earlier region holds. A text gets the kind that the first run to report it

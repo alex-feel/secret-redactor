@@ -3,12 +3,17 @@
 Every value is made up and built from parts at run time.
 """
 
+import random
+import string
+
 import pytest
 
 from secret_redactor import Finding
 from secret_redactor import PlaceholderFormat
 from secret_redactor import Redaction
 from secret_redactor import Redactor
+from secret_redactor.stages import Keywords
+from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import default_rules
 from tests.helpers import check_redaction
 
@@ -218,3 +223,13 @@ def test_a_copy_judged_on_the_text_of_a_run_that_an_opener_taken_away_started_pa
     text = 'key=ABCD' + '1234(x, token=creds) creds)ABCD' + '1234(x'
 
     check_redaction(text, Redactor(default_rules()).redact_with_findings(text))
+
+
+def test_a_copy_judged_on_the_text_of_a_run_that_a_replaced_listed_name_started_passes() -> None:
+    """A call whose first run replaced the start of a name after a list comma made a further run, whose copies pass."""
+    rng = random.Random(7)
+    token = 'gh' + 'p_' + ''.join(rng.choice(string.ascii_letters + string.digits) for _ in range(36))
+    value = '/srv/app-' + ''.join(rng.choice('0123456789abcdef') for _ in range(32))
+    text = 'apiKey:' + value + ', ' + token + 'Password=x ' + token + value + ', end'
+
+    check_redaction(text, Redactor([TokenShapes(), Keywords()]).redact_with_findings(text))

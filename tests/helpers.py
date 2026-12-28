@@ -13,6 +13,7 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Redaction
 from secret_redactor._types import Span
+from secret_redactor.stages._assignments import removes_next_assignment
 from secret_redactor.stages._closed_tokens import skip_semicolons
 from secret_redactor.stages._marks import removes_bracket_opener
 from secret_redactor.stages._own_names import under_own_name
@@ -61,8 +62,9 @@ def check_redaction(
 
     A copy is judged on the text of the run that made it, and a further run within a call reads the
     redactor's own output. A call made a further run exactly when a finding holds a `;` of the input
-    that `skip_semicolons` finds, or the findings hold an open `(`, `[` or `{` with an `=` after it on
-    its line (`removes_bracket_opener`), since its first run then replaced one. The left side of an occurrence
+    that `skip_semicolons` finds, the findings hold an open `(`, `[` or `{` with an `=` after it on
+    its line (`removes_bracket_opener`), or a finding starts inside the next assignment a list comma
+    was set aside for (`removes_next_assignment`), since its first run then replaced one. The left side of an occurrence
     is judged on each text a run may have read before it: the input before it and, in such a call, for
     each finding that ends at the occurrence's start or one or two characters before it, that finding's
     placeholder followed by the input characters between its end and the occurrence. Such a text leaves
@@ -113,8 +115,11 @@ def check_redaction(
         first = highest.get(kind, 0) + 1
         assert run == list(range(first, first + len(run)))
     semicolons = skip_semicolons(text, [(start, end) for start, end, _, _ in existing])
-    further = any(f.start <= offset < f.end for f in findings for offset in semicolons) or removes_bracket_opener(
-        text, ((f.start, f.end) for f in findings)
+    spans = [(f.start, f.end) for f in findings]
+    further = (
+        any(f.start <= offset < f.end for f in findings for offset in semicolons)
+        or removes_bracket_opener(text, spans)
+        or removes_next_assignment(text, spans)
     )
     ending = {finding.end: finding.placeholder for finding in findings} if further else {}
     starting = {finding.start: finding.placeholder[0] for finding in findings} if further else {}
