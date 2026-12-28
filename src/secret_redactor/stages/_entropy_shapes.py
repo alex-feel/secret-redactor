@@ -203,6 +203,8 @@ _UUID_JOINS = re.compile(r'[-_./\\:@=]+')
 """A join beside a uuid: one or more of `-`, `_`, `.`, `/`, `\\`, `:`, `@` and `=`."""
 _CREDENTIAL_JOIN = re.compile(r'[:@]')
 """A join that a credential pair writes between its two halves."""
+_CODE_JOIN = '.'
+"""A join that a credential of several uuids writes between them, as an authorization code of uuids does."""
 _LETTER_WORD = re.compile(r'[A-Z]?[a-z]+|[A-Z]+(?![a-z])')
 """A word of a part: lowercase ASCII letters after an optional capital, or a run of capitals."""
 _HOME_PATH = ('~/', '~\\')
@@ -236,8 +238,9 @@ def uuid_joined(value: str, bounds: UuidJoinBounds) -> bool:
     `bounds.min_mean_word_length` letters per word or more (`_worded_part`), as in `session-<uuid>.log`,
     `id=<uuid>`, `<uuid>_1` and `<uuid>/<uuid>`. Each uuid counts as one plain part and is never under
     the word test, and the leading `~` of a path that opens with `~/` or `~\\` is a plain part, as in
-    `~/cache/<uuid>.bin`. A value made of uuids alone joined with `:` or `@`, as a credential pair writes
-    them, is none.
+    `~/cache/<uuid>.bin`. A value made of uuids alone is none when a `:` or `@` stands among its joins,
+    as a credential pair writes them, or a `.` joins two of its uuids, as an authorization code of
+    uuids joined by dots does.
 
     Returns:
         Whether the value reads as a uuid joined to plain parts.
@@ -249,7 +252,9 @@ def uuid_joined(value: str, bounds: UuidJoinBounds) -> bool:
     if value.startswith(_HOME_PATH):
         parts = parts[1:]
     if not parts:
-        return not any(_CREDENTIAL_JOIN.search(piece) for piece in pieces)
+        return not any(_CREDENTIAL_JOIN.search(piece) for piece in pieces) and not any(
+            _CODE_JOIN in piece for piece in pieces[1:-1]
+        )
     return all(_worded_part(part, bounds) for part in parts)
 
 

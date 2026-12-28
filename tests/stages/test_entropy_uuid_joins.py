@@ -3,9 +3,9 @@
 A value that holds a uuid no ASCII letter or digit touches is cut at its uuids and at runs of `-`, `_`, `.`, `/`, `\\`,
 `:`, `@` and `=`. When every other part is letters, letters followed by digits, or digits, and a part of eight letters
 or more reads as words averaging four letters or more, the value is a path, a name or a suffix around a uuid and is
-left. A path may open with `~/` or `~\\`. Uuids joined only to each other by `:` or `@`, as a credential pair writes
-them, stay scored. Every uuid is drawn at run time so that the longest token of the line holding it scores above the
-entropy rule's floor.
+left. A path may open with `~/` or `~\\`. Uuids joined only to each other stay scored when a `:` or `@` stands among the
+joins, as a credential pair writes them, or a `.` joins two of them, as an authorization code of uuids does. Every uuid is
+drawn at run time so that the longest token of the line holding it scores above the entropy rule's floor.
 """
 
 import pytest
@@ -74,6 +74,7 @@ SCORED = [
     '{{uploads/{U}.png}}',
     '{U}:{V}',
     '{U}@{V}',
+    '{U}.{V}',
 ]
 """Values the entropy rule reports over the whole value, as it did before the clause."""
 
@@ -115,6 +116,13 @@ def test_an_assignment_whose_value_is_a_uuid_path_is_left_whole(template: str) -
 def test_a_value_beyond_the_clause_is_reported_whole(value: str) -> None:
     text, drawn = line(value)
     assert found(text) == [drawn]
+
+
+def test_a_code_value_of_uuids_joined_by_dots_is_reported_alone() -> None:
+    """An authorization code written as three uuids joined by dots, as an identity provider writes one, is scored."""
+    third, _ = pair('code of three uuids')
+    text, first, second = scored(f'see /login/oauth2/code/oidc?state=x&code={{U}}.{{V}}.{third} here')
+    assert found(text) == [f'{first}.{second}.{third}']
 
 
 def test_a_code_value_with_a_part_that_is_no_name_is_reported_alone() -> None:
@@ -220,12 +228,14 @@ def test_the_edges_of_the_settings_are_accepted() -> None:
 U, V = pair('uuid_joined')
 
 
-@pytest.mark.parametrize('value', ['uploads/file.png', f'x{U}', f'{U}:{V}', f'{U}@{V}'])
+@pytest.mark.parametrize('value', ['uploads/file.png', f'x{U}', f'{U}:{V}', f'{U}@{V}', f'{U}.{V}', f'{U}.{V}.{U}'])
 def test_a_value_that_is_no_uuid_joined_to_plain_parts(value: str) -> None:
     assert not uuid_joined(value, UuidJoinBounds())
 
 
-@pytest.mark.parametrize('value', [f'{U}/{V}', f'job:{U}', f'run={U}.log', f'u/{U}', f'u@{U}', f'uploads/{U.upper()}.png'])
+@pytest.mark.parametrize(
+    'value', [f'{U}/{V}', f'./{U}', f'job:{U}', f'run={U}.log', f'u/{U}', f'u@{U}', f'uploads/{U.upper()}.png']
+)
 def test_a_value_that_is_a_uuid_joined_to_plain_parts(value: str) -> None:
     assert uuid_joined(value, UuidJoinBounds())
 

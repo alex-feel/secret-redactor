@@ -3,9 +3,13 @@
 A path or a name that joins a uuid to plain words, as a log writes an upload, a session log or a temporary file, comes
 back as written. A LaunchDarkly SDK key is replaced as an API key. A LaunchDarkly mobile key comes back as written in
 prose and code, and is replaced, as any uuid is, under a secret name or after a naming word. A uuid under a secret name,
-after a naming word or in a URL credential place stays replaced. Every uuid is drawn at run time.
+after a naming word or in a URL credential place stays replaced, and so does an authorization code of uuids joined by
+dots. Every uuid is drawn at run time.
 """
 
+import random
+import string
+import uuid
 from pathlib import Path
 
 import pytest
@@ -99,6 +103,25 @@ def test_a_uuid_under_a_secret_name_after_a_naming_word_or_in_a_credential_place
     text: str, expected: str
 ) -> None:
     assert redact(Redactor(default_rules()), text) == expected
+
+
+def sign_in_log(state: str, session: str, code: str) -> str:
+    """Return a debug log line of a web framework's security filter, as it prints a sign-in callback."""
+    return (
+        '2024-10-14T21:41:50.083-04:00 DEBUG 19256 --- [io-8787-exec-21] o.s.security.web.FilterChainProxy        : '
+        f'Securing GET /login/oauth2/code/oidc?state={state}%3D&session_state={session}&code={code}'
+    )
+
+
+def test_an_authorization_code_of_uuids_joined_by_dots_in_a_sign_in_log_is_replaced() -> None:
+    """An identity provider writes its authorization code as three uuids joined by dots; the code is replaced."""
+    rng = random.Random('sign-in log')
+    state = ''.join(rng.choice(string.ascii_letters + string.digits + '-_') for _ in range(43))
+    session, first, second, third = (str(uuid.UUID(int=rng.getrandbits(128))) for _ in range(4))
+    code = f'{first}.{second}.{third}'
+    redacted = redact(Redactor(default_rules()), sign_in_log(state, session, code))
+    assert code not in redacted
+    assert redacted.endswith('&code=[redacted secret 2]')
 
 
 def test_a_copy_of_a_named_uuid_inside_a_path_is_replaced_over_the_uuid_alone() -> None:
