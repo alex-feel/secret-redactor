@@ -15,8 +15,10 @@ holds both forms. The marks ship as `data/typographic_marks.toml`, in four group
   else, as the closer of a quote that a typographic single quote opened;
 - sentence marks, read as the end of a sentence or a clause as a run of dots is (`SENTENCE_MARKS`).
 
-Every rule stage reads its text through `plain_quotes`, which keeps the length of the text, so the
-offsets it reports are offsets into the text as written and the redacted text keeps every mark.
+Every rule stage but `LonePasswords` reads its text through `plain_quotes`, which keeps the length of
+the text, so the offsets it reports are offsets into the text as written and the redacted text keeps
+every mark. `LonePasswords` reports a value only where it fills its line or its code span, which a
+value with a quote of either kind beside it never does, so it reads the quotes as written.
 """
 
 import re

@@ -43,8 +43,8 @@ def token_components(view: TextView) -> list[Interval]:
     command-line option and names a secret, ends in a plain ending or ends in a key word and `key`
     of the built-in naming words starts an assignment of its own (`option_inner_name`), so
     in `--from-literal=password=VALUE` the components are `from-literal`, `password` and `VALUE`.
-    A piece that opens with `/`, holds a `?` with no `=` before it and an identifier-like name and `=`
-    right after it is a route written without a scheme (`_route_query`): the route before the `?` is one
+    A piece that opens with `/` and whose first `?` has no `=` before it and is followed at once by an
+    identifier-like name and `=` is a route written without a scheme (`_route_query`): the route before the `?` is one
     component and its first parameter splits into name and value as a later one does, so in
     `/api/items?token=VALUE` the components are `/api/items`, `token` and `VALUE`.
     A value that is a token of its own, as in `NAME = VALUE`
@@ -132,8 +132,8 @@ _QUERY_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*=', re.ASCII)
 def _route_query(text: str, start: int, end: int) -> int | None:
     """Return the `?` that opens the query of a route written without a scheme, or `None`.
 
-    The piece opens with `/` and holds a `?` with no `=` before it, and an identifier-like name and `=` right after it
-    (`_QUERY_NAME`), as in `/api/items?token=VALUE`; the text before the `?` is the route, one component.
+    The piece opens with `/`, and its first `?` has no `=` before it and is followed at once by an identifier-like
+    name and `=` (`_QUERY_NAME`), as in `/api/items?token=VALUE`; the text before the `?` is the route, one component.
     """
     if not text.startswith('/', start, end):
         return None

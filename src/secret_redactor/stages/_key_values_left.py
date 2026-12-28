@@ -74,7 +74,7 @@ _WIDGET_KEY = re.compile(
     r'(?:<[\w<>, ]*>)?\((?:\'[^\']*\'|"[^"]*"|[a-z_$][\w$.]*|[0-9]+)?\)[,;]?'
 )
 """A Flutter widget key: a call of one of the key classes of the framework, with a type argument or none,
-and no argument, a quoted string, a number or a name that opens with a lowercase letter as its argument."""
+and no argument, a quoted string, a number or a name that opens with a lowercase letter, `_` or `$` as its argument."""
 _WRAPPER = r'(?:Optional|Option|Array|List|Nullable)'
 """The generic types that wrap a type word: Python's `Optional[ ]`, Rust's `Option< >`, TypeScript's
 `Array< >`, Java's and C#'s `List< >` and C#'s `Nullable< >`."""
