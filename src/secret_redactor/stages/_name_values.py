@@ -1,6 +1,7 @@
 """What the shared value-shape test reads as a name rather than a value.
 
-A name is made only of letters of any alphabet joined by single `-`, `_` or `.`, also with the code
+A name is made only of letters of any alphabet joined by single `-`, `_` or `.`, or by the curly
+apostrophe, so a contraction such as shouldn't written with it is a word, also with the code
 marks a statement glues after it when it holds `-`, `_` or `.`, or with the underscores code puts
 around a private or special member (`is_name`). The shared value-shape test rejects a name, because a name written after a
 secret name refers to the secret rather than holding it.
@@ -8,19 +9,25 @@ secret name refers to the secret rather than holding it.
 
 import re
 
+from secret_redactor.stages._typography import APOSTROPHES
+
 __all__ = ['is_name', 'is_word']
 
-_LETTER_WORDS = re.compile(r'[^\W\d_](?:[^\W\d_]|[-_.](?=[^\W\d_]))*')
-"""Letters joined by single `-`, `_` or `.`; Unicode letters, so a word in any alphabet is a word."""
+_LETTER_WORDS = re.compile(r'[^\W\d_](?:[^\W\d_]|[-_.' + re.escape(''.join(sorted(APOSTROPHES))) + r'](?=[^\W\d_]))*')
+"""Letters joined by single `-`, `_`, `.` or an apostrophe mark such as the curly apostrophe.
+
+Unicode letters, so a word in any alphabet is a word.
+"""
 
 _CODE_TAIL = frozenset(',;)]}')
 """The marks code glues after a name it passes or assigns: a comma, a semicolon and the closers `)`, `]` and `}`."""
 
 
 def is_word(text: str, start: int, end: int) -> bool:
-    """Tell whether a value is made only of letters joined by `-`, `_` or `.`, as a name is.
+    """Tell whether a value is made only of letters joined by `-`, `_`, `.` or an apostrophe mark, as a name is.
 
-    The letters may be of any alphabet, so `app`, `svc-orders` and `админ` are words, while a value
+    The letters may be of any alphabet, so `app`, `svc-orders` and `админ` are words, and so is a
+    contraction such as shouldn't written with the curly apostrophe, while a value
     holding a digit, two marks in a row or a mark at either end is none.
 
     Args:

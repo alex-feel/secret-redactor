@@ -19,6 +19,7 @@ from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._password_shape import password_spans
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import plain_quotes
 
 __all__ = ['PasswordShapes']
 
@@ -103,12 +104,15 @@ class PasswordShapes:
     def detect(self, text: str, /) -> list[Span]:
         """Find the passwords in a text.
 
+        The text is read with its typographic quotes as plain ones (`plain_quotes`).
+
         Args:
             text: The text to search.
 
         Returns:
             One `password` span per candidate that has the shape, left to right.
         """
+        text = plain_quotes(text)
         return password_spans(
             TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words),
             self.naming_words,

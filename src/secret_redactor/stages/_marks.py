@@ -1,8 +1,10 @@
 """The punctuation a sentence puts after a value, which some readings leave out of what they read.
 
 A value typed in a sentence is often followed by a period, a comma or the closer of a bracket that
-opened before it, as in `see VALUE.` or `(see VALUE)`. The readings that take a value from running
-text, `Entropy`, `PasswordShapes` and the unquoted token or pair value after a naming word in
+opened before it, as in `see VALUE.` or `(see VALUE)`. The sentence marks are `.`, `,`, `;`, `:`,
+`!`, `?` and the ellipsis character `…` (`_typography`), which is one mark, as one period is.
+The readings that take a value from running text, `Entropy`,
+`PasswordShapes` and the unquoted token or pair value after a naming word in
 `Keywords`, report it without one such character before whitespace or the end of the text
 (`strip_trailing_mark`), so that punctuation neither hides the value nor goes into its
 placeholder, unless the value without it is shorter than `min_length` (`trailing_mark_end`): then
@@ -12,7 +14,8 @@ a value, a closer and a mark, as in `(see VALUE).`: these readings still leave o
 the mark stays out and the closer goes into the placeholder, as in `(see [redacted secret 1].`,
 except after the last piece of a route that `Entropy` reads, where both stay out (see below). A
 value after a separator or under a setting name keeps every mark and closer glued to it, except a
-sentence tail: a period, or a closing `»` whose opening `«` stands before the value on its line,
+sentence tail: a period, which is `.` or the ellipsis character `…`, or a closing `»` whose
+opening `«` stands before the value on its line,
 or one of each; and except, for a value assigned with `=` or `:=`, the closer and the comma of a
 bracket that opened before it on its line (`bracket_closer_end`). The shared value-shape test
 still judges a name that holds `.`, `_` or `-` without a run of `,`, `;`, `)`, `]` and `}` at its
@@ -69,6 +72,7 @@ from bisect import bisect_left
 from collections.abc import Iterable
 
 from secret_redactor.stages._open_brackets import OpenBrackets
+from secret_redactor.stages._typography import SENTENCE_MARKS as TYPOGRAPHIC_SENTENCE_MARKS
 
 __all__ = [
     'SENTENCE_MARKS',
@@ -83,8 +87,10 @@ __all__ = [
     'trailing_mark_end',
 ]
 
-SENTENCE_MARKS = frozenset('.,;:!?')
-"""The marks that may end a sentence or a clause right after a value."""
+SENTENCE_MARKS = frozenset('.,;:!?') | TYPOGRAPHIC_SENTENCE_MARKS
+"""The marks that may end a sentence or a clause right after a value, the ellipsis character among them (`_typography`)."""
+_PERIODS = frozenset('.') | TYPOGRAPHIC_SENTENCE_MARKS
+"""The marks a sentence tail reads as its period: `.` and the marks that end a sentence as a run of dots does."""
 _OPENERS = {')': '(', ']': '[', '}': '{', '>': '<'}
 _ROUND_SQUARE_CURLY = ((')', '('), (']', '['), ('}', '{'))
 
@@ -188,7 +194,7 @@ def removes_bracket_opener(text: str, stretches: Iterable[tuple[int, int]]) -> b
 def span_tail_start(text: str, start: int, end: int) -> int:
     """Return where a span ends before the sentence tail after it, when the line goes on after the tail.
 
-    The tail is one period, or one closing `»` whose opening `«` stands before `start` on the same
+    The tail is one period, `.` or `…`, or one closing `»` whose opening `«` stands before `start` on the same
     line with no `»` between that `«` and `start`, or one of each in either order. It is read only
     when whitespace or the end of the text follows the value, directly or after a run of backticks
     that closes a code span or a code block whose fence is glued to its last line (unless a
@@ -220,13 +226,13 @@ def _value_tail_start(text: str, start: int, end: int) -> int:
     if end <= start or not _ends_before_space(text, _past_closing_backticks(text, start, end)):
         return end
     tail = end
-    if text[tail - 1] == '.':
+    if text[tail - 1] in _PERIODS:
         tail -= 1
         if tail > start and _open_guillemet_closer(text, start, tail - 1):
             tail -= 1
     elif _open_guillemet_closer(text, start, tail - 1):
         tail -= 1
-        if tail > start and text[tail - 1] == '.':
+        if tail > start and text[tail - 1] in _PERIODS:
             tail -= 1
     return tail if tail > start else end
 
@@ -272,7 +278,7 @@ def strip_trailing_mark(text: str, start: int, end: int) -> int:
     """Return the end of a candidate without one trailing sentence mark or unbalanced closer.
 
     The last character is stripped when the candidate stands before whitespace or the end of the
-    text and that character is one of `.`, `,`, `;`, `:`, `!` and `?`, or a closer `)`, `]`, `}` or
+    text and that character is one of `.`, `,`, `;`, `:`, `!`, `?` and `…`, or a closer `)`, `]`, `}` or
     `>` that has fewer matching openers than closers in the candidate.
 
     Args:

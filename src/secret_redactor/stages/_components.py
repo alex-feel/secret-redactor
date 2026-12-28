@@ -50,7 +50,7 @@ def token_components(view: TextView) -> list[Interval]:
     A value that is a token of its own, as in `NAME = VALUE`
     and `NAME: VALUE`, is split as every token is, so in `conf: a=b` the components are `conf`, `a` and
     `b`, and in `Cookie: session=v` the cookie name stays a component of its own. A component ends
-    before a sentence tail when the line goes on after it (`span_tail_start`): a period, or a
+    before a sentence tail when the line goes on after it (`span_tail_start`): a period, `.` or `…`, or a
     closing `»` whose opening `«` stands before the component on its line, or one of each, followed
     by one or more spaces or tabs and another character, unless the character right before the
     component is `=`, so in `see VALUE. next` the component is `VALUE`. A component that holds a

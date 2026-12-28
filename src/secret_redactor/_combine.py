@@ -55,6 +55,7 @@ from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPT
 from secret_redactor.stages._password_option_clients import password_option_clients_setting
 from secret_redactor.stages._password_option_clients import password_options
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import plain_quotes
 from secret_redactor.stages._url_examples import DEFAULT_URL_EXAMPLE_WORDS
 from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_PASSWORDS
 from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_USERS
@@ -366,7 +367,7 @@ def widen(step: Step) -> Combined:
     substitution, so a finding inside it grows over its closing parenthesis as inside plain
     parentheses. A substitution of one token, as `$(VALUE)`, is one component, so a finding inside
     it grows to the whole of it, both brackets included. A component ends before a sentence tail,
-    a period or a paired closing `»`, when spaces or tabs and more text follow the tail directly on
+    a period (`.` or `…`) or a paired closing `»`, when spaces or tabs and more text follow the tail directly on
     its line, unless the character right
     before the component is `=` (`token_components`), so a finding grows to the value without that
     tail, while a finding the step reported with its tail keeps it. A component that holds a letter
@@ -711,8 +712,10 @@ class Pipeline:
         copy is taken only where it overlaps no placeholder, region or earlier copy. No copy is taken
         of a value that stands under its own name at a place that gives it, a region with its text or a
         single finding that gives the inner value, as in `password=password`, except right after a
-        one-letter option such as `-p`. A value longer than every stretch of the text that no
-        placeholder or region holds has no copy, so it is never searched for, nor its text taken.
+        one-letter option such as `-p`. The name is read with typographic quotes as plain ones
+        (`plain_quotes`), so `password=“password”` is such a place as `password="password"` is.
+        A value longer than every stretch of the text that no placeholder or region holds has no
+        copy, so it is never searched for, nor its text taken.
 
         Returns:
             The copies, as regions that report no stage.
@@ -730,15 +733,16 @@ class Pipeline:
             if item.end - item.start <= room and text[item.start].isalnum() and text[item.end - 1].isalnum():
                 inner.setdefault(text[item.start : item.end], []).append(item)
         options = password_options(self._clients)
+        read = plain_quotes(text)
         named = {
             text[region.start : region.end]
             for region in fitting
-            if under_own_name(text, region.start, region.end, password_options=options)
+            if under_own_name(read, region.start, region.end, password_options=options)
         }
         named.update(
             value
             for value, items in inner.items()
-            if any(under_own_name(text, item.start, item.end, password_options=options) for item in items)
+            if any(under_own_name(read, item.start, item.end, password_options=options) for item in items)
         )
         for value, items in inner.items():
             if len(value) >= self._min_repeat_length:

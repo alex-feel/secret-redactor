@@ -27,6 +27,7 @@ from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._paths import is_bracketed_path
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import plain_quotes
 from secret_redactor.stages._written_forms import DEFAULT_MAX_FORM_LENGTH
 from secret_redactor.stages._written_forms import DEFAULT_MAX_LABEL_WORDS
 from secret_redactor.stages._written_forms import DEFAULT_MIN_LABEL_WORDS
@@ -183,12 +184,15 @@ class KeyValues:
     def detect(self, text: str, /) -> list[Span]:
         """Find the values assigned to secret names in a text.
 
+        The text is read with its typographic quotes as plain ones (`plain_quotes`).
+
         Args:
             text: The text to search.
 
         Returns:
             One span per value and per reported quoted call argument (`argument_spans`), sorted by start.
         """
+        text = plain_quotes(text)
         view = TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words)
         closed = ClosedTokens(view)
         pinned = pinned_hash_values(text)

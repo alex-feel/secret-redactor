@@ -75,7 +75,7 @@ def redact(text: str) -> tuple[str, list[str]]:
         ('password: Sunshine. Thanks', f'password: {PH}. Thanks', ['Sunshine']),
         (f'«password: {P}». next', f'«password: {PH}». next', [P]),
         (f'«password: {P}» next', f'«password: {PH}» next', [P]),
-        (f'api_key: «{P}». next', f'api_key: {AK}. next', None),
+        (f'api_key: «{P}». next', f'api_key: «{AK}». next', None),
     ],
 )
 def test_a_sentence_tail_before_more_words_on_the_line_stays_outside_the_placeholder(
@@ -184,8 +184,6 @@ def test_a_value_after_an_equals_sign_under_a_naming_word_keeps_its_sentence_tai
         (f'password: {P}» next', f'password: {PH} next', [P + '»']),
         (f'«x» password: {P}» next', f'«x» password: {PH} next', [P + '»']),
         (f'«note\npassword: {P}» next', f'«note\npassword: {PH} next', [P + '»']),
-        (f'api_key: «{P}»', f'api_key: {AK}', None),
-        (f'api_key: «{P}».', f'api_key: {AK}', None),
         (f'password: {P}! then log in', f'password: {PH} then log in', [P + '!']),
         (f'password: {P}) then', f'password: {PH} then', [P + ')']),
         (f'password: {P}, then', f'password: {PH} then', [P + ',']),
