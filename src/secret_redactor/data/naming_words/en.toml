@@ -15,6 +15,14 @@
 # The word `password` also names a password at the end of a longer component, as in `PGPASSWORD`.
 # [records] maps each ending of the name of a public verification record, the string a provider asks
 # to be published so it can check who controls a site or a domain, to the fewest characters of its value.
+# [keys] lists the words that make a key no secret, right before the last component `key` of a setting
+# name or before the bare word `key` with one blank, `-` or `.` between, as in `foreign_key` and
+# `public key:`: the foreign key of a relational table, the partition, sort and range key of a
+# key-value store, the row key of a wide-column table, the key of a stored object, and a public key,
+# the half of a key pair that is published. `primary` is not listed, because a service may call a
+# credential the primary key of an account or a subscription.
+# [types] lists the type and literal words that a value under a name naming a secret only through
+# `key` can be and no key is, as `string` in `apiKey: string;`.
 # [plain] lists the endings that make a setting name holding a naming word name no secret: the public
 # key token of a .NET assembly name (`PublicKeyToken`), and the page cursors that list operations of
 # public APIs return and take back (`nextPageToken`, `NextToken`, `continuationToken`, ...).
@@ -44,6 +52,15 @@ secret = ['secret', 'auth', 'credential', 'credentials']
 'site verification' = 15
 'domain verification' = 15
 'domain verify' = 15
+
+[keys]
+words = ['foreign', 'partition', 'sort', 'range', 'row', 'object', 'public']
+
+[types]
+words = [
+  'string', 'number', 'boolean', 'bool', 'bigint', 'symbol', 'undefined', 'null', 'nil', 'none',
+  'true', 'false', 'any', 'unknown', 'never', 'object', 'void', 'str', 'bytes', 'int',
+]
 
 [plain]
 words = [

@@ -27,6 +27,8 @@ from secret_redactor.stages._credential_values import CredentialValues
 from secret_redactor.stages._harmless import image_reference
 from secret_redactor.stages._harmless import pinned_hash_values
 from secret_redactor.stages._inert_tokens import inert_token_end
+from secret_redactor.stages._key_values_left import LeftKeyValues
+from secret_redactor.stages._key_values_left import is_key_form
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._marks import trailing_mark_end
@@ -274,6 +276,35 @@ def _is_route_segment_before_query(text: str, start: int, end: int) -> bool:
     return start > 0 and text[start - 1] == '/' and _QUERY_FIELD.match(text, end) is not None
 
 
+_KEY_FORM = 'key'
+"""The bare naming-word form that a word of the naming words' `keys` right before it makes name no secret."""
+_KEY_WORD_JOINS = ' -.'
+"""The joins between such a word and the bare `key`: one blank, as the naming-word files write a form of
+two words, and the `-` and `.` that split a setting name into components."""
+
+
+def _follows_key_word(text: str, start: int, key_words: frozenset[str], longest: int) -> bool:
+    """Tell whether a word of the naming words' `keys` stands right before an offset, joined to it by one mark.
+
+    Args:
+        text: The text.
+        start: The offset of the bare naming word `key`.
+        key_words: The words of `keys`, lowercased.
+        longest: The length of the longest of them.
+
+    Returns:
+        Whether one blank, `-` or `.` stands right before the offset and a whole word, lowercased one
+        of `key_words`, right before that mark.
+    """
+    if start < 2 or text[start - 1] not in _KEY_WORD_JOINS:
+        return False
+    end = start - 1
+    begin = end
+    while begin > 0 and end - begin <= longest and (text[begin - 1].isalnum() or text[begin - 1] == '_'):
+        begin -= 1
+    return text[begin:end].lower() in key_words
+
+
 def _skip_blanks(text: str, position: int) -> int:
     while position < len(text) and text[position] in _BLANKS:
         position += 1
@@ -363,7 +394,13 @@ class NamingValues:
     only a later value of hexadecimal digits alone that holds a digit is read (`is_hex`), and the
     first later value of `min_length` or more of any other form ends the search with nothing. A
     quoted value right after a label word, such as `username` or `login`, with one or more blanks
-    between, is the label's and no candidate either. A naming word inside a quoted interface label
+    between, is the label's and no candidate either. The bare naming word `key` names nothing
+    where a word of the naming words' `keys` stands right before it, in any case and joined to it
+    by one blank, `-` or `.` (`_follows_key_word`), as `public` in `public key: ...` and `foreign`
+    in `foreign.key: ...`; a word further away, as `public` in `public api key: ...`, does not
+    count. A value slot after a form that names a secret only through `key`, as `key` and `api key` do
+    (`is_key_form`), is left when its value is a key notation or a type word of the naming words'
+    `types` (`LeftKeyValues`), as `ctrl+shift+p` and `string;` are. A naming word inside a quoted interface label
     (`WrittenForms.quoted_label_closer`) names the label: the value read after it is dropped when
     it holds whitespace, as the next label of `"Reset password" -> "Send reset link"`. A token of the third form is a
     candidate only when it
@@ -418,6 +455,11 @@ class NamingValues:
         self.forms = forms
         self._naming = words_matcher(naming_words.kinds, capture=True)
         self._naming_kinds = [naming_words.kinds[form] for form in _ordered(naming_words.kinds)]
+        self._key_forms = [is_key_form(form) for form in _ordered(naming_words.kinds)]
+        self._bare_keys = [form == _KEY_FORM for form in _ordered(naming_words.kinds)]
+        self._key_words = naming_words.keys
+        self._longest_key_word = max((len(word) for word in naming_words.keys), default=0)
+        self._left = LeftKeyValues(naming_words.types)
         self._pairs = words_matcher(naming_words.pairs)
         self._connectors = words_matcher(naming_words.connectors)
         self._labels = _label_matcher(naming_words.labels)
@@ -452,6 +494,10 @@ class NamingValues:
                 continue
             if not route_queries and _is_route_segment_before_query(text, *match.span()):
                 continue
+            if self._bare_keys[(match.lastindex or 1) - 1] and _follows_key_word(
+                text, match.start(), self._key_words, self._longest_key_word
+            ):
+                continue
             bound = None
             if min_repeat_length is not None:
                 if credentials is None:
@@ -459,6 +505,8 @@ class NamingValues:
                 bound = credentials.bound(*match.span())
             slot = self._value_slot(view, match.span(), bound)
             if slot is not None and _names_its_label(self.forms, text, match.span(), slot):
+                continue
+            if slot is not None and self._key_forms[(match.lastindex or 1) - 1] and self._left.leaves(text, *slot):
                 continue
             if slot is not None and intersect(slot, pinned) != [slot]:
                 values.append(NamingValue(*slot, self._naming_kinds[(match.lastindex or 1) - 1], match.span()))
@@ -554,8 +602,9 @@ class NamingValues:
         `--password` it is `password`, the name of an option, whose value takes the shared value
         end, as no connection-string parameter's does.
         When the separator is the `=` of a command-line option whose value opens with an inner name
-        that names a secret or ends in a plain ending of the built-in naming words
-        (`option_inner_name`), as in `--from-literal=password=...` and `--from-literal=nextToken=...`,
+        that names a secret, ends in a plain ending or ends in a key word and `key` of the built-in
+        naming words (`option_inner_name`), as in `--from-literal=password=...`,
+        `--from-literal=nextToken=...` and `--from-literal=public_key=...`,
         the name of the assignment is that inner name and the value starts after its `=`; any other
         inner name leaves the value after the option's `=` as it is.
         The shape test reads a value after a

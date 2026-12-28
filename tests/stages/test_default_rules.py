@@ -38,6 +38,7 @@ from secret_redactor.stages import _html_comments
 from secret_redactor.stages import _inert
 from secret_redactor.stages import _inert_tokens
 from secret_redactor.stages import _key_blocks
+from secret_redactor.stages import _key_values_left
 from secret_redactor.stages import _mark_kind_words
 from secret_redactor.stages import _marks
 from secret_redactor.stages import _name_values
@@ -104,6 +105,7 @@ STAGE_MODULES = (
     _inert,
     _inert_tokens,
     _key_blocks,
+    _key_values_left,
     _mark_kind_words,
     _marks,
     _name_values,
@@ -301,3 +303,6 @@ def test_the_naming_word_matchers_pass_the_shape_lint() -> None:
     for matcher in (search._naming, search._pairs, search._connectors, search._labels):
         assert matcher is not None
         assert lint_violations(matcher.pattern) == []
+    types = _key_values_left.LeftKeyValues(NamingWords.builtin().types)._types
+    assert types is not None
+    assert lint_violations(types.pattern) == []

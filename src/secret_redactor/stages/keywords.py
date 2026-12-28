@@ -72,7 +72,13 @@ class Keywords:
     is reported (`is_hex`), and the first later value of `min_length` or more of any other form ends
     the search with nothing. A quoted value right after a label word, such
     as `username` or `login`, with one or more blanks between, is the label's and no candidate
-    either. A naming word inside a quoted interface label, written between `"`, `'` or backticks on
+    either. The bare naming word `key` names nothing where a word of the naming words' `keys`
+    stands right before it, in any case and joined to it by one blank, `-` or `.`, as `public` in
+    `public key: ...`; a word further away, as `public` in `public api key: ...`, does not count.
+    A value slot after a form that names a secret only through `key`, as `key` and `api key` do
+    (`is_key_form`), is left when its value is a key notation or a type word of the naming words'
+    `types` (`LeftKeyValues`), as `ctrl+shift+p` and `string;` are. A naming word inside a quoted
+    interface label, written between `"`, `'` or backticks on
     its line and followed by no `:` or `=`, names the label: a value read after it that holds
     whitespace is not reported, as the next label of
     `"Reset password" -> "Send reset link"` (`WrittenForms.quoted_label_closer`). A value after a

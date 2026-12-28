@@ -53,6 +53,7 @@ def assert_replaced(text: str, value: str, redactor: Redactor | None = None) -> 
         '{"new_password": "Enter new password"}',
         'пароль: "Введите новый пароль"',
         'for (Object key : (List<?>) scan.get(1))',
+        'for (String key : (List<?>) scan.get(1))',
         'key = "(java.util.Map<String,Long>)"',
     ],
 )

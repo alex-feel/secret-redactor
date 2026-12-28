@@ -220,9 +220,9 @@ def option_inner_name(text: str, separator: int) -> Interval | None:
 
     The `=` at `separator` ends the name of a command-line option at the start of a token
     (`OPTION_DASHES`), as in `--from-literal=`, and the option's value opens with an identifier-like
-    name and a glued `=`, as in `--from-literal=password=VALUE`. When that inner name names a secret
-    or ends in a plain ending of the built-in naming words (`names_value_alone`), as `password` and
-    `nextToken` do, whatever words a stage was built with, it
+    name and a glued `=`, as in `--from-literal=password=VALUE`. When that inner name names a secret,
+    ends in a plain ending or ends in a key word and `key` of the built-in naming words
+    (`names_value_alone`), as `password`, `nextToken` and `public_key` do, whatever words a stage was built with, it
     starts an assignment of its own: the value is what follows its `=`, and the inner name is a
     component of its own, so neither the option nor the inner name is swallowed by a finding on the
     value. An inner `password=` or `pwd=` is also read as `--password=` is (`_positions._option_position`).
