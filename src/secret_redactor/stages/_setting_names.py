@@ -18,6 +18,7 @@ from secret_redactor._types import Kind
 from secret_redactor.stages._naming_words import NamingWords
 
 __all__ = [
+    'ends_in_key_word',
     'name_components',
     'names_value_alone',
     'parameter_names_secret',
@@ -146,6 +147,23 @@ def plain_ending(naming_words: NamingWords, name: str) -> str | None:
         The matching ending, or `None` when none ends the name.
     """
     return _plain_ending(naming_words, name_components(name))
+
+
+def ends_in_key_word(naming_words: NamingWords, name: str) -> bool:
+    """Tell whether a setting name ends in a word of the naming words' `keys` and `key`.
+
+    The last two components of the name (`name_components`) are compared with the key words and
+    with `key`, so `public_key`, `publicKey` and `AUTH_PUBLIC_KEY` end in such a pair, and neither
+    `publicKeyId` nor `primary_key` does.
+
+    Args:
+        naming_words: The naming words whose key words are compared.
+        name: The name, such as `public_key`.
+
+    Returns:
+        Whether the name ends in such a pair.
+    """
+    return _ends_in_key_word(naming_words, name_components(name))
 
 
 def record_minimum(naming_words: NamingWords, name: str) -> int | None:
