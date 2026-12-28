@@ -40,8 +40,8 @@ def token_components(view: TextView) -> list[Interval]:
     parameter it belongs to. Inside one token, the value of an assignment is split at no further
     `=`: a password may hold one, and a finding on part of such a value has to grow to all of it, so
     in `a=b=c` the components are `a` and `b=c`, except that an inner name that opens the value of a
-    command-line option and names a secret or ends in a plain ending of the built-in naming words
-    starts an assignment of its own (`option_inner_name`), so
+    command-line option and names a secret, ends in a plain ending or ends in a key word and `key`
+    of the built-in naming words starts an assignment of its own (`option_inner_name`), so
     in `--from-literal=password=VALUE` the components are `from-literal`, `password` and `VALUE`.
     A piece that opens with `/`, holds a `?` with no `=` before it and an identifier-like name and `=`
     right after it is a route written without a scheme (`_route_query`): the route before the `?` is one

@@ -36,12 +36,13 @@ when a `,` in it starts a parameter of the Redis client form, when a `;` in it s
 whose name has several capitalized words, as `;Initial Catalog=` does, when it continues a name of
 several words from the token before it, or when it opens with a parameter name and `=` (or with
 the `};` that ends a braced value) and one of these holds: two `;` in it start parameters; one `;`
-starts a parameter whose name names a secret or ends in a plain ending of the naming words, as
-`;Password=` and `;NextToken=` do; or every boundary of the piece
+starts a parameter whose name names a secret, ends in a plain ending or ends in a key word and
+`key` of the naming words, as `;Password=`, `;NextToken=` and `;PublicKey=` do; or every boundary of the piece
 is a `;` before a name a client library documents, as `;Server=` or `;initial catalog=` is. A
 lowercase name of several words counts only by that last clause.
 Generated passwords hold `;`, `&`, letters and `=`, so any other piece is read as one value: a
-token of two parameters whose second name is neither documented nor secret-naming, or whose first
+token of two parameters whose second name is neither documented nor secret-naming and ends in
+neither a plain ending nor a key word and `key`, or whose first
 value holds a `&` that starts a parameter, reads as an assignment whose value runs to the end of the
 token, which leaves no part of a value visible; the stage then cuts the plain fields of a run of
 `&`-joined fields out of the finding (`stages/_field_runs.py`). Such a piece still splits at a `;`
@@ -295,9 +296,10 @@ def read_candidate(text: str, start: int, end: int) -> Candidate:
 
     A piece that opens a token with the dashes of a command-line option, as `--password=` and
     `-Dpassword=` do, opens with the assignment of the name after the dashes (`split_assignment`),
-    and an option whose value opens with an inner name that names a secret or ends in a plain
-    ending of the built-in naming words, as `--from-literal=password=` and
-    `--from-literal=nextToken=` do, is read from that inner name (`option_inner_name`), so the
+    and an option whose value opens with an inner name that names a secret, ends in a plain
+    ending or ends in a key word and `key` of the built-in naming words, as
+    `--from-literal=password=`, `--from-literal=nextToken=` and `--from-literal=public_key=` do, is
+    read from that inner name (`option_inner_name`), so the
     piece is `password=VALUE` and the option stays outside it.
     A connection-string password parameter, as `password=` is in the libpq form or alone, ends its
     value where a connection-string value ends: the `;` that closes the string is no part of the

@@ -73,9 +73,10 @@ class Entropy:
     the option; dashes after a leading bracket open no option, so `(--opt=VALUE)` is scored as
     `--opt=VALUE`, option included, and the `+` of an added line of a unified diff opens no name, so
     `+NAME=VALUE` is scored whole.
-    An option whose value opens with an inner name that names a secret or ends in a plain ending of
-    the built-in naming words, as `--from-literal=password=` and `--from-literal=nextToken=` do, is
-    scored from that inner name, so the option and the inner name stay outside the finding
+    An option whose value opens with an inner name that names a secret, ends in a plain ending or
+    ends in a key word and `key` of the built-in naming words, as `--from-literal=password=`,
+    `--from-literal=nextToken=` and `--from-literal=public_key=` do, is scored from that inner name,
+    so the option and the inner name stay outside the finding
     (`option_inner_name`).
     When
     the name names a secret for `KeyValues` with the stage's naming words, as `DB_PASSWORD` does,
@@ -492,8 +493,8 @@ class Entropy:
     def _scored(self, view: TextView, token: Interval, candidate: Candidate) -> Interval | None:
         """Return the finding a candidate gives: its value when that passes, else the whole piece when it passes.
 
-        When the whole piece passes and its name names a secret or ends in a plain ending
-        (`_names_secret`), the finding is the value alone. A
+        When the whole piece passes and its name names a secret, ends in a plain ending or ends
+        in a key word and `key` (`_names_secret`), the finding is the value alone. A
         piece whose value is empty is scored without its separator and the `=` signs after it, and
         when that passes, the finding is the whole piece without one trailing sentence mark or
         unbalanced closer.
@@ -522,8 +523,9 @@ class Entropy:
         """Tell whether the name before a candidate's value names it alone.
 
         Returns:
-            Whether the candidate opens with a name that names a secret for `KeyValues` or ends in a
-            plain ending of the stage's naming words (`names_value_alone`).
+            Whether the candidate opens with a name that names a secret for `KeyValues`, ends in a
+            plain ending of the stage's naming words or ends in a word of their `keys` and `key`
+            (`names_value_alone`).
         """
         split = split_assignment(text, *candidate.piece)
         return split is not None and names_value_alone(self.naming_words, text[slice(*split[0])])

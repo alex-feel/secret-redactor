@@ -19,12 +19,15 @@ from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LE
 from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
 from secret_redactor.stages._field_runs import FieldRuns
 from secret_redactor.stages._harmless import pinned_hash_values
+from secret_redactor.stages._key_values_left import LeftKeyValues
+from secret_redactor.stages._key_values_left import is_key_name
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._marks import bracket_closer_end
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._paths import is_bracketed_path
+from secret_redactor.stages._setting_names import name_components
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._typography import plain_quotes
@@ -76,7 +79,13 @@ class KeyValues:
     word names the kind it is listed under, a two-component form the kind of the form, a
     component ending in `password` the kind of the identifier word `password`, and `key` on its own
     the kind `secret`. So `SECRET_ACCESS_KEY` is an API key, `DB_PASS` and `PGPASSWORD` passwords
-    and `SECRET_KEY` a secret. Nothing is reported in a token that a placeholder borders, and a name
+    and `SECRET_KEY` a secret. A name whose last two components are a word of the naming words'
+    `keys` and `key` names nothing, whatever other naming word it holds, so `public_key`,
+    `AUTH_PUBLIC_KEY` and `TOKEN_PUBLIC_KEY` name none. Under a name that names a secret only
+    through `key`, one component ending in `key` and none holding `pass`, `pwd`, `token` or
+    `secret` (`is_key_name`), a key notation or a type word of the naming words' `types` is no
+    value (`LeftKeyValues`), as `ctrl+shift+p` and `string;` under `apiKey` are not. Nothing is
+    reported in a token that a placeholder borders, and a name
     in such a token anchors nothing.
     The value `sha256:` and 64 hex digits of `--discovery-token-ca-cert-hash`, the public-key hash a
     `kubeadm join` command pins, is no secret and is not reported (`pinned_hash_values`); a longer
@@ -155,6 +164,7 @@ class KeyValues:
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
+        self._left = LeftKeyValues(self.naming_words.types)
         self._forms = WrittenForms.of(
             self.naming_words,
             min_label_words=min_label_words,
@@ -200,10 +210,15 @@ class KeyValues:
         runs = FieldRuns(view, self.naming_words, min_field_name_letters=self.min_field_name_letters)
         spans: list[Span] = []
         for assignment in found:
-            kind = self.name_kind(text[slice(*assignment.name)])
+            name = text[slice(*assignment.name)]
+            kind = self.name_kind(name)
             start, end = assignment.value
             end = bracket_closer_end(text, start, end, view.open_brackets)
-            if kind is not None and self._is_reported(view, closed, pinned, assignment.name[0], start, end):
+            if (
+                kind is not None
+                and not (is_key_name(name_components(name)) and self._left.leaves(text, start, end))
+                and self._is_reported(view, closed, pinned, assignment.name[0], start, end)
+            ):
                 end = self._span_end(text, start, end)
                 spans.extend(Span(*part, kind) for part in runs.parts(start, end, kind))
         return sorted([*spans, *self._argument_spans(view, closed, pinned, found)], key=lambda span: span.start)

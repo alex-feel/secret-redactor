@@ -7,7 +7,9 @@ verification record, such as `example-site-verification`, the same way, through 
 of those words (`record_minimum`). A name that ends in a plain ending of those words, such as
 `nextPageToken`, names no secret whatever naming word it holds (`plain_ending`), and under it, as
 under a name that names a secret, a finding is the value alone (`names_value_alone`,
-`parameter_names_secret`).
+`parameter_names_secret`); so it is under a name whose last two components are a word of those
+words' `keys` and `key`, such as `public_key` or `AUTH_PUBLIC_KEY`, which names no secret either,
+whatever naming word it holds.
 """
 
 import re
@@ -68,8 +70,10 @@ def secret_name_kind(naming_words: NamingWords, name: str) -> str | None:
     component takes the kind of the identifier word `password`, and the bare word `password` is
     read as the identifier word it is. The kind is
     the kind of the last naming word in the name, the longer match first. A name whose last
-    components are the words of a plain ending of the naming words (`plain_ending`) names no
-    secret, whatever naming word it holds, so `PublicKeyToken` and `nextPageToken` name none.
+    components are the words of a plain ending of the naming words (`plain_ending`), or whose last
+    two components are a word of the naming words' `keys` and `key`, names no secret, whatever
+    naming word it holds, so `PublicKeyToken`, `nextPageToken`, `foreign_key` and
+    `AUTH_PUBLIC_KEY` name none.
 
     Args:
         naming_words: The naming words whose identifier words and forms qualify a name.
@@ -79,7 +83,7 @@ def secret_name_kind(naming_words: NamingWords, name: str) -> str | None:
         The kind of the last naming word in the name, or `None` when the name names no secret.
     """
     components = name_components(name)
-    if _plain_ending(naming_words, components) is not None:
+    if _ends_in_key_word(naming_words, components) or _plain_ending(naming_words, components) is not None:
         return None
     last = len(components) - 1
     found: str | None = None
@@ -101,6 +105,15 @@ def secret_name_kind(naming_words: NamingWords, name: str) -> str | None:
         elif _GLUED_WORD in naming_words.identifiers and component.endswith(_GLUED_WORD):
             found = naming_words.identifiers[_GLUED_WORD]
     return found
+
+
+def _ends_in_key_word(naming_words: NamingWords, components: list[str]) -> bool:
+    """Tell whether the last two components of a name are a word of the naming words' `keys` and `key`, as in `foreign_key`.
+
+    Returns:
+        Whether the name ends in such a pair.
+    """
+    return len(components) > 1 and components[-1] == _TRAILING_WORD and components[-2] in naming_words.keys
 
 
 def _plain_ending(naming_words: NamingWords, components: list[str]) -> str | None:
@@ -166,31 +179,41 @@ def record_minimum(naming_words: NamingWords, name: str) -> int | None:
 
 
 def names_value_alone(naming_words: NamingWords, name: str) -> bool:
-    """Tell whether a setting name names a secret or ends in a plain ending of the naming words.
+    """Tell whether a setting name names a secret, ends in a plain ending or ends in a key word and `key`.
 
     Under such a name a finding is the value alone and the name stays outside it: `Entropy` reports
     the value of a passing whole candidate, an option's inner name starts an assignment of its own
     (`_assignments.option_inner_name`), and a connection string splits at a `;` before it
-    (`parameter_names_secret`).
+    (`parameter_names_secret`). A name whose last two components are a word of the naming words'
+    `keys` and `key`, such as `public_key`, `PARTITION_KEY` or `TOKEN_PUBLIC_KEY`, names no secret,
+    whatever naming word it holds (`secret_name_kind`), so `KeyValues` leaves its value, but it
+    still names that value alone, so where another stage reports the value, as `Entropy` does a
+    random one, the name stays visible.
 
     Args:
-        naming_words: The naming words whose identifier words, forms and plain endings qualify a name.
-        name: The name, such as `DB_PASSWORD` or `nextPageToken`.
+        naming_words: The naming words whose identifier words, forms, plain endings and key words qualify a name.
+        name: The name, such as `DB_PASSWORD`, `nextPageToken` or `public_key`.
 
     Returns:
-        Whether the name names a secret (`secret_name_kind`) or ends in a plain ending (`plain_ending`).
+        Whether the name names a secret (`secret_name_kind`), ends in a plain ending (`plain_ending`)
+        or ends in a word of the naming words' `keys` and `key`.
     """
-    return secret_name_kind(naming_words, name) is not None or plain_ending(naming_words, name) is not None
+    components = name_components(name)
+    return (
+        _ends_in_key_word(naming_words, components)
+        or secret_name_kind(naming_words, name) is not None
+        or _plain_ending(naming_words, components) is not None
+    )
 
 
 def parameter_names_secret(naming_words: NamingWords, text: str, start: int) -> bool:
-    """Tell whether the connection-string parameter whose name starts at an offset names a secret or a plain value.
+    """Tell whether the connection-string parameter whose name starts at an offset names a secret, a plain value or a key.
 
     The name is the run that `_PARAMETER_NAME` matches before a glued `=`, as `Password` in
     `Password=...` and `NextToken` in `NextToken=...`.
 
     Args:
-        naming_words: The naming words whose identifier words, forms and plain endings qualify a name.
+        naming_words: The naming words whose identifier words, forms, plain endings and key words qualify a name.
         text: The text.
         start: The offset where the parameter name starts.
 

@@ -1,12 +1,15 @@
 """The naming words: the words people write right before a secret, as data.
 
-A naming-word file is TOML with up to eight tables. `[kinds]` maps each kind word to the exact forms
+A naming-word file is TOML with up to ten tables. `[kinds]` maps each kind word to the exact forms
 that name it, `[pairs]` lists the words before a user name and its password, `[connectors]` lists
 the words that may stand between a naming word and an unquoted value, and `[identifiers]` maps each
 kind word to the words that make a setting name name a secret of that kind. `[labels]` lists the
 words that name the quoted value right after them as something other than a secret, such as
 `username`. `[plain]` lists the endings that make a setting name name no secret although it holds
-a naming word, such as `next page token`. `[pairs]`, `[connectors]`, `[labels]` and `[plain]` each
+a naming word, such as `next page token`. `[keys]` lists the words that make a key no secret right
+before the last component `key` of a setting name or the bare naming word `key`, such as `foreign`,
+and `[types]` the type and literal words a value under a name that names a secret only through
+`key` is left as, such as `string`. `[pairs]`, `[connectors]`, `[labels]`, `[plain]`, `[keys]` and `[types]` each
 hold one array, `words`. `[records]` maps each ending of the name of a public verification record,
 such as `site verification`, to the fewest characters of its value. `[digests]` holds the arrays
 of `DigestWords`, the words that say a hex id assigned under a name is a digest. The built-in
@@ -33,7 +36,9 @@ _KIND = re.compile(KIND_GRAMMAR, re.ASCII)
 _BUILTIN_FILES = ('en.toml', 'ru.toml')
 _KIND_TABLES = ('kinds', 'identifiers')
 _PLAIN_TABLE = 'plain'
-_WORD_TABLES = ('pairs', 'connectors', 'labels', _PLAIN_TABLE)
+_KEYS_TABLE = 'keys'
+_TYPES_TABLE = 'types'
+_WORD_TABLES = ('pairs', 'connectors', 'labels', _PLAIN_TABLE, _KEYS_TABLE, _TYPES_TABLE)
 _RECORD_TABLE = 'records'
 _DIGEST_TABLE = 'digests'
 
@@ -187,10 +192,25 @@ class NamingWords:
             secret, such as `username`.
         plain: Each ending of a setting name that holds a naming word and names no secret, such as
             `next page token`, lowercased.
+        keys: The words that make a key no secret right before the last component `key` of a setting
+            name or the bare naming word `key`, such as `foreign`, lowercased.
+        types: The type and literal words a value under a name that names a secret only through
+            `key` is left as, such as `string`, lowercased.
         digests: The words that say a hex id assigned under a name is a digest.
     """
 
-    __slots__ = ('connectors', 'digests', 'identifiers', 'kinds', 'labels', 'pairs', 'plain', 'records')
+    __slots__ = (
+        'connectors',
+        'digests',
+        'identifiers',
+        'keys',
+        'kinds',
+        'labels',
+        'pairs',
+        'plain',
+        'records',
+        'types',
+    )
 
     def __init__(
         self,
@@ -202,6 +222,8 @@ class NamingWords:
         records: Mapping[str, int] | None = None,
         labels: Iterable[str] = (),
         plain: Iterable[str] = (),
+        keys: Iterable[str] = (),
+        types: Iterable[str] = (),
         digests: Mapping[str, Iterable[str]] | None = None,
     ) -> None:
         """Build a set of naming words.
@@ -221,6 +243,8 @@ class NamingWords:
                 characters of its value; none when omitted.
             labels: The label words.
             plain: The endings of setting names that name no secret; none when omitted.
+            keys: The words before a last `key` or the bare word `key` that make it name no secret; none when omitted.
+            types: The type and literal words left under a key name; none when omitted.
             digests: Each array of `DigestWords` by its name, with its words; none when omitted.
         """
         self.kinds = _kinds(kinds or {}, 'kinds', 'naming word')
@@ -230,6 +254,8 @@ class NamingWords:
         self.records = _records((records or {}).items())
         self.labels = _words(labels, 'labels')
         self.plain = _words(plain, _PLAIN_TABLE)
+        self.keys = _words(keys, _KEYS_TABLE)
+        self.types = _words(types, _TYPES_TABLE)
         self.digests = _digests(digests or {})
 
     @classmethod
@@ -285,6 +311,8 @@ class NamingWords:
             records=_records(tables[_RECORD_TABLE].items()),
             labels=cls._array(tables['labels'].get('words', []), 'labels'),
             plain=cls._array(tables[_PLAIN_TABLE].get('words', []), _PLAIN_TABLE),
+            keys=cls._array(tables[_KEYS_TABLE].get('words', []), _KEYS_TABLE),
+            types=cls._array(tables[_TYPES_TABLE].get('words', []), _TYPES_TABLE),
             digests={str(name): cls._array(words, _DIGEST_TABLE) for name, words in tables[_DIGEST_TABLE].items()},
         )
 
@@ -302,7 +330,8 @@ class NamingWords:
 
         Returns:
             A set holding every form, pair word, connector, identifier word, record ending, label
-            word, plain ending and digest word of all the sets; sets that give one form or one identifier word
+            word, plain ending, key word, type word and digest word of all the sets; sets that give one form or one
+            identifier word
             two kinds, or one record ending two minimums, raise `ConfigurationError`.
         """
         everything = (self, *others)
@@ -314,6 +343,8 @@ class NamingWords:
             records=_records(pair for words in everything for pair in words.records.items()),
             labels=frozenset().union(*(words.labels for words in everything)),
             plain=frozenset().union(*(words.plain for words in everything)),
+            keys=frozenset().union(*(words.keys for words in everything)),
+            types=frozenset().union(*(words.types for words in everything)),
             digests={
                 name: frozenset().union(*(getattr(words.digests, name) for words in everything)) for name in _DIGEST_ARRAYS
             },
@@ -324,20 +355,13 @@ class NamingWords:
 
         Returns:
             Whether both sets hold the same words with the same kinds, the same record endings with
-            the same minimums, the same label words, the same plain endings and the same digest words.
+            the same minimums, the same label words, the same plain endings, the same key words, the
+            same type words and the same digest words.
         """
         if not isinstance(other, NamingWords):
             return NotImplemented
-        return (
-            self.kinds,
-            self.pairs,
-            self.connectors,
-            self.identifiers,
-            self.records,
-            self.labels,
-            self.plain,
-            self.digests,
-        ) == (
+        mine = (self.kinds, self.pairs, self.connectors, self.identifiers, self.records, self.labels, self.plain)
+        return (*mine, self.keys, self.types, self.digests) == (
             other.kinds,
             other.pairs,
             other.connectors,
@@ -345,6 +369,8 @@ class NamingWords:
             other.records,
             other.labels,
             other.plain,
+            other.keys,
+            other.types,
             other.digests,
         )
 
@@ -363,6 +389,8 @@ class NamingWords:
                 frozenset(self.records.items()),
                 self.labels,
                 self.plain,
+                self.keys,
+                self.types,
                 self.digests,
             )
         )
@@ -372,11 +400,12 @@ class NamingWords:
 
         Returns:
             The number of forms, pair words, connectors, identifier words, record endings, label
-            words, plain endings and digest words.
+            words, plain endings, key words, type words and digest words.
         """
         return (
             f'NamingWords({len(self.kinds)} forms, {len(self.pairs)} pair words, '
             f'{len(self.connectors)} connectors, {len(self.identifiers)} identifier words, '
             f'{len(self.records)} record endings, {len(self.labels)} label words, {len(self.plain)} plain endings, '
+            f'{len(self.keys)} key words, {len(self.types)} type words, '
             f'{sum(len(getattr(self.digests, name)) for name in _DIGEST_ARRAYS)} digest words)'
         )
