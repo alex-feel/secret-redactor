@@ -297,16 +297,29 @@ def _separator_length(text: str, position: int) -> int:
     return 0
 
 
-def _names_its_label(forms: WrittenForms, text: str, word: tuple[int, int], slot: tuple[int, int]) -> bool:
+_GAP_WORD = re.compile(r'[^\W\d_]+')
+"""A run of letters: a word between a quoted label and the value read after it, and a word of a connector."""
+
+
+def _names_its_label(
+    forms: WrittenForms, connector_parts: frozenset[str], text: str, word: tuple[int, int], slot: tuple[int, int]
+) -> bool:
     """Tell whether a naming word names the quoted interface label it stands in rather than the value read after it.
 
     The word stands inside such a label (`WrittenForms.quoted_label_closer`), and the value read
     after it holds a whitespace character, as the next label of `"Reset password" -> "Send reset link"`
-    does. A value of one token after the label, as in ``the `admin password` is `...` ``, is still
-    read.
+    does, or follows the label after other words: a run of letters between the closing quote and the
+    value that is no word of a connector, as `then` in `Enter "Password login" then "..."` and
+    `id` in `placeholder="Enter your password" id="..."`. A value of one token after the label with
+    nothing but marks, digits, blanks and connector words between, as in
+    ``the `admin password` is `...` `` and `"db password" set to "..."`, is still read; each run of
+    letters of a connector counts as a word of its own, so `set` alone counts for `set to`.
 
     Args:
         forms: The written forms of the stage, with its label words and bounds.
+        connector_parts: The runs of letters of the stage's connectors, casefolded: each word of a
+            connector of several words on its own, and each part of a word written with a mark or
+            a digit inside.
         text: The scanned text.
         word: The span of the naming word.
         slot: The span of the value read after it.
@@ -314,9 +327,12 @@ def _names_its_label(forms: WrittenForms, text: str, word: tuple[int, int], slot
     Returns:
         Whether the value is left unread.
     """
-    if not any(character.isspace() for character in text[slot[0] : slot[1]]):
+    if any(character.isspace() for character in text[slot[0] : slot[1]]):
+        return forms.quoted_label_closer(text, *word) >= 0
+    if not any(quote in text[word[1] : slot[0]] for quote in _QUOTES):
         return False
-    return forms.quoted_label_closer(text, *word) >= 0
+    closer = forms.quoted_label_closer(text, *word)
+    return closer >= 0 and any(gap.casefold() not in connector_parts for gap in _GAP_WORD.findall(text, closer + 1, slot[0]))
 
 
 class NamingValues:
@@ -365,7 +381,9 @@ class NamingValues:
     quoted value right after a label word, such as `username` or `login`, with one or more blanks
     between, is the label's and no candidate either. A naming word inside a quoted interface label
     (`WrittenForms.quoted_label_closer`) names the label: the value read after it is dropped when
-    it holds whitespace, as the next label of `"Reset password" -> "Send reset link"`. A token of the third form is a
+    it holds whitespace, as the next label of `"Reset password" -> "Send reset link"`, or when a
+    word that is no connector word stands between the label's closing quote and the value, as
+    `then` in `Enter "Password login" then "..."` (`_names_its_label`). A token of the third form is a
     candidate only when it
     has the shape of a secret (`has_value_shape`), because the word after a naming word is
     usually the next word of the sentence; only its part before `](` is judged, and a word or a
@@ -420,6 +438,9 @@ class NamingValues:
         self._naming_kinds = [naming_words.kinds[form] for form in _ordered(naming_words.kinds)]
         self._pairs = words_matcher(naming_words.pairs)
         self._connectors = words_matcher(naming_words.connectors)
+        self._connector_parts = frozenset(
+            part.casefold() for connector in naming_words.connectors for part in _GAP_WORD.findall(connector)
+        )
         self._labels = _label_matcher(naming_words.labels)
 
     def find(self, view: TextView, *, min_repeat_length: int | None = None, route_queries: bool = True) -> list[NamingValue]:
@@ -458,7 +479,7 @@ class NamingValues:
                     credentials = CredentialValues(view, match.re, min_repeat_length=min_repeat_length)
                 bound = credentials.bound(*match.span())
             slot = self._value_slot(view, match.span(), bound)
-            if slot is not None and _names_its_label(self.forms, text, match.span(), slot):
+            if slot is not None and _names_its_label(self.forms, self._connector_parts, text, match.span(), slot):
                 continue
             if slot is not None and intersect(slot, pinned) != [slot]:
                 values.append(NamingValue(*slot, self._naming_kinds[(match.lastindex or 1) - 1], match.span()))

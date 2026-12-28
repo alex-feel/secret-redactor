@@ -106,12 +106,15 @@ class NamingWords:
     to one space, so two sets that list `Access  Token` and `access token` hold the same form. In
     running text, the rules match a form, a pair word, a connector or a label word without regard to
     case, and one of several words, such as the form `access token` or the connector `set to`, only
-    where its words stand one space apart: `access  token`, with two spaces or a tab, does not match. A setting
-    name is read by its components instead (`secret_name_kind`): a form of two words matches two
-    adjacent components, and a form whose second word is `key` only at the end of the name, so the
-    form `api key` makes `API_KEY`, `api-key` and `apiKey` name an API key and leaves `API_KEY_ID`,
-    while a form of three or more words matches no setting name. A form names exactly one
-    kind, and so does an identifier word. A record ending matches the last components of a setting
+    where its words stand one space apart: `access  token`, with two spaces or a tab, does not match.
+    Between a quoted label and a value the words of a connector are compared one at a time instead,
+    as runs of letters, so `set` alone, `set  to` with two blanks and `set-to` count there for
+    `set to` (`NamingValues`). A setting name is read by its components instead
+    (`secret_name_kind`): a form of two words matches two adjacent components, and a form whose
+    second word is `key` only at the end of the name, so the form `api key` makes `API_KEY`,
+    `api-key` and `apiKey` name an API key and leaves `API_KEY_ID`, while a form of three or more
+    words matches no setting name. A form names exactly one kind, and so does an identifier word. A
+    record ending matches the last components of a setting
     name that names no secret, so the ending `site verification` makes `example-site-verification`
     the name of a public verification record (`record_minimum`); an ending has exactly one minimum. A
     plain ending matches the last components of a setting name the same way and makes the name name no

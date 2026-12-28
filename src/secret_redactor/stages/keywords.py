@@ -75,7 +75,9 @@ class Keywords:
     either. A naming word inside a quoted interface label, written between `"`, `'` or backticks on
     its line and followed by no `:` or `=`, names the label: a value read after it that holds
     whitespace is not reported, as the next label of
-    `"Reset password" -> "Send reset link"` (`WrittenForms.quoted_label_closer`). A value after a
+    `"Reset password" -> "Send reset link"` (`WrittenForms.quoted_label_closer`), and neither is a
+    value of one token that follows the label after a word that is no connector word, as the value
+    after `then` in `Enter "Password login" then "..."`. A value after a
     separator takes the connection-string value end when the word glued to the separator, the assignment name, is a
     connection-string parameter; that word leaves out the dashes of a command-line option, so in
     `--password=` it is `password`, and an option is a connection-string parameter only as any
