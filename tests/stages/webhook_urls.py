@@ -14,6 +14,8 @@ DISCORD_HOSTS = (
     'ptb.discord.com',
     'ptb.discordapp.com',
 )
+SLACK_HOSTS = ('hooks.slack.com', 'hooks.slack-gov.com')
+"""The hosts of a Slack webhook URL: Slack's own and the one GovSlack serves the same URLs at."""
 SLACK_TEAM = 'T' + '0' * 8
 SLACK_CHANNEL = 'B' + '0' * 8
 SLACK_SAMPLE_LAST = 'X' * 24
