@@ -10,6 +10,7 @@ from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
 from secret_redactor.stages._field_runs import FieldRuns
@@ -242,6 +243,7 @@ class Keywords:
         self.password_option_clients = password_option_clients_setting(password_option_clients)
         self._values = NamingValues(self.naming_words, max_gap=max_gap, min_length=min_length, forms=forms)
 
+    @reads_escaped_quotes
     def detect(self, text: str, /) -> list[Span]:
         """Find the values after naming words and pair words in a text.
 

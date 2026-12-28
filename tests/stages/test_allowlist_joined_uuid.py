@@ -69,7 +69,7 @@ MARKS = [
     ('run as corp\\<U> now', ['corp\\<U>']),
     ('run <U>\\ now', []),
     ('at uploads/<U>.png:42 here', ['uploads/<U>.png:42']),
-    ('{\\"path\\":\\"uploads/<U>.png\\"}', ['uploads/<U>.png\\']),
+    ('{\\"path\\":\\"uploads/<U>.png\\"}', ['uploads/<U>.png']),
     ('the key is at /keys/<U>.pem', ['/keys/<U>.pem']),
     ('the api key is uploads/<U>.png', []),
     ('login --password ./cache/<U>.bin', ['./cache/<U>.bin']),

@@ -34,6 +34,7 @@ from secret_redactor._intervals import union
 from secret_redactor._occurrences import after_option_letter
 from secret_redactor._occurrences import free_occurrences
 from secret_redactor._placeholders import PlaceholderFormat
+from secret_redactor._quote_levels import quote_level
 from secret_redactor._stage import Stage
 from secret_redactor._types import KIND_GRAMMAR
 from secret_redactor._types import Kind
@@ -90,6 +91,32 @@ class _Found(NamedTuple):
 
 def _has_alnum(text: str, start: int, end: int) -> bool:
     return any(character.isalnum() for character in text[start:end])
+
+
+def _before_quote_escape(text: str, start: int, end: int) -> int:
+    """Return the end of a finding, moved back off the escape of the quote after it.
+
+    A run of backslashes of odd length right before `"` escapes that quote, at one level of nesting or
+    more: `\\"` in `{\\"token\\":\\"VALUE\\"}`, `\\\\\\"` in a document escaped twice (`quote_level`).
+    A finding that ends inside the quote's escape or at its end stops before the escape, so the quote
+    keeps every level of its escaping; backslashes of the value before the escape stay with the value.
+    Before `'` the last backslash of an odd run escapes the quote and stays in the text. A run of even
+    length is escaped itself and belongs to the value, as in `C:\\\\dir\\\\"`.
+    """
+    after = end
+    while after < len(text) and text[after] == '\\':
+        after += 1
+    if after >= len(text) or text[after] not in '"\'':
+        return end
+    run = end
+    while run > 0 and text[run - 1] == '\\':
+        run -= 1
+    if (after - run) % 2 == 0:
+        return end
+    if text[after] == "'":
+        return end - 1 if after == end and end - 1 > start else end
+    escape = after - quote_level(after - run)[1]
+    return escape if start < escape < end else end
 
 
 def _cut(text: str, interval: Interval, removed: Sequence[Interval]) -> list[Interval]:
@@ -602,7 +629,7 @@ class Pipeline:
             _Found(start, end, piece.kind, piece.stage, step_index)
             for step_index, step in enumerate(self.steps)
             for piece in _evaluate(step, call)
-            for start, end in _cut(text, (piece.start, piece.end), protected)
+            for start, end in _cut(text, (piece.start, _before_quote_escape(text, piece.start, piece.end)), protected)
         ]
         regions = self._merge(text, found)
         regions += self._copies(text, protected, regions, found)

@@ -9,6 +9,7 @@ from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
@@ -114,6 +115,7 @@ class UrlCredentials:
         self.client_ports = client_ports_setting(client_ports)
         self.password_option_clients = password_option_clients_setting(password_option_clients)
 
+    @reads_escaped_quotes
     def detect(self, text: str, /) -> list[Span]:
         """Find the credentials in a text.
 

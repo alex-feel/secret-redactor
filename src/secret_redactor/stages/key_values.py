@@ -14,6 +14,7 @@ from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._assignments import call_argument_records
 from secret_redactor.stages._assignments import is_named_argument
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
 from secret_redactor.stages._field_runs import FieldRuns
@@ -178,6 +179,7 @@ class KeyValues:
         """
         return secret_name_kind(self.naming_words, name)
 
+    @reads_escaped_quotes
     def detect(self, text: str, /) -> list[Span]:
         """Find the values assigned to secret names in a text.
 

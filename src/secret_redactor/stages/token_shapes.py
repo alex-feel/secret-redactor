@@ -12,6 +12,7 @@ from secret_redactor._types import KIND_GRAMMAR
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._inert import InertValues
 from secret_redactor.stages._inert import inert_values
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
@@ -94,6 +95,7 @@ class TokenShapes:
         chosen = builtin_token_shapes() if shapes is None else tuple(shapes)
         self._shapes = tuple((shape, _compile(shape)) for shape in chosen)
 
+    @reads_escaped_quotes
     def detect(self, text: str, /) -> list[Span]:
         """Find the tokens in a text.
 

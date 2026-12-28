@@ -162,7 +162,6 @@ def test_the_item_after_a_client_option_is_replaced(text: str) -> None:
         f"spawn('mongosh', ['-u', 'admin', '-p', '{V}'])",
         f'command:\n  - redis-cli\n  - -a\n  - {V}',
         f'[]string{{"podman", "login", "-u", "ci", "-p", "{V}"}}',
-        f'"cmd": "[\\"CMD\\", \\"redis-cli\\", \\"-a\\", \\"{V}\\"]"',
         f'["redis-cli", "-a", "{PASSWORD_1}"]',
         f'["{SECRET_1}", "-a", "{V}"]',
         f'["sudo", "-E", "redis-cli", "-a", "{V}"]',
@@ -219,7 +218,6 @@ def test_the_item_after_a_client_option_is_replaced(text: str) -> None:
         'list after a call argument',
         'yaml block list',
         'go slice literal',
-        'array escaped inside a string',
         'placeholder as the value',
         'placeholder as the client',
         'client after an option without argument',
@@ -268,8 +266,21 @@ def test_what_is_no_password_item_after_a_client_option_stays_as_written(text: s
             f'AUTH_TOKEN="Authorization: Bearer {P}_"\n["redis-cli", "-a", "{P}_"]',
             f'AUTH_TOKEN="{TOKEN_1}"\n["redis-cli", "-a", "{PASSWORD_1}"]',
         ),
+        (
+            f'"cmd": "[\\"CMD\\", \\"redis-cli\\", \\"-a\\", \\"{V}\\"]"',
+            f'"cmd": "[\\"CMD\\", \\"redis-cli\\", \\"-a\\", \\"{PASSWORD_1}\\"]"',
+        ),
     ],
-    ids=['escaped quote', 'comma', 'free copy', 'value of another rule before', 'url before', 'two forms', 'header value'],
+    ids=[
+        'escaped quote',
+        'comma',
+        'free copy',
+        'value of another rule before',
+        'url before',
+        'two forms',
+        'header value',
+        'array escaped inside a string',
+    ],
 )
 def test_the_whole_value_and_its_copies_are_replaced(text: str, expected: str) -> None:
     assert redacted_twice(text) == expected

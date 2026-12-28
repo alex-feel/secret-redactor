@@ -13,6 +13,7 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
+from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_words import NamingWords
@@ -98,6 +99,7 @@ class PasswordShapes:
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
+    @reads_escaped_quotes
     def detect(self, text: str, /) -> list[Span]:
         """Find the passwords in a text.
 

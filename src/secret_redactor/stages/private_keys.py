@@ -6,6 +6,7 @@ from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._key_blocks import holds_begin_line
 from secret_redactor.stages._text import TextView
 
@@ -43,6 +44,7 @@ class PrivateKeys:
         """
         self.placeholder = placeholder
 
+    @reads_escaped_quotes
     def detect(self, text: str, /) -> list[Span]:
         """Find the private key blocks in a text.
 
