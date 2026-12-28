@@ -24,10 +24,12 @@ no assignment of its own, so a model finding on such an argument stands. Under a
 secret, a URL value is judged part by part,
 a value that opens with a Markdown link is judged as the same link standing alone, a prefixed
 digest is marked, and so is a path or a file name that joins a uuid to plain parts, and a path that
-the entropy rule leaves because of a content address it holds, because no rule reports any of them.
-So is the whole marker a tool leaves in an HTML comment that holds nothing else,
-`<!-- label:id -->`, its label, its colon and a hex id of 32 or 64 digits glued to the colon, as a
-`comment marker`, unless the label names a secret. A bare hex id assigned to a name that names no
+the entropy rule leaves because of a content address it holds, because no rule reports any of them;
+where such a path is a route, the entropy rule reads it piece by piece and may report a piece of it,
+as `k8s/<hex>` in `cache_dir: /srv/k8s/<hex>/out`, and that piece stays unmarked.
+The whole marker a tool leaves in an HTML comment that holds nothing else,
+`<!-- label:id -->`, is marked too, its label, its colon and a hex id of 32 or 64 digits glued to
+the colon, as a `comment marker`, unless the label names a secret. A bare hex id assigned to a name that names no
 secret outside an HTML comment is marked too when the same text also shows it where the stage
 marks it, in a URL, standing alone or as the id of such a marker, because the reader gets it there
 anyway; it stays unmarked wherever a rule could report it, where `Keywords` would read it but for
