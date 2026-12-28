@@ -150,8 +150,7 @@ from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._records import verification_records
-from secret_redactor.stages._setting_names import ends_in_key_word
-from secret_redactor.stages._setting_names import plain_ending
+from secret_redactor.stages._setting_names import names_value_alone
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._typography import SENTENCE_MARKS as TYPOGRAPHIC_SENTENCE_MARKS
 from secret_redactor.stages._typography import plain_quotes
@@ -939,18 +938,13 @@ class Allowlist:
         """Tell whether a URL query or fragment parameter name keeps its value unmarked.
 
         Returns:
-            Whether the name is a credential parameter (`credential_parameter_kind`), names a secret
-            for `KeyValues`, or ends in a plain ending (`plain_ending`) or in a key word and `key`
-            (`ends_in_key_word`) of the stage's naming words, so a page cursor, or a value under
-            `public_key`, in a URL query or fragment stays unmarked as the value of a name that
-            names a secret does, and a model finding on it stands.
+            Whether the name is a credential parameter (`credential_parameter_kind`) or names its
+            value alone under the stage's naming words (`names_value_alone`): it names a secret
+            for `KeyValues`, or ends in a plain ending or in a key word and `key`, so a page
+            cursor, or a value under `public_key`, in a URL query or fragment stays unmarked as the
+            value of a name that names a secret does, and a model finding on it stands.
         """
-        return (
-            credential_parameter_kind(name) is not None
-            or self._key_values.name_kind(name) is not None
-            or plain_ending(self.naming_words, name) is not None
-            or ends_in_key_word(self.naming_words, name)
-        )
+        return credential_parameter_kind(name) is not None or names_value_alone(self.naming_words, name)
 
 
 def _enclosed(text: str, start: int, end: int) -> bool:
