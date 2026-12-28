@@ -15,7 +15,10 @@ from pathlib import Path
 import pytest
 
 from secret_redactor import ConfigurationError
+from secret_redactor import Kind
 from secret_redactor import Redactor
+from secret_redactor import veto
+from secret_redactor import widen
 from secret_redactor.stages import Allowlist
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import default_rules
@@ -27,6 +30,7 @@ from secret_redactor.stages._text import TextView
 from secret_redactor.stages._written_forms import builtin_written_forms
 from secret_redactor.stages.key_values import KeyValues
 from secret_redactor.stages.keywords import Keywords
+from tests.helpers import FakeStage
 
 R = 'Qz7RkP2mWx9'
 LONG = ''.join(['k3Jx9QpL2m', 'Z7vR4tN8wY', '1bC6dF0gH5', 'sAeT'])
@@ -357,12 +361,48 @@ def test_the_allowlist_marks_a_harmless_shape_after_a_key_form_or_under_a_key_na
         assert marks(text, 'url part') != [], text
 
 
-def test_the_allowlist_marks_a_url_parameter_under_a_key_name_with_its_url() -> None:
-    for name in ('public_key', 'auth_public_key'):
-        text = f'https://example.com/v1/items?{name}={V16}'
-        assert max(end for _, end in marks(text, 'url part')) == len(text), text
-    text = f'https://example.com/v1/items?api_key={V16}'
-    assert max(end for _, end in marks(text, 'url part')) <= text.index('=') + 1
+@pytest.mark.parametrize('word', KEY_WORDS)
+@pytest.mark.parametrize('frame', ['?{}', '?page=2&{}', '?{}&page=2', '#{}'], ids=['first', 'later', 'before', 'fragment'])
+def test_the_allowlist_leaves_a_url_parameter_value_under_a_key_name_unmarked(word: str, frame: str) -> None:
+    for name in (f'{word}_key', f'{word}Key', f'auth_{word}_key'):
+        text = 'https://example.com/v1/items' + frame.format(f'{name}={V16}')
+        start = text.index(V16)
+        url_parts = marks(text, 'url part')
+
+        assert all(end <= start or begin >= start + len(V16) for begin, end in url_parts), text
+        assert any(begin <= text.index(name) and end >= start for begin, end in url_parts), text
+
+
+def test_the_allowlist_marks_a_url_parameter_value_under_a_plain_name_and_leaves_one_under_a_secret_name() -> None:
+    plain = f'https://example.com/v1/items?item_ref={V16}'
+    secret = f'https://example.com/v1/items?api_key={V16}'
+
+    assert max(end for _, end in marks(plain, 'url part')) == len(plain)
+    assert max(end for _, end in marks(secret, 'url part')) == secret.index('=') + 1
+
+
+ENCODED = '%7B%22id%22%3A%22' + LONG[:30] + '%22%2C%22region%22%3A%22eu%22%7D'
+
+
+@pytest.mark.parametrize('name', ['publicKey', 'public_key', 'objectKey', 'row_key', 'auth_public_key'])
+def test_a_model_finding_inside_a_url_parameter_value_under_a_key_name_stands(name: str) -> None:
+    text = f'open https://example.com/pay?order=7&{name}={ENCODED}&lang=en now'
+    model = FakeStage('model', values={LONG[:30]: Kind.SECRET})
+    redactor = Redactor([veto(widen(model), by=Allowlist()), *default_rules()])
+
+    output = redactor.redact(text)
+
+    assert LONG[:30] not in output
+    assert output.startswith(f'open https://example.com/pay?order=7&{name}=')
+    assert output.endswith('&lang=en now')
+    assert redactor.redact(output) == output
+
+
+def test_a_model_finding_inside_a_url_parameter_value_under_a_plain_name_is_cut() -> None:
+    text = f'open https://example.com/pay?order=7&item_ref={ENCODED}&lang=en now'
+    model = FakeStage('model', values={LONG[:30]: Kind.SECRET})
+
+    assert Redactor([veto(widen(model), by=Allowlist()), *default_rules()]).redact(text) == text
 
 
 def test_the_marks_that_ask_whether_a_name_names_a_secret_read_the_key_words() -> None:

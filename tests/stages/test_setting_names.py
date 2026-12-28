@@ -4,6 +4,7 @@ import pytest
 
 from secret_redactor import Kind
 from secret_redactor.stages import NamingWords
+from secret_redactor.stages._setting_names import ends_in_key_word
 from secret_redactor.stages._setting_names import name_components
 from secret_redactor.stages._setting_names import names_value_alone
 from secret_redactor.stages._setting_names import parameter_names_secret
@@ -218,3 +219,32 @@ def test_a_name_names_its_value_alone_when_it_names_a_secret_or_ends_in_a_plain_
 @pytest.mark.parametrize(('offset', 'names'), [(0, True), (len('Password=x;'), True), (len('Password=x;NextToken=y;'), False)])
 def test_a_connection_string_parameter_names_a_secret_or_a_plain_value(offset: int, names: bool) -> None:
     assert parameter_names_secret(BUILTIN, 'Password=x;NextToken=y;Database=z', offset) is names
+
+
+@pytest.mark.parametrize(
+    ('name', 'ends'),
+    [
+        ('public_key', True),
+        ('publicKey', True),
+        ('AUTH_PUBLIC_KEY', True),
+        ('row-key', True),
+        ('object.key', True),
+        ('sortKey', True),
+        ('publicKeyId', False),
+        ('primary_key', False),
+        ('api_key', False),
+        ('key', False),
+        ('publickey', False),
+        ('public', False),
+        ('key_public', False),
+    ],
+)
+def test_a_name_ends_in_a_key_word_when_its_last_two_components_are_a_key_word_and_key(name: str, ends: bool) -> None:
+    assert ends_in_key_word(BUILTIN, name) is ends
+
+
+def test_the_key_word_ending_reads_the_key_words_of_the_set_given() -> None:
+    words = NamingWords(kinds={'secret': ['secret']}, identifiers={'secret': ['key', 'token']}, keys=['shard'])
+
+    assert ends_in_key_word(words, 'shard_key')
+    assert not ends_in_key_word(words, 'public_key')
