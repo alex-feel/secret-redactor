@@ -4,10 +4,10 @@
 they print, so such a path stands for a value kept elsewhere, as `${NAME}` and `{{ .Values.name }}`
 do, and the default rules leave it as written in every credential position. A field path opens
 with `{.` and holds only letters, digits, `_`, `.`, `-`, a backslash, `[`, `]` and `*` before its
-closing brace. A single-braced name without the dot, as `{password}`, and a braced value that holds
-any other character, as `{.Pa55w0rd!x9}`, stay values and are replaced in a credential position. The
-cost: a real password written in braces that opens with a dot and holds only those characters, as
-`PWD={.Pa55w0rdx9}`, is not reported.
+closing brace. A braced value that holds any other character, as `{.Pa55w0rd!x9}`, stays a value and
+is replaced in a credential position; a single name in braces without the dot, as `{password}`, is
+a template field read by the inert test of its own. The cost: a real password written in braces
+that opens with a dot and holds only those characters, as `PWD={.Pa55w0rdx9}`, is not reported.
 """
 
 import random
@@ -73,16 +73,19 @@ def test_a_secret_beside_a_field_path_is_still_reported(template: str) -> None:
 @pytest.mark.parametrize(
     ('text', 'expected'),
     [
-        ('password: {password}', '{password}'),
-        ('password: {VALUE}', '{VALUE}'),
-        ('Password={db_password};', '{db_password}'),
         ('PWD={.Pa55w0rd!x9}', '{.Pa55w0rd!x9}'),
         ('password: {.Pa55w0rd#x9}', '{.Pa55w0rd#x9}'),
         ('Pwd={.Pa55w0rd@x9};', '{.Pa55w0rd@x9}'),
     ],
 )
-def test_a_braced_name_without_the_dot_or_a_braced_value_with_another_character_is_replaced(text: str, expected: str) -> None:
+def test_a_braced_value_with_another_character_is_replaced(text: str, expected: str) -> None:
     assert reported(text) == [expected]
+
+
+@pytest.mark.parametrize('text', ['password: {password}', 'password: {VALUE}', 'Password={db_password};'])
+def test_a_braced_name_without_the_dot_stays_as_written(text: str) -> None:
+    assert reported(text) == []
+    assert redacted(text) == text
 
 
 @pytest.mark.parametrize(

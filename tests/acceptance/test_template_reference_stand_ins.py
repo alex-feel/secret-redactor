@@ -87,7 +87,6 @@ KEPT_REPLACED = {
     'password={123}': REPLACED,
     'password={1234}': REPLACED,
     'password={12}x': REPLACED,
-    'password={password}': REPLACED,
     'Server=db;Pwd={Summer};': 'Server=db;Pwd=[redacted password 1];',
     'conn = "Server={0};Database={1};User Id={2};Password={3};"': (
         'conn = "Server={0};Database={1};User Id={2};Password=[redacted password 1];"'

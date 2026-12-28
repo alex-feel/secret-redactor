@@ -130,8 +130,13 @@ def test_a_braced_value_holding_a_parameter_start_is_replaced_whole(text: str, e
         ),
         pytest.param(
             'password={' + 'Qx7' + 'r}&' + STORE + '&mode=1',
-            'password=' + PH + '&' + STORE + '&mode=1',
+            'password={' + 'Qx7' + 'r}&' + STORE + '&mode=1',
             id='cost where no braces quote a value',
+        ),
+        pytest.param(
+            'password={' + 'Qx7' + 'r};' + STORE,
+            'password=' + PH + ';' + STORE,
+            id='braced word that a semicolon closes',
         ),
     ],
 )
@@ -139,7 +144,8 @@ def test_a_braced_parameter_value_ends_at_its_closing_brace(text: str, expected:
     """A braced connection-string parameter ends at its closing brace, and what follows the brace stays.
 
     The cost: a password that itself opens with `{` and holds `};` or `}&`, written where no braces
-    quote a value, is found only up to that brace.
+    quote a value, is found only up to that brace, and when the braces before `}&` hold a single
+    name, which is an inert template field, it is not found at all.
     """
     redacts_to(text, expected)
 
@@ -164,7 +170,12 @@ def test_a_braced_parameter_value_ends_at_its_closing_brace(text: str, expected:
             id='harmless braced database',
         ),
         pytest.param(
-            'Password={password};Server=db.example.com', 'Password=' + PH + ';Server=db.example.com', id='format field'
+            'Password={password};Server=db.example.com', 'Password={password};Server=db.example.com', id='format field'
+        ),
+        pytest.param(
+            'Pwd={password};Server=db.example.com',
+            'Pwd=' + PH + ';Server=db.example.com',
+            id='format field the parameter name does not hold',
         ),
         pytest.param('format: Password={0};Server={1}', 'format: Password=' + PH + ';Server={1}', id='numbered format fields'),
         pytest.param(
