@@ -78,15 +78,12 @@ def list_option_passwords(view: TextView) -> Iterator[tuple[int, int, int, int]]
 def _values(items: list[ListItem], client_item: re.Pattern[str], by_first: _Clients) -> Iterator[tuple[int, int, int, int]]:
     """Yield the value after a client's option for each client item of a list."""
     clients = [
-        index
+        (index, first)
         for index, (content, _, _, string) in enumerate(items)
-        if string and client_item.fullmatch(content) and not _names_an_argument(items, index)
+        if string and (first := client_item.fullmatch(content)) and not _names_an_argument(items, index)
     ]
-    for number, index in enumerate(clients):
-        end = clients[number + 1] if number + 1 < len(clients) else len(items)
-        first = client_item.fullmatch(items[index][0])
-        if first is None:
-            continue
+    for number, (index, first) in enumerate(clients):
+        end = clients[number + 1][0] if number + 1 < len(clients) else len(items)
         for rest, options in by_first[first[1]]:
             words = items[index + 1 : index + 1 + len(rest)]
             if [content for content, _, _, string in words if string] != rest:
