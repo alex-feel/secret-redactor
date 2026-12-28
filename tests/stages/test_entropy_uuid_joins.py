@@ -16,6 +16,7 @@ from secret_redactor.stages import Entropy
 from secret_redactor.stages import default_rules
 from secret_redactor.stages._entropy_shapes import UuidJoinBounds
 from secret_redactor.stages._entropy_shapes import uuid_joined
+from secret_redactor.stages._value_shapes import shannon_entropy
 from tests.stages import russian
 from tests.stages.uuid_draws import draw
 from tests.stages.uuid_draws import pair
@@ -101,8 +102,9 @@ def test_a_uuid_joined_to_plain_parts_is_left(value: str) -> None:
 
 
 def test_two_uuids_joined_by_a_dash_are_left() -> None:
-    """Two uuids joined only by a dash are left by the uuid clause, whatever they score."""
-    first, second = pair('U-V')
+    """Two uuids joined only by a dash are left by the uuid clause, drawn so that they score at the rule's floor or above."""
+    floor = Entropy().min_bits_per_char
+    first, second = draw('U-V', lambda u, v: shannon_entropy(f'{u}-{v}') >= floor)
     assert found(f'see {first}-{second} here') == []
 
 
