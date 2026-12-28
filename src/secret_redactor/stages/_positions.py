@@ -298,9 +298,11 @@ def _header_positions(view: TextView) -> Iterator[CredentialPosition]:
 def authorization_schemes(view: TextView) -> Iterator[tuple[tuple[int, int], CredentialPosition]]:
     """Find the scheme word of every `Authorization` header whose value is a credential position.
 
-    The scheme words are `Bearer`, `Token` and `Basic` and those of `VENDOR_SCHEMES`, read as
-    `credential_positions` reads the header: after a vendor word only a value of 8 characters or more
-    that holds a digit and passes the shared value-shape test counts.
+    The scheme words are `Bearer`, `Token` and `Basic` and those of `VENDOR_SCHEMES`, read with the
+    header reader `credential_positions` uses: after a vendor word only a value of 8 characters or more
+    that holds a digit and passes the shared value-shape test counts. The value is the one the header
+    reader ends, which can run past the interval `credential_positions` gives, as for a value that opens
+    with a command substitution holding another stand-in.
 
     Yields:
         For each such header, the span from the start of the scheme word to the start of the value,

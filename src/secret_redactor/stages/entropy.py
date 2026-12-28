@@ -169,8 +169,9 @@ class Entropy:
     uuids and the joins `-`, `_`, `.`, `/`, `\\`, `:`, `@` and `=` a name as the identifier-like clause
     reads one and a part of `uuid_joined_long_part_length` letters or more averaging
     `uuid_joined_min_mean_word_length` letters per word, the leading `~` of a path that opens with
-    `~/` or `~\\` counting as such a name, while uuids joined only by `:` or `@` are
-    scored (`uuid_joined`), a test name with a short prefix, as a whole value (one to
+    `~/` or `~\\` counting as such a name, while uuids joined only to each other are scored when
+    a `:` or `@` stands among the joins or a `.` joins two of them (`uuid_joined`), a test name
+    with a short prefix, as a whole value (one to
     eight ASCII letters, one to four digits and `_`, then a sentence of ASCII letters and digits in
     camel case that opens with a lowercase letter or with a capital and a lowercase letter and holds
     at least three more words, each opened by a capital or a run of digits, no digit right before a
@@ -269,6 +270,7 @@ class Entropy:
             read as words for the stage to leave the candidate as a uuid joined to plain parts.
         uuid_joined_min_mean_word_length: The least average length, in letters, of the words of
             such a part; 0 drops the word test.
+        endpoint_suffixes: The endings of the endpoint host names the stage leaves, as a frozenset.
         naming_words: The naming words that tell a setting or parameter name that names a secret,
             whose record endings tell the name of a public verification record, and whose plain
             endings tell a name whose public key token or page cursor the stage leaves out.
@@ -611,8 +613,9 @@ def _image_reading(
 
     The candidate's piece is tried first, then its value, each without the punctuation a sentence
     puts after it (`strip_trailing_marks`); the first that is an image reference (`image_reference`)
-    decides. A reference excluded whole by its shape (`excluded`, with the stage's glued bounds, inert test,
-    endpoint suffixes and `min_length`), or one whose tag does not read as a release name (`_release_tag`), is scored whole, as
+    decides. A reference excluded whole by its shape (`excluded`, with the stage's glued bounds, uuid-join bounds,
+    inert test, endpoint suffixes and `min_length`), or one whose tag does not read as a release name
+    (`_release_tag`), is scored whole, as
     `registry.example.com/team/app:` and a tag of 16 random letters and digits is. Otherwise its
     parts are the registry host, each path component, the tag and the digest, those present, left
     to right.

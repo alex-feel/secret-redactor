@@ -162,3 +162,11 @@ def test_the_refusal_names_the_stage() -> None:
 )
 def test_a_redactor_whose_stages_read_its_endpoint_suffixes_builds(build: Callable[[], object]) -> None:
     build()
+
+
+@pytest.mark.parametrize('name', ['code', 'sig'])
+def test_an_added_entry_leaves_its_host_as_a_route_query_value(name: str) -> None:
+    line = f'GET /api/v1/callback?{name}={MQ}'
+
+    assert rules_with(DEFAULT_ENDPOINT_SUFFIXES).redact(line) != line
+    assert rules_with(DEFAULT_ENDPOINT_SUFFIXES | {'.mq.<region>.amazonaws.com'}).redact(line) == line

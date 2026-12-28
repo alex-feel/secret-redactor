@@ -1,7 +1,7 @@
 """Tests of the LaunchDarkly SDK key shape of the built-in table.
 
-A key is `sdk-` followed by a uuid in lowercase. No letter, digit or `_` stands before the prefix, and the key ends at a
-blank, a period, a comma, a closing bracket, a colon or a quote, never before a letter, a digit, `_`, `+`, `/`, `=` or
+A key is `sdk-` followed by a uuid in lowercase. No letter, digit, `_` or `-` stands before the prefix, and the key ends at
+a blank, a period, a comma, a closing bracket, a colon or a quote, never before a letter, a digit, `_`, `+`, `/`, `=` or
 `-`. A mobile key, `mob-` followed by a uuid, has no shape in the table. Every key here is joined from its prefix and a
 uuid drawn at run time.
 """

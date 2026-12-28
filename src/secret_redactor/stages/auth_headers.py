@@ -83,7 +83,11 @@ class AuthHeaders:
         ]
 
     def scheme_words(self, view: TextView, /) -> list[Interval]:
-        """Find the scheme words of the `Authorization` headers whose value the stage reports.
+        """Find the scheme words of the `Authorization` headers whose value, as the header reader ends it, the stage reports.
+
+        The value is judged as `authorization_schemes` gives it, which can run past what `detect` reports,
+        as for a value that opens with a command substitution holding another stand-in: there `detect`
+        reports the part before the stand-in and no scheme word is found.
 
         Args:
             view: The scanned text, scanned with the stage's placeholder form and mark-kind words.

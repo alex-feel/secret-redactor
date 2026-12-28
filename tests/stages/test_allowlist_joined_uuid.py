@@ -36,6 +36,7 @@ MARKS = [
     ('wrote session-<U>.log today', ['session-<U>.log']),
     ('moved tenants/<U>/jobs/<V>', ['tenants/<U>/jobs/<V>']),
     ('kept ~/cache/<U>.bin', ['~/cache/<U>.bin']),
+    ('kept logs/<U>/qZxWvBn for later', ['logs/<U>/qZxWvBn']),
     ('See uploads/<U>.png.', ['uploads/<U>.png']),
     ('(see uploads/<U>.png)', ['uploads/<U>.png']),
     ('path "uploads/<U>.png" written', ['uploads/<U>.png']),
@@ -162,6 +163,8 @@ def test_a_bare_uuid_under_a_plain_name_and_a_url_user_stay_unmarked(template: s
         ('<U>.7z', False),
         ('uploads/x<U>.png', False),
         ('qZxWvBnM/<U>', False),
+        ('logs/<U>/qZxWvBn', True),
+        ('logs/<U>/qZxWvBnM', False),
     ],
 )
 def test_a_path_or_file_name_test_with_the_default_bounds(template: str, expected: bool) -> None:
