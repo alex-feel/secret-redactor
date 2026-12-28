@@ -9,9 +9,12 @@ V = ''.join(['Kq7v', 'R2mZ', '9xW4', 'tLp8'])
 
 
 def offsets(text: str) -> tuple[int, int]:
+    """Return the value and the marks after it up to ` next`, a closing `"` or the end of the text."""
     start = text.index(V)
-    end = text.index(' next') if ' next' in text else len(text)
-    return start, end
+    for stop in (' next', '"'):
+        if stop in text:
+            return start, text.index(stop)
+    return start, len(text)
 
 
 @pytest.mark.parametrize(
@@ -22,7 +25,7 @@ def offsets(text: str) -> tuple[int, int]:
         (f'see ({V})…', -1, -2, -2),
         (f'see {V}…)', -1, -2, -2),
         (f'see {V}…,', -1, -1, -1),
-        (f'see {V}…"', 0, 0, 0),
+        (f'see {V}…"', 0, 0, -1),
     ],
 )
 def test_the_ellipsis_character_is_set_aside_as_one_sentence_mark(text: str, mark: int, marks: int, tail: int) -> None:

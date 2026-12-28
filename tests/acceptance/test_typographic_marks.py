@@ -5,7 +5,8 @@ character where a person typed plain quotes, an apostrophe or three dots. A line
 of these marks comes back as the same line with the plain mark does, the mark kept as written: a
 plain word after a naming word stays, a value between typographic quotes is replaced with the
 quotes outside its placeholder, and a run of dots written as one ellipsis character is the end of
-a sentence. The single curly marks and the en dash are written as escapes. Every generated value
+a sentence. The widening of a model step's finding reads the text as written, so it grows over
+typographic quotes. The single curly marks and the en dash are written as escapes. Every generated value
 is drawn at run time from a seeded generator.
 """
 
@@ -14,8 +15,11 @@ import random
 import pytest
 
 from benchmark import synth
+from secret_redactor import Kind
 from secret_redactor import Redactor
+from secret_redactor import widen
 from secret_redactor.stages import default_rules
+from tests.helpers import FakeStage
 
 RSQ = '\u2019'
 LSQ = '\u2018'
@@ -134,6 +138,26 @@ def test_a_typographic_line_reads_as_its_plain_twin_and_keeps_its_marks(text: st
     assert plain_of(redacted) == redact(plain)
     for mark in PLAIN_OF:
         assert redacted.count(mark) == text.count(mark)
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'Password shouldn{RSQ}t expire',
+        f'Reset password immediately{ELLIPSIS}',
+        'the password is “immediately”',
+        f'the password immediately{ELLIPSIS}',
+    ],
+)
+def test_a_word_written_with_a_mark_is_left_as_written_where_its_plain_twin_is(text: str) -> None:
+    assert redact(text) == text
+
+
+@pytest.mark.parametrize(('opener', 'closer'), [(opener, closer) for opener, closer, _ in PAIRS.values()], ids=list(PAIRS))
+def test_a_model_finding_between_typographic_quotes_grows_over_both_quotes(opener: str, closer: str) -> None:
+    model = FakeStage('model', values={V[2:12]: Kind.SECRET})
+
+    assert Redactor([widen(model)]).redact(f'see {opener}{V}{closer} here') == 'see [redacted secret 1] here'
 
 
 @pytest.mark.parametrize('template', [*ELLIPSIS_POSITIONS, 'login: admin / {v}'])
