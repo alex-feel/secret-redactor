@@ -1,6 +1,7 @@
 """Tests of the token components of a route written without a scheme: its first query value is read apart from it."""
 
 import random
+import time
 
 import pytest
 
@@ -133,3 +134,25 @@ def test_a_megabyte_of_such_text_finishes(unit: str) -> None:
     text = unit * (MEGABYTE // len(unit))
 
     assert all(end <= len(text) for _, end in token_components(TextView(text)))
+
+
+SLOWDOWN = 5
+"""How many times longer the reading of routes that hold no `?` may take than of the same lines without their `/`."""
+
+
+def fewest_seconds(text: str) -> float:
+    """Return the fewest seconds of three readings of a text, so a pause of the machine does not count."""
+    view = TextView(text)
+    timings = []
+    for _ in range(3):
+        started = time.perf_counter()
+        token_components(view)
+        timings.append(time.perf_counter() - started)
+    return min(timings)
+
+
+def test_a_megabyte_of_routes_with_one_far_question_mark_takes_about_as_long_as_of_plain_lines() -> None:
+    line = '/api/v1/items\n'
+    routes = line * (MEGABYTE // len(line)) + f'/last?token={VALUE}'
+
+    assert fewest_seconds(routes) < SLOWDOWN * fewest_seconds(routes.replace('/', 'b'))
