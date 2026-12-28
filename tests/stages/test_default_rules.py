@@ -27,11 +27,13 @@ from secret_redactor.stages import _connection
 from secret_redactor.stages import _counts
 from secret_redactor.stages import _credential_values
 from secret_redactor.stages import _default_rules
+from secret_redactor.stages import _endpoint_suffixes
 from secret_redactor.stages import _entropy_shapes
 from secret_redactor.stages import _field_name_letters
 from secret_redactor.stages import _field_runs
 from secret_redactor.stages import _fillers
 from secret_redactor.stages import _harmless
+from secret_redactor.stages import _host_names
 from secret_redactor.stages import _html_comments
 from secret_redactor.stages import _inert
 from secret_redactor.stages import _inert_tokens
@@ -91,11 +93,13 @@ STAGE_MODULES = (
     _counts,
     _credential_values,
     _default_rules,
+    _endpoint_suffixes,
     _entropy_shapes,
     _field_name_letters,
     _field_runs,
     _fillers,
     _harmless,
+    _host_names,
     _html_comments,
     _inert,
     _inert_tokens,

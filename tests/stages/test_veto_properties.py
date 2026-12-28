@@ -1,4 +1,7 @@
-"""Property tests of the veto by the allowlist: it keeps every character a rule could report and removes harmless shapes."""
+"""Property tests of the veto by the allowlist.
+
+The veto keeps every character a rule could report, but a scheme word, and removes harmless shapes.
+"""
 
 import random
 import re
@@ -295,9 +298,12 @@ RULES = default_rules()
 
 @settings(max_examples=150, deadline=None)
 @given(text=chat_texts())
-def test_the_allowlist_marks_no_character_a_rule_reports(text: str) -> None:
+def test_the_allowlist_marks_no_character_a_rule_reports_but_a_scheme_word(text: str) -> None:
+    """A `scheme word` mark is cut only by the credential positions and the token-shape matches, so it is left out."""
     reported = {offset for stage in RULES for span in stage.detect(text) for offset in range(span.start, span.end)}
-    marked = {offset for span in ALLOWLIST.detect(text) for offset in range(span.start, span.end)}
+    marked = {
+        offset for span in ALLOWLIST.detect(text) if span.kind != 'scheme word' for offset in range(span.start, span.end)
+    }
 
     assert marked.isdisjoint(reported)
 

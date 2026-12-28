@@ -21,7 +21,7 @@ from secret_redactor.stages import builtin_token_shapes
 
 SHAPES = builtin_token_shapes()
 SHAPE_IDS = [shape.id for shape in SHAPES]
-BOUNDARY_GUARD = '(?<![A-Za-z0-9_])'
+BOUNDARY_GUARDS = ('(?<![A-Za-z0-9_])', '(?<![A-Za-z0-9_-])')
 ALPHABET_END = '(?![A-Za-z0-9_+/=-])'
 ALPHABET_ENDED = [shape for shape in SHAPES if shape.pattern.endswith(ALPHABET_END)]
 OUTSIDE_AZURE = [shape for shape in SHAPES if shape.id != 'azure-ad-client-secret']
@@ -42,7 +42,7 @@ def spans_of(stage: TokenShapes, text: str) -> list[tuple[str, str]]:
 
 
 def guarded_before(shape: TokenShape) -> bool:
-    return shape.pattern.removeprefix('(?i)').startswith(BOUNDARY_GUARD)
+    return shape.pattern.removeprefix('(?i)').startswith(BOUNDARY_GUARDS)
 
 
 def test_stage_has_its_name_and_the_default_placeholder_form() -> None:
@@ -147,6 +147,8 @@ def test_the_shapes_that_end_at_the_token_alphabet_are_the_reviewed_ones() -> No
     assert sorted(shape.id for shape in ALPHABET_ENDED) == [
         'anthropic-admin-api-key',
         'anthropic-api-key',
+        'axiom-token',
+        'checkout-secret-key',
         'databricks-api-token',
         'digitalocean-access-token',
         'digitalocean-pat',
@@ -159,12 +161,19 @@ def test_the_shapes_that_end_at_the_token_alphabet_are_the_reviewed_ones() -> No
         'doppler-service-token',
         'gcp-api-key',
         'heroku-api-key-v2',
+        'hubspot-private-app-token',
         'huggingface-access-token',
         'huggingface-organization-api-token',
         'jwt',
+        'langfuse-secret-key',
+        'launchdarkly-api-token',
+        'launchdarkly-sdk-key',
         'notion-api-token',
         'npm-access-token',
         'openai-api-key',
+        'plaid-access-token',
+        'plaid-processor-token',
+        'robinhood-crypto-api-key',
         'sendgrid-api-token',
         'sentry-user-token',
         'square-access-token',

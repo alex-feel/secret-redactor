@@ -277,9 +277,29 @@ def _through_stand_in(view: TextView, start: int, end: int) -> int:
 
 def _header_positions(view: TextView) -> Iterator[CredentialPosition]:
     text = view.text
+    yield from (position for _, position in authorization_schemes(view))
+    for match in _NAMED_HEADER.finditer(text):
+        yield from _header_value(view, match, CREDENTIAL_HEADERS[match['name'].lower()])
+
+
+def authorization_schemes(view: TextView) -> Iterator[tuple[tuple[int, int], CredentialPosition]]:
+    """Find the scheme word of every `Authorization` header whose value is a credential position.
+
+    The scheme words are `Bearer`, `Token` and `Basic` and those of `VENDOR_SCHEMES`, read with the
+    header reader `credential_positions` uses: after a vendor word only a value of 8 characters or more
+    that holds a digit and passes the shared value-shape test counts. The value is the one the header
+    reader ends, which can run past the interval `credential_positions` gives, as for a value that opens
+    with a command substitution holding another stand-in.
+
+    Yields:
+        For each such header, the span from the start of the scheme word to the start of the value,
+        the blanks between them included, and the credential position of the value.
+    """
+    text = view.text
     for match in _AUTHORIZATION.finditer(text):
         kind = Kind.PASSWORD if match['scheme'].lower() == 'basic' else Kind.TOKEN
-        yield from _header_value(view, match, kind)
+        for position in _header_value(view, match, kind):
+            yield (match.start('scheme'), position.start), position
     for match in _VENDOR_AUTHORIZATION.finditer(text):
         for position in _header_value(view, match, VENDOR_SCHEMES[match['scheme'].lower()]):
             if _holds_digit(text, position.start, position.end) and has_value_shape(
@@ -290,9 +310,7 @@ def _header_positions(view: TextView) -> Iterator[CredentialPosition]:
                 forms=builtin_written_forms(),
                 inert=view.inert,
             ):
-                yield position
-    for match in _NAMED_HEADER.finditer(text):
-        yield from _header_value(view, match, CREDENTIAL_HEADERS[match['name'].lower()])
+                yield (match.start('scheme'), position.start), position
 
 
 def _holds_digit(text: str, start: int, end: int) -> bool:

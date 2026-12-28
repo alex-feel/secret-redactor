@@ -16,6 +16,7 @@ from secret_redactor.stages import Allowlist
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import default_rules
 from tests.helpers import FakeStage
+from tests.stages.uuid_draws import pair
 
 
 def test_allowlist_vetoes_harmless_shapes_and_keeps_every_credential() -> None:
@@ -170,6 +171,103 @@ def test_a_link_with_credentials_after_a_plain_name_keeps_only_its_password_mask
 
     assert redaction.text == text.replace(password, '[redacted password 1]')
     assert [text[finding.start : finding.end] for finding in redaction.findings] == [password]
+
+
+JOINED, _ = pair('joined uuid marks')
+"""A drawn uuid, written `<U>` in the lines of the joined uuid tests."""
+
+
+@pytest.mark.parametrize('template', ['saved to uploads/<U>.png', 'file: logs/session-<U>.log'])
+def test_a_model_finding_on_a_path_that_joins_a_uuid_to_plain_parts_is_cut(template: str) -> None:
+    text = template.replace('<U>', JOINED)
+    model = FakeStage('model', values={JOINED: Kind.SECRET})
+
+    redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
+
+    assert redaction.text == text
+    assert not redaction.findings
+
+
+@pytest.mark.parametrize(
+    ('template', 'flagged', 'found'),
+    [
+        ('api_key = /var/log/app/session-<U>.log', '<U>', '/var/log/app/session-<U>.log'),
+        ('{\\"token\\":\\"<U>\\"}', '<U>', '<U>\\'),
+        ('open https://<U>@api.example.com/v1/items now', '<U>', '<U>'),
+        ('open https://tok123@files.example.com/uploads/<U>.png now', 'tok123', 'tok123'),
+    ],
+)
+def test_a_model_finding_beside_a_joined_uuid_that_gets_no_mark_stands(template: str, flagged: str, found: str) -> None:
+    text = template.replace('<U>', JOINED)
+    model = FakeStage('model', values={flagged.replace('<U>', JOINED): Kind.SECRET})
+
+    redaction = Redactor([veto(widen(model), by=Allowlist())]).redact_with_findings(text)
+
+    assert [text[finding.start : finding.end] for finding in redaction.findings] == [found.replace('<U>', JOINED)]
+    assert redaction.text != text
+
+
+def test_a_path_that_joins_a_uuid_to_plain_parts_comes_back_as_written_on_two_passes() -> None:
+    text = f'saved to uploads/{JOINED}.png'
+    model = FakeStage('model', values={JOINED: Kind.SECRET})
+    redactor = Redactor([veto(widen(model), by=Allowlist()), *default_rules()])
+
+    first = redactor.redact(text)
+
+    assert first == text
+    assert redactor.redact(first) == text
+
+
+BEARER = 'q7' + 'Lm2xR9' + 'vT4kWp8'
+"""A made-up credential of letters and digits, written after an `Authorization` scheme word."""
+
+
+def vetoed(text: str, flagged: str, *, rules: bool = False) -> str:
+    model = FakeStage('model', values={flagged: Kind.TOKEN})
+    vetoed_step = veto(widen(model), by=Allowlist())
+    return Redactor([vetoed_step, *default_rules()] if rules else [vetoed_step]).redact(text)
+
+
+@pytest.mark.parametrize(
+    ('text', 'flagged', 'expected'),
+    [
+        (f'Authorization: Bearer {BEARER}', f'Bearer {BEARER}', 'Authorization: Bearer [redacted token 1]'),
+        (
+            f'{{"Authorization": "Bearer {BEARER}"}}',
+            f'Bearer {BEARER}',
+            '{"Authorization": "Bearer [redacted token 1]"}',
+        ),
+        (f'token = "Bearer {BEARER}"', f'Bearer {BEARER}', 'token = "[redacted token 1]"'),
+        (
+            'Authorization: Bearer [redacted token 1]',
+            'Bearer [redacted token 1]',
+            'Authorization: [redacted token 2][redacted token 1]',
+        ),
+        (
+            f'Authorization: Bearer {BEARER}',
+            f'Authorization: Bearer {BEARER}',
+            '[redacted token 1]Bearer [redacted token 2]',
+        ),
+        (
+            'Authorization: Bearer $(vault read {{ secret path }})',
+            'Bearer $(vault',
+            'Authorization: [redacted token 1] read {{ secret path }})',
+        ),
+    ],
+)
+def test_a_model_finding_keeps_the_scheme_word_before_a_value_the_header_rule_reports(
+    text: str, flagged: str, expected: str
+) -> None:
+    assert vetoed(text, flagged) == expected
+
+
+def test_a_scheme_word_a_rule_stage_also_reports_is_still_replaced_by_that_stage() -> None:
+    text = f'curl https://api.example.com/v1/token -H "Authorization: Bearer {BEARER}"'
+
+    assert vetoed(text, f'Bearer {BEARER}', rules=True) == 'curl https://api.example.com/v1/token -H "[redacted token 1]"'
+    assert vetoed(text, f'Bearer {BEARER}') == (
+        'curl https://api.example.com/v1/token -H "Authorization: Bearer [redacted token 1]"'
+    )
 
 
 @pytest.mark.model

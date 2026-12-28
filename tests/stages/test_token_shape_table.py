@@ -267,7 +267,7 @@ def test_the_kind_rule_reads_the_id_suffix(shape_id: str, kind: str) -> None:
     assert shape_kind(shape_id) == kind
 
 
-GUARD = '(?<![A-Za-z0-9_])'
+GUARDS = ('(?<![A-Za-z0-9_])', '(?<![A-Za-z0-9_-])')
 
 
 def leading_literal(source: str) -> str:
@@ -288,7 +288,9 @@ def leading_literal(source: str) -> str:
 
 def leading_starts(pattern: str) -> list[str] | None:
     """Return the literal starts a pattern's matches can have, or None for a start this reading cannot see."""
-    body = pattern.removeprefix('(?i)').removeprefix(GUARD)
+    body = pattern.removeprefix('(?i)')
+    for guard in GUARDS:
+        body = body.removeprefix(guard)
     while body.startswith('(') and not body.startswith('(?'):
         body = body[1:]
     if not body.startswith('(?:'):

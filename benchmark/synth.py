@@ -189,6 +189,28 @@ class Placed(NamedTuple):
 
 _WORD_DASH_20 = (Run(WORD_DASH, 20),)
 _SK_BODY = (Run(WORD_DASH, 93), 'AA')
+_LOWER_UUID = (
+    Run(LOWER_HEX, 8),
+    '-',
+    Run(LOWER_HEX, 4),
+    '-',
+    Run(LOWER_HEX, 4),
+    '-',
+    Run(LOWER_HEX, 4),
+    '-',
+    Run(LOWER_HEX, 12),
+)
+_LOWER_UUID_V4 = (
+    Run(LOWER_HEX, 8),
+    '-',
+    Run(LOWER_HEX, 4),
+    '-4',
+    Run(LOWER_HEX, 3),
+    '-',
+    Run(LOWER_HEX, 4),
+    '-',
+    Run(LOWER_HEX, 12),
+)
 
 RECIPES: dict[str, Recipe] = {
     'aws-access-token': {
@@ -280,6 +302,15 @@ RECIPES: dict[str, Recipe] = {
     'hashicorp-tf-api-token': (Run(ALNUM, 14), '.atlasv1.', Run(WORD_DASH + '=', 60, 70)),
     'telegram-bot-token': (Run(DIGITS, 8, 10), ':A', Run(WORD_DASH, 34)),
     'mailgun-private-api-token': (Run(LOWER_HEX, 32),),
+    'launchdarkly-sdk-key': _LOWER_UUID,
+    'launchdarkly-api-token': _LOWER_UUID_V4,
+    'hubspot-private-app-token': _LOWER_UUID,
+    'langfuse-secret-key': _LOWER_UUID,
+    'axiom-token': _LOWER_UUID,
+    'plaid-access-token': _LOWER_UUID,
+    'plaid-processor-token': _LOWER_UUID,
+    'checkout-secret-key': _LOWER_UUID,
+    'robinhood-crypto-api-key': _LOWER_UUID,
 }
 """One recipe per built-in token shape id: the parts that follow the prefix the shape declares."""
 

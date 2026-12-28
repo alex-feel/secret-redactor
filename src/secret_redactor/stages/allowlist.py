@@ -3,22 +3,25 @@
 A model reads context, and now and then it flags what only looks like a secret: a commit id, a
 digest, the host and path of a link. The allowlist marks such shapes, and `veto(model, by=Allowlist())`
 removes their characters from the model's findings. It never marks a character a rule with its
-default settings could report: the credential positions, the token-shape matches, the values read
+default settings could report, the `scheme word` at the end of this text being the one exception:
+the credential positions, the token-shape matches, the values read
 after a naming word, read without the stop of `Keywords` at the end of a credential value and
 after a naming word that is the last segment of a route before its query, and the
 value side of every assignment are cut out of every region it marks, computed by the same
 recognizers and the same value end the rule stages use, also in a token that a placeholder borders,
 where the rules report nothing, and so is every value the entropy rule or the lone-password rule
-reports with its default settings. A URL userinfo password or a query or fragment value under a
-name of `CREDENTIAL_PARAMETERS` that is a capitals stand-in, as `YOUR_API_KEY`, is no credential
-position here and is marked with its URL, because no rule reports it, unless the URL reading's own
-value runs on past it, as up to the `)` that closes a command substitution. A quoted argument of a
+reports with its default settings and the stage's endpoint suffixes. A URL userinfo password or a
+query or fragment value under a name of `CREDENTIAL_PARAMETERS` that is a capitals stand-in, as
+`YOUR_API_KEY`, is no credential position here and is marked with its URL, because no rule reports
+it, unless the URL reading's own value runs on past it, as up to the `)` that closes a command
+substitution. A quoted argument of a
 call assigned to a name that names a secret is never marked either when `KeyValues` reports it, or
 when it is a hex id of 32, 40 or 64 digits that stands on the line of the call, is no filler and is
 no assignment of its own, so a model finding on such an argument stands. Under a name that names no
 secret, a URL value is judged part by part,
-a value that opens with a Markdown link is judged as the same link standing alone, and a prefixed
-digest is marked, because no rule reports any of them. So is the whole marker a tool leaves in an
+a value that opens with a Markdown link is judged as the same link standing alone, a prefixed
+digest is marked, and so is a path or a file name that joins a uuid to plain parts, because no rule
+reports any of them. So is the whole marker a tool leaves in an
 HTML comment that holds nothing else, `<!-- label:id -->`, its label, its colon and a hex id of 32
 or 64 digits glued to the colon, as a `comment marker`, unless the label names a secret. A bare hex
 id assigned to a name that names no secret outside an HTML comment is marked too when the same text
@@ -45,7 +48,9 @@ whitespace or an end of the text stands on at least one side of it and no exclus
 every private key block and outside the parts of a URL the stage never marks. The name a Kubernetes
 controller gives a workload or a machine, words and the generated tail it draws, as in
 `payments/billing-api-...`, is marked too as a token of its own, because the entropy rule leaves it,
-unless an exclusion cuts it. A dummy value of one
+unless an exclusion cuts it. So is a stack frame as the JVM prints it with a source line, as in
+`org.example.queue.Sender.runOnce(Sender.java:243)`, as a token of its own or a piece of one, for the same
+reason and with the same exclusions. A dummy value of one
 letter or digit repeated sixteen times or more, alone or after up to three short labels, or a uuid
 of one repeated hexadecimal digit, is marked `filler` under any name, because no rule reports it,
 outside the credential positions and every private key block. A mail address of word and digit parts
@@ -57,7 +62,11 @@ string beside a documented parameter, the host list that opens a Redis connectio
 of an assignment whose name names a secret. The name of the
 `key="NAME" value="VALUE"` attribute pair of an XML element is marked `setting name` when it names a
 secret, whatever its value, because no rule reports a name made of words, and it stays unmarked
-wherever an exclusion cuts it, as a name the keyword rule reads after `key=` does.
+wherever an exclusion cuts it, as a name the keyword rule reads after `key=` does. The scheme word
+of an `Authorization` header and the blanks after it, as `Bearer ` before a value the header rule
+reports, are marked `scheme word`, so a model finding that takes the word with the value is cut back
+to the value; only the credential positions and the token-shape matches cut that mark, so it can
+stand on a word a rule stage reports too, which that stage still replaces.
 """
 
 import re
@@ -88,6 +97,7 @@ from secret_redactor.stages._allowlist_regions import LINK_TARGET
 from secret_redactor.stages._allowlist_regions import PLACEHOLDER
 from secret_redactor.stages._allowlist_regions import PROVIDER_PREFIX
 from secret_redactor.stages._allowlist_regions import RECORD
+from secret_redactor.stages._allowlist_regions import SCHEME_WORD_KIND
 from secret_redactor.stages._allowlist_regions import SETTING_NAME_KIND
 from secret_redactor.stages._allowlist_regions import TOKEN_COUNT_KIND
 from secret_redactor.stages._allowlist_regions import URL_PART
@@ -108,6 +118,9 @@ from secret_redactor.stages._assignments import attribute_names
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._counts import counts as read_counts
+from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES
+from secret_redactor.stages._endpoint_suffixes import endpoint_suffixes_setting
+from secret_redactor.stages._entropy_shapes import UuidJoinBounds
 from secret_redactor.stages._fillers import filler_values
 from secret_redactor.stages._harmless import BOX_DRAWING
 from secret_redactor.stages._html_comments import html_comments
@@ -122,6 +135,7 @@ from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPT
 from secret_redactor.stages._password_option_clients import password_option_clients_setting
 from secret_redactor.stages._plain_values import marked_plain_values
 from secret_redactor.stages._positions import credential_parameter_kind
+from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._setting_names import plain_ending
@@ -129,6 +143,7 @@ from secret_redactor.stages._text import TextView
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import jdbc_prefixes
 from secret_redactor.stages._written_forms import WrittenForms
+from secret_redactor.stages.auth_headers import AuthHeaders
 from secret_redactor.stages.entropy import Entropy
 from secret_redactor.stages.key_values import KeyValues
 from secret_redactor.stages.lone_passwords import LonePasswords
@@ -170,7 +185,7 @@ def _prefix_pattern(prefixes: set[str], flags: int) -> re.Pattern[str] | None:
 
 
 class Allowlist:
-    """Marks harmless shapes for a veto, never a character a rule could report.
+    """Marks harmless shapes for a veto, never a character a rule could report but a scheme word.
 
     The marked classes, each named by the kind of its spans:
 
@@ -214,6 +229,12 @@ class Allowlist:
       value side of an assignment, while after the option and `=` it is the value side of an
       assignment whose name names a secret and stays unmarked;
     - `uuid`: a uuid as a token of its own, set apart as a hex id is;
+    - `joined uuid`: a path or a file name that joins a uuid to plain parts, as a token of its own or
+      a piece of one, set apart as a hex id is: it holds `/`, or a `\\` before its last character, or
+      ends in a dot and one to five ASCII letters and digits with at least one letter, and the
+      entropy rule leaves it as a uuid joined to plain parts, as in `uploads/<uuid>.png`, so a model
+      finding on it is cut; a piece inside a relative link target keeps `link target`, and a piece
+      that starts or ends in a URL is left to the URL reading;
     - `package file`: a wheel or source archive file name as a token of its own, set apart as a hex
       id is;
     - `bot command`: a chat command addressed to a bot as a token of its own: a `/`, a command of 1
@@ -234,6 +255,13 @@ class Allowlist:
       inside a larger token piece, as in `{pod="..."}`, or the value of an assignment, as after
       `pod=` or `name:`, so a model finding there stays and the redactor then replaces every
       other occurrence of that name as a copy, a marked one included;
+    - `stack frame`: a stack frame as the JVM prints it with a source line (`STACK_FRAME`), as in
+      `org.example.queue.Sender.runOnce(Sender.java:243)`, as a token of its own or a piece of one, set
+      apart as a hex id is; `Entropy` leaves such a frame, so a model finding on it is cut, also on a
+      secret written in a frame's shape; every exclusion still cuts the mark, so a frame-shaped value in
+      a credential position, read by `Keywords` after a naming word or standing as the value of an
+      assignment stays unmarked, and a frame without a source line, or with a JSON-escaped line break
+      glued to it, is not marked;
     - `comment marker`: the marker a tool leaves in an HTML comment, `<!-- label:id -->` on one
       line with nothing else in the comment, a label of two lowercase words joined by `-`, such as
       `review-state`, the id of 32 or 64 digits glued to the colon, and blanks after `<!--` and
@@ -341,6 +369,13 @@ class Allowlist:
       `key=`, stays unmarked, in a token that a placeholder borders too; a name that names no
       secret, and a name in any other form, as in `NAME=...`, the reversed order or `name="..."`,
       are not marked;
+    - `scheme word`: the scheme word of an `Authorization` header and the blanks after it, as
+      `Bearer ` in `Authorization: Bearer ...`, wherever `AuthHeaders` reports the value after it as
+      the header reader ends that value (`AuthHeaders.scheme_words`), so a model finding that takes
+      the word with the value is cut back to the value the rule replaces; the mark is cut only by the
+      credential positions and the token-shape matches, not by the other exclusions below, so it
+      stands under
+      `"Authorization": "..."` too, where the whole assigned value is otherwise never marked;
     - `no reply address`: an account's no-reply address, as code hosts write it for a commit author,
       digits, `+` or `-`, a login of 1 to 39 characters, optionally `[bot]`, `@` and a host with a
       `noreply` label (`_harmless.noreply_address`), standing apart in the text outside every URL,
@@ -378,14 +413,16 @@ class Allowlist:
     in for a token, the values read after a naming word or a pair word with the default reach and length of
     `Keywords` and without its stop at the end of a credential value, and after a naming word that
     is the last segment of a route before its query, the value side of every
-    assignment outside a URL, every value `Entropy` reports with its default settings and the
-    stage's naming words, and every value `LonePasswords` reports with its default settings and those
-    words. A quoted argument of a call assigned to a name that names a secret for
+    assignment outside a URL, every value `Entropy` reports with its default settings, the
+    stage's naming words and the stage's `endpoint_suffixes`, and every value `LonePasswords` reports
+    with its default settings and those words. `Entropy` leaves a host under a listed endpoint suffix,
+    a host list and a SQL Server server value, so a `link target` or `endpoints` mark reaches them,
+    while none of the three gets a mark of its own. A quoted argument of a call assigned to a name that names a secret for
     `KeyValues`, on the line of the call, is cut out too when it is a hex id of 32, 40 or 64
     digits, no filler and not itself the value of an assignment (`call_arguments`), so a model
     finding on such a key stands. So is every such argument `KeyValues` reports
     (`KeyValues.argument_spans`), as every value a rule stage reports is. Under a name that names
-    no secret for `KeyValues`, seven values are the exception: a URL value is judged part by part, as a URL
+    no secret for `KeyValues`, eight values are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
     alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,
     40 or 64 digits that the text also shows where the stage marks it, provided the assignment
@@ -410,7 +447,9 @@ class Allowlist:
     assignment that holds it, as the shown hex id is, unless that assignment's name names a secret. A
     public key token or a page cursor the stage marks (`marked_plain_values`) is the seventh: it is
     freed as a record value is, in its own assignment and in every plain-named assignment around it,
-    with the same exclusions, and a value that is both keeps the kind `verification record`. A count or
+    with the same exclusions, and a value that is both keeps the kind `verification record`. A path or a
+    file name that joins a uuid to plain parts (`joined uuid`) is the eighth: it is freed as a prefixed
+    digest value is, without the punctuation a sentence puts after it. A count or
     a token count is freed in the value of every assignment that holds it, under any name: under a name that names
     a secret, less every character `KeyValues` reports in the text, and not at all where a
     placeholder keeps `KeyValues` from reading the assignment, as in
@@ -431,7 +470,10 @@ class Allowlist:
     `Entropy` itself reports, the sixth what `LonePasswords` itself reports, and the last two come
     from the reader of quoted call arguments (`call_argument_records`), which `KeyValues` uses
     too. So no part of a value the rule stages report with
-    their default settings is ever marked. A `Keywords`, `Entropy` or `LonePasswords` step set to
+    their default settings is ever marked, but for one exception: a `scheme word`, which only the
+    credential positions and the token-shape matches cut, stays marked where a rule stage reports it
+    too, as `Keywords` may after a naming word earlier on the line, and that stage still replaces it,
+    because a veto cuts only the step it wraps. A `Keywords`, `Entropy` or `LonePasswords` step set to
     report more than its defaults keeps its own findings, because a veto
     cuts only the step it wraps.
 
@@ -442,6 +484,8 @@ class Allowlist:
         veto_only: Always `True`.
         client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
             password, as a frozenset of digit strings.
+        endpoint_suffixes: The endings of the endpoint host names the allowlist's own entropy reading
+            leaves, as a frozenset.
         mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
             of lowercase words.
         password_option_clients: The clients that take their password as the word after one of their
@@ -466,6 +510,7 @@ class Allowlist:
         max_token_count_length: int = DEFAULT_MAX_TOKEN_COUNT_LENGTH,
         min_hex_label_length: int = DEFAULT_MIN_HEX_LABEL_LENGTH,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        endpoint_suffixes: Collection[str] = DEFAULT_ENDPOINT_SUFFIXES,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
@@ -488,6 +533,9 @@ class Allowlist:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port, not a
                 password, as a collection of digit strings; it must be the redactor's `client_ports`, and a
                 redactor refuses other ones.
+            endpoint_suffixes: The endings of the host names of service endpoints that admit no caller
+                by the host alone, which the allowlist's own entropy reading leaves; it must be the
+                redactor's `endpoint_suffixes`, and a redactor refuses other ones.
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
                 `[REDACTED:password]`, compared without regard to case; it must be the redactor's
                 `mark_kind_words`, and a redactor refuses other ones.
@@ -502,7 +550,9 @@ class Allowlist:
                 or holds an entry that is not a string of ASCII digits, or `mark_kind_words` is a single
                 string or a value that cannot be iterated, or holds an entry that is not a word of ASCII
                 letters and digits, or `password_option_clients` is a single string or a value that cannot
-                be iterated, or holds an entry that is not client words followed by one option.
+                be iterated, or holds an entry that is not client words followed by one option, or
+                `endpoint_suffixes` is a single string or a value that cannot be iterated, or holds an
+                entry that is not a host ending.
         """
         if max_token_count_length < 0:
             raise ConfigurationError('max_token_count_length must be at least 0')
@@ -513,9 +563,12 @@ class Allowlist:
         self.placeholder = placeholder
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.client_ports = client_ports_setting(client_ports)
+        self.endpoint_suffixes = endpoint_suffixes_setting(endpoint_suffixes)
         self.password_option_clients = password_option_clients_setting(password_option_clients)
         self.token_shapes = builtin_token_shapes() if token_shapes is None else tuple(token_shapes)
         token_shape_stage = TokenShapes(self.token_shapes, mark_kind_words=self.mark_kind_words, placeholder=placeholder)
+        self._token_shape_stage = token_shape_stage
+        self._auth_headers = AuthHeaders(mark_kind_words=self.mark_kind_words, placeholder=placeholder)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
         naming_values = NamingValues(
             self.naming_words,
@@ -526,7 +579,13 @@ class Allowlist:
         self._key_values = KeyValues(
             naming_words=self.naming_words, mark_kind_words=self.mark_kind_words, placeholder=placeholder
         )
-        entropy = Entropy(naming_words=self.naming_words, mark_kind_words=self.mark_kind_words, placeholder=placeholder)
+        entropy = Entropy(
+            naming_words=self.naming_words,
+            endpoint_suffixes=self.endpoint_suffixes,
+            mark_kind_words=self.mark_kind_words,
+            placeholder=placeholder,
+        )
+        self._uuid_joins = UuidJoinBounds(entropy.uuid_joined_long_part_length, entropy.uuid_joined_min_mean_word_length)
         self._private_keys = PrivateKeys(placeholder=placeholder)
         self._exclusions = Exclusions(
             key_values=self._key_values,
@@ -564,6 +623,8 @@ class Allowlist:
         `token count`; and
         so are the filler values of the text (`_fillers.filler_values`), marked as `filler`, and the
         setting names of the text (`_setting_names`), marked as `setting name` in both readings.
+        The scheme words of the text (`_scheme_words`) are marked as `scheme word` once, after both
+        readings, cut only by the credential positions and the token-shape matches.
 
         Args:
             text: The text to search.
@@ -593,6 +654,7 @@ class Allowlist:
             shown = shown_hex_ids(text, candidates, spans, marker_ids)
             if shown:
                 spans = self._spans(view, separators, shown, records, counts, fillers, names, frozenset(tokens), kinds)
+        spans += self._scheme_words(view)
         return sorted(set(spans), key=lambda span: (span.start, span.end, span.kind))
 
     def _spans(
@@ -677,7 +739,7 @@ class Allowlist:
         yield from ((target, LINK_TARGET) for target in relative_link_targets(view))
         yield from ((label, HEX) for label in commit_labels(view, min_length=self.min_hex_label_length))
         taken = set(records)
-        wholes = [whole for whole in whole_values(view) if whole[0] not in taken]
+        wholes = [whole for whole in whole_values(view, self._uuid_joins) if whole[0] not in taken]
         yield from wholes
         yield from ((value, (kinds or {}).get(value, RECORD)) for value in records)
         yield from ((marker, COMMENT_MARKER_KIND) for marker, _ in self._comment_markers(view.text))
@@ -760,6 +822,24 @@ class Allowlist:
         """
         text = view.text
         return [name for name in attribute_names(view) if self._key_values.name_kind(text[name[0] : name[1]]) is not None]
+
+    def _scheme_words(self, view: TextView) -> list[Span]:
+        """Return the scheme word, with the blanks after it, of each `Authorization` header whose value `AuthHeaders` reports.
+
+        The rule replaces the value, and the word before it is public vocabulary, so a model finding
+        that takes the word with the value is cut back to the value (`AuthHeaders.scheme_words`).
+        Every credential position and every token-shape match of the text stays unmarked.
+        """
+        words = self._auth_headers.scheme_words(view)
+        if not words:
+            return []
+        kept = union(
+            [
+                *((position.start, position.end) for position in credential_positions(view)),
+                *((span.start, span.end) for span in self._token_shape_stage.matches(view.text)),
+            ]
+        )
+        return [Span(start, end, SCHEME_WORD_KIND) for word in words for start, end in subtract(word, kept)]
 
     def _names_credential(self, name: str) -> bool:
         """Tell whether a URL query or fragment parameter name keeps its value unmarked.

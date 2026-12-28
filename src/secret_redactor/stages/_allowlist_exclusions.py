@@ -10,6 +10,7 @@ from secret_redactor._intervals import intersect
 from secret_redactor._intervals import subtract
 from secret_redactor._intervals import union
 from secret_redactor.stages._allowlist_regions import connection_parts
+from secret_redactor.stages._allowlist_regions import joined_uuid_path
 from secret_redactor.stages._allowlist_regions import list_separators
 from secret_redactor.stages._allowlist_regions import marked_addresses
 from secret_redactor.stages._allowlist_regions import subtract_all
@@ -18,6 +19,7 @@ from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._assignments import call_arguments
 from secret_redactor.stages._candidates import link_targets
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._entropy_shapes import UuidJoinBounds
 from secret_redactor.stages._harmless import DIGEST
 from secret_redactor.stages._harmless import HEX_ID
 from secret_redactor.stages._inert import is_filler
@@ -68,6 +70,7 @@ class Exclusions:
         self._token_shapes = token_shapes
         self._naming_values = naming_values
         self._entropy = entropy
+        self._uuid_joins = UuidJoinBounds(entropy.uuid_joined_long_part_length, entropy.uuid_joined_min_mean_word_length)
         self._lone_passwords = lone_passwords
 
     def excluded(
@@ -175,7 +178,8 @@ class Exclusions:
         (`_opening_link_end`, over the link syntax `links` holds) is judged as the same link
         standing alone, its label and target marked or left as they are there, while what follows
         the link's `)` is never marked, the intervals of `shown` apart; a value that is a prefixed digest,
-        such as `sha256:...` or `app@sha256:...`, is no secret; any other value, a bare hex id or
+        such as `sha256:...` or `app@sha256:...`, is no secret, nor is a path or a file name that joins
+        a uuid to plain parts (`joined_uuid_path`); any other value, a bare hex id or
         uuid that is no filler included, is never marked, because a secret has that shape too. Each interval in
         `shown` (sorted, no two overlapping) is freed in every such plain-named value that holds it:
         in the value it is itself, in the value of an assignment it stands inside, as in
@@ -215,7 +219,7 @@ class Exclusions:
             parts = subtract((start, end), [(start, link_end)])
         else:
             form_end = strip_trailing_marks(text, start, end)
-            if DIGEST.fullmatch(text, start, form_end) is not None:
+            if DIGEST.fullmatch(text, start, form_end) is not None or joined_uuid_path(text[start:form_end], self._uuid_joins):
                 parts = subtract((start, end), [(start, form_end)])
             else:
                 parts = [(start, end)]

@@ -4,18 +4,27 @@ import re
 from dataclasses import dataclass
 
 from secret_redactor._intervals import Interval
+from secret_redactor.stages._harmless import UUID
 from secret_redactor.stages._harmless import is_harmless
 from secret_redactor.stages._harmless import noreply_address
 from secret_redactor.stages._harmless import plain_address
+from secret_redactor.stages._host_names import endpoint_host
+from secret_redactor.stages._host_names import host_list
+from secret_redactor.stages._host_names import host_start
+from secret_redactor.stages._host_names import sql_server_value
 from secret_redactor.stages._inert import InertValues
 
 __all__ = [
     'DEFAULT_GLUED_MIN_MEAN_PART_LENGTH',
     'DEFAULT_GLUED_MIN_WORDED_SHARE',
+    'DEFAULT_UUID_JOINED_LONG_PART_LENGTH',
+    'DEFAULT_UUID_JOINED_MIN_MEAN_WORD_LENGTH',
     'GluedBounds',
+    'UuidJoinBounds',
     'excluded',
     'glued_from_plain_parts',
     'identifier_like_segment',
+    'uuid_joined',
 ]
 
 DEFAULT_GLUED_MIN_WORDED_SHARE = 0.9
@@ -31,6 +40,16 @@ DEFAULT_GLUED_MIN_MEAN_PART_LENGTH = 5
 The parts between the marks of glued code, markup and lists are names, six characters or more on
 average in all but the shortest, while the marks of a random value cut it into parts of two to four
 characters.
+"""
+DEFAULT_UUID_JOINED_LONG_PART_LENGTH = 8
+"""The default number of letters from which a part beside a uuid must read as words.
+
+A random run of mixed-case letters that long rarely does, while names written in camel or Pascal case do.
+"""
+DEFAULT_UUID_JOINED_MIN_MEAN_WORD_LENGTH = 4
+"""The default least average length, in letters, of the words of such a part.
+
+The words of a name average four or more, the pieces a random mixed-case run splits into one to two.
 """
 
 _HEX_DIGITS = frozenset('0123456789abcdefABCDEF')
@@ -50,6 +69,19 @@ class GluedBounds:
 
     min_worded_share: float = DEFAULT_GLUED_MIN_WORDED_SHARE
     min_mean_part_length: int = DEFAULT_GLUED_MIN_MEAN_PART_LENGTH
+
+
+@dataclass(frozen=True, slots=True)
+class UuidJoinBounds:
+    """The two bounds of the reading of a uuid joined to plain parts.
+
+    Attributes:
+        long_part_length: The number of letters from which a part beside a uuid must read as words.
+        min_mean_word_length: The least average length, in letters, of the words of such a part.
+    """
+
+    long_part_length: int = DEFAULT_UUID_JOINED_LONG_PART_LENGTH
+    min_mean_word_length: int = DEFAULT_UUID_JOINED_MIN_MEAN_WORD_LENGTH
 
 
 def _identifier_like(value: str) -> bool:
@@ -165,12 +197,85 @@ def glued_from_plain_parts(text: str, start: int, end: int, bounds: GluedBounds)
     return letters >= 1 and worded / letters >= bounds.min_worded_share and total >= bounds.min_mean_part_length * len(parts)
 
 
-def excluded(text: str, start: int, end: int, bounds: GluedBounds, inert: InertValues) -> bool:
+_BOUNDED_UUID = re.compile(r'(?<![0-9A-Za-z])' + UUID.pattern + r'(?![0-9A-Za-z])', re.ASCII)
+"""A uuid that no ASCII letter or digit touches on either side."""
+_UUID_JOINS = re.compile(r'[-_./\\:@=]+')
+"""A join beside a uuid: one or more of `-`, `_`, `.`, `/`, `\\`, `:`, `@` and `=`."""
+_CREDENTIAL_JOIN = re.compile(r'[:@]')
+"""A join that a credential pair writes between its two halves."""
+_CODE_JOIN = '.'
+"""A join that a credential of several uuids writes between them, as an authorization code of uuids does."""
+_LETTER_WORD = re.compile(r'[A-Z]?[a-z]+|[A-Z]+(?![a-z])')
+"""A word of a part: lowercase ASCII letters after an optional capital, or a run of capitals."""
+_HOME_PATH = ('~/', '~\\')
+"""The openings of a path in a home directory, whose leading `~` is a plain part."""
+
+
+def _worded_part(part: str, bounds: UuidJoinBounds) -> bool:
+    """Tell whether a part beside a uuid is plain and, when long, reads as words.
+
+    The part is letters, letters followed by digits, or digits (`_IDENTIFIER_PART`), and when the letters
+    of its words (`_LETTER_WORD`) number `bounds.long_part_length` or more, they average
+    `bounds.min_mean_word_length` letters per word or more, as `resourceGroups` does and a random run of
+    mixed-case letters does not.
+
+    Returns:
+        Whether the part is plain.
+    """
+    if not _IDENTIFIER_PART.fullmatch(part):
+        return False
+    words = _LETTER_WORD.findall(part)
+    letters = sum(map(len, words))
+    return letters < bounds.long_part_length or letters >= bounds.min_mean_word_length * len(words)
+
+
+def uuid_joined(value: str, bounds: UuidJoinBounds) -> bool:
+    """Tell whether a value is a uuid joined to plain parts, as a name, a path, a suffix or a list of uuids writes it.
+
+    The value holds at least one uuid that no letter or digit touches. Cut at each such uuid and at runs
+    of the joins `-`, `_`, `.`, `/`, `\\`, `:`, `@` and `=`, every other part is letters, letters followed
+    by digits, or digits, and a part of `bounds.long_part_length` letters or more averages
+    `bounds.min_mean_word_length` letters per word or more (`_worded_part`), as in `session-<uuid>.log`,
+    `id=<uuid>`, `<uuid>_1` and `<uuid>/<uuid>`. Each uuid counts as one plain part and is never under
+    the word test, and the leading `~` of a path that opens with `~/` or `~\\` is a plain part, as in
+    `~/cache/<uuid>.bin`. A value made of uuids alone is none when a `:` or `@` stands among its joins,
+    as a credential pair writes them, or a `.` joins two of its uuids, as an authorization code of
+    uuids joined by dots does.
+
+    Returns:
+        Whether the value reads as a uuid joined to plain parts.
+    """
+    pieces = _BOUNDED_UUID.split(value)
+    if len(pieces) == 1:
+        return False
+    parts = [part for piece in pieces for part in _UUID_JOINS.split(piece) if part]
+    if value.startswith(_HOME_PATH):
+        parts = parts[1:]
+    if not parts:
+        return not any(_CREDENTIAL_JOIN.search(piece) for piece in pieces) and not any(
+            _CODE_JOIN in piece for piece in pieces[1:-1]
+        )
+    return all(_worded_part(part, bounds) for part in parts)
+
+
+def excluded(
+    text: str,
+    start: int,
+    end: int,
+    bounds: GluedBounds,
+    uuid_joins: UuidJoinBounds,
+    inert: InertValues,
+    endpoints: re.Pattern[str] | None,
+) -> bool:
     """Tell whether a value's shape excludes it from the entropy rule.
 
     The shapes: hexadecimal digits alone, inert by the stage's own test (`inert`), harmless,
-    identifier-like, an account's no-reply or a plain mail address, a file path of plain parts, or a
-    value glued from plain parts by structural marks with the bounds given (`glued_from_plain_parts`).
+    identifier-like, an account's no-reply or a plain mail address, a file path of plain parts, a
+    value glued from plain parts by structural marks with the bounds given (`glued_from_plain_parts`),
+    a uuid joined to plain parts with the bounds given (`uuid_joined`), one host name with an optional
+    port that ends in an ending of `endpoints` (`endpoint_host`), a host list, read with the host and
+    `:` that a name-value split took off before it put back (`host_list`, `host_start`), or a SQL
+    Server server value (`sql_server_value`).
 
     Returns:
         Whether the value is excluded.
@@ -185,4 +290,8 @@ def excluded(text: str, start: int, end: int, bounds: GluedBounds, inert: InertV
         or plain_address(value)
         or _file_path_like(value)
         or glued_from_plain_parts(text, start, end, bounds)
+        or uuid_joined(value, uuid_joins)
+        or endpoint_host(value, endpoints)
+        or host_list(text[host_start(text, start) : end])
+        or sql_server_value(value)
     )

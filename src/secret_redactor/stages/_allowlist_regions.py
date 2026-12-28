@@ -16,6 +16,7 @@ from itertools import pairwise
 from secret_redactor._intervals import Interval
 from secret_redactor._intervals import intersect
 from secret_redactor._intervals import subtract
+from secret_redactor._intervals import union
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.stages._assignments import assignments
@@ -23,11 +24,14 @@ from secret_redactor.stages._assignments import port_parameters
 from secret_redactor.stages._candidates import link_targets
 from secret_redactor.stages._components import token_components
 from secret_redactor.stages._connection import endpoint_lists
+from secret_redactor.stages._entropy_shapes import UuidJoinBounds
+from secret_redactor.stages._entropy_shapes import uuid_joined
 from secret_redactor.stages._harmless import BOT_COMMAND
 from secret_redactor.stages._harmless import DIGEST
 from secret_redactor.stages._harmless import HEADER_NAME
 from secret_redactor.stages._harmless import HEX_ID
 from secret_redactor.stages._harmless import PACKAGE_FILE
+from secret_redactor.stages._harmless import STACK_FRAME
 from secret_redactor.stages._harmless import UUID
 from secret_redactor.stages._harmless import WORKLOAD_NAME
 from secret_redactor.stages._harmless import mail_addresses
@@ -48,6 +52,7 @@ URL_PART = 'url part'
 HEX = 'hex id'
 DIGEST_KIND = 'digest'
 UUID_KIND = 'uuid'
+JOINED_UUID_KIND = 'joined uuid'
 PACKAGE_FILE_KIND = 'package file'
 BOT_COMMAND_KIND = 'bot command'
 COMMENT_MARKER_KIND = 'comment marker'
@@ -61,8 +66,10 @@ FILLER_KIND = 'filler'
 PORT_KIND = 'port'
 ENDPOINTS_KIND = 'endpoints'
 SETTING_NAME_KIND = 'setting name'
+SCHEME_WORD_KIND = 'scheme word'
 PLACEHOLDER = 'placeholder'
 WORKLOAD_NAME_KIND = 'workload name'
+STACK_FRAME_KIND = 'stack frame'
 NOREPLY_KIND = 'no reply address'
 MAIL_KIND = 'mail address'
 
@@ -75,6 +82,28 @@ _WHOLE_VALUES = (
     (WORKLOAD_NAME, WORKLOAD_NAME_KIND),
 )
 """The shapes a whole token piece is tested against, with the kind each marks."""
+
+_PATH_OR_FILE = re.compile(r'/|\\(?!$)|\.(?=[A-Za-z0-9]{1,5}$)[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*$')
+"""A path separator, or a file extension of one to five ASCII letters and digits with at least one letter.
+
+A `\\` that is the last character of the value is no separator: a quote ends a token, so the `\\` that escapes a quote
+ends its piece.
+"""
+
+
+def joined_uuid_path(value: str, uuid_joins: UuidJoinBounds) -> bool:
+    """Tell whether a value is a path or a file name that joins a uuid to plain parts.
+
+    The value holds `/`, or a `\\` that is not its last character, or ends in a dot and one to five
+    ASCII letters and digits with at least one letter (`_PATH_OR_FILE`), and is a uuid joined to
+    plain parts with the bounds given (`uuid_joined`), as in `uploads/<uuid>.png` or
+    `session-<uuid>.log`.
+
+    Returns:
+        Whether the value is such a path or file name.
+    """
+    return _PATH_OR_FILE.search(value) is not None and uuid_joined(value, uuid_joins)
+
 
 _OPENERS = '<{'
 """The brackets a piece may open with besides `[` and `(`, which the Markdown split already sets aside."""
@@ -238,32 +267,54 @@ def _relative(text: str, start: int, end: int) -> Iterator[Interval]:
         yield start, end
 
 
-def whole_values(view: TextView) -> Iterator[tuple[Interval, str]]:
-    """Yield the token pieces that are a whole hex id, digest, uuid, package file name, bot command or workload name.
+def whole_values(view: TextView, uuid_joins: UuidJoinBounds) -> Iterator[tuple[Interval, str]]:
+    """Yield the token pieces that are a whole hex id, digest, uuid, package file name, bot command, workload name or
+    stack frame, or a joined uuid.
 
     A piece is a token split at Markdown link syntax, without the `[` or `(` it opens with; one
     more opening `<` or `{` is set aside. The piece is tested without the punctuation a sentence
     puts after a value, one unbalanced closer and one sentence mark in either order, before
     whitespace or the end of the text (`strip_trailing_marks`), as in `id.`, `(id)`, `(id).`,
     `(see id).` and `(It is in id.)`; a piece that a closing quote or backtick ends is tested with
-    that punctuation. None
-    of these values ends in such a character itself, so that one end decides.
+    that punctuation. None of these values but the stack frame ends in such a character itself, so
+    that one end decides; a stack frame ends in the `)` of its source line, which its own `(`
+    balances, so that `)` is no part of the tail.
+
+    A piece that no shape matches whole is a `joined uuid` when it is a path or a file name that
+    joins a uuid to plain parts with the bounds `uuid_joins` (`joined_uuid_path`), because the
+    entropy rule leaves it. Such a piece is left out when every character of it lies in a relative
+    link target, which is marked as a link target already, and when its first or its last character
+    lies in a URL, whose parts the URL reading decides. Both tests look the piece up by bisection.
     """
     text = view.text
+    linked: list[Interval] | None = None
     for token_start, token_end in view.tokens:
         for start, end in split_markdown(text, token_start, token_end):
             if text[start] in _OPENERS:
                 start += 1
             form_end = strip_trailing_marks(text, start, end)
-            kind = _whole_value_kind(text, start, form_end)
+            kind = _whole_value_kind(text, start, form_end, uuid_joins)
+            if kind == JOINED_UUID_KIND:
+                if linked is None:
+                    linked = union(relative_link_targets(view))
+                if (
+                    not subtract((start, form_end), linked)
+                    or view.url_containing(start) is not None
+                    or view.url_containing(form_end - 1) is not None
+                ):
+                    continue
             if kind is not None:
                 yield (start, form_end), kind
 
 
-def _whole_value_kind(text: str, start: int, end: int) -> str | None:
+def _whole_value_kind(text: str, start: int, end: int, uuid_joins: UuidJoinBounds) -> str | None:
     for shape, kind in _WHOLE_VALUES:
         if start < end and shape.fullmatch(text, start, end) is not None:
             return kind
+    if start < end and text[end - 1] == ')' and STACK_FRAME.fullmatch(text, start, end) is not None:
+        return STACK_FRAME_KIND
+    if start < end and joined_uuid_path(text[start:end], uuid_joins):
+        return JOINED_UUID_KIND
     return None
 
 

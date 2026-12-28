@@ -58,10 +58,10 @@ def test_a_value_under_a_secret_name_or_after_a_naming_word_is_still_replaced() 
 
 
 @pytest.mark.parametrize('value', [f'uploads/{U}.json', f'{U}.tar.gz'])
-def test_a_name_beyond_the_shape_is_still_replaced(value: str) -> None:
-    redaction = Redactor(default_rules()).redact_with_findings(f'Stored as {value} today.')
-    assert redaction.text == 'Stored as [redacted secret 1] today.'
-    assert [finding.stages for finding in redaction.findings] == [('entropy',)]
+def test_a_name_beyond_the_shape_of_plain_parts_comes_back_as_written(value: str) -> None:
+    text = f'Stored as {value} today.'
+    assert Redactor(default_rules()).redact_with_findings(text).findings == ()
+    assert redact(Redactor(default_rules()), text) == text
 
 
 def test_the_stated_cost_a_value_of_the_shape_without_a_naming_word_is_left() -> None:

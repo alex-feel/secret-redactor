@@ -26,6 +26,8 @@ from secret_redactor.errors import RedactorClosedError
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import skip_semicolons
+from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES
+from secret_redactor.stages._endpoint_suffixes import endpoint_suffixes_setting
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
@@ -130,6 +132,7 @@ class Redactor:
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        endpoint_suffixes: Collection[str] = DEFAULT_ENDPOINT_SUFFIXES,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
@@ -141,7 +144,9 @@ class Redactor:
         recognizes another placeholder form, a stage's `min_repeat_length` attribute is lower than
         the redactor's, a stage's `client_ports` attribute differs from the redactor's, `client_ports`
         is a single string or a value that cannot be iterated or holds an entry that is not a string of
-        ASCII digits, a stage's `mark_kind_words` attribute differs from the redactor's,
+        ASCII digits, a stage's `endpoint_suffixes` attribute differs from the redactor's,
+        `endpoint_suffixes` is a single string or a value that cannot be iterated or holds an entry that
+        is not a host ending, a stage's `mark_kind_words` attribute differs from the redactor's,
         `mark_kind_words` is a single string or a value that cannot be iterated or holds an entry that
         is not a word of ASCII letters and digits, a stage's `min_field_name_letters` attribute differs
         from the redactor's, `min_field_name_letters` is no integer of 1 or more, a stage's
@@ -160,6 +165,9 @@ class Redactor:
                 not a password, as a collection of digit strings. Every stage among the steps that
                 reads the password glued to a client's `-p` takes the same value, as
                 `default_rules(client_ports=...)` gives it.
+            endpoint_suffixes: The endings of the host names of service endpoints that admit no caller
+                by the host alone. Every stage among the steps that reads them, `Entropy` and
+                `Allowlist`, takes the same value, as `default_rules(endpoint_suffixes=...)` gives it.
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
                 `[REDACTED:password]`, as a collection of words of ASCII letters and digits. Every stage
                 among the steps that reads the inert test takes the same value, as
@@ -178,6 +186,7 @@ class Redactor:
             placeholder=placeholder,
             min_repeat_length=min_repeat_length,
             client_ports=client_ports,
+            endpoint_suffixes=endpoint_suffixes,
             mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
             password_option_clients=password_option_clients,
@@ -192,6 +201,7 @@ class Redactor:
         model_dir: str | os.PathLike[str],
         *,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
+        endpoint_suffixes: Collection[str] = DEFAULT_ENDPOINT_SUFFIXES,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
@@ -210,6 +220,8 @@ class Redactor:
             client_ports: The values glued to the `-p` of a MySQL or MariaDB client that are a port,
                 not a password, as a collection of digit strings, given to `default_steps` and to
                 the redactor.
+            endpoint_suffixes: The endings of the host names of service endpoints that admit no caller
+                by the host alone, given to `default_steps` and to the redactor.
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a
                 collection of words of ASCII letters and digits, given to `default_steps` and to the
                 redactor.
@@ -228,6 +240,7 @@ class Redactor:
             A redactor that owns its model stage.
         """
         client_ports = client_ports_setting(client_ports)
+        endpoint_suffixes = endpoint_suffixes_setting(endpoint_suffixes)
         mark_kind_words = mark_kind_words_setting(mark_kind_words)
         min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
         password_option_clients = password_option_clients_setting(password_option_clients)
@@ -237,6 +250,7 @@ class Redactor:
             placeholder=placeholder,
             naming_words=naming_words,
             client_ports=client_ports,
+            endpoint_suffixes=endpoint_suffixes,
             mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
             password_option_clients=password_option_clients,
@@ -245,6 +259,7 @@ class Redactor:
             steps,
             placeholder=placeholder,
             client_ports=client_ports,
+            endpoint_suffixes=endpoint_suffixes,
             mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
             password_option_clients=password_option_clients,

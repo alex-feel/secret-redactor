@@ -15,9 +15,15 @@ from secret_redactor.stages._candidates import Candidate
 from secret_redactor.stages._candidates import read_candidate
 from secret_redactor.stages._candidates import scored_form
 from secret_redactor.stages._candidates import token_candidates
+from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES
+from secret_redactor.stages._endpoint_suffixes import endpoint_pattern
+from secret_redactor.stages._endpoint_suffixes import endpoint_suffixes_setting
 from secret_redactor.stages._entropy_shapes import DEFAULT_GLUED_MIN_MEAN_PART_LENGTH
 from secret_redactor.stages._entropy_shapes import DEFAULT_GLUED_MIN_WORDED_SHARE
+from secret_redactor.stages._entropy_shapes import DEFAULT_UUID_JOINED_LONG_PART_LENGTH
+from secret_redactor.stages._entropy_shapes import DEFAULT_UUID_JOINED_MIN_MEAN_WORD_LENGTH
 from secret_redactor.stages._entropy_shapes import GluedBounds
+from secret_redactor.stages._entropy_shapes import UuidJoinBounds
 from secret_redactor.stages._entropy_shapes import excluded
 from secret_redactor.stages._entropy_shapes import identifier_like_segment
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
@@ -124,8 +130,9 @@ class Entropy:
     shorter than `min_length` (`scored_form`). A form passes when it has at least `min_length`
     characters, holds both a letter and a digit, and its Shannon entropy is at least
     `min_bits_per_char` bits per character, unless its shape excludes it: made only of hexadecimal
-    digits, a digest, a uuid, a file named by a uuid (a uuid, a dot and one to five ASCII letters, as
-    in `<uuid>.json`), a package file name, a stack frame as the JVM prints it with a source
+    digits, a digest, a uuid, a file named by a uuid (a uuid, a dot and one to five ASCII letters and
+    digits with at least one letter, as in `<uuid>.json` or `<uuid>.mp4`), a package file name, a
+    stack frame as the JVM prints it with a source
     line, as a whole value (an optional class loader and module prefix ending in `/`, a class name
     with its package parts joined by dots and `$` allowed, a method name or `<init>` / `<clinit>`,
     and the file and line in parentheses, as in `org.example.queue.Sender.runOnce(Sender.java:243)`;
@@ -145,7 +152,13 @@ class Entropy:
     `deploy/e2e-suites/smoke-run.yaml` is), a value glued from plain parts, that holds a structural
     mark and a letter, every part between marks a name, at least `glued_min_worded_share` of its letters in words
     and parts of at least `glued_min_mean_part_length` characters on average, as glued code, markup
-    and lists are (`glued_from_plain_parts`), a test name with a short prefix, as a whole value (one to
+    and lists are (`glued_from_plain_parts`), a uuid joined to plain parts, every part between the
+    uuids and the joins `-`, `_`, `.`, `/`, `\\`, `:`, `@` and `=` a name as the identifier-like clause
+    reads one and a part of `uuid_joined_long_part_length` letters or more averaging
+    `uuid_joined_min_mean_word_length` letters per word, the leading `~` of a path that opens with
+    `~/` or `~\\` counting as such a name, while uuids joined only to each other are scored when
+    a `:` or `@` stands among the joins or a `.` joins two of them (`uuid_joined`), a test name
+    with a short prefix, as a whole value (one to
     eight ASCII letters, one to four digits and `_`, then a sentence of ASCII letters and digits in
     camel case that opens with a lowercase letter or with a capital and a lowercase letter and holds
     at least three more words, each opened by a capital or a run of digits, no digit right before a
@@ -167,7 +180,11 @@ class Entropy:
     on with the tail Kubernetes generates for it (`WORKLOAD_NAME`, as
     `payments/billing-api-7d9f8c6b5d-x2k4p` is), an account's no-reply address or a mail address whose
     parts are words and digits (`noreply_address`, `plain_address`), bare or in one pair of angle
-    brackets, or an inert value. The shape
+    brackets, one lowercase host name of three or more labels, with an optional port, that ends in an
+    entry of `endpoint_suffixes` with a label before it (`endpoint_host`), a list of two or more hosts
+    joined by `,`, `;` or `|`, read with a host and `:` that a name-value split took off before it
+    put back (`host_list`, `host_start`), the server of a SQL Server connection with its `tcp:`
+    prefix, instance name or port (`sql_server_value`), or an inert value. The shape
     is judged on the candidate as given, which leaves out a leading `[` or `(` of the token, without
     the punctuation a sentence puts after a value: one unbalanced closer and one sentence mark, in
     either order, at the end of a token that whitespace or the end of the text follows
@@ -235,6 +252,11 @@ class Entropy:
             for the stage to leave it as glued from plain parts.
         glued_min_mean_part_length: The least average length, in characters, of the parts between
             a glued candidate's structural marks for the stage to leave it.
+        uuid_joined_long_part_length: The number of letters from which a part beside a uuid must
+            read as words for the stage to leave the candidate as a uuid joined to plain parts.
+        uuid_joined_min_mean_word_length: The least average length, in letters, of the words of
+            such a part; 0 drops the word test.
+        endpoint_suffixes: The endings of the endpoint host names the stage leaves, as a frozenset.
         naming_words: The naming words that tell a setting or parameter name that names a secret,
             whose record endings tell the name of a public verification record, and whose plain
             endings tell a name whose public key token or page cursor the stage leaves out.
@@ -255,6 +277,9 @@ class Entropy:
         random_tag_length: int = 16,
         glued_min_worded_share: float = DEFAULT_GLUED_MIN_WORDED_SHARE,
         glued_min_mean_part_length: int = DEFAULT_GLUED_MIN_MEAN_PART_LENGTH,
+        uuid_joined_long_part_length: int = DEFAULT_UUID_JOINED_LONG_PART_LENGTH,
+        uuid_joined_min_mean_word_length: int = DEFAULT_UUID_JOINED_MIN_MEAN_WORD_LENGTH,
+        endpoint_suffixes: Collection[str] = DEFAULT_ENDPOINT_SUFFIXES,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
@@ -299,6 +324,18 @@ class Entropy:
                 code, markup and lists are names, six characters or more on average in all but the
                 shortest, while the marks of a random value cut it into parts of two to four
                 characters.
+            uuid_joined_long_part_length: The number of letters from which a part beside a uuid
+                must read as words for the stage to leave the candidate as a uuid joined to plain
+                parts. A random run of mixed-case letters that long rarely does, while names written
+                in camel or Pascal case do.
+            uuid_joined_min_mean_word_length: The least average length, in letters, of the words of
+                such a part. The words of a name average four letters or more, while a random
+                mixed-case run splits into pieces of one or two; 0 drops the word test.
+            endpoint_suffixes: The endings of the host names of service endpoints that admit no caller
+                by the host alone, as a collection such as `['.rds.amazonaws.com']`, a label
+                `<region>` standing for one AWS Region label: one lowercase host name of three or more
+                labels, with an optional port, that ends in one of them is left. It must be the
+                redactor's `endpoint_suffixes`, and a redactor refuses other ones.
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
                 `[REDACTED:password]`, compared without regard to case; it must be the redactor's
                 `mark_kind_words`, and a redactor refuses other ones.
@@ -308,12 +345,15 @@ class Entropy:
             placeholder: The placeholder form the redactor uses.
 
         Raises:
-            ConfigurationError: When `min_length`, `code_value_min_length`, `random_tag_length` or
-                `glued_min_mean_part_length` is below 1, `min_bits_per_char` or
-                `code_value_min_bits_per_char` is below 0, `glued_min_worded_share` is outside 0
+            ConfigurationError: When `min_length`, `code_value_min_length`, `random_tag_length`,
+                `glued_min_mean_part_length` or `uuid_joined_long_part_length` is below 1,
+                `min_bits_per_char`, `code_value_min_bits_per_char` or
+                `uuid_joined_min_mean_word_length` is below 0, `glued_min_worded_share` is outside 0
                 to 1, or `mark_kind_words` is a single string or a value that cannot be iterated, or
                 holds an entry that is not a word of ASCII letters and digits, or
-                `min_field_name_letters` is no integer of 1 or more.
+                `min_field_name_letters` is no integer of 1 or more, or `endpoint_suffixes` is a
+                single string or a value that cannot be iterated, or holds an entry that is not a
+                host ending.
         """
         if min_length < 1:
             raise ConfigurationError('min_length must be at least 1')
@@ -329,6 +369,10 @@ class Entropy:
             raise ConfigurationError('glued_min_worded_share must be between 0 and 1')
         if glued_min_mean_part_length < 1:
             raise ConfigurationError('glued_min_mean_part_length must be at least 1')
+        if uuid_joined_long_part_length < 1:
+            raise ConfigurationError('uuid_joined_long_part_length must be at least 1')
+        if uuid_joined_min_mean_word_length < 0:
+            raise ConfigurationError('uuid_joined_min_mean_word_length must be at least 0')
         self.min_length = min_length
         self.min_bits_per_char = min_bits_per_char
         self.code_value_min_length = code_value_min_length
@@ -337,9 +381,14 @@ class Entropy:
         self.glued_min_worded_share = glued_min_worded_share
         self.glued_min_mean_part_length = glued_min_mean_part_length
         self._glued = GluedBounds(glued_min_worded_share, glued_min_mean_part_length)
+        self.uuid_joined_long_part_length = uuid_joined_long_part_length
+        self.uuid_joined_min_mean_word_length = uuid_joined_min_mean_word_length
+        self._uuid_joins = UuidJoinBounds(uuid_joined_long_part_length, uuid_joined_min_mean_word_length)
         self.min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
         self.placeholder = placeholder
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
+        self.endpoint_suffixes = endpoint_suffixes_setting(endpoint_suffixes)
+        self._endpoints = endpoint_pattern(self.endpoint_suffixes)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
     def detect(self, text: str, /) -> list[Span]:
@@ -409,7 +458,9 @@ class Entropy:
             return [found for run in runs for found in self._candidate_findings(view, run, read_candidate(view.text, *run))]
         pieces = _route_reading(view.text, candidate)
         if pieces is None:
-            pieces = _image_reading(view.text, candidate, self.random_tag_length, self._glued, view.inert)
+            pieces = _image_reading(
+                view.text, candidate, self.random_tag_length, self._glued, self._uuid_joins, view.inert, self._endpoints
+            )
         if pieces is None:
             scored = self._scored(view, token, candidate)
             return [] if scored is None else [scored]
@@ -430,13 +481,14 @@ class Entropy:
             return None if body is None else (body[0], strip_trailing_mark(text, *candidate.piece))
         if candidate.value is None:
             return self._passing(view, token, *candidate.piece)
+        value_start, value_end = candidate.value
+        value_end = strip_trailing_marks(text, value_start, value_end)
+        if excluded(text, value_start, value_end, self._glued, self._uuid_joins, view.inert, self._endpoints):
+            return None
         value = self._passing(view, token, *candidate.value)
         if value is not None:
             return value
-        value_start, value_end = candidate.value
-        value_end = strip_trailing_marks(text, value_start, value_end)
-        value_entropy = shannon_entropy(text[value_start:value_end])
-        if excluded(text, value_start, value_end, self._glued, view.inert) or value_entropy < self.min_bits_per_char:
+        if shannon_entropy(text[value_start:value_end]) < self.min_bits_per_char:
             return None
         whole = self._passing(view, token, *candidate.piece)
         if whole is not None and self._names_secret(text, candidate):
@@ -474,7 +526,7 @@ class Entropy:
                 value = text[start:shape_end]
                 if (
                     len(value) >= self.code_value_min_length
-                    and not excluded(text, start, shape_end, self._glued, view.inert)
+                    and not excluded(text, start, shape_end, self._glued, self._uuid_joins, view.inert, self._endpoints)
                     and any(character.isalpha() for character in value)
                     and any(character.isdigit() for character in value)
                     and shannon_entropy(value) >= self.code_value_min_bits_per_char
@@ -498,7 +550,7 @@ class Entropy:
             return None
         value = text[start:end]
         if (
-            excluded(text, shape_start, shape_end, self._glued, view.inert)
+            excluded(text, shape_start, shape_end, self._glued, self._uuid_joins, view.inert, self._endpoints)
             or not any(character.isalpha() for character in value)
             or not any(character.isdigit() for character in value)
         ):
@@ -519,14 +571,20 @@ def _release_tag(tag: str, random_tag_length: int) -> bool:
 
 
 def _image_reading(
-    text: str, candidate: Candidate, random_tag_length: int, glued: GluedBounds, inert: InertValues
+    text: str,
+    candidate: Candidate,
+    random_tag_length: int,
+    glued: GluedBounds,
+    uuid_joins: UuidJoinBounds,
+    inert: InertValues,
+    endpoints: re.Pattern[str] | None,
 ) -> list[Interval] | None:
     """Return the parts of a candidate, or of its value, that reads as an image reference with a release tag.
 
     The candidate's piece is tried first, then its value, each without the punctuation a sentence
     puts after it (`strip_trailing_marks`); the first that is an image reference (`image_reference`)
-    decides. A reference excluded whole by its shape (`excluded`, with the stage's glued bounds and inert test), or
-    one whose tag does not read as a release name (`_release_tag`), is scored whole, as
+    decides. A reference excluded whole by its shape (`excluded`, with the stage's glued bounds, uuid-join bounds,
+    inert test and endpoint suffixes), or one whose tag does not read as a release name (`_release_tag`), is scored whole, as
     `registry.example.com/team/app:` and a tag of 16 random letters and digits is. Otherwise its
     parts are the registry host, each path component, the tag and the digest, those present, left
     to right.
@@ -540,7 +598,7 @@ def _image_reading(
         reference = image_reference(text, start, end)
         if reference is None:
             continue
-        if excluded(text, start, end, glued, inert) or (
+        if excluded(text, start, end, glued, uuid_joins, inert, endpoints) or (
             reference.tag is not None and not _release_tag(text[slice(*reference.tag)], random_tag_length)
         ):
             return None
