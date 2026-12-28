@@ -66,10 +66,10 @@ def marked_plain_values(view: TextView, naming_words: NamingWords) -> list[tuple
     """Return the plain values the `Allowlist` marks: those whose name stands outside the component of the value.
 
     A value whose first character lies in a token component (`token_components`) that begins before
-    the end of its name is left out, as the first query value of a route and an argument glued into a
-    call are: a widened finding there holds the name and the value, and cutting the value out of it
-    would leave the name replaced beside the value in clear. The components are read once and searched
-    by bisection.
+    the end of its name is left out, as the first query value of a route that does not open with `/`
+    and an argument glued into a call are: a widened finding there holds the name and the value, and
+    cutting the value out of it would leave the name replaced beside the value in clear. The
+    components are read once and searched by bisection.
 
     Args:
         view: The view of the text.

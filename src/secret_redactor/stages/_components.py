@@ -4,6 +4,7 @@
 name its value belongs to, nor a sentence written without blanks around a value.
 """
 
+import re
 from bisect import bisect_left
 
 from secret_redactor._intervals import Interval
@@ -42,6 +43,10 @@ def token_components(view: TextView) -> list[Interval]:
     command-line option and names a secret or ends in a plain ending of the built-in naming words
     starts an assignment of its own (`option_inner_name`), so
     in `--from-literal=password=VALUE` the components are `from-literal`, `password` and `VALUE`.
+    A piece that opens with `/`, holds a `?` with no `=` before it and an identifier-like name and `=`
+    right after it is a route written without a scheme (`_route_query`): the route before the `?` is one
+    component and its first parameter splits into name and value as a later one does, so in
+    `/api/items?token=VALUE` the components are `/api/items`, `token` and `VALUE`.
     A value that is a token of its own, as in `NAME = VALUE`
     and `NAME: VALUE`, is split as every token is, so in `conf: a=b` the components are `conf`, `a` and
     `b`, and in `Cookie: session=v` the cookie name stays a component of its own. A component ends
@@ -120,6 +125,24 @@ def _url_components(url: Url) -> list[Interval]:
     return parts
 
 
+_QUERY_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*=', re.ASCII)
+"""The name and `=` that open the first parameter of a query."""
+
+
+def _route_query(text: str, start: int, end: int) -> int | None:
+    """Return the `?` that opens the query of a route written without a scheme, or `None`.
+
+    The piece opens with `/` and holds a `?` with no `=` before it, and an identifier-like name and `=` right after it
+    (`_QUERY_NAME`), as in `/api/items?token=VALUE`; the text before the `?` is the route, one component.
+    """
+    if not text.startswith('/', start, end):
+        return None
+    mark = text.find('?', start, end)
+    if mark < 0 or '=' in text[start:mark] or _QUERY_NAME.match(text, mark + 1, end) is None:
+        return None
+    return mark
+
+
 def _plain_components(view: TextView, passwords: list[Interval], start: int, end: int, parts: list[Interval]) -> None:
     text = view.text
     index = bisect_left(passwords, (start + 1,))
@@ -131,6 +154,11 @@ def _plain_components(view: TextView, passwords: list[Interval], start: int, end
         split = split_assignment(text, start, end)
         if split is None:
             head_end = view.parameter_boundary(start, end)
+            mark = _route_query(text, start, end if head_end is None else head_end)
+            if mark is not None:
+                parts.append((start, mark))
+                start = mark + 1
+                continue
             parts.append((start, end if head_end is None else head_end))
             if head_end is None:
                 return

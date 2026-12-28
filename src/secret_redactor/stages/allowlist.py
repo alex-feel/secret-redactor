@@ -317,9 +317,10 @@ class Allowlist:
       no value under the bounds of `plain_assignments` (an HTML comment, a value whose name names a
       secret, a credential position or a value a naming word reads, a token shape or a password
       shape glued in front of the ending), the value is not marked where it shares its token
-      component with its name, as the first query value of a route and an argument glued into a
-      call do (`marked_plain_values`), it keeps its kind where it is also a filler, a uuid or a run
-      of hex digits, and a value that is also a record value stays a `verification record`;
+      component with its name, as the first query value of a route that does not open with `/`
+      and an argument glued into a call do (`marked_plain_values`), it keeps its kind where it is
+      also a filler, a uuid or a run of hex digits, and a value that is also a record value stays a
+      `verification record`;
     - `count`: two numbers of one to three ASCII digits joined by an arrow (`→`, `->`, `=>`), a
       slash or an en dash, with any blanks or tabs around it, or by `of`, `out of` or `из` between
       blanks or tabs, as in `12 → 57` and `37 of 90`, or a percentage of one to three ASCII digits

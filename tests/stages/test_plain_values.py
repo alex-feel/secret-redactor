@@ -191,13 +191,14 @@ def test_naming_words_without_plain_endings_give_no_values() -> None:
     assert values(f'nextToken={CURSOR}', NamingWords(kinds={'token': ['token']})) == []
 
 
-def test_every_value_form_is_marked_and_the_first_query_value_of_a_route_is_not() -> None:
+def test_every_value_form_is_marked_and_a_value_that_shares_its_component_with_its_name_is_not() -> None:
     assert marked_values(f'nextToken={CURSOR}') == [CURSOR]
     assert marked_values(f'/api/items?limit=20&next_token={CURSOR}') == [CURSOR]
     assert marked_values(f'client.list(limit=20, nextToken={CURSOR})') == [CURSOR]
     assert marked_values(f'tool --from-literal=nextToken={CURSOR}') == [CURSOR]
     assert marked_values(f'"nextPageToken": "{CURSOR}"') == [CURSOR]
-    assert marked_values(f'GET /api/items?nextToken={CURSOR}') == []
+    assert marked_values(f'GET /api/items?nextToken={CURSOR}') == [CURSOR]
+    assert marked_values(f'GET items?nextToken={CURSOR}') == []
     assert marked_values(f'client.list(nextToken={CURSOR})') == []
     assert marked_values(f'nextToken=continuationToken={CURSOR}') == [f'continuationToken={CURSOR}']
 

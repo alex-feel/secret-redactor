@@ -90,7 +90,7 @@ def test_a_model_finding_on_a_marked_address_is_cut_on_both_passes(text: str) ->
             f'Contact:{ADDRESS}\nCo-authored-by: Jane Doe <{ADDRESS}>',
             'Contact:[redacted secret 1]\nCo-authored-by: Jane Doe <[redacted secret 1]>',
         ),
-        (f'GET /api/v1/invite?email={ADDRESS} failed', f'GET [redacted secret 1]{ADDRESS} failed'),
+        (f'GET /api/v1/invite?email={ADDRESS} failed', f'GET /api/v1/invite?[redacted secret 1]{ADDRESS} failed'),
     ],
 )
 def test_a_model_finding_on_an_unmarked_address_a_copy_and_a_wider_token_stay_replaced(text: str, expected: str) -> None:
