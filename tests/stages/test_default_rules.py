@@ -60,6 +60,7 @@ from secret_redactor.stages import _text
 from secret_redactor.stages import _token_shapes_data
 from secret_redactor.stages import _token_splits
 from secret_redactor.stages import _url_bounds
+from secret_redactor.stages import _url_examples
 from secret_redactor.stages import _urls
 from secret_redactor.stages import _value_shapes
 from secret_redactor.stages import _written_forms
@@ -126,6 +127,7 @@ STAGE_MODULES = (
     _token_shapes_data,
     _token_splits,
     _url_bounds,
+    _url_examples,
     _urls,
     _value_shapes,
     _written_forms,

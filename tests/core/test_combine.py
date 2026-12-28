@@ -727,6 +727,52 @@ class TestConfiguration:
         Redactor([AuthHeaders(), Entropy()], password_option_clients=[])
 
     @pytest.mark.parametrize(
+        ('build', 'words'),
+        [
+            (lambda: [UrlCredentials(url_example_words=['changeit'])], 'URL example words'),
+            (lambda: [widen(UrlCredentials(url_example_words=['changeit']))], 'URL example words'),
+            (lambda: [veto(FakeStage('m'), by=Allowlist(url_example_words=['changeit']))], 'URL example words'),
+            (lambda: [UrlCredentials(url_template_users=['dbuser'])], 'URL template users'),
+            (lambda: [widen(UrlCredentials(url_template_users=['dbuser']))], 'URL template users'),
+            (lambda: [veto(FakeStage('m'), by=Allowlist(url_template_users=['dbuser']))], 'URL template users'),
+            (lambda: [UrlCredentials(url_template_passwords=['letmein'])], 'URL template passwords'),
+            (lambda: [widen(UrlCredentials(url_template_passwords=['letmein']))], 'URL template passwords'),
+            (lambda: [veto(FakeStage('m'), by=Allowlist(url_template_passwords=['letmein']))], 'URL template passwords'),
+        ],
+        ids=[
+            f'{name} {place}'
+            for name in ('words', 'users', 'passwords')
+            for place in ('alone', 'inside widen', 'by of a veto')
+        ],
+    )
+    def test_a_stage_leaving_other_url_examples_than_the_pipeline_is_rejected(
+        self, build: Callable[[], Sequence[Step]], words: str
+    ) -> None:
+        with pytest.raises(ConfigurationError, match=rf"stage '.*' leaves other {words} than the redactor"):
+            Pipeline(build(), placeholder=DEFAULT_PLACEHOLDER, min_repeat_length=4)
+
+    def test_stages_with_the_pipelines_url_examples_or_without_the_attributes_are_accepted(self) -> None:
+        steps: list[Step] = [
+            UrlCredentials(url_example_words={'changeit'}, url_template_users={'dbuser'}, url_template_passwords={'letmein'}),
+            veto(
+                FakeStage('m'),
+                by=Allowlist(
+                    url_example_words=['changeit'], url_template_users=['dbuser'], url_template_passwords=['letmein']
+                ),
+            ),
+            FakeStage('s'),
+        ]
+
+        Pipeline(
+            steps,
+            placeholder=DEFAULT_PLACEHOLDER,
+            min_repeat_length=4,
+            url_example_words=('changeit',),
+            url_template_users=('dbuser',),
+            url_template_passwords=('letmein',),
+        )
+
+    @pytest.mark.parametrize(
         'build',
         [
             lambda: [Keywords(mark_kind_words=['mytool'])],

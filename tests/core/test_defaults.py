@@ -27,6 +27,9 @@ from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
+from secret_redactor.stages._url_examples import DEFAULT_URL_EXAMPLE_WORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_PASSWORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_USERS
 from tests.helpers import FakeStage
 
 FORM = PlaceholderFormat('<<{kind}:{n}>>')
@@ -158,6 +161,9 @@ class RecordingAllowlist(Allowlist):
         endpoint_suffixes: Collection[str] = DEFAULT_ENDPOINT_SUFFIXES,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
+        url_example_words: Collection[str] = DEFAULT_URL_EXAMPLE_WORDS,
+        url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
+        url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         super().__init__(
@@ -166,6 +172,9 @@ class RecordingAllowlist(Allowlist):
             endpoint_suffixes=endpoint_suffixes,
             mark_kind_words=mark_kind_words,
             password_option_clients=password_option_clients,
+            url_example_words=url_example_words,
+            url_template_passwords=url_template_passwords,
+            url_template_users=url_template_users,
             placeholder=placeholder,
         )
         RecordingAllowlist.built.append(self)

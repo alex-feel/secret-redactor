@@ -17,6 +17,9 @@ from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LE
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
+from secret_redactor.stages._url_examples import DEFAULT_URL_EXAMPLE_WORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_PASSWORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_USERS
 from secret_redactor.stages.allowlist import Allowlist
 
 __all__ = ['default_steps']
@@ -33,6 +36,9 @@ def default_steps(
     mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
     min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
     password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
+    url_example_words: Collection[str] = DEFAULT_URL_EXAMPLE_WORDS,
+    url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
+    url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
 ) -> list[Step]:
     """Build the default steps around a model stage.
 
@@ -70,6 +76,16 @@ def default_steps(
             options, given to the `Allowlist` and to the rule stages of `default_rules()` that read the
             credential positions; it must be the redactor's `password_option_clients`, and a redactor
             refuses other ones.
+        url_example_words: The words left as a URL userinfo password at a local or documentation host,
+            compared as written, given to the `Allowlist` and to `default_rules()`, as in
+            `DEFAULT_URL_EXAMPLE_WORDS | {'changeit'}`; an empty collection turns that reading off; it
+            must be the redactor's `url_example_words`, and a redactor refuses other ones.
+        url_template_passwords: The passwords of the template pair, left with a user of
+            `url_template_users` at any host, given to the `Allowlist` and to `default_rules()`; it must be the
+            redactor's `url_template_passwords`, and a redactor refuses other ones.
+        url_template_users: The user names of the template pair, left with a password of
+            `url_template_passwords` at any host, given to the `Allowlist` and to `default_rules()`; it must be the
+            redactor's `url_template_users`, and a redactor refuses other ones.
 
     Returns:
         A new list of steps with new rule and allowlist stages.
@@ -83,6 +99,9 @@ def default_steps(
                 endpoint_suffixes=endpoint_suffixes,
                 mark_kind_words=mark_kind_words,
                 password_option_clients=password_option_clients,
+                url_example_words=url_example_words,
+                url_template_passwords=url_template_passwords,
+                url_template_users=url_template_users,
                 placeholder=placeholder,
             ),
         ),
@@ -95,5 +114,8 @@ def default_steps(
             mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
             password_option_clients=password_option_clients,
+            url_example_words=url_example_words,
+            url_template_passwords=url_template_passwords,
+            url_template_users=url_template_users,
         ),
     ]

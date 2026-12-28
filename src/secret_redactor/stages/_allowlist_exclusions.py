@@ -26,9 +26,11 @@ from secret_redactor.stages._inert import is_filler
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._positions import URL_STAND_IN_SOURCES
+from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._url_examples import UrlExamples
 from secret_redactor.stages._urls import jdbc_prefixes
 from secret_redactor.stages._urls import starts_url
 from secret_redactor.stages.entropy import Entropy
@@ -41,7 +43,8 @@ class Exclusions:
     """The characters the allowlist never marks, read with the rule stages it is given.
 
     They hold every credential position but a URL userinfo password or a credential-named query or
-    fragment value that is a capitals stand-in, every token-shape match, every value read after a
+    fragment value that is a capitals stand-in and a URL userinfo password that shows the URL is an
+    example (`UrlExamples.leaves`), every token-shape match, every value read after a
     naming word, every finding of the entropy and lone-password stages, the quoted hex id arguments
     of a call assigned to a name that names a secret and every such argument `KeyValues` reports,
     and the value side of every assignment less
@@ -55,6 +58,7 @@ class Exclusions:
         token_shapes: TokenShapes,
         naming_values: NamingValues,
         entropy: Entropy,
+        url_examples: UrlExamples,
         lone_passwords: LonePasswords,
     ) -> None:
         """Take the rule stages the exclusions are read with.
@@ -64,6 +68,7 @@ class Exclusions:
             token_shapes: The token-shape stage whose matches are never marked.
             naming_values: The values read after a naming word, with the default reach and length of `keywords.Keywords`.
             entropy: The entropy stage whose findings are never marked.
+            url_examples: The reading of the URL userinfo passwords that are examples, which are no exclusion.
             lone_passwords: The lone-password stage whose findings are never marked.
         """
         self._key_values = key_values
@@ -72,6 +77,7 @@ class Exclusions:
         self._entropy = entropy
         self._uuid_joins = UuidJoinBounds(entropy.uuid_joined_long_part_length, entropy.uuid_joined_min_mean_word_length)
         self._lone_passwords = lone_passwords
+        self._url_examples = url_examples
 
     def excluded(
         self,
@@ -101,7 +107,8 @@ class Exclusions:
         filler argument is none of them, because the value-shape test rejects it.
         A URL userinfo password or a credential-named query or fragment value that is a capitals
         stand-in (`is_url_stand_in`) is no exclusion, so the URL reading marks it, unless its own
-        value runs on past it, as up to the `)` that closes a command substitution.
+        value runs on past it, as up to the `)` that closes a command substitution, and neither is a
+        URL userinfo password that shows the URL is an example (`UrlExamples.leaves`).
         """
         urls = union(
             [
@@ -132,6 +139,10 @@ class Exclusions:
                     for position in credential_positions(view)
                     if not (
                         position.source in URL_STAND_IN_SOURCES and is_url_stand_in(view.text, position.start, position.end)
+                    )
+                    and not (
+                        position.source is CredentialSource.USERINFO
+                        and self._url_examples.leaves(view.text, position.start, position.end)
                     )
                 ),
                 *(

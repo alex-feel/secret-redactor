@@ -91,8 +91,11 @@ def test_a_header_value_equal_to_its_name_is_replaced_and_the_name_stays() -> No
 
 
 def test_a_url_user_name_that_names_no_secret_keeps_its_copies() -> None:
-    """A control: the copies of such a user name are replaced as on every tree."""
-    once = redacted_twice('postgres://root:root@db.example.com/app\nlog in as root')
+    """A control: the copies of such a user name are replaced as on every tree.
+
+    The host is no example host, so the password repeating the user name stays a credential.
+    """
+    once = redacted_twice('postgres://root:root@db.corp.internal/app\nlog in as root')
     assert 'root' not in once
     once = redacted_twice('curl -u admin:admin https://example.com/')
     assert 'admin' not in once
@@ -110,8 +113,8 @@ def test_a_name_that_names_no_secret_stays_beside_a_value_under_its_own_name() -
 
 def test_a_url_user_name_that_names_a_secret_stays_as_written() -> None:
     token = 'tok' + 'en'
-    text = f'git clone https://{token}:{token}@example.com/repo.git\nThe {token} is read.'
-    expected = f'git clone https://{token}:{PASSWORD_1}@example.com/repo.git\nThe {token} is read.'
+    text = f'git clone https://{token}:{token}@git.corp.internal/repo.git\nThe {token} is read.'
+    expected = f'git clone https://{token}:{PASSWORD_1}@git.corp.internal/repo.git\nThe {token} is read.'
     assert redacted_twice(text) == expected
 
 

@@ -54,6 +54,10 @@ from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPT
 from secret_redactor.stages._password_option_clients import password_option_clients_setting
 from secret_redactor.stages._password_option_clients import password_options
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._url_examples import DEFAULT_URL_EXAMPLE_WORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_PASSWORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_USERS
+from secret_redactor.stages._url_examples import url_examples_setting
 
 type Step = Stage | Combined
 """A pipeline step: a stage, or what `veto`, `confirm` or `widen` returns."""
@@ -459,6 +463,9 @@ class Pipeline:
         '_min_repeat_length',
         '_placeholder',
         '_ports',
+        '_url_passwords',
+        '_url_users',
+        '_url_words',
         'stages',
         'steps',
     )
@@ -474,6 +481,9 @@ class Pipeline:
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
+        url_example_words: Collection[str] = DEFAULT_URL_EXAMPLE_WORDS,
+        url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
+        url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
     ) -> None:
         """Validate a step list.
 
@@ -496,6 +506,13 @@ class Pipeline:
             password_option_clients: The clients that take their password as the word after one of
                 their options, as a collection of entries such as `'sqlcmd -P'`; every stage with a
                 `password_option_clients` attribute must hold the same ones.
+            url_example_words: The words left as a URL userinfo password at a local or documentation
+                host, as a collection of strings; every stage with a `url_example_words` attribute must
+                hold the same ones.
+            url_template_passwords: The passwords of the template pair, as a collection of strings;
+                every stage with a `url_template_passwords` attribute must hold the same ones.
+            url_template_users: The user names of the template pair, as a collection of strings; every
+                stage with a `url_template_users` attribute must hold the same ones.
 
         Raises:
             ConfigurationError: When the list is empty, a step is neither a stage nor a combined step, a
@@ -512,7 +529,11 @@ class Pipeline:
                 pipeline's, `min_field_name_letters` is no integer of 1 or more, a stage's
                 `password_option_clients` attribute differs from the pipeline's, `password_option_clients`
                 is a single string or a value that cannot be iterated or holds an entry that is not client
-                words followed by one option, or `min_repeat_length` is below 1. A stage is what the
+                words followed by one option, a stage's `url_example_words`, `url_template_users` or
+                `url_template_passwords` attribute differs from the pipeline's, one of those three is a single
+                string or a value that cannot be iterated or holds an entry that is not a non-empty string
+                free of whitespace, `/`, `?`, `#` and `@` (and, for the users, `:`), or `min_repeat_length`
+                is below 1. A stage is what the
                 run-time check of the `Stage` protocol accepts, so a stage class passed without parentheses
                 is built into the pipeline and its first call raises `StageError`.
         """
@@ -528,6 +549,9 @@ class Pipeline:
         self._endpoints = endpoint_suffixes_setting(endpoint_suffixes)
         self._letters = min_field_name_letters_setting(min_field_name_letters)
         self._clients = password_option_clients_setting(password_option_clients)
+        self._url_words = url_examples_setting('url_example_words', url_example_words)
+        self._url_passwords = url_examples_setting('url_template_passwords', url_template_passwords)
+        self._url_users = url_examples_setting('url_template_users', url_template_users, user=True)
         roles: dict[int, set[_Role]] = {}
         stages: dict[int, Stage] = {}
         names: dict[str, Stage] = {}
@@ -566,6 +590,12 @@ class Pipeline:
             raise ConfigurationError(f'the stage {item.name!r} cuts field names of another letter count than the redactor')
         if getattr(item, 'password_option_clients', self._clients) != self._clients:
             raise ConfigurationError(f'the stage {item.name!r} reads other password option clients than the redactor')
+        if getattr(item, 'url_example_words', self._url_words) != self._url_words:
+            raise ConfigurationError(f'the stage {item.name!r} leaves other URL example words than the redactor')
+        if getattr(item, 'url_template_users', self._url_users) != self._url_users:
+            raise ConfigurationError(f'the stage {item.name!r} leaves other URL template users than the redactor')
+        if getattr(item, 'url_template_passwords', self._url_passwords) != self._url_passwords:
+            raise ConfigurationError(f'the stage {item.name!r} leaves other URL template passwords than the redactor')
         counted = getattr(item, 'min_repeat_length', None)
         if isinstance(counted, int) and counted < self._min_repeat_length:
             raise ConfigurationError(

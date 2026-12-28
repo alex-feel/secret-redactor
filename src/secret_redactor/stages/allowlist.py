@@ -13,7 +13,10 @@ where the rules report nothing, and so is every value the entropy rule or the lo
 reports with its default settings. A URL userinfo password or a query or fragment value under a
 name of `CREDENTIAL_PARAMETERS` that is a capitals stand-in, as `YOUR_API_KEY`, is no credential
 position here and is marked with its URL, because no rule reports it, unless the URL reading's own
-value runs on past it, as up to the `)` that closes a command substitution. A quoted argument of a
+value runs on past it, as up to the `)` that closes a command substitution. So is a URL userinfo
+password that shows the URL is an example (`UrlExamples.leaves`): one of `url_example_words`, or the
+user name repeated in lowercase ASCII letters, at a local or documentation host, or the template pair
+of `url_template_users` and `url_template_passwords` at any host. A quoted argument of a
 call assigned to a name that names a secret is never marked either when `KeyValues` reports it, or
 when it is a hex id of 32, 40 or 64 digits that stands on the line of the call, is no filler and is
 no assignment of its own, so a model finding on such an argument stands. Under a name that names no
@@ -139,6 +142,11 @@ from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._setting_names import plain_ending
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._url_examples import DEFAULT_URL_EXAMPLE_WORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_PASSWORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_USERS
+from secret_redactor.stages._url_examples import UrlExamples
+from secret_redactor.stages._url_examples import url_examples_setting
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import jdbc_prefixes
 from secret_redactor.stages._written_forms import WrittenForms
@@ -198,7 +206,9 @@ class Allowlist:
       never marked, but a URL userinfo password or a query or fragment value under a name of
       `CREDENTIAL_PARAMETERS` that is a capitals stand-in, as `YOUR_API_KEY`, is no credential
       position here and is marked with its URL, because no rule reports it, unless the URL
-      reading's own value runs on past it, as up to the `)` that closes a command substitution; a
+      reading's own value runs on past it, as up to the `)` that closes a command substitution, and
+      so is a userinfo password that shows the URL is an example, as in
+      `postgres://app:password@localhost/app`; a
       URL whose userinfo
       password is a placeholder, as a first pass leaves it, is
       read as the raw URL is, so its host, port, path and parameters behind the placeholder are
@@ -406,7 +416,8 @@ class Allowlist:
     password or a query or fragment value under a name of `CREDENTIAL_PARAMETERS` that is a
     capitals stand-in, as `YOUR_API_KEY`, is no credential position here and is marked with its
     URL, because no rule reports it, unless the URL reading's own value runs on past it, as up to
-    the `)` that closes a command substitution), every token-shape
+    the `)` that closes a command substitution, and so is a userinfo password that shows the URL is
+    an example), every token-shape
     match the token-shape stage keeps (`TokenShapes.matches`), which leaves out a match that stands
     in for a token, the values read after a naming word or a pair word with the default reach and length of
     `Keywords` and without its stop at the end of a credential value, and after a naming word that
@@ -486,6 +497,10 @@ class Allowlist:
             of lowercase words.
         password_option_clients: The clients that take their password as the word after one of their
             options, as a frozenset of entries such as `'sqlcmd -P'`.
+        url_example_words: The words left as a URL userinfo password at a local or documentation host,
+            as a frozenset of strings.
+        url_template_passwords: The passwords of the template pair, as a frozenset of strings.
+        url_template_users: The user names of the template pair, as a frozenset of strings.
         placeholder: The placeholder form whose placeholders are hard delimiters.
         naming_words: The naming words whose values and identifier words are never marked, whose
             record endings name the public verification records it marks and whose plain endings
@@ -509,6 +524,9 @@ class Allowlist:
         endpoint_suffixes: Collection[str] = DEFAULT_ENDPOINT_SUFFIXES,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
+        url_example_words: Collection[str] = DEFAULT_URL_EXAMPLE_WORDS,
+        url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
+        url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
     ) -> None:
         """Set the stage up.
@@ -538,6 +556,16 @@ class Allowlist:
             password_option_clients: The clients that take their password as the word after one of their
                 options, each entry a client's words and then that option, as in `'sqlcmd -P'`; it must be
                 the redactor's `password_option_clients`, and a redactor refuses other ones.
+            url_example_words: The words left as a URL userinfo password at a local or documentation host,
+                compared as written, as in `DEFAULT_URL_EXAMPLE_WORDS | {'changeit'}`; an empty collection turns
+                that reading off, while the user name repeated in lowercase stays left; it must be the redactor's
+                `url_example_words`, and a redactor refuses other ones.
+            url_template_passwords: The passwords of the template pair, left with a user of
+                `url_template_users` at any host, compared as written; it must be the redactor's
+                `url_template_passwords`, and a redactor refuses other ones.
+            url_template_users: The user names of the template pair, left with a password of
+                `url_template_passwords` at any host, compared as written; it must be the redactor's
+                `url_template_users`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
 
         Raises:
@@ -548,7 +576,10 @@ class Allowlist:
                 letters and digits, or `password_option_clients` is a single string or a value that cannot
                 be iterated, or holds an entry that is not client words followed by one option, or
                 `endpoint_suffixes` is a single string or a value that cannot be iterated, or holds an
-                entry that is not a host ending.
+                entry that is not a host ending, or `url_example_words`, `url_template_users`
+                or `url_template_passwords` is a single string or a value that cannot be iterated, or
+                holds an entry that is not a non-empty string free of whitespace, `/`, `?`, `#` and
+                `@`, or, in `url_template_users`, `:`.
         """
         if max_token_count_length < 0:
             raise ConfigurationError('max_token_count_length must be at least 0')
@@ -561,6 +592,10 @@ class Allowlist:
         self.client_ports = client_ports_setting(client_ports)
         self.endpoint_suffixes = endpoint_suffixes_setting(endpoint_suffixes)
         self.password_option_clients = password_option_clients_setting(password_option_clients)
+        self.url_example_words = url_examples_setting('url_example_words', url_example_words)
+        self.url_template_passwords = url_examples_setting('url_template_passwords', url_template_passwords)
+        self.url_template_users = url_examples_setting('url_template_users', url_template_users, user=True)
+        self._url_examples = UrlExamples(self.url_example_words, self.url_template_users, self.url_template_passwords)
         self.token_shapes = builtin_token_shapes() if token_shapes is None else tuple(token_shapes)
         token_shape_stage = TokenShapes(self.token_shapes, mark_kind_words=self.mark_kind_words, placeholder=placeholder)
         self._token_shape_stage = token_shape_stage
@@ -588,6 +623,7 @@ class Allowlist:
             token_shapes=token_shape_stage,
             naming_values=naming_values,
             entropy=entropy,
+            url_examples=self._url_examples,
             lone_passwords=LonePasswords(
                 naming_words=self.naming_words, mark_kind_words=self.mark_kind_words, placeholder=placeholder
             ),
@@ -759,9 +795,14 @@ class Allowlist:
         `.` as a name is, because people pass a token as the user, alone or before a fixed word as
         the password; the values of connection parameters; and the values of query and fragment
         parameters whose name names a credential. A password, or a value under a name of
-        `CREDENTIAL_PARAMETERS`, that is a capitals stand-in (`is_url_stand_in`) is no hole.
+        `CREDENTIAL_PARAMETERS`, that is a capitals stand-in (`is_url_stand_in`) is no hole, and
+        neither is a password that shows the URL is an example (`UrlExamples.leaves`).
         """
-        if url.password is not None and not is_url_stand_in(text, *url.password):
+        if (
+            url.password is not None
+            and not is_url_stand_in(text, *url.password)
+            and not self._url_examples.leaves(text, *url.password)
+        ):
             yield url.password
         if url.user is not None and not is_word(text, *url.user):
             yield url.user

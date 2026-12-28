@@ -5,6 +5,9 @@ from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES 
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS as DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._naming_words import NamingWords as NamingWords
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS as DEFAULT_PASSWORD_OPTION_CLIENTS
+from secret_redactor.stages._url_examples import DEFAULT_URL_EXAMPLE_WORDS as DEFAULT_URL_EXAMPLE_WORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_PASSWORDS as DEFAULT_URL_TEMPLATE_PASSWORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_USERS as DEFAULT_URL_TEMPLATE_USERS
 from secret_redactor.stages.allowlist import Allowlist as Allowlist
 from secret_redactor.stages.auth_headers import AuthHeaders as AuthHeaders
 from secret_redactor.stages.entropy import Entropy as Entropy
