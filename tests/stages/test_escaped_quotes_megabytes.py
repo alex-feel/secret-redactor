@@ -84,7 +84,7 @@ def test_a_megabyte_of_escaped_quotes_is_read_about_as_fast_as_its_plain_twin(st
 
 
 def test_a_megabyte_run_of_backslashes_before_one_quote_is_read_in_linear_time() -> None:
-    text = 'value=' + '\\' * MEGABYTE + '" end'
+    text = 'value=' + '\\' * (MEGABYTE - 1) + '" end'
 
     started = time.perf_counter()
     view = unescaped_quotes(text)

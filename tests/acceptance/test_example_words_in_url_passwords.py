@@ -21,6 +21,7 @@ from secret_redactor.stages import DEFAULT_URL_EXAMPLE_WORDS
 from secret_redactor.stages import DEFAULT_URL_TEMPLATE_PASSWORDS
 from secret_redactor.stages import DEFAULT_URL_TEMPLATE_USERS
 from secret_redactor.stages import Allowlist
+from secret_redactor.stages import UrlCredentials
 from secret_redactor.stages import default_rules
 from tests.helpers import FakeStage
 
@@ -249,8 +250,20 @@ def test_a_stage_with_other_words_than_the_redactor_is_refused() -> None:
         (lambda: default_rules(url_example_words='changeit'), 'url_example_words must be a collection of strings'),
         (lambda: default_rules(url_example_words=['a b']), 'url_example_words entries must be non-empty strings'),
         (lambda: default_rules(url_template_users=['a:b']), 'url_template_users entries must be non-empty strings'),
+        (lambda: Allowlist(url_example_words='changeit'), 'url_example_words must be a collection of strings'),
+        (lambda: Allowlist(url_template_users=['a:b']), 'url_template_users entries must be non-empty strings'),
+        (lambda: Allowlist(url_template_passwords=['a@b']), 'url_template_passwords entries must be non-empty strings'),
+        (lambda: UrlCredentials(url_template_passwords='letmein'), 'url_template_passwords must be a collection of strings'),
     ],
-    ids=['single string', 'blank', 'colon in a user'],
+    ids=[
+        'single string',
+        'blank',
+        'colon in a user',
+        'allowlist single string',
+        'allowlist colon in a user',
+        'allowlist at sign in a password',
+        'stage single string',
+    ],
 )
 def test_a_malformed_list_is_refused(build: Callable[[], object], message: str) -> None:
     with pytest.raises(ConfigurationError, match=message):

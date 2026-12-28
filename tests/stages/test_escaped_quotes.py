@@ -1,5 +1,6 @@
 """Tests of reading a paired escaped double quote as a quote, and of the stages that read the text that way."""
 
+import inspect
 import random
 from collections.abc import Callable
 
@@ -157,16 +158,19 @@ STAGES: list[Callable[[], Stage]] = [
 def test_each_built_in_rule_stage_asks_for_the_reading_of_the_text_it_is_given(
     make: Callable[[], Stage], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    recorded: list[str] = []
+    recorded: list[tuple[str, object]] = []
     replaced = _escaped_quotes.unescaped_quotes
 
     def recording(text: str) -> object:
-        recorded.append(text)
+        caller = inspect.currentframe()
+        asking = caller.f_back.f_locals.get('self') if caller is not None and caller.f_back is not None else None
+        recorded.append((text, asking))
         return replaced(text)
 
     monkeypatch.setattr(_escaped_quotes, 'unescaped_quotes', recording)
     text = document('token', S)
+    stage = make()
 
-    make().detect(text)
+    stage.detect(text)
 
-    assert text in recorded
+    assert any(asked == text and asking is stage for asked, asking in recorded)

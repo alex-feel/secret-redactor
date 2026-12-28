@@ -348,7 +348,7 @@ def closer_end(text: str, value: str) -> int:
 @pytest.mark.parametrize(
     ('text', 'value', 'kept'),
     [
-        pytest.param('f(a=))', ')', ')', id='one-character'),
+        pytest.param('f(a=,', ',', ',', id='one-character'),
         pytest.param('token=Pa55(w0rd)', 'Pa55(w0rd)', 'Pa55(w0rd)', id='opener-inside-the-value'),
         pytest.param('f(auth=handler))', 'handler))', 'handler)', id='two-closers-one-bracket'),
         pytest.param('mount(Adapter(auth=handler))', 'handler))', 'handler', id='two-closers-two-brackets'),
