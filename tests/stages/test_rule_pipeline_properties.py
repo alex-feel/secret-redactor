@@ -299,6 +299,7 @@ def test_a_second_pass_changes_nothing_when_a_parameter_name_runs_through_a_secr
 @given(seed=st.integers(0, 2**32))
 @example(seed=951879)
 @example(seed=412020232)
+@example(seed=17693)
 def test_a_second_pass_changes_nothing_when_a_word_of_a_chat_text_gives_way_to_a_secret(pipeline: str, seed: int) -> None:
     text = make_substituted_text(seed)
     redactor = SUBSTITUTION_REDACTORS[pipeline]

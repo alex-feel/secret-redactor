@@ -29,8 +29,8 @@ whose inside is a path or a relative path to a file written as words (`is_bracke
 `bracket_closer_end` sets aside the closer of a bracket that opened before the name of a value
 assigned with `=` or `:=`, and a comma glued to such a value inside a bracket, as in `get(url, auth=creds)`,
 so `KeyValues`, the separator reading of `Keywords` and the connection-string password read the
-value without them; `removes_bracket_opener` tells the redactor when a replacement takes away an
-opener that such a reading rested on.
+value without them; `changes_open_brackets` tells the redactor when a replacement takes away an
+opener or a closer that such a reading counted.
 
 `named_value_ends` decides where a value after a separator or under a setting name ends: the inert
 test reads it without its sentence tail, and its span ends before the tail only when one or more
@@ -78,8 +78,8 @@ __all__ = [
     'SENTENCE_MARKS',
     'bracket_closer_end',
     'bracketed_core',
+    'changes_open_brackets',
     'named_value_ends',
-    'removes_bracket_opener',
     'sentence_tail_start',
     'span_tail_start',
     'strip_trailing_mark',
@@ -164,24 +164,26 @@ def bracket_closer_end(text: str, start: int, end: int, brackets: OpenBrackets) 
     return end
 
 
-def removes_bracket_opener(text: str, stretches: Iterable[tuple[int, int]]) -> bool:
-    """Tell whether replacing stretches of a text could take away the opener a later value's closer rests on.
+def changes_open_brackets(text: str, stretches: Iterable[tuple[int, int]]) -> bool:
+    """Tell whether replacing stretches of a text could change the brackets open before a later value on its line.
 
-    `bracket_closer_end` sets a closer or comma aside by the brackets open before the value on its
-    line. When a replacement removes a `(`, `[` or `{` that stands open inside the replaced stretch,
-    a value after it on the same line that holds `=` may be read without that opener on the next
-    pass, so the redactor runs its steps again on its output.
+    `bracket_closer_end` sets a closer or comma aside, and a `password=` after a glued comma is read
+    as a parameter, by the brackets open before the value on its line: the number of each opener
+    less the number of its closer there. When a replacement removes a `(`, `[` or `{` without its
+    closer, or a `)`, `]` or `}` without its opener, that number changes for every value after the
+    replaced stretch on the same line, so one that holds `=` may be read otherwise on the next
+    pass, and the redactor runs its steps again on its output.
 
     Args:
         text: The text holding the stretches.
         stretches: The stretches, each as the offset of its first character and the offset just past it.
 
     Returns:
-        Whether a stretch holds more of one such opener than of its closer and an `=` follows it on its line.
+        Whether a stretch holds one such opener and its closer in unequal numbers and an `=` follows it on its line.
     """
     equals: list[int] | None = None
     for start, end in stretches:
-        if not any(text.count(opener, start, end) > text.count(closer, start, end) for closer, opener in _ROUND_SQUARE_CURLY):
+        if all(text.count(opener, start, end) == text.count(closer, start, end) for closer, opener in _ROUND_SQUARE_CURLY):
             continue
         if equals is None:
             equals = [match.start() for match in re.finditer('[=\n]', text)]
