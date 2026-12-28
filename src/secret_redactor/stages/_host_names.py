@@ -4,8 +4,8 @@ A host label follows the preferred name syntax of RFC 1035 (section 2.3.1) as RF
 relaxes it: 1 to 63 letters, digits and `-`, starting and ending with a letter or a digit. A host name here
 is written in lowercase ASCII, its last label of 2 to 63 letters, so a top-level name is never all digits
 (RFC 3696, section 2). A host with a port and an endpoint host have three or more labels, while a host list
-item and the host of a SQL Server server value may have two. A port is 1 to 5 digits whose number is at
-most 65535.
+item may have two or be an IPv4 address, and the host of a SQL Server server value may have two, one after
+`tcp:`, or be an IPv4 address. A port is 1 to 5 digits whose number is at most 65535.
 
 An endpoint host is such a host name that ends in one of the endings a deployment lists
 (`_endpoint_suffixes`): the name a cloud service gives an endpoint that admits no caller by itself.
@@ -84,8 +84,9 @@ def host_list(value: str) -> bool:
 
     An item is a host name of two or more labels or an IPv4 address, either with an optional port,
     `localhost` with an optional port, a domain suffix (`.svc.cluster.local`, `*.corp.internal`), an
-    address with a prefix length or an address pattern ending in `*`; one `/` and a path of lowercase
-    letters, digits, `_` and `-` may close the last item, as a ZooKeeper connect string names its root.
+    address with a prefix length or an address pattern ending in `*`; when the last item holds a port, one
+    `/` and a path of lowercase letters, digits, `_` and `-` may close it, as a ZooKeeper connect string
+    names its root.
 
     Returns:
         Whether the value reads as a host list.

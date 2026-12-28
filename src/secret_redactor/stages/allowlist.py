@@ -370,10 +370,11 @@ class Allowlist:
       secret, and a name in any other form, as in `NAME=...`, the reversed order or `name="..."`,
       are not marked;
     - `scheme word`: the scheme word of an `Authorization` header and the blanks after it, as
-      `Bearer ` in `Authorization: Bearer ...`, wherever `AuthHeaders` reports the value after it
-      (`AuthHeaders.scheme_words`), so a model finding that takes the word with the value is cut
-      back to the value the rule replaces; the mark is cut only by the credential positions and the
-      token-shape matches, not by the other exclusions below, so it stands under
+      `Bearer ` in `Authorization: Bearer ...`, wherever `AuthHeaders` reports the value after it as
+      the header reader ends that value (`AuthHeaders.scheme_words`), so a model finding that takes
+      the word with the value is cut back to the value the rule replaces; the mark is cut only by the
+      credential positions and the token-shape matches, not by the other exclusions below, so it
+      stands under
       `"Authorization": "..."` too, where the whole assigned value is otherwise never marked;
     - `no reply address`: an account's no-reply address, as code hosts write it for a commit author,
       digits, `+` or `-`, a login of 1 to 39 characters, optionally `[bot]`, `@` and a host with a
