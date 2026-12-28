@@ -46,9 +46,9 @@ def alnum(seed: int, length: int) -> str:
     return synth.random_string(random.Random(seed), synth.ALNUM, length)
 
 
-def slack_url(*parts: str, scheme: str = 'https://', path_word: str = 'services') -> str:
-    """Return a Slack webhook URL whose path parts after the path word are `parts`, joined by `/`."""
-    return f'{scheme}hooks.slack.com/{path_word}/' + '/'.join(parts)
+def slack_url(*parts: str, scheme: str = 'https://', path_word: str = 'services', host: str = 'hooks.slack.com') -> str:
+    """Return a URL of the Slack webhook form at `host` whose path parts after the path word are `parts`, joined by `/`."""
+    return f'{scheme}{host}/{path_word}/' + '/'.join(parts)
 
 
 def slack_sample(*, scheme: str = 'https://', path_word: str = 'services') -> str:

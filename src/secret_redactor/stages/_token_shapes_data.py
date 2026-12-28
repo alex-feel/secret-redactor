@@ -187,7 +187,7 @@ _BUILTIN_TOKEN_SHAPES = (
     _shape('slack-app-token', r'(?i)xapp-\d-[A-Z0-9]+-\d+-[a-z0-9]+', prefixes=('xapp-',)),
     _shape(
         'slack-webhook-url',
-        r'(?:https?://)?hooks.slack.com/(?:services|workflows|triggers)/'
+        r'(?:https?://)?hooks\.slack\.com/(?:services|workflows|triggers)/'
         r'(?:(?=[A-Za-z0-9+/]{43,56}(?![A-Za-z0-9+/]))'
         r'(?=(?:[A-Za-z0-9+]{0,15}/)*(?P<body>[A-Za-z0-9+]{16,})(?![A-Za-z0-9+/])))?'
         r'[A-Za-z0-9+/]{43,56}',

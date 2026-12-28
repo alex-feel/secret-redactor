@@ -21,7 +21,7 @@ from tests.stages.webhook_urls import snowflake
 
 STAGE = TokenShapes()
 SLACK_WITHOUT_BODY = re.compile(
-    r'(?:https?://)?hooks.slack.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{43,56}', re.ASCII
+    r'(?:https?://)?hooks\.slack\.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{43,56}', re.ASCII
 )
 """The Slack webhook URL pattern without the `body` lookaheads, whose spans the shape must keep."""
 SLACK = next(shape for shape in builtin_token_shapes() if shape.id == 'slack-webhook-url')
@@ -231,6 +231,20 @@ def test_a_slack_webhook_url_is_reported_over_the_span_of_the_pattern_without_bo
 
     assert expected_spans
     assert made_up_spans(TokenShapes([SLACK]), text) == expected_spans
+
+
+SLACK_LOOKALIKE_HOSTS = ['hooks-slack.com', 'hooksxslack.com', 'hooks.slackxcom', 'hooks.slack-com', 'hooks/slack/com']
+
+
+@pytest.mark.parametrize('host', SLACK_LOOKALIKE_HOSTS)
+@pytest.mark.parametrize('scheme', ['https://', 'http://', ''])
+def test_a_host_that_only_resembles_the_slack_host_is_no_slack_webhook_url(host: str, scheme: str) -> None:
+    url = slack_url(alnum(44, 9), alnum(45, 9), alnum(46, 24), scheme=scheme, host=host)
+    text = f'post to {url} please'
+
+    assert SLACK_WITHOUT_BODY.search(text) is None
+    assert made_up_spans(TokenShapes([SLACK]), text) == []
+    assert made_up_spans(TokenShapes([SLACK]), text.replace(host, 'hooks.slack.com')) != []
 
 
 def test_the_sample_followed_by_more_path_is_reported_up_to_the_56th_character_of_its_run() -> None:
