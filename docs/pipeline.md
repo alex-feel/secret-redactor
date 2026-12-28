@@ -21,7 +21,7 @@ redactor = Redactor(
 
 Listing steps means union: a character is replaced when any top-level step finds it. The list order decides two things: the kind of a region when two steps name different specific kinds (see below), and the order in which the stages run and appear in each finding's `stages`.
 
-Each distinct stage object runs once per run, however many times it appears in the tree, whether as a step or as the `by=` of a combinator. A call runs the steps once, and once more on its own output each time a run replaces a `;` that a skipped token rested on ([Placeholders](placeholders.md#a-second-pass)). Stages run in the order they are first used, depth first and left to right.
+Each distinct stage object runs once per run, however many times it appears in the tree, whether as a step or as the `by=` of a combinator. A call runs the steps once, and once more on its own output each time a run replaces something a reading rested on: a `;` that a skipped token rested on, an open bracket before an `=` on its line, or part of the next assignment after a list comma ([Placeholders](placeholders.md#a-second-pass)). Stages run in the order they are first used, depth first and left to right.
 
 Building a redactor raises `ConfigurationError` when:
 

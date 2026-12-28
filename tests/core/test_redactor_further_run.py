@@ -1,7 +1,9 @@
 """Tests of the further run: the redactor runs its steps again when a run replaced a `;` a skipped token rested on.
 
 It does so too when a run replaced an open `(`, `[` or `{` with an `=` after it on its line, which a
-closer or comma set aside after a later value may have rested on.
+closer or comma set aside after a later value may have rested on, and when a run replaced a stretch
+that starts in the name or sign of the next assignment after a list comma, or in a blank before that
+name past the first, which the `,` was set aside for.
 
 Every value is made up and built from parts at run time.
 """
@@ -353,3 +355,53 @@ def test_a_replaced_bracket_no_later_value_on_its_line_rests_on_starts_no_furthe
 
     assert len(model.calls) == 1
     assert redaction.text == text.replace(value, secret(1))
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        pytest.param('a=/srv/app, login=me', 'log', id='start-of-the-name'),
+        pytest.param('a=/srv/app, login := me', 'log', id='start-of-the-name-before-colon-equals'),
+        pytest.param('a=/srv/app, login=me', 'gin=', id='end-of-the-name-and-the-sign'),
+    ],
+)
+def test_a_replaced_name_after_a_list_comma_starts_a_further_run(text: str, value: str) -> None:
+    model = FakeStage('model', values={value: 'secret'})
+    redactor = Redactor([model])
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert len(model.calls) == 2
+    assert redaction.text == text.replace(value, secret(1))
+    check_redaction(text, redaction)
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        pytest.param('a=/srv/app, login=me and more', 'more', id='a-stretch-elsewhere-on-the-line'),
+        pytest.param('a=/srv/app , login=me', 'log', id='a-comma-no-value-is-glued-to'),
+        pytest.param('a=/srv/app, login=me', ' log', id='a-stretch-from-the-first-blank'),
+        pytest.param('a=/srv/app, login me', 'log', id='no-sign-after-the-name'),
+    ],
+)
+def test_a_replaced_stretch_no_list_comma_rested_on_starts_no_further_run(text: str, value: str) -> None:
+    model = FakeStage('model', values={value: 'secret'})
+    redactor = Redactor([model])
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert len(model.calls) == 1
+    assert redaction.text == text.replace(value, secret(1))
+
+
+def test_a_megabyte_whose_every_listed_name_is_replaced_takes_one_further_run() -> None:
+    unit = 'login=me, password=pw, region=eu1\n'
+    text = unit * ((1 << 20) // len(unit))
+    model = FakeStage('model', values={'password': 'secret', 'region': 'secret'})
+    redactor = Redactor([model])
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert len(model.calls) == 2
+    assert redactor.redact(redaction.text) == redaction.text
