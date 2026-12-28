@@ -12,6 +12,7 @@ from secret_redactor import Redactor
 from secret_redactor import veto
 from secret_redactor import widen
 from secret_redactor.stages import Allowlist
+from secret_redactor.stages import Entropy
 from secret_redactor.stages import default_rules
 from tests.helpers import FakeStage
 
@@ -26,28 +27,34 @@ ARTICLE = (
 )
 """A made-up article paragraph that writes each path in inline code, in parentheses and as a link label and target."""
 
+PLAIN_PART = re.compile(r'[^\W\d_]+\d*|\d+')
+
+
+def odd_value(length: int = 8) -> str:
+    rng = random.Random(20261218)
+    while PLAIN_PART.fullmatch(value := synth.random_string(rng, synth.LOWER_ALNUM, length)):
+        pass
+    return value
+
+
 STILL_SCORED = [
-    'alpha/delta/q7z9q7z9q-overrides/settings.json',
     'qa/Rh8ubx31/worker-builds-to-preview.json',
     'qa/rh8ubx31/q7z-builds-to-preview.json',
+    f'alpha/delta/{odd_value(Entropy().min_length)}/settings.json',
+]
+"""Made-up paths outside the bounds: a capitalized part, two odd parts, and an odd part of `min_length` characters."""
+
+LEFT_WITHIN_THE_BOUNDS = [
+    'alpha/delta/q7z9q7z9q-overrides/settings.json',
     'qa/rh8ubx31/worker-builds-to-preview.mp4',
     'qa/rh8ubx31/worker-builds-to-preview.js2',
     'qa/rh8ubx31/worker-builds-to-preview.json:12:5',
 ]
-"""Made-up paths outside the bounds: a long or capitalized part, two odd parts, a digit in the extension, a line and column."""
-
-PLAIN_PART = re.compile(r'[^\W\d_]+\d*|\d+')
+"""Made-up paths whose one odd part is shorter than `min_length`, which need no extension of letters alone."""
 
 
 def rules() -> Redactor:
     return Redactor(default_rules())
-
-
-def odd_value() -> str:
-    rng = random.Random(20261218)
-    while PLAIN_PART.fullmatch(value := synth.random_string(rng, synth.LOWER_ALNUM, 8)):
-        pass
-    return value
 
 
 def test_the_rules_leave_an_article_with_repository_paths_as_written() -> None:
@@ -65,6 +72,14 @@ def test_the_rules_still_replace_paths_outside_the_bounds() -> None:
 
     assert redacted == expected
     assert rules().redact(redacted) == redacted
+
+
+def test_the_rules_leave_paths_whose_one_odd_part_is_shorter_than_min_length() -> None:
+    text = ' '.join(f'See `{path}` now.' for path in LEFT_WITHIN_THE_BOUNDS)
+
+    redacted = rules().redact(text)
+
+    assert redacted == text
 
 
 def test_the_rules_leave_a_random_short_part_of_such_a_path_and_replace_one_with_a_capital() -> None:

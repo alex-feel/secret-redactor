@@ -287,9 +287,10 @@ def test_the_shapes_of_an_excluded_value_are_read_once(monkeypatch: pytest.Monke
         uuid_joins: UuidJoinBounds,
         inert: InertValues,
         endpoints: re.Pattern[str] | None,
+        min_length: int,
     ) -> bool:
         calls.append((start, end))
-        return excluded(text, start, end, bounds, uuid_joins, inert, endpoints)
+        return excluded(text, start, end, bounds, uuid_joins, inert, endpoints, min_length)
 
     monkeypatch.setattr(entropy, 'excluded', counting)
     start = text.index(value)
