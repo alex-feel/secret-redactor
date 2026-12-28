@@ -458,8 +458,8 @@ class Allowlist:
     assignment outside a URL, every value `Entropy` reports with its default settings, the
     stage's naming words and the stage's `endpoint_suffixes`, and every value `LonePasswords` reports
     with its default settings and those words. `Entropy` leaves a host under a listed endpoint suffix,
-    a host list and a SQL Server server value, so a `link target` or `endpoints` mark reaches them,
-    while none of the three gets a mark of its own. A quoted argument of a call assigned to a name that names a secret for
+    a host list and a SQL Server server value, so each of the three is marked `host`, and a `link
+    target` or `endpoints` mark can reach them too. A quoted argument of a call assigned to a name that names a secret for
     `KeyValues`, on the line of the call, is cut out too when it is a hex id of 32, 40 or 64
     digits, no filler and not itself the value of an assignment (`call_arguments`), so a model
     finding on such a key stands. So is every such argument `KeyValues` reports

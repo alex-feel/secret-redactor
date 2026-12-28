@@ -202,8 +202,8 @@ class Exclusions:
         `Body: site-challenge=id`, and behind the URL or the link a value opens with. It is a bare
         hex id the text also shows where the stage marks it (`_allowlist_regions.shown_hex_ids`), the value of a
         public verification record (`_records.verification_records`) or a public key token or page
-        cursor the stage marks (`_plain_values.marked_plain_values`), a port value or an endpoint list
-        (`connection_parts`), a mail address or an account no-reply address the stage marks
+        cursor the stage marks (`_plain_values.marked_plain_values`), a port value, an endpoint list or a
+        host value (`connection_parts`), a mail address or an account no-reply address the stage marks
         (`marked_addresses`), or a setting name a reading hands over (`Allowlist._setting_names`); a value
         whose name names a secret frees none of them. `excluded` merges the counts and token counts
         of the text into `shown` once, so each is freed the same way in every plain-named value that

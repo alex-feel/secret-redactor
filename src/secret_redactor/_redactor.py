@@ -125,8 +125,9 @@ class Redactor:
     """Finds secrets in text through a pipeline of steps and replaces each with a numbered placeholder.
 
     Every stage sees the caller's text, and, when a run replaced a `;` that a skipped token rested on,
-    an open bracket before an `=` on its line, or the name of the next assignment after a list comma,
-    the redactor's own output in a further run. A failing stage fails the whole call with
+    an open bracket before an `=` on its line, or a stretch that starts in the name, the sign or a
+    blank past the first of the next assignment after a list comma, the redactor's own output in a
+    further run. A failing stage fails the whole call with
     `StageError`, and no call returns anything before every stage returned and every span was
     checked.
     """

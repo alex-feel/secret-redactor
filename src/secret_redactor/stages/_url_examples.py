@@ -100,7 +100,8 @@ def _example_host(host: str) -> bool:
     Such a host is `localhost`, a loopback address (`127.x.x.x`, `[::1]`), the any-address `0.0.0.0`,
     or a name RFC 2606 or RFC 6761 reserves for documentation and testing: `example.com`,
     `example.net`, `example.org` and their subdomains, and names under `.example`, `.test`,
-    `.invalid` or `.localhost`. A host without a dot, such as a service name, is none.
+    `.invalid` or `.localhost`. A host without a dot other than `localhost`, such as a service
+    name, is none.
 
     Returns:
         Whether the host is such an example host.

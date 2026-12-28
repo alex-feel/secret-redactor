@@ -65,8 +65,8 @@ class Keywords:
     unquoted token right after the naming word, or right after a connector word that follows it, with
     one trailing sentence mark or unbalanced closer stripped before whitespace or the end of the
     text, unless the token without it is shorter than `min_length`: then the character stays, so a
-    password one character short of `min_length` is found with the mark after it, and an inert
-    value of that length, as `${NAME},`, is a value with its mark. Words may stand between the
+    password one character short of `min_length` is found with the mark after it, while an inert
+    value of that length with a glued code mark, as `${NAME},`, is still inert and is left. Words may stand between the
     naming word and a value of the first two forms, and such a
     value shorter than `min_length` is no candidate. After a short own value of letters and digits
     glued to a separator glued to the naming word, where the next named field of a list starts right
