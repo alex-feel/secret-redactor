@@ -3,15 +3,27 @@
 Source: the rules of the file `config/gitleaks.toml` of gitleaks (https://github.com/gitleaks/gitleaks)
 at tag v8.30.1, Copyright (c) 2019 Zachary Rice, distributed under the MIT License, whose text
 `THIRD_PARTY_NOTICES.md` carries. Every shape below keeps the id of the gitleaks rule it adapts, with one
-exception: `telegram-bot-token` rewrites the rule `telegram-bot-api-token` and carries a new id. Ten shapes
-are no gitleaks rule: `discord-webhook-url` is written from the URL form the provider publishes for its
-webhooks, the seven `doppler-*` shapes from the token formats Doppler publishes (a type code between
+exception: `telegram-bot-token` rewrites the rule `telegram-bot-api-token` and carries a new id. Seventeen
+shapes are no gitleaks rule: `discord-webhook-url` is written from the URL form the provider publishes for
+its webhooks, the seven `doppler-*` shapes from the token formats Doppler publishes (a type code between
 `dp.` and `.`, a service token's optional environment part, and 40 to 44 letters and digits, named
-`body`), `launchdarkly-sdk-key` from the key prefix LaunchDarkly publishes for its SDK keys,
-followed by a lowercase uuid, and `hubspot-private-app-token` from the form of a HubSpot private app
-access token, `pat-`, the region code `na1` or `eu1`, `-` and a lowercase uuid; they are written for
-Python `re` directly rather than converted, and each Doppler shape, the LaunchDarkly shape and the
-HubSpot shape carry the guards that rule 4 and rule 5 give an adapted pattern.
+`body`), and nine shapes of a fixed prefix joined to a uuid: `launchdarkly-sdk-key` from the key prefix
+LaunchDarkly publishes for its SDK keys, followed by a lowercase uuid; `launchdarkly-api-token` from the
+form of a LaunchDarkly API access token, `api-` and a lowercase version 4 uuid;
+`hubspot-private-app-token` from the form of a HubSpot private app access token, `pat-`, the region code
+`na1` or `eu1`, `-` and a lowercase uuid; `langfuse-secret-key` from the form of a Langfuse secret key,
+`sk-lf-` and a lowercase uuid; `axiom-token` from the token form Axiom publishes, `xaat-` for an API token
+or `xapt-` for a personal token and a lowercase uuid; `plaid-access-token` from the access token form Plaid
+publishes, `access-`, the environment `sandbox`, `development` or `production`, `-` and a lowercase uuid;
+`plaid-processor-token` from the processor token form Plaid publishes, `processor-`, the environment
+`sandbox` or `production`, `-` and a lowercase uuid; `checkout-secret-key` from the form of a secret key of
+Checkout.com's earlier platform, `sk_` or `sk_test_` and a uuid in either case; and
+`robinhood-crypto-api-key` from the API key form Robinhood publishes for its crypto trading API, `rh-api-`
+and a lowercase uuid. They are written for Python `re` directly rather than converted. Each
+Doppler shape carries the guards that rule 4 and rule 5 give an adapted pattern; each shape of a prefix
+joined to a uuid carries the end guard of rule 5 and starts only after a character that is no letter,
+digit, `_` or `-`, so a prefix that ends a name joined with `-`, as `api-` does in `rest-api-<uuid>`, is no
+token, as the entropy rule reads a uuid joined to plain parts.
 
 Two shapes are rewritten to stand without a nearby naming word, which the gitleaks rules require and
 which tokens pasted in URLs and sentences lack: `telegram-bot-token` is `telegram-bot-api-token` without
@@ -114,6 +126,28 @@ def shape_kind(shape_id: str) -> str:
 
 def _shape(shape_id: str, pattern: str, *, group: int = 0, prefixes: tuple[str, ...] = ()) -> TokenShape:
     return TokenShape(shape_id, pattern, shape_kind(shape_id), group, prefixes)
+
+
+_LOWER_UUID = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+"""A uuid in lowercase hexadecimal digits: groups of 8, 4, 4, 4 and 12 joined by `-`."""
+
+
+def _uuid_shape(shape_id: str, prefix_pattern: str, prefixes: tuple[str, ...], uuid: str = _LOWER_UUID) -> TokenShape:
+    """Return a shape of a fixed prefix joined to a uuid.
+
+    The match starts only after a character that is no letter, digit, `_` or `-`, and ends wherever letters,
+    digits and the characters `_`, `-`, `+`, `/` and `=` end.
+
+    Args:
+        shape_id: The id of the shape.
+        prefix_pattern: The pattern of the literal prefix, which may list alternatives.
+        prefixes: The literal prefixes the pattern can start with.
+        uuid: The pattern of the uuid after the prefix.
+
+    Returns:
+        The shape, with the kind `shape_kind` gives its id.
+    """
+    return _shape(shape_id, rf'(?<![A-Za-z0-9_-]){prefix_pattern}{uuid}(?![A-Za-z0-9_+/=-])', prefixes=prefixes)
 
 
 _BUILTIN_TOKEN_SHAPES = (
@@ -363,18 +397,33 @@ _BUILTIN_TOKEN_SHAPES = (
         r'(?<![A-Za-z0-9_])key-[a-f0-9]{32}(?![A-Za-z0-9_])',
         prefixes=('key-',),
     ),
-    _shape(
-        'launchdarkly-sdk-key',
-        r'(?<![A-Za-z0-9_])sdk-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-        r'(?![A-Za-z0-9_+/=-])',
-        prefixes=('sdk-',),
+    _uuid_shape('launchdarkly-sdk-key', 'sdk-', ('sdk-',)),
+    _uuid_shape(
+        'launchdarkly-api-token',
+        'api-',
+        ('api-',),
+        uuid=r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}',
     ),
-    _shape(
-        'hubspot-private-app-token',
-        r'(?<![A-Za-z0-9_])pat-(?:na1|eu1)-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-        r'(?![A-Za-z0-9_+/=-])',
-        prefixes=('pat-na1-', 'pat-eu1-'),
+    _uuid_shape('hubspot-private-app-token', 'pat-(?:na1|eu1)-', ('pat-na1-', 'pat-eu1-')),
+    _uuid_shape('langfuse-secret-key', 'sk-lf-', ('sk-lf-',)),
+    _uuid_shape('axiom-token', 'xa[ap]t-', ('xaat-', 'xapt-')),
+    _uuid_shape(
+        'plaid-access-token',
+        'access-(?:sandbox|development|production)-',
+        ('access-sandbox-', 'access-development-', 'access-production-'),
     ),
+    _uuid_shape(
+        'plaid-processor-token',
+        'processor-(?:sandbox|production)-',
+        ('processor-sandbox-', 'processor-production-'),
+    ),
+    _uuid_shape(
+        'checkout-secret-key',
+        'sk_(?:test_)?',
+        ('sk_test_', 'sk_'),
+        uuid=r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
+    ),
+    _uuid_shape('robinhood-crypto-api-key', 'rh-api-', ('rh-api-',)),
 )
 
 

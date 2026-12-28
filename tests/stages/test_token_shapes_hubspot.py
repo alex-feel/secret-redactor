@@ -1,7 +1,7 @@
 """Tests of the HubSpot private app access token shape of the built-in table.
 
-A token is `pat-`, the region code `na1` or `eu1`, `-` and a uuid in lowercase. No letter, digit or `_` stands before
-the prefix, and the token ends at a blank, a period, a comma, a closing bracket, a colon or a quote, never before a
+A token is `pat-`, the region code `na1` or `eu1`, `-` and a uuid in lowercase. No letter, digit, `_` or `-` stands
+before the prefix, and the token ends at a blank, a period, a comma, a closing bracket, a colon or a quote, never before a
 letter, a digit, `_`, `+`, `/`, `=` or `-`. Every token here is joined from its prefix and a uuid drawn at run time.
 """
 
