@@ -18,6 +18,7 @@ from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._token_shapes_data import TokenShape
 from secret_redactor.stages._token_shapes_data import builtin_token_shapes
+from secret_redactor.stages._typography import plain_quotes
 
 __all__ = ['TokenShape', 'TokenShapes', 'builtin_token_shapes']
 
@@ -97,6 +98,8 @@ class TokenShapes:
     def detect(self, text: str, /) -> list[Span]:
         """Find the tokens in a text.
 
+        The text is read with its typographic quotes as plain ones (`plain_quotes`).
+
         Args:
             text: The text to search.
 
@@ -104,6 +107,7 @@ class TokenShapes:
             One span per match of each shape that lies in no token a placeholder borders and does
             not stand in for a token, in no particular order; matches of different shapes may overlap.
         """
+        text = plain_quotes(text)
         matches = self.matches(text)
         closed = ClosedTokens.of(text, self.placeholder)
         return [span for span in matches if closed.is_open(span.start, span.end)]

@@ -22,6 +22,7 @@ from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
 from secret_redactor.stages._password_option_clients import password_option_clients_setting
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import plain_quotes
 from secret_redactor.stages._written_forms import DEFAULT_MAX_FORM_LENGTH
 from secret_redactor.stages._written_forms import DEFAULT_MAX_LABEL_WORDS
 from secret_redactor.stages._written_forms import DEFAULT_MIN_LABEL_WORDS
@@ -242,12 +243,15 @@ class Keywords:
     def detect(self, text: str, /) -> list[Span]:
         """Find the values after naming words and pair words in a text.
 
+        The text is read with its typographic quotes as plain ones (`plain_quotes`).
+
         Args:
             text: The text to search.
 
         Returns:
             One span per value found, sorted by start.
         """
+        text = plain_quotes(text)
         view = TextView(
             text,
             self.placeholder,

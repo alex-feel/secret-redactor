@@ -46,6 +46,7 @@ from secret_redactor.stages._setting_names import names_value_alone
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._token_splits import split_assignment
+from secret_redactor.stages._typography import plain_quotes
 from secret_redactor.stages._value_shapes import holds_unspaced_letter
 from secret_redactor.stages._value_shapes import shannon_entropy
 
@@ -392,6 +393,8 @@ class Entropy:
     def detect(self, text: str, /) -> list[Span]:
         """Find the high-entropy values in a text.
 
+        The text is read with its typographic quotes as plain ones (`plain_quotes`).
+
         The text is read once; when it holds a public verification record written in one piece
         (`one_piece`), or a value assigned to a name that ends in a plain ending of the stage's
         naming words (`plain_assignments`), such as a public key token or a page cursor, the findings
@@ -408,6 +411,7 @@ class Entropy:
         Returns:
             One span per value found, sorted by start.
         """
+        text = plain_quotes(text)
         view = TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words)
         found = self._findings(view)
         records = one_piece(view, verification_records(view, self.naming_words))

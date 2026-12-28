@@ -38,6 +38,8 @@ from secret_redactor.stages._paths import is_bracketed_path
 from secret_redactor.stages._paths import is_drive_path_before_line_reference
 from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import APOSTROPHES
+from secret_redactor.stages._typography import SENTENCE_MARKS as TYPOGRAPHIC_SENTENCE_MARKS
 from secret_redactor.stages._value_shapes import has_value_shape
 from secret_redactor.stages._written_forms import WrittenForms
 
@@ -71,10 +73,16 @@ An attribute value is read up to 500 characters, a name up to 61, and up to 8 bl
 
 _OPENING_MARKS = '([{<*_~'
 """The openers and Markdown emphasis marks set aside at the start of a token before its core is judged."""
-_CLOSING_MARKS = '.,;:!?)]}>*_~'
-"""The sentence marks, closers and Markdown emphasis marks set aside at the end of a token before its core is judged."""
-_WORD = re.compile(r'[^\W\d_](?:[-_.]?[^\W\d_])*')
-"""Letters joined by `-`, `_` or `.`; Unicode letters, so a word in any alphabet is a word."""
+_CLOSING_MARKS = '.,;:!?)]}>*_~' + ''.join(sorted(TYPOGRAPHIC_SENTENCE_MARKS))
+"""The sentence marks, the ellipsis character among them, closers and Markdown emphasis marks set aside at the end of a token.
+
+They are set aside before the core of the token is judged.
+"""
+_WORD = re.compile(r'[^\W\d_](?:[-_.' + re.escape(''.join(sorted(APOSTROPHES))) + r']?[^\W\d_])*')
+"""Letters joined by `-`, `_`, `.` or an apostrophe mark, as the curly apostrophe joins them in a word such as shouldn't.
+
+Unicode letters, so a word in any alphabet is a word.
+"""
 _TRACKER_KEY = re.compile(r'[A-Z][A-Z0-9_]+-[0-9]+', re.ASCII)
 """An issue-tracker reference: an uppercase project key, a hyphen and a number, as in `OPS-1234`."""
 _VERSION_TAG = re.compile(r'v?[0-9]+\.[0-9][0-9.]*(?:[a-z0-9.-]*|[A-Z0-9.-]*)', re.ASCII)
@@ -370,7 +378,8 @@ class NamingValues:
     has the shape of a secret (`has_value_shape`), because the word after a naming word is
     usually the next word of the sentence; only its part before `](` is judged, and a word or a
     tracker key such as `OPS-1234` is no candidate, judged by its core without the punctuation
-    around it. Neither is a lowercase `repo/chart` inside a Helm command that takes a chart
+    around it; the core sets the ellipsis character aside as a trailing sentence mark, and letters
+    joined by the curly apostrophe are a word. Neither is a lowercase `repo/chart` inside a Helm command that takes a chart
     (`_is_chart_reference`). The shape test reads the token with its leading openers, but a token
     in brackets whose inside is a path or a relative path to a file written as words
     (`is_bracketed_path`), as in `(~/.config/gh/hosts.yml)` or `(keys/deploy.pem)`, is never read:

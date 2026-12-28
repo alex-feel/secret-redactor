@@ -88,6 +88,14 @@ def test_curly_quotes_report_nothing() -> None:
     assert found('“Reset password” -> “Send reset link”') == []
 
 
+@pytest.mark.parametrize(
+    ('opener', 'closer'), [('“', '”'), ('\u2018', '\u2019')], ids=['double curly quotes', 'single curly quotes']
+)
+def test_a_label_between_curly_quotes_is_read_as_one_between_plain_quotes(opener: str, closer: str) -> None:
+    assert found(f'Click {opener}Reset password{closer} then {opener}Send reset link{closer}') == []
+    assert found(f'the {opener}service password{closer} is {opener}{PW2}{closer}') == [PW2]
+
+
 def test_an_environment_assignment_is_no_case_of_this_stage() -> None:
     assert found('DB_PASSWORD=' + ENV) == []
 

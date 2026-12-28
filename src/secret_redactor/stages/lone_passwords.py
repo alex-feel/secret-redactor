@@ -23,6 +23,7 @@ from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._password_shape import mixes_the_classes
 from secret_redactor.stages._password_shape import password_spans
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import plain_quotes
 
 __all__ = ['LonePasswords']
 
@@ -133,6 +134,8 @@ class LonePasswords:
     def detect(self, text: str, /) -> list[Span]:
         """Find the lone passwords in a text.
 
+        The text is read with its typographic quotes as plain ones (`plain_quotes`).
+
         The lines are read first, and the text is scanned for candidates only when one of them may
         hold a lone password (`_may_hold_a_finding`).
 
@@ -142,6 +145,7 @@ class LonePasswords:
         Returns:
             One `password` span per lone password, left to right.
         """
+        text = plain_quotes(text)
         lines = _Lines(text)
         if not self._may_hold_a_finding(text, lines):
             return []

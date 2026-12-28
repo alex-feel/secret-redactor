@@ -8,6 +8,7 @@ from secret_redactor._types import Span
 from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._key_blocks import holds_begin_line
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import plain_quotes
 
 __all__ = ['PrivateKeys']
 
@@ -46,6 +47,8 @@ class PrivateKeys:
     def detect(self, text: str, /) -> list[Span]:
         """Find the private key blocks in a text.
 
+        The text is read with its typographic quotes as plain ones (`plain_quotes`).
+
         Args:
             text: The text to search.
 
@@ -53,6 +56,7 @@ class PrivateKeys:
             One span per block, or per piece of a block that a placeholder and the tokens it borders
             cut, sorted by start.
         """
+        text = plain_quotes(text)
         if not holds_begin_line(text):
             return []
         view = TextView(text, self.placeholder)

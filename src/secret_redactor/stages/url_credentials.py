@@ -18,6 +18,7 @@ from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import plain_quotes
 
 __all__ = ['UrlCredentials']
 
@@ -114,12 +115,15 @@ class UrlCredentials:
     def detect(self, text: str, /) -> list[Span]:
         """Find the credentials in a text.
 
+        The text is read with its typographic quotes as plain ones (`plain_quotes`).
+
         Args:
             text: The text to search.
 
         Returns:
             One span per credential, sorted by start.
         """
+        text = plain_quotes(text)
         view = TextView(
             text,
             self.placeholder,

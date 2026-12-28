@@ -139,6 +139,8 @@ from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._records import verification_records
 from secret_redactor.stages._setting_names import plain_ending
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import SENTENCE_MARKS as TYPOGRAPHIC_SENTENCE_MARKS
+from secret_redactor.stages._typography import plain_quotes
 from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import jdbc_prefixes
 from secret_redactor.stages._written_forms import WrittenForms
@@ -163,8 +165,10 @@ space or a tab, so the comment is on one line."""
 
 _PREFIX_START = r'(?<![^\s`"\'(\[{<])'
 """A prefix starts a token or stands right after an opening bracket, whatever precedes the bracket."""
-_PREFIX_END = r'(?:\.\.\.|(?=[\s`"\']|\Z))'
-"""A prefix with no body: `...` follows it, or whitespace, a backtick, a quote or the end of the text."""
+_PREFIX_END = (
+    r'(?:\.\.\.|' + ''.join(f'{re.escape(mark)}|' for mark in sorted(TYPOGRAPHIC_SENTENCE_MARKS)) + r'(?=[\s`"\']|\Z))'
+)
+"""A prefix with no body: `...` or the ellipsis character follows it, or whitespace, a backtick, a quote or the text's end."""
 
 
 def _ignores_case(shape: TokenShape) -> bool:
@@ -394,8 +398,8 @@ class Allowlist:
       unmarked after a naming word, under a name that names a secret, where `Entropy` reports the
       token, inside a value `LonePasswords` reports, and inside a URL;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
-      opening bracket `(`, `[`, `{` or `<`, and followed by `...`, whitespace, a backtick, a quote or
-      the end of the text, as in `ghp_...` and `(ghp_...)`;
+      opening bracket `(`, `[`, `{` or `<`, and followed by `...`, the ellipsis character, whitespace, a
+      backtick, a quote or the end of the text, as in `ghp_...`, `ghp_…` and `(ghp_...)`;
     - `placeholder`: a placeholder already in the text.
 
     Every marked region is cut down by the exclusions: the credential positions (URL userinfo
@@ -603,6 +607,8 @@ class Allowlist:
     def detect(self, text: str, /) -> list[Span]:
         """Mark the harmless regions of a text.
 
+        The text is read with its typographic quotes as plain ones (`plain_quotes`).
+
         The public verification records of the text (`verification_records`) are read first, and
         their values are marked as `verification record` and freed in every assignment whose value
         holds them unless that assignment's name names a secret (`Exclusions._assigned_value`), in every
@@ -628,6 +634,7 @@ class Allowlist:
         Returns:
             The marked regions, sorted by start, each cut down by the exclusions.
         """
+        text = plain_quotes(text)
         view = TextView(
             text,
             self.placeholder,

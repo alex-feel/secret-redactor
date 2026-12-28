@@ -14,6 +14,7 @@ from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import authorization_schemes
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import plain_quotes
 
 __all__ = ['AuthHeaders']
 
@@ -62,12 +63,15 @@ class AuthHeaders:
     def detect(self, text: str, /) -> list[Span]:
         """Find the header values in a text.
 
+        The text is read with its typographic quotes as plain ones (`plain_quotes`).
+
         Args:
             text: The text to search.
 
         Returns:
             One span per header value, sorted by start.
         """
+        text = plain_quotes(text)
         view = TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words)
         closed = ClosedTokens(view)
         return [
