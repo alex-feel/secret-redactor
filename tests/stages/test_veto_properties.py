@@ -1,4 +1,7 @@
-"""Property tests of the veto by the allowlist: it keeps every character a rule could report and removes harmless shapes."""
+"""Property tests of the veto by the allowlist.
+
+The veto keeps every character a rule could report, but a scheme word, and removes harmless shapes.
+"""
 
 import random
 import re

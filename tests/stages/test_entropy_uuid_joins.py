@@ -100,8 +100,8 @@ def test_a_uuid_joined_to_plain_parts_is_left(value: str) -> None:
     assert found(text) == []
 
 
-def test_two_uuids_joined_by_a_dash_stay_under_the_floor() -> None:
-    """Two uuids joined by a dash hold seventeen different characters at most, so they score under the floor."""
+def test_two_uuids_joined_by_a_dash_are_left() -> None:
+    """Two uuids joined only by a dash are left by the uuid clause, whatever they score."""
     first, second = pair('U-V')
     assert found(f'see {first}-{second} here') == []
 

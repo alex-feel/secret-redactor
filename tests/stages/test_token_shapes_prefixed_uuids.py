@@ -142,9 +142,10 @@ def test_a_stand_in_after_the_prefix_is_not_reported(case: tuple[str, str]) -> N
 
 MEGABYTE_LINES = 9_000
 SLOWDOWN = 5
-"""How many times longer `TokenShapes` may take on lines of prefixes than on lines of plain prose.
+"""How many times longer `TokenShapes` may take on lines that hold one prefix each than on lines of plain prose.
 
-A scan linear in the text stays within a small factor; a pattern that searches again from every prefix does not.
+The bound catches a scan that grows faster than the text; with one prefix per line, a pattern that reads again from each
+prefix to the end of its line stays within it.
 """
 WORDS = ['the', 'service', 'reads', 'a', 'value', 'from', 'its', 'settings', 'and', 'starts', 'again', 'later']
 ALL_PREFIXES = [prefix for _, prefix in CASES]
