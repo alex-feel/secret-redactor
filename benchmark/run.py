@@ -19,7 +19,9 @@ cases included, as the row `<config>@<set>` of `comparison.json`, with the commi
 any differs (`benchmark.comparison`); neither reads or writes `results.json`. A row on the rule tests is
 recorded only after a row of the tool, whose commit the dump must come from. `python -m benchmark
 external` scores a command that redacts standard input on the same sets and stores its row the same way
-(`benchmark.external`).
+(`benchmark.external`). The `--record` that stores the last row of the comparison page also writes the
+page, `comparison.md`, and `python -m benchmark render-comparison` writes it again from `comparison.json`
+alone, measuring nothing (`benchmark.comparison_page`).
 Usage errors exit with status 2, and so does a configuration that cannot be built: an extra it needs
 is not installed, its model directory does not hold the model's files, or the model there is one a
 model stage cannot be built from, such as a model whose tokenizer is not a fast tokenizer. The time
@@ -42,6 +44,7 @@ from typing import Any
 from typing import TextIO
 
 from benchmark import comparison
+from benchmark import comparison_page
 from benchmark import configs
 from benchmark import external
 from benchmark.configs import UsageError
@@ -501,6 +504,8 @@ def _parser() -> argparse.ArgumentParser:
     check = 'exit with status 1 when a row differs from comparison.json'
     stored.add_argument('--check-record', action='store_true', help=check)
     _external_options(commands.add_parser('external', help='score a command that redacts standard input over the cases'))
+    render = 'render the comparison page from the stored comparison data, measuring nothing'
+    commands.add_parser('render-comparison', help=render, description=render)
     return parser
 
 
@@ -587,7 +592,7 @@ def _run(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
             for name, measurement in measurements.items()
         }
         if arguments.record:
-            return comparison.save(results_dir, record, stored_rows, out)
+            return comparison_page.publish(results_dir, comparison.save(results_dir, record, stored_rows, out), out)
         return comparison.check(results_dir, record, stored_rows, out)
     if arguments.write:
         merged = merge(stored, measured)
@@ -629,6 +634,8 @@ def main(
     try:
         if arguments.command == 'external':
             return external.main(arguments, results_dir, out or sys.stdout)
+        if arguments.command == 'render-comparison':
+            return comparison_page.rerender(results_dir, out or sys.stdout)
         return _run(arguments, results_dir, out or sys.stdout)
     except (UsageError, CasesError, ModelFilesError, ConfigurationError) as error:
         print(f'error: {error}', file=err or sys.stderr)

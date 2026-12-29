@@ -111,6 +111,11 @@ For each case the runner calls `redact_with_findings` once, takes the findings a
 | `--label LABEL=KIND` | map a model label to a kind, for the `transformers` configuration; repeat it for each label |
 | `--write` | store the counts in `benchmark/results.json`, keeping the configurations stored there, and render `benchmark/results.md` from it; it takes the configurations of the results table only |
 | `--check` | compare the counts with `benchmark/results.json` and exit with status 1, listing every differing count, when any differs; it takes the configurations of the results table only |
+| `--variant like-for-like` | score the generated cases with reserved `.test` hosts and `eyJ` JWT values, as [Comparing another redactor](#comparing-another-redactor) describes |
+| `--rule-tests DUMP` | score another tool's own rule tests, read from the dump `benchmark/dumpruletests/main.go` prints |
+| `--library-commit SHA` | the commit of Secret Redactor the rows are measured at, which `--record` stores and `--check-record` compares |
+| `--record` | store each configuration as the row `CONFIG@SET` of `benchmark/comparison.json`, keeping the other rows; it never reads or writes `results.json` |
+| `--check-record` | compare each configuration with its row in `benchmark/comparison.json` and exit with status 1, listing every difference, when any differs |
 
 A usage error, such as a model configuration without `--model-dir`, exits with status 2. So does a configuration that cannot be built: its extra is not installed, its model directory does not hold the model files, as before `python -m secret_redactor fetch-model` has filled it, or the model there is one a model stage cannot be built from, such as a `transformers` model whose tokenizer is not a fast tokenizer. `--write` refuses to add counts measured with another seed, size, caught fraction, platform or Python version to the stored ones, and `--check` refuses to compare counts of another seed or size.
 
@@ -136,3 +141,84 @@ The ONNX route has a row of its own, and no check asserts that its counts equal 
 ```
 
 `id`, `language`, `category` and `text` are strings, and `secrets` lists `[start, end, kind]` with code-point offsets into `text`; a case with no secret has an empty list. The runner checks every case before it scores any: each secret lies inside the text, starts before its end, and starts at or after the end of the secret before it. A line that breaks a rule, is not a JSON object or is not UTF-8 stops the run with a message that names the file and the line number and never quotes the text, so the error output never shows a secret. Blank lines are skipped. The tables then break the counts down by your categories and languages. `--write` and `--check` apply to the generated cases only.
+
+## Comparing another redactor
+
+`python -m benchmark external` scores another redactor with the metrics of this page. The redactor is a command that reads a text on standard input and writes it back with each secret it finds replaced. Give the command and its own arguments after `--`:
+
+```shell
+uv run python -m benchmark external --tool NAME --tool-version VERSION \
+  --marker-arg=--replacement=ZQXJ{n}JXQZ --plain-replacement '[REDACTED]' -- COMMAND ARG
+```
+
+The benchmark runs the command once per case, with no shell, the case text as UTF-8 on standard input, the caller's environment, and a new empty temporary directory as its working directory, so that a configuration file in your own directory cannot reach it. It reads the replaced spans back by aligning the output with the input, and scores those spans as `run` scores the findings of a configuration. The command prints the same tables as `run`, then the number of calls.
+
+| Option | Meaning |
+| --- | --- |
+| `--tool NAME`, `--tool-version VERSION` | the name and the version of the program the command runs, as you state them; the version is not probed |
+| `--marker-arg ARG` | an argument that makes the command write `ZQXJ`, a number or nothing, and `JXQZ` in place of each replaced value; repeat it for each argument; each one must hold both halves of the marker |
+| `--plain-replacement TEXT` | the text the command writes in place of a value when it gets no marker argument; give it, `--marker-arg`, or both |
+| `--ok-status N` | an exit status that means success; repeat it for several; 0 when omitted |
+| `--timeout SECONDS`, `--workers N` | the time one call may take, 60 seconds when omitted, and the calls run at once, 4 when omitted |
+| `--union-with CONFIG`, `--model-dir DIR` | unite the spans of each case with those a configuration of `benchmark/configs.py` finds on the same text; such a row has no second-pass figure |
+| `--seed N`, `--size N`, `--cases PATH` | the generated cases or a labeled file, as for `run` |
+| `--variant like-for-like`, `--rule-tests DUMP` | the two sets below |
+| `--path-arg ARG` | one argument that holds `{path}` once, given with each rule test's file path, as below |
+| `--record ROW`, `--check-record ROW` | store the row under this id in `benchmark/comparison.json`, or compare it with the stored row |
+| `--library-commit SHA` | the commit of Secret Redactor the rows are measured at, for `--record` and `--check-record` |
+| `--tool-source URL`, `--tool-tag TAG`, `--tool-commit SHA`, `--tool-license ID`, `--tool-install TEXT`, `--tool-binary-digest SHA256` | the program's source repository, its tag and commit, its license, how it was installed and the SHA-256 of its binary; `--record` needs all of them |
+
+Before the first case, the command must give back a made-up text without a secret, with Cyrillic letters and CRLF line ends, byte for byte, and must replace something in the private key block of the first `private-key` case. A case set that holds the marker or the plain replacement text is refused before any call. Each of these failures is a usage error and exits with status 2. In every case the output must read as the text with the replaced spans: its pieces outside the markers must stand in the input in order, a number the command repeats must stand for one value, and an output without a marker must equal the input. With both `--marker-arg` and `--plain-replacement`, every case with a span is run again without the marker arguments, and that output must equal the text with the plain replacement at the same spans. Every case with a span then goes through the command once more, to show whether a second pass changes it.
+
+A call that exits with a status outside `--ok-status`, takes longer than `--timeout`, writes to standard error, writes output that is not UTF-8, or cannot be aligned, is an error of its case, never a miss. A run with an error prints no table and stores nothing: it prints the number of calls, the number of errors and every error as `case id: reason`, and exits with status 1.
+
+### The like-for-like cases
+
+`--variant like-for-like`, on `run` and on `external`, scores the generated cases without two things some redactors skip by design. Every host under `example.com`, `example.net` or `example.org` gets the same labels under `ex-com.test`, `ex-net.test` or `ex-org.test`, which has the same length, and every secret of the built-in `jwt` token shape whose third character is not `J` gets `J` there, so that it starts `eyJ` as a real token does. Nothing else changes, and no offset moves: the variant checks this and stops with a usage error when a check fails. It counts the cases it changed, the hosts it renamed and the values it changed, and `--record` stores those counts with the set.
+
+### Another tool's rule tests
+
+`--rule-tests DUMP`, on `run` and on `external`, scores the tests that another tool ships with its rules. `benchmark/dumpruletests/main.go` prints them: copy it into the `cmd/dumpruletests` directory of a checkout of the tool's source, and run it there with `go run -buildvcs=true ./cmd/dumpruletests`. It prints the commit of the checkout, the number of rules the tool's default configuration registers, and for every test of those rules its rule id, its kind, its input, the secrets it expects and the file path it sets, if any. A test that a rule must match becomes a case whose labeled secrets are every occurrence of an expected secret; a test that a rule must not match becomes a case without a secret. A test whose expected secrets are all empty is left out and counted. A rule test that sets a file path stays in, and the path travels beside its case; Secret Redactor takes no path, so its rows do not use it. With `--record` or `--check-record`, a dump of another commit than the tool's own is refused: on `external` the commit is `--tool-commit`, and on `run` it is the commit stored with the tool's row, which is therefore recorded first. Without them any dump is read, and its commit is printed.
+
+`--path-arg ARG` gives the command the path of each rule test that sets one. The argument holds `{path}` once, as in `--path-arg=--set-attr=path={path}`. It is filled with the path of the case and added after the command's own arguments and the marker arguments, on every call of that case. Each such case is also run once more without the path argument, and the row stores the outcome of that call as the case's letter without the path. A failed call without the path is an error of the run like any other. The option is a usage error with any other set.
+
+A row on the rule tests also stores, per line, a class of what is replaced in a line that a rule must not match and a class of where the expected secret of a line stands when nothing covers it, by stated rules on the shape of the value (`benchmark/comparison.py`). No line text, path or offset is stored.
+
+### The comparison data and its page
+
+`--record` stores rows in `benchmark/comparison.json`. On `external`, `--record ROW` stores the command's row under that id. On `run`, `--record` stores each configuration as the row `CONFIG@SET`, such as `rules@generated` or `default@rule-tests`, on every set, the generated one included. `--check-record` measures the same rows again, compares them with the stored ones, and exits with status 1, listing every difference. Both need `--library-commit`. The file stores no case text: per row the counts by category and language, an outcome letter per case and the second-pass changes; beside them the settings, the installed version of Secret Redactor with the commit given, the other tool's version, source and digest, the category and language of each generated case, and the date of the latest `--record`, which `--check-record` does not compare. A `--record` replaces the row it names and keeps the others. It refuses rows whose settings, library version or commit, tool fields or set differ from the stored ones, so measuring anew starts from no `comparison.json`.
+
+Once `comparison.json` holds every row of the comparison page, the `--record` that stores the last of them also writes `benchmark/comparison.md`, rendered from `comparison.json` alone. Each comparative sentence of the page rests on a relation between stored rows, and the page is not written when one of them does not hold: the row stays stored, the command names the sentence and the relation, and it exits with status 1. `python -m benchmark render-comparison` writes the page again from the stored data and measures nothing; use it after a change to the wording of the page. It exits with status 2 when `comparison.json` is missing or unreadable, and with status 1, leaving the page as it is, when a row is missing or a relation fails.
+
+`comparison.json` holds every row the page shows, the rows of Secret Redactor included, as measured at the commit the page names. The page is a dated record: nothing updates it, and no CI job measures its rows again, while `benchmark/results.md` follows the main branch.
+
+To reproduce the page, check out the commit that last changed the data, which holds these commands together with the library of the commit the page names:
+
+```shell
+git checkout "$(git log -1 --format=%H -- benchmark/comparison.json)"
+```
+
+Take Betterleaks at the version and the commit the page names, print its rule tests in a container from a clone at that commit, and run every row again with `--check-record` and the commit the page names. `$EXPORT` is an export of the repository, `$SCRATCH` an empty directory, `$BL` the Betterleaks binary, `$MODEL_DIR` the model directory, and `$LIBRARY_COMMIT` the commit the page names:
+
+```shell
+docker run --rm -v "$EXPORT/benchmark/dumpruletests:/in:ro" -v "$SCRATCH/out:/out" golang:1.26.0 sh -ec '
+  git clone --quiet --depth 1 --branch v2.0.3 https://github.com/betterleaks/betterleaks /src
+  cd /src
+  mkdir -p cmd/dumpruletests
+  cp /in/main.go cmd/dumpruletests/main.go
+  go run -buildvcs=true ./cmd/dumpruletests > /out/rule-tests.json'
+TOOL="--tool Betterleaks --tool-version 2.0.3"
+MARK="--marker-arg=--replacement=ZQXJ{n}JXQZ --plain-replacement [REDACTED]"
+LIB="--library-commit $LIBRARY_COMMIT"
+python -m benchmark external $TOOL $MARK $LIB --check-record betterleaks -- "$BL" redact
+python -m benchmark run --config rules --config model --config default --model-dir "$MODEL_DIR" $LIB --check-record
+python -m benchmark external $TOOL $MARK $LIB --union-with model --model-dir "$MODEL_DIR" --check-record betterleaks+model -- "$BL" redact
+python -m benchmark external $TOOL $MARK $LIB --variant like-for-like --check-record betterleaks@like-for-like -- "$BL" redact
+python -m benchmark run --config rules --config model --config default --variant like-for-like --model-dir "$MODEL_DIR" $LIB --check-record
+python -m benchmark external $TOOL $MARK $LIB --rule-tests "$SCRATCH/out/rule-tests.json" --path-arg=--set-attr=path={path} --check-record betterleaks@rule-tests -- "$BL" redact
+python -m benchmark run --config rules --config default --rule-tests "$SCRATCH/out/rule-tests.json" --model-dir "$MODEL_DIR" $LIB --check-record
+```
+
+Run them with `set -f`, so that the shell does not read `[REDACTED]` as a file pattern, and without `BETTERLEAKS_CONFIG` and `BETTERLEAKS_CONFIG_TOML`, the two variables that replace the tool's built-in configuration. The test `tests/acceptance/test_comparison_results.py` runs the same commands when `SECRET_REDACTOR_TEST_BETTERLEAKS` names the binary, `SECRET_REDACTOR_TEST_RULE_TESTS` names the dump and the model directory is set as for any `model` test; without the two variables it fails and names them. On a later tree, whose rules differ, the commands list what has changed since the page was measured.
+
+To measure the page anew, make a branch from the release commit of Secret Redactor to measure, remove `benchmark/comparison.json` and `benchmark/comparison.md`, and run the same commands with `--record` in place of `--check-record`, the commit of that release, the versions of that release and of the other tool, and the `--tool-*` arguments that name the other tool's source, license, installation and binary digest. Commit the two files the last `--record` writes, so that the page names a version a reader can install.

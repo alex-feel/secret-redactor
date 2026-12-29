@@ -140,7 +140,7 @@ markers = [
   'onnx: needs the onnx extra installed',
   'transformers: needs the transformers extra installed',
   'network: reaches the Hugging Face Hub over the network',
-  'benchmark: checks that the benchmark reproduces its committed results table',
+  'benchmark: checks that the benchmark reproduces its committed results table or comparison data',
 ]
 
 [tool.coverage.run]

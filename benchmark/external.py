@@ -50,6 +50,7 @@ from typing import Any
 from typing import TextIO
 
 from benchmark import comparison
+from benchmark import comparison_page
 from benchmark import configs
 from benchmark import run
 from benchmark.configs import UsageError
@@ -624,5 +625,5 @@ def main(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
     letters = ''.join(without_path) if runner.command.path_argument is not None else None
     rows = {name: comparison.row(record, _ran(arguments, runner.command), measurement, second_pass, without_path=letters)}
     if arguments.record is not None:
-        return comparison.save(results_dir, record, rows, out)
+        return comparison_page.publish(results_dir, comparison.save(results_dir, record, rows, out), out)
     return comparison.check(results_dir, record, rows, out)

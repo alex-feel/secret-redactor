@@ -99,7 +99,7 @@ Each marker below is registered in `pyproject.toml`, and pytest rejects an unkno
 | `onnx` | the `onnx` extra |
 | `transformers` | the `transformers` extra |
 | `network` | network access to the Hugging Face Hub |
-| `benchmark` | nothing extra; it checks that the benchmark reproduces its committed results table |
+| `benchmark` | nothing extra for the results table, which it checks the benchmark still reproduces; the reproduction of the comparison data also needs the other tool's binary and its rule-test dump, named by `SECRET_REDACTOR_TEST_BETTERLEAKS` and `SECRET_REDACTOR_TEST_RULE_TESTS`, fails naming them when either is missing, and runs in no CI job |
 
 A `model` test reads the model directory from the `SECRET_REDACTOR_TEST_MODEL_DIR` environment variable. Fetch the files once with `python -m secret_redactor fetch-model DIR` and set the variable to `DIR`. When the variable is missing or empty, the test fails and its message names the fetch command; model tests never skip.
 

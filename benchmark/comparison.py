@@ -31,6 +31,8 @@ offset is stored. A `--record` replaces the row it names and keeps the others, a
 settings, library, tool or set differ from the stored ones, so rows measured under two settings never
 share a file; a run on the rule tests is held to the caught fraction, the platform and the Python version.
 
+`Facts` reads what the comparison page (`benchmark.comparison_page`) shows from a complete document.
+
 The classes are a reading of a value's shape by stated rules, not a judgment of each line. A replaced
 value gets one class code (`classify_value`), a line the code of its value that reads most like a secret
 (`ORDER`), or `expected secret of another rule` when a replaced value is the expected secret of another
@@ -51,6 +53,7 @@ from collections.abc import Iterable
 from collections.abc import Mapping
 from collections.abc import Sequence
 from dataclasses import dataclass
+from dataclasses import fields
 from pathlib import Path
 from typing import Any
 from typing import TextIO
@@ -64,6 +67,7 @@ from benchmark.generate import DEFAULT_SEED
 from benchmark.generate import DEFAULT_SIZE
 from benchmark.generate import Case
 from benchmark.generate import generate
+from benchmark.score import Counts
 from benchmark.score import Prediction
 from benchmark.score import score_case
 from secret_redactor._intervals import Interval
@@ -92,6 +96,9 @@ PAGE_ROWS = (
     'default@rule-tests',
 )
 """The rows the comparison page reads, in the order the data file keeps them."""
+
+CAUGHT = 'fc'
+"""The outcome letters of a case or line whose every secret is covered to the caught fraction."""
 
 MEASURED_SOURCE = (
     'The counts below were measured by this run; only `--record` stores them in `comparison.json`. '
@@ -324,6 +331,190 @@ def line_classes(tests: rule_tests.RuleTests, letters: str, predictions: Sequenc
         else:
             classes.append(None)
     return classes
+
+
+class Facts:
+    """What the comparison page reads from a complete comparison document.
+
+    A row is named by its position in `PAGE_ROWS`, and a rule-test line or a generated case by its position
+    in its set.
+
+    Args:
+        document: The document, holding every row of the page.
+    """
+
+    def __init__(self, document: Document) -> None:
+        self.document = document
+        self.names: tuple[str, ...] = PAGE_ROWS
+        self.rows: dict[int, Row] = {row: document['rows'][name] for row, name in enumerate(self.names)}
+        self.class_names: tuple[str, ...] = tuple(PAGE_CLASSES)
+        generated = [entry.split('/', 1) for entry in document['sets']['generated']['cases']]
+        self.categories = [category for category, _ in generated]
+        self.languages = [language for _, language in generated]
+        lines = document['sets']['rule-tests']['lines']
+        self.kinds: list[str] = [line['kind'] for line in lines]
+        self.rule_ids: list[str] = [line['rule'] for line in lines]
+        self.paths: list[bool] = [line['path'] for line in lines]
+
+    def total(self, row: int) -> Counts:
+        """Sum a row's stored groups.
+
+        Args:
+            row: The row id.
+
+        Returns:
+            The counts over every case of the row's set.
+        """
+        names = [field.name for field in fields(Counts)]
+        groups = self.rows[row]['groups']
+        return sum((Counts(**{name: group[name] for name in names}) for group in groups), Counts())
+
+    def letters(self, row: int) -> str:
+        """Give a row's outcome letters.
+
+        Args:
+            row: The row id.
+
+        Returns:
+            One letter per case or line of the row's set.
+        """
+        letters: str = self.rows[row]['letters']
+        return letters
+
+    def positive_categories(self) -> list[str]:
+        """Name the categories of the generated set that hold a secret, in the order they first occur.
+
+        Returns:
+            The categories.
+        """
+        letters = next(row['letters'] for row in self.rows.values() if row['set'] == 'generated')
+        return list(dict.fromkeys(c for c, letter in zip(self.categories, letters, strict=True) if letter not in 'x-'))
+
+    def cases(self, category: str) -> list[int]:
+        """Give the positions of a category's cases.
+
+        Args:
+            category: The category.
+
+        Returns:
+            The positions, in case order.
+        """
+        return [index for index, name in enumerate(self.categories) if name == category]
+
+    def caught(self, row: int, category: str | None = None, language: str | None = None) -> int:
+        """Count the cases a row on the generated or like-for-like set catches.
+
+        Args:
+            row: The row id.
+            category: Only the cases of this category, when given.
+            language: Only the cases of this language, when given.
+
+        Returns:
+            The cases.
+        """
+        return sum(
+            letter in CAUGHT
+            for letter, name, spoken in zip(self.letters(row), self.categories, self.languages, strict=True)
+            if category in (None, name) and language in (None, spoken)
+        )
+
+    def lines(self, kind: str) -> list[int]:
+        """Give the positions of the rule-test lines of a kind.
+
+        Args:
+            kind: The kind, such as `match` or `no-match`.
+
+        Returns:
+            The positions, in set order.
+        """
+        return [index for index, name in enumerate(self.kinds) if name == kind]
+
+    def letters_of(self, row: int, kind: str) -> Counter[str]:
+        """Count a rule-test row's outcome letters on the lines of a kind.
+
+        Args:
+            row: The row id.
+            kind: The kind of line.
+
+        Returns:
+            The lines of each letter.
+        """
+        letters = self.letters(row)
+        return Counter(letters[index] for index in self.lines(kind))
+
+    def replaced(self, row: int, kind: str) -> int:
+        """Count the lines of a kind in which a rule-test row replaces the expected secret, or anything.
+
+        Args:
+            row: The row id.
+            kind: The kind of line.
+
+        Returns:
+            The `match` lines caught, or the `no-match` lines replaced in.
+        """
+        counts = self.letters_of(row, kind)
+        return counts['x'] if kind.startswith('no-match') else counts['f'] + counts['c']
+
+    def without_path(self, row: int) -> dict[int, str]:
+        """Give a command's outcome letter without the path of each rule-test line whose test sets one.
+
+        Args:
+            row: The command's row on the rule tests.
+
+        Returns:
+            The letter of each such line, by its position.
+        """
+        positions = [index for index, path in enumerate(self.paths) if path]
+        return dict(zip(positions, self.rows[row]['without_path'], strict=True))
+
+    def path_lines(self) -> list[int]:
+        """Give the `match` lines whose test sets a file path.
+
+        Returns:
+            Their positions.
+        """
+        return [index for index in self.lines('match') if self.paths[index]]
+
+    def only(self, row: int, other: int) -> list[int]:
+        """Give the `no-match` lines one rule-test row replaces something in and another leaves clean.
+
+        Args:
+            row: The row that replaces something.
+            other: The row that leaves the lines clean.
+
+        Returns:
+            Their positions.
+        """
+        letters, others = self.letters(row), self.letters(other)
+        return [index for index in self.lines('no-match') if letters[index] == 'x' and others[index] != 'x']
+
+    def has(self, row: int, other: int, *codes: str) -> bool:
+        """Tell whether a line only one rule-test row replaces something in has one of some class codes.
+
+        Args:
+            row: The row that replaces something, whose class codes are read.
+            other: The row that leaves the lines clean.
+            *codes: The codes.
+
+        Returns:
+            Whether such a line has one of them.
+        """
+        stored = self.rows[row]['classes']
+        found = Counter(stored[index] for index in self.only(row, other))
+        return any(found[code] for code in codes)
+
+    def classes(self, row: int, positions: Iterable[int]) -> Counter[str]:
+        """Sum the class codes a rule-test row stores for some lines into the seven classes of the page.
+
+        Args:
+            row: The row.
+            positions: The lines.
+
+        Returns:
+            The lines of each class, every class present.
+        """
+        codes = self.rows[row]['classes']
+        return page_classes(codes[index] for index in positions)
 
 
 @dataclass(frozen=True, slots=True)
@@ -704,18 +895,6 @@ def differences(stored: Document, recording: Recording, rows: Mapping[str, Row])
     return lines
 
 
-def missing(document: Document) -> list[str]:
-    """Name the rows of the page that the document does not hold yet.
-
-    Args:
-        document: The comparison document.
-
-    Returns:
-        The missing rows, in page order.
-    """
-    return [name for name in PAGE_ROWS if name not in document['rows']]
-
-
 def prepare(results_dir: Path, recording: Recording, *, storing: bool) -> None:
     """Refuse a run of `--record` or `--check-record` before it measures anything.
 
@@ -734,7 +913,7 @@ def prepare(results_dir: Path, recording: Recording, *, storing: bool) -> None:
         raise UsageError(f'there is no {FILE_NAME} in {results_dir} to check against')
 
 
-def save(results_dir: Path, recording: Recording, rows: Mapping[str, Row], out: TextIO) -> int:
+def save(results_dir: Path, recording: Recording, rows: Mapping[str, Row], out: TextIO) -> Document:
     """Store measured rows in `comparison.json`, as `--record` does.
 
     A stored document that `read` or `refuse` refuses is left as it is, and the refusal reaches the caller.
@@ -746,7 +925,7 @@ def save(results_dir: Path, recording: Recording, rows: Mapping[str, Row], out: 
         out: Where the command reports what it wrote.
 
     Returns:
-        0.
+        The stored document, from which `comparison_page.publish` writes the page.
     """
     stored = read(results_dir)
     refuse(stored, recording)
@@ -754,10 +933,7 @@ def save(results_dir: Path, recording: Recording, rows: Mapping[str, Row], out: 
     document = store(stored, recording, rows, today)
     (results_dir / FILE_NAME).write_text(run.dump(document), encoding='utf-8', newline='\n')
     print(f'wrote {FILE_NAME} in {results_dir}', file=out)
-    absent = missing(document)
-    if absent:
-        print(f'The page is not written: the rows {", ".join(absent)} are not stored yet.', file=out)
-    return 0
+    return document
 
 
 def check(results_dir: Path, recording: Recording, rows: Mapping[str, Row], out: TextIO) -> int:

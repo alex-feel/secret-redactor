@@ -650,3 +650,28 @@ def test_without_storing_any_dump_is_read_and_its_revision_printed(tmp_path: Pat
     assert code == 0, out
     assert 'd' * 40 in out
     assert not (tmp_path / 'comparison.json').exists()
+
+
+def test_the_data_file_holds_counts_letters_and_classes_but_no_text_path_or_offset(tmp_path: Path) -> None:
+    dump = write_dump(tmp_path, [*PATH_TESTS, *CLASS_TESTS])
+    argv = ['external', *TOOL, *MARK, *LIBRARY, '--rule-tests', dump, PATH_ARG, '--record', 'stand-in@rule-tests']
+    code, out, _ = call([*argv, *stand_in(tmp_path)], tmp_path)
+    assert code == 0, out
+    code, out, _ = call(['run', '--config', 'rules', '--rule-tests', dump, *LIBRARY, '--record'], tmp_path)
+    assert code == 0, out
+
+    text = (tmp_path / 'comparison.json').read_text(encoding='utf-8')
+    data = json.loads(text)
+    for test in [*PATH_TESTS, *CLASS_TESTS]:
+        assert test['input'] not in text
+        assert not [secret for secret in test['secrets'] if secret in text]
+    assert 'app.cfg' not in text
+    assert 'notes.txt' not in text
+    fields = {'set', 'ran', 'groups', 'letters', 'without_path', 'second_pass', 'classes', 'stages'}
+    for row in data['rows'].values():
+        assert set(row) <= fields
+        assert isinstance(row['letters'], str)
+        assert all(code is None or isinstance(code, str) for code in row['classes'])
+        for group in row['groups']:
+            assert all(isinstance(value, (int, str, dict)) for value in group.values())
+    assert data['rows']['stand-in@rule-tests']['without_path'] == 'm-'
