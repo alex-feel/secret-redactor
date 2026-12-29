@@ -40,13 +40,14 @@ the text shows it nowhere else (`_digest_names.named_hex_ids`). The value of a p
 record, the string a provider issues to be published so that it can check who controls a site or a domain, as in
 `example-site-verification=...`, is marked too, outside every HTML comment and with the same
 exclusions, and needs no second occurrence in the text. So are the public key token of an assembly
-name and a page cursor under a setting name that ends in a plain ending of the naming words, as in
-`PublicKeyToken=...` and `"nextPageToken": "..."`, as `public key token` and `page cursor`, unless
-the value shares its token component with its name. So is a count, two numbers of at most three
-digits joined as in `12 → 57` or `37 of 90`, or a percentage of at most three digits, standing as a
-word with no digit group right before or after it, and two numbers outside a chain of three numbers or
-more, under any assignment name, but for what a rule reports. So are the digits of a whole assigned
-value of at most twelve digits by default under a name ending in `tokens`, `token count` or `token limit`,
+name, a public key and a page cursor under a setting name that ends in a plain ending of the naming
+words, as in `PublicKeyToken=...`, `PublicKey = ...` and `"nextPageToken": "..."`, as `public key
+token`, `public key` and `page cursor`, unless the value shares its token component with its name.
+So is a count, two numbers of at most three digits joined as in `12 → 57` or `37 of 90`, or a
+percentage of at most three digits, standing as a word with no digit group right before or after
+it, and two numbers outside a chain of three numbers or more, under any assignment name, but for
+what a rule reports. So are the digits of a whole assigned value of at most twelve digits by default
+under a name ending in `tokens`, `token count` or `token limit`,
 a usage or limit figure of a model API, as a `token count`, and the label of a Markdown link that is
 the start of the hex id its own target ends in, an abbreviated commit id, as a `hex id`. A run of
 box-drawing characters, as in
@@ -319,9 +320,11 @@ class Allowlist:
     - `public key token`: the sixteen hex digits or `null` that open the value of an assignment, in
       any form, whose name ends in the plain ending `public key token` of the stage's naming words,
       as in `PublicKeyToken=...]],`, the brackets and separators after it left out;
+    - `public key`: the value of an assignment whose name ends in the plain ending `public key`, as
+      `PublicKey` and `public_key` do, when it is one run of base64 or base64url characters without
+      the punctuation a sentence puts after it, at any length;
     - `page cursor`: the value of an assignment whose name ends in any other plain ending, as
-      `nextPageToken` and `continuationToken` do, when it is one run of base64 or base64url
-      characters without the punctuation a sentence puts after it; for both, the assignment gives
+      `nextPageToken` and `continuationToken` do, when it is such a run; for the three, the assignment gives
       no value under the bounds of `plain_assignments` (an HTML comment, a value whose name names a
       secret, a credential position or a value a naming word reads, a token shape or a password
       shape glued in front of the ending), the value is not marked where it shares its token
@@ -377,7 +380,7 @@ class Allowlist:
       unquoted assigned value with a sentence mark or a closer glued to it, and where its
       assignment stands inside the value of another assignment; a run of 32, 40 or 64 hex digits
       or a uuid with the extent of a `hex id` or `uuid` region keeps that kind alone, and so does
-      the value of a verification record, a public key token or a page cursor;
+      the value of a verification record, a public key token, a public key or a page cursor;
     - `port`: the value of an assignment named `port` in any case, one to five digits and at most
       65535, tested without the punctuation a sentence puts after it, when another assignment on
       the same line has a name that a client library documents for connection strings, written
@@ -492,7 +495,7 @@ class Allowlist:
     marked as a record alone, in every form, and a record mark shows no assigned hex id. A mail
     address the stage marks, of either kind, is the sixth: it is freed in the value of every
     assignment that holds it, as the shown hex id is, unless that assignment's name names a secret. A
-    public key token or a page cursor the stage marks (`marked_plain_values`) is the seventh: it is
+    public key token, a public key or a page cursor the stage marks (`marked_plain_values`) is the seventh: it is
     freed as a record value is, in its own assignment and in every plain-named assignment around it,
     with the same exclusions, and a value that is both keeps the kind `verification record`. A path or a
     file name that joins a uuid to plain parts (`joined uuid`) is the eighth: it is freed as a prefixed
@@ -547,7 +550,7 @@ class Allowlist:
         placeholder: The placeholder form whose placeholders are hard delimiters.
         naming_words: The naming words whose values and identifier words are never marked, whose
             record endings name the public verification records it marks, whose plain endings
-            name the public key tokens and page cursors it marks and whose digest words say which
+            name the public key tokens, public keys and page cursors it marks and whose digest words say which
             assigned hex ids are digests it marks.
         token_shapes: The token shapes whose matches are never marked and whose prefixes are.
         max_token_count_length: The most digits of a token count.
@@ -692,7 +695,7 @@ class Allowlist:
         The public verification records of the text (`verification_records`) are read first, and
         their values are marked as `verification record` and freed in every assignment whose value
         holds them unless that assignment's name names a secret (`Exclusions._assigned_value`), in every
-        reading. The public key tokens and page cursors the stage marks (`marked_plain_values`) are
+        reading. The public key tokens, public keys and page cursors the stage marks (`marked_plain_values`) are
         marked with their own kinds and freed as the record values are. The bare hex ids the text
         assigns outside every HTML comment that are no record value (`assigned_hex_ids`) are found
         first, and those whose name says they are digests (`_digest_names.named_hex_ids`) are marked
@@ -757,8 +760,8 @@ class Allowlist:
     ) -> list[Span]:
         """Return the marked regions of a text, with the assigned hex ids in `shown` marked as `hex id` too.
 
-        The record values in `records` (sorted), which hold the marked public key tokens and page
-        cursors too, are marked with their kinds in `kinds`, `verification record` when a value has
+        The record values in `records` (sorted), which hold the marked public key tokens, public keys
+        and page cursors too, are marked with their kinds in `kinds`, `verification record` when a value has
         none there, and freed as the shown hex ids are. The counts in `counts` (`_counts.counts`, with
         the token counts) are marked as `count`, except those also in `tokens`, which are marked as `token count`, and all are
         freed in every assigned value that holds them (`Exclusions._assigned_value`). The filler

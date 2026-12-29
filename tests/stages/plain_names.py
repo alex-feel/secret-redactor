@@ -47,6 +47,8 @@ PLAIN_NAMES = (
     'PAGINATION_TOKEN',
     'startingToken',
     'continuationToken',
+    'PublicKey',
+    'public_key',
 )
 PLAIN_LEADS = (
     'Authorization: Bearer ',

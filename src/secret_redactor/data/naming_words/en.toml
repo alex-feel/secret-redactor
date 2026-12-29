@@ -24,8 +24,10 @@
 # [types] lists the type and literal words that a value under a name naming a secret only through
 # `key` can be and no key is, as `string` in `apiKey: string;`.
 # [plain] lists the endings that make a setting name holding a naming word name no secret: the public
-# key token of a .NET assembly name (`PublicKeyToken`), and the page cursors that list operations of
-# public APIs return and take back (`nextPageToken`, `NextToken`, `continuationToken`, ...).
+# key token of a .NET assembly name (`PublicKeyToken`), a public key (`PublicKey`, `public_key`), whose
+# value written as one run of base64 characters `Entropy` leaves and the allowlist marks, and the page
+# cursors that list operations of public APIs return and take back (`nextPageToken`, `NextToken`,
+# `continuationToken`, ...).
 # [digests] holds the words that say a hex id of 32, 40 or 64 digits assigned under a name is a digest,
 # a content version or a commit id, which the allowlist marks so a model finding on it is cut:
 # `words` the last word of letters of the name (`sha256`, `head_sha`, `source_revision`), `joined`
@@ -73,6 +75,7 @@ words = [
 [plain]
 words = [
   'public key token',
+  'public key',
   'next page token',
   'start page token',
   'next token',

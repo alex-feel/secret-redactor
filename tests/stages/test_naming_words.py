@@ -376,6 +376,7 @@ def test_repr_counts_the_label_words() -> None:
 
 PLAIN_ENDINGS = {
     'public key token',
+    'public key',
     'next page token',
     'start page token',
     'next token',
@@ -386,7 +387,7 @@ PLAIN_ENDINGS = {
 }
 
 
-def test_the_built_in_words_hold_exactly_the_eight_plain_endings() -> None:
+def test_the_built_in_words_hold_exactly_the_nine_plain_endings() -> None:
     assert NamingWords.builtin().plain == PLAIN_ENDINGS
 
 
@@ -434,7 +435,7 @@ def test_merging_keeps_the_plain_endings_of_every_set() -> None:
     assert hash(builtin.merged(builtin)) == hash(builtin)
 
 
-def test_a_file_of_a_caller_merged_with_the_built_in_words_keeps_the_eight(tmp_path: Path) -> None:
+def test_a_file_of_a_caller_merged_with_the_built_in_words_keeps_the_nine(tmp_path: Path) -> None:
     path = tmp_path / 'words.toml'
     path.write_text("[kinds]\ntoken = ['jeton']\n", encoding='utf-8')
 

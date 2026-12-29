@@ -232,8 +232,9 @@ class Entropy:
     no field name and is a quoted value or a setting value; a form body quoted or set as a whole, as in
     `curl -d "user=bob&password=...&scope=read"`, opens with a field name and is cut.
 
-    A public key token or a page cursor assigned to a name that ends in a plain ending of the stage's
-    naming words, as `PublicKeyToken=VALUE` and `"nextPageToken": "VALUE"` (`plain_assignments`), is never
+    A public key token, a public key or a page cursor assigned to a name that ends in a plain ending of
+    the stage's naming words, as `PublicKeyToken=VALUE`, `PublicKey = VALUE` and `"nextPageToken":
+    "VALUE"` (`plain_assignments`), is never
     reported, and what else its token holds is scored as if the value were not there. Unlike a
     record, which is left out only in one piece, a plain value is left out in every assignment form,
     its name and value in one token or apart. It is read as any other value where its name stands
@@ -273,7 +274,7 @@ class Entropy:
         endpoint_suffixes: The endings of the endpoint host names the stage leaves, as a frozenset.
         naming_words: The naming words that tell a setting or parameter name that names a secret,
             whose record endings tell the name of a public verification record, and whose plain
-            endings tell a name whose public key token or page cursor the stage leaves out.
+            endings tell a name whose public key token, public key or page cursor the stage leaves out.
         min_field_name_letters: The fewest ASCII letters of a field name whose plain field is cut out of a
             value that spans a run of fields joined by `&`.
     """
@@ -305,7 +306,7 @@ class Entropy:
                 secret, read as `KeyValues` reads them; the built-in English and Russian words when
                 omitted. Give the stage the words `KeyValues` gets, so both read the same names.
                 Their record endings decide which names are the names of public verification records,
-                and their plain endings which names hold a public key token or a page cursor.
+                and their plain endings which names hold a public key token, a public key or a page cursor.
             min_length: The shortest value scored. Thirty-two characters is the length of the
                 shortest common generated keys and tokens, and below it ordinary long words,
                 identifiers and file names reach high entropy too often. A query value under a
@@ -414,7 +415,7 @@ class Entropy:
 
         The text is read once; when it holds a public verification record written in one piece
         (`one_piece`), or a value assigned to a name that ends in a plain ending of the stage's
-        naming words (`plain_assignments`), such as a public key token or a page cursor, the findings
+        naming words (`plain_assignments`), such as a public key token, a public key or a page cursor, the findings
         that share a character with the tokens holding such a record or value are replaced by the
         findings of a reading of the text with each such record, from its name through its value,
         and each such value written as blanks, kept where they lie wholly inside those tokens. A

@@ -812,7 +812,7 @@ def test_no_rule_reports_what_the_allowlist_marks_of_a_value_under_a_plain_endin
     plain_ending_kinds_marked_where_no_rule_reports(seed)
 
 
-def test_the_drawn_plain_ending_lines_hold_both_plain_value_marks() -> None:
+def test_the_drawn_plain_ending_lines_hold_the_three_plain_value_marks() -> None:
     kinds = set().union(*(plain_ending_kinds_marked_where_no_rule_reports(seed) for seed in range(100)))
 
-    assert {'public key token', 'page cursor'} <= kinds
+    assert {'public key token', 'public key', 'page cursor'} <= kinds

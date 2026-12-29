@@ -188,7 +188,9 @@ def names_value_alone(naming_words: NamingWords, name: str) -> bool:
     `keys` and `key`, such as `public_key`, `PARTITION_KEY` or `TOKEN_PUBLIC_KEY`, names no secret,
     whatever naming word it holds (`secret_name_kind`), so `KeyValues` leaves its value, but it
     still names that value alone, so where another stage reports the value, as `Entropy` does a
-    random one, the name stays visible.
+    random one under `PARTITION_KEY`, the name stays visible. Under a name that also ends in a plain
+    ending, as `public_key` does, a value that is one run of base64 characters is a plain value that
+    every rule leaves (`_plain_values.plain_assignments`).
 
     Args:
         naming_words: The naming words whose identifier words, forms, plain endings and key words qualify a name.

@@ -143,7 +143,7 @@ def assigned_hex_ids(view: TextView, records: Sequence[Interval]) -> list[Interv
     part here: under a name that names a secret, `Exclusions._assigned_value` keeps a hex id that is no
     filler in the value unmarked whatever the text shows. An assignment whose value starts inside an HTML comment
     (`html_comments`) gives none, and neither does a value in `records`, the value of a public
-    verification record or a marked public key token or page cursor, which is marked with its own
+    verification record or a marked public key token, public key or page cursor, which is marked with its own
     kind instead. Such a value is hex digits followed by at most a sentence
     mark and a closer, and none of them is the `<` that opens a comment, so a value that starts
     outside every comment lies wholly outside every comment.

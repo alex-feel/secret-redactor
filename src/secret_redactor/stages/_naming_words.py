@@ -177,7 +177,8 @@ class NamingWords:
     the name of a public verification record (`record_minimum`); an ending has exactly one minimum. A
     plain ending matches the last components of a setting name the same way and makes the name name no
     secret, whatever naming word it holds (`secret_name_kind`), so the ending `next page token` makes
-    `nextPageToken` and `next_page_token` name a page cursor rather than a token. The digest words
+    `nextPageToken` and `next_page_token` name a page cursor rather than a token, and the ending
+    `public key` makes `PublicKey` and `public_key` the name of a public key. The digest words
     tell the allowlist which hex ids assigned under a name are digests (`DigestWords`).
 
     Attributes:

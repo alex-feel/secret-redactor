@@ -90,6 +90,11 @@ LEFT = [
     f'auth-public-key: {R}', f'--auth-public-key={R}', f'-Dauth.public.key={R}', f'credentials.public.key={R}',
     'apiKeyAuth: boolean;', 'apiKeyAuth: string,',
     f'<add key="PublicKey" value="{R}" />', f'<!-- public-key:{H32} -->',
+    f'public_key: {LONG}', f'publicKey: "{LONG}"', f'public_key: {B44}', f'public_key: {A52}', f'publicKey={L24}',
+    f'--public-key={L24}', f'PUBLIC_KEY={LONG}', f'export PUBLIC_KEY={L24}', f'Server=db.example.com;PublicKey={LONG}',
+    f'tool --from-literal=public_key={LONG}', f'Server=db.example.com;PublicKey={LONG};Port=5432',
+    f'tool --public-key={LONG}', f'TOKEN_PUBLIC_KEY={L20}', f'AUTH_PUBLIC_KEY={B44}', f'ACCESS_TOKEN_PUBLIC_KEY={B44}',
+    f'export JWT_AUTH_PUBLIC_KEY="{B44}"', f'<add key="PublicKey" value="{LONG}" />',
 ]  # fmt: skip
 
 REPLACED = [
@@ -140,33 +145,30 @@ REPLACED = [
 ]  # fmt: skip
 
 WRITTEN = [
-    (f'public_key: {LONG}', f'public_key: {SECRET}'), (f'publicKey: "{LONG}"', f'publicKey: "{SECRET}"'),
-    (f'foreign_key={LONG}', f'foreign_key={SECRET}'), (f'public_key: {B44}', f'public_key: {SECRET}'),
-    (f'public_key: {A52}', f'public_key: {SECRET}'), (f'public key: {B44}', f'public key: {SECRET}'),
-    (f'PARTITION_KEY={L20}', f'PARTITION_KEY={SECRET}'), (f'publicKey={L24}', f'publicKey={SECRET}'),
+    (f'foreign_key={LONG}', f'foreign_key={SECRET}'), (f'public key: {B44}', f'public key: {SECRET}'),
+    (f'PARTITION_KEY={L20}', f'PARTITION_KEY={SECRET}'),
     (f'sort-key={L24}', f'sort-key={SECRET}'), (f'row.key={L25}', f'row.key={SECRET}'),
-    (f'public_key:{L21}', f'public_key:{SECRET}'), (f'--public-key={L24}', f'--public-key={SECRET}'),
-    (f'PUBLIC_KEY={LONG}', f'PUBLIC_KEY={SECRET}'), (f'export PUBLIC_KEY={L24}', f'export PUBLIC_KEY={SECRET}'),
+    (f'public_key:{L21}', f'public_key:{SECRET}'),
     (f'kubectl create secret generic db --from-literal=public_key={M16}',
      f'kubectl create secret generic db --from-literal=public_key={SECRET}'),
     (f'run --set secret=publicKey={R} now', f'run --set secret={SECRET} now'), (f'SESSION_REF={L20}', SECRET),
     (f'Server=db01.example.com;Password={R}', 'Server=db01.example.com;Password=[redacted password 1]'),
     (f'tool --from-literal=password={M16}', 'tool --from-literal=password=[redacted password 1]'),
-    (f'Server=db.example.com;PublicKey={LONG}', f'Server=db.example.com;PublicKey={SECRET}'),
-    (f'tool --from-literal=public_key={LONG}', f'tool --from-literal=public_key={SECRET}'),
-    (f'Server=db.example.com;PublicKey={LONG};Port=5432', f'Server=db.example.com;PublicKey={SECRET};Port=5432'),
+    (f'Server=db.example.com;PartitionKey={LONG}', f'Server=db.example.com;PartitionKey={SECRET}'),
+    (f'tool --from-literal=row_key={LONG}', f'tool --from-literal=row_key={SECRET}'),
+    (f'Server=db.example.com;PartitionKey={LONG};Port=5432', f'Server=db.example.com;PartitionKey={SECRET};Port=5432'),
     (f'Server=db.example.com;PrimaryKey={LONG};Port=5432', f'Server=db.example.com;PrimaryKey={SECRET};Port=5432'),
-    (f'tool --public-key={LONG}', f'tool --public-key={SECRET}'),
-    (f'TOKEN_PUBLIC_KEY={L20}', f'TOKEN_PUBLIC_KEY={SECRET}'), (f'AUTH_PUBLIC_KEY={B44}', f'AUTH_PUBLIC_KEY={SECRET}'),
-    (f'ACCESS_TOKEN_PUBLIC_KEY={B44}', f'ACCESS_TOKEN_PUBLIC_KEY={SECRET}'),
-    (f'export JWT_AUTH_PUBLIC_KEY="{B44}"', f'export JWT_AUTH_PUBLIC_KEY="{SECRET}"'),
+    (f'tool --sort-key={LONG}', f'tool --sort-key={SECRET}'), (f'--row-key={L24}', f'--row-key={SECRET}'),
+    (f'export RANGE_KEY={L24}', f'export RANGE_KEY={SECRET}'),
+    (f'TOKEN_SORT_KEY={L20}', f'TOKEN_SORT_KEY={SECRET}'), (f'AUTH_PARTITION_KEY={B44}', f'AUTH_PARTITION_KEY={SECRET}'),
+    (f'export JWT_AUTH_ROW_KEY="{B44}"', f'export JWT_AUTH_ROW_KEY="{SECRET}"'),
+    (f'<add key="PartitionKey" value="{LONG}" />', f'<add key="PartitionKey" value="{SECRET}" />'),
     (f'api_public_key: {M16} and api_key: {M16}',
      'api_public_key: [redacted api key 1] and api_key: [redacted api key 1]'),
     (f'curl -d "user=bob&password={R}&public_key=demo"',
      'curl -d "user=bob&password=[redacted password 1]&public_key=demo"'),
     (f'token={R}&public_key=abcdef&scope=read', 'token=[redacted token 1]&public_key=abcdef&scope=read'),
     (f'curl -d "user=bob&password={R}&public_key={R}"', 'curl -d "user=bob&password=[redacted password 1]"'),
-    (f'<add key="PublicKey" value="{LONG}" />', f'<add key="PublicKey" value="{SECRET}" />'),
 ]  # fmt: skip
 
 REDACTOR = Redactor(default_rules())
