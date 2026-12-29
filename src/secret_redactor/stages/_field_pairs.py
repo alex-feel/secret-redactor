@@ -71,10 +71,11 @@ def field_pairs(view: TextView, fields: Mapping[str, frozenset[str]]) -> list[Fi
     A pair is a first field named in `fields`, in any case and quoted or not, its `:` or `=`, a first
     value of an identifier-like name, quoted or not, then on the same line after a `,`, a `;` or
     blanks, or on the next line, a field that `fields` gives that first field as the one that holds
-    the value, with its own `:` or `=`. A pair that a placeholder touches before its second value
-    gives none. A text is scanned once per view and table: the view keeps the pairs found for each
-    table (`TextView.field_pairs`), and a later call for the same table returns the kept list, which
-    no reader changes.
+    the value, with its own `:` or `=`. A pair that shares a character with a placeholder before
+    its second value gives none, while a placeholder that only borders it leaves it. A text is
+    scanned once per view and table: the view keeps the pairs found for each table
+    (`TextView.field_pairs`), and a later call for the same table returns the kept list, which no
+    reader changes.
 
     Args:
         view: The scanned text.

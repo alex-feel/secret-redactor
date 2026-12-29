@@ -212,7 +212,8 @@ def assignments(view: TextView, fields: Mapping[str, frozenset[str]] | None = No
     a URL; a final `,` before blanks and the next assignment of a list is no part of it
     (`list_comma_end`); a parameter of a connection string takes the connection-string value end
     (`connection_value`), so `;Password=...;` gives the password without the final `;`. An
-    assignment whose name lies inside a URL, as a query parameter does, is left to the URL; a URL
+    assignment of the other forms whose name lies inside a URL, as a query parameter does, is left
+    to the URL, while a pair of fields is read inside a URL too; a URL
     that is itself a connection-string parameter value ends where the next parameter starts, so
     the parameters after it are assignments. In `a=b=c` both `a` and `b` are assignments.
 
@@ -244,7 +245,7 @@ def assignments(view: TextView, fields: Mapping[str, frozenset[str]] | None = No
 def attribute_names(view: TextView) -> list[Interval]:
     """Return the names of the `key="NAME" value="VALUE"` attribute pairs of a text, whatever value follows them.
 
-    A name is read as `assignments` reads it, a pair that a placeholder touches giving none; the name
+    A name is read as `assignments` reads it, a pair that shares a character with a placeholder giving none; the name
     of a pair never lies inside a URL, because a quote ends a token. Unlike `assignments`, it keeps a
     name whose value is empty or a placeholder, as a first pass leaves it.
 
