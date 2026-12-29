@@ -94,7 +94,7 @@ def verification_records(view: TextView, naming_words: NamingWords) -> list[Reco
     if not naming_words.records:
         return []
     text = view.text
-    found = assignments(view)
+    found = assignments(view, naming_words.fields)
     named = [
         (assignment, minimum)
         for assignment in found

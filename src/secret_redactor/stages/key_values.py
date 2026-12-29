@@ -17,6 +17,7 @@ from secret_redactor.stages._closed_tokens import ClosedTokens
 from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
+from secret_redactor.stages._field_pairs import field_pairs
 from secret_redactor.stages._field_runs import FieldRuns
 from secret_redactor.stages._harmless import pinned_hash_values
 from secret_redactor.stages._key_values_left import LeftKeyValues
@@ -48,7 +49,11 @@ class KeyValues:
     The forms are `NAME=VALUE` (which covers `export NAME=VALUE` and `.env` lines), `NAME = VALUE`
     with blanks on both sides of the `=` (a blank on one side only makes no assignment), `NAME: VALUE`,
     `NAME := VALUE`, JSON-like `"name": "value"` and the `key="NAME" value="VALUE"` attribute pair
-    of an XML element, as in `<add key="ClearTextPassword" value="..." />`. A command-line option written `--NAME=VALUE`,
+    of an XML element, as in `<add key="ClearTextPassword" value="..." />`, and every setting written
+    as two fields that the `[fields]` table of the naming words makes (`field_pairs`), as
+    `Key=DbPassword,Value=...` or `- name: DB_PASSWORD` over `value: ...`, which is the assignment of
+    its second value to its first value; the first field's own name, as `ParameterKey`, names
+    nothing, so its own assignment is skipped. A command-line option written `--NAME=VALUE`,
     `-NAME=VALUE` or `-DNAME=VALUE` at the start of a token is the assignment of the name after its
     dashes, so `--password=VALUE` reads as `password=VALUE`, `-Dpassword=VALUE` names `Dpassword`
     and the removed diff line `-DB_PASSWORD=VALUE` names `DB_PASSWORD`; a dashed name with another
@@ -206,10 +211,13 @@ class KeyValues:
         view = TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words)
         closed = ClosedTokens(view)
         pinned = pinned_hash_values(text)
-        found = assignments(view)
+        found = assignments(view, self.naming_words.fields)
         runs = FieldRuns(view, self.naming_words, min_field_name_letters=self.min_field_name_letters)
         spans: list[Span] = []
+        heads = {pair.head for pair in field_pairs(view, self.naming_words.fields)}
         for assignment in found:
+            if assignment.name in heads:
+                continue
             name = text[slice(*assignment.name)]
             kind = self.name_kind(name)
             start, end = assignment.value
@@ -245,7 +253,9 @@ class KeyValues:
             One span per reported argument, in the order the arguments stand.
         """
         view = TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words)
-        return self._argument_spans(view, ClosedTokens(view), pinned_hash_values(text), assignments(view))
+        return self._argument_spans(
+            view, ClosedTokens(view), pinned_hash_values(text), assignments(view, self.naming_words.fields)
+        )
 
     def _argument_spans(
         self, view: TextView, closed: ClosedTokens, pinned: list[Interval], found: list[Assignment]

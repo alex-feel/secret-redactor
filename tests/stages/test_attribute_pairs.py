@@ -102,15 +102,10 @@ def test_the_names_of_two_pairs_come_in_text_order() -> None:
     'text',
     [
         f'<add value="{VALUE}" key="{NAME}" />',
-        f'<add name="{NAME}" value="{VALUE}" />',
         f'<add data-key="{NAME}" value="{VALUE}" />',
         f'<add apikey="{NAME}" value="{VALUE}" />',
-        f'<add x:key="{NAME}" value="{VALUE}" />',
-        f'<add KEY="{NAME}" value="{VALUE}" />',
-        f'<add key="{NAME}" Value="{VALUE}" />',
         f'<add key="{NAME}" id="x" value="{VALUE}" />',
         f'<add key="{NAME}"value="{VALUE}" />',
-        f'<add key="{NAME}" value={VALUE} />',
         f'<add key="" value="{VALUE}" />',
         f'<add key="1{NAME}" value="{VALUE}" />',
         f'<add key="Movies:Service{NAME}" value="{VALUE}" />',
@@ -122,6 +117,21 @@ def test_the_names_of_two_pairs_come_in_text_order() -> None:
 def test_no_pair_is_read_outside_its_form(text: str) -> None:
     assert ('value', VALUE) in assigned(text) or ('Value', VALUE) in assigned(text) or 'value=' + VALUE in text
     assert quoted_names(text) == []
+    assert names(text) == []
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        f'<add name="{NAME}" value="{VALUE}" />',
+        f'<add x:key="{NAME}" value="{VALUE}" />',
+        f'<add KEY="{NAME}" value="{VALUE}" />',
+        f'<add key="{NAME}" Value="{VALUE}" />',
+        f'<add key="{NAME}" value={VALUE} />',
+    ],
+)
+def test_a_pair_of_fields_outside_the_attribute_form_is_an_assignment_and_gives_no_attribute_name(text: str) -> None:
+    assert (NAME, VALUE) in assigned(text)
     assert names(text) == []
 
 

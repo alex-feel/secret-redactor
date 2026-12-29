@@ -119,7 +119,7 @@ def test_repr_counts_the_words() -> None:
 
     assert repr(words) == (
         'NamingWords(2 forms, 1 pair words, 0 connectors, 0 identifier words, '
-        '0 record endings, 0 label words, 0 plain endings, 0 key words, 0 type words, '
+        '0 record endings, 0 label words, 0 plain endings, 0 key words, 0 type words, 0 first fields, '
         '0 digest words)'
     )
 
@@ -259,7 +259,7 @@ def test_equality_and_hash_see_the_record_endings() -> None:
 def test_repr_counts_the_record_endings() -> None:
     assert repr(NamingWords(records={'site verification': 15, 'domain proof': 24})) == (
         'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, '
-        '2 record endings, 0 label words, 0 plain endings, 0 key words, 0 type words, '
+        '2 record endings, 0 label words, 0 plain endings, 0 key words, 0 type words, 0 first fields, '
         '0 digest words)'
     )
 
@@ -369,13 +369,14 @@ def test_equality_and_hash_see_the_label_words() -> None:
 def test_repr_counts_the_label_words() -> None:
     assert repr(NamingWords(labels=['login'])) == (
         'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, '
-        '0 record endings, 1 label words, 0 plain endings, 0 key words, 0 type words, '
+        '0 record endings, 1 label words, 0 plain endings, 0 key words, 0 type words, 0 first fields, '
         '0 digest words)'
     )
 
 
 PLAIN_ENDINGS = {
     'public key token',
+    'public key',
     'next page token',
     'start page token',
     'next token',
@@ -386,7 +387,7 @@ PLAIN_ENDINGS = {
 }
 
 
-def test_the_built_in_words_hold_exactly_the_eight_plain_endings() -> None:
+def test_the_built_in_words_hold_exactly_the_nine_plain_endings() -> None:
     assert NamingWords.builtin().plain == PLAIN_ENDINGS
 
 
@@ -434,7 +435,7 @@ def test_merging_keeps_the_plain_endings_of_every_set() -> None:
     assert hash(builtin.merged(builtin)) == hash(builtin)
 
 
-def test_a_file_of_a_caller_merged_with_the_built_in_words_keeps_the_eight(tmp_path: Path) -> None:
+def test_a_file_of_a_caller_merged_with_the_built_in_words_keeps_the_nine(tmp_path: Path) -> None:
     path = tmp_path / 'words.toml'
     path.write_text("[kinds]\ntoken = ['jeton']\n", encoding='utf-8')
 
@@ -454,6 +455,6 @@ def test_equality_and_hash_see_the_plain_endings() -> None:
 def test_repr_counts_the_plain_endings() -> None:
     assert repr(NamingWords(plain=['next token'])) == (
         'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, '
-        '0 record endings, 0 label words, 1 plain endings, 0 key words, 0 type words, '
+        '0 record endings, 0 label words, 1 plain endings, 0 key words, 0 type words, 0 first fields, '
         '0 digest words)'
     )

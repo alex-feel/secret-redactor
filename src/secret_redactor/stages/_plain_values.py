@@ -1,10 +1,11 @@
 """The values assigned to names that hold a naming word and name no secret, read the same way by two stages.
 
-A plain ending of the naming words, such as `public key token` or `next page token`, makes a setting
-name that ends in it name no secret (`secret_name_kind`). What such a name holds is public by design:
-the public key token of a .NET assembly name is the last eight bytes of the SHA-1 hash of the
-assembly's public key, or `null` for an assembly without a strong name, and a page cursor is the
-opaque string a list operation returns so that the caller can ask for the next page. `Entropy`
+A plain ending of the naming words, such as `public key token`, `public key` or `next page token`,
+makes a setting name that ends in it name no secret (`secret_name_kind`). What such a name holds is
+public by design: the public key token of a .NET assembly name is the last eight bytes of the SHA-1
+hash of the assembly's public key, or `null` for an assembly without a strong name, a public key is
+the half of a key pair that is published, and a page cursor is the opaque string a list operation
+returns so that the caller can ask for the next page. `Entropy`
 leaves such a value out of its findings (`blanked_plain_values`), and the `Allowlist` marks it
 (`marked_plain_values`), so a veto takes it out of a model's findings too. Both read the values
 through `plain_assignments`, whose bounds keep a value whose name's reading another finding rests on.
@@ -20,6 +21,7 @@ from secret_redactor._intervals import union
 from secret_redactor._types import Span
 from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._components import token_components
+from secret_redactor.stages._field_pairs import field_pairs
 from secret_redactor.stages._html_comments import html_comments
 from secret_redactor.stages._html_comments import inside_any
 from secret_redactor.stages._marks import strip_trailing_marks
@@ -37,6 +39,7 @@ from secret_redactor.stages.token_shapes import TokenShapes
 
 __all__ = [
     'PAGE_CURSOR',
+    'PUBLIC_KEY',
     'PUBLIC_KEY_TOKEN',
     'blanked_plain_values',
     'commands_only',
@@ -47,8 +50,12 @@ __all__ = [
 
 PUBLIC_KEY_TOKEN = 'public key token'
 """The plain ending whose value is the public key token of an assembly name, and the kind of its mark."""
+PUBLIC_KEY = 'public key'
+"""The plain ending whose value is a public key written as one run of base64 characters, and the kind of its mark."""
 PAGE_CURSOR = 'page cursor'
 """The kind of the mark of the value under every other plain ending."""
+_OWN_KINDS = frozenset({PUBLIC_KEY_TOKEN, PUBLIC_KEY})
+"""The plain endings whose mark takes the ending itself as its kind."""
 
 _TOKEN = re.compile(r'(?:[0-9A-Fa-f]{16}|null)(?![A-Za-z0-9_])', re.ASCII)
 """A public key token: sixteen hexadecimal digits, or `null` for an assembly without a strong name.
@@ -57,7 +64,10 @@ What follows it, such as the `]]` that closes the type argument of an assembly-q
 type name, the `,` before the next part of an assembly name or a closing quote, is no part of it.
 """
 _CURSOR = re.compile(r'[A-Za-z0-9+/=_-]+', re.ASCII)
-"""A page cursor: one run of the characters of base64 and base64url, which covers ids and digits too."""
+"""A page cursor or a public key: one run of the characters of base64 and base64url, which covers ids and digits too.
+
+The characters are those of the two alphabets of RFC 4648 and their pad `=`, in any order.
+"""
 
 type _ShapeStage = TokenShapes | PasswordShapes
 
@@ -76,7 +86,8 @@ def marked_plain_values(view: TextView, naming_words: NamingWords) -> list[tuple
         naming_words: The naming words whose plain endings name such values.
 
     Returns:
-        Each such value with the kind of its mark, sorted by start.
+        Each such value with the kind of its mark, `public key token`, `public key` or `page cursor`,
+        sorted by start.
     """
     found = plain_assignments(view, naming_words)
     if not found:
@@ -105,7 +116,10 @@ def plain_assignments(view: TextView, naming_words: NamingWords) -> list[tuple[I
     name's reading rests on would otherwise leave the value as a plain value and a second pass would
     read it under no plain name. (1) Its value starts inside an HTML comment (`html_comments`): a
     replacement before the comment can move the comment's end. (2) Its name starts inside the value of
-    an assignment whose name names a secret (`secret_name_kind`), as in `password: nextToken=...`.
+    an assignment whose name names a secret (`secret_name_kind`), as in `password: nextToken=...`;
+    the first field of a pair of fields (`field_pairs`), as `ParameterKey` in
+    `ParameterKey=NextToken,ParameterValue=...`, names no secret here, because no stage reports the
+    value of its own assignment.
     (3) Its name starts inside a credential position (`credential_positions`) or inside a value that
     `NamingValues` reads after a naming word or a pair word, as in `Authorization: Bearer nextToken =
     ...` and `key=nextToken: ...`. (4) A finding of `TokenShapes` or `PasswordShapes`, each with its
@@ -122,12 +136,13 @@ def plain_assignments(view: TextView, naming_words: NamingWords) -> list[tuple[I
             words and forms make a name name a secret.
 
     Returns:
-        Each name, value and kind of mark, `public key token` or `page cursor`, sorted by name.
+        Each name, value and kind of mark, sorted by name: the ending itself under `public key token`
+        and `public key`, and `page cursor` under every other plain ending.
     """
     if not naming_words.plain:
         return []
     text = view.text
-    found = assignments(view)
+    found = assignments(view, naming_words.fields)
     named = [
         (assignment, ending)
         for assignment in found
@@ -137,8 +152,11 @@ def plain_assignments(view: TextView, naming_words: NamingWords) -> list[tuple[I
         return []
     comments = list(html_comments(text))
     comment_starts = [start for start, _ in comments]
+    heads = {pair.head for pair in field_pairs(view, naming_words.fields)}
     secret_values = union(
-        assignment.value for assignment in found if secret_name_kind(naming_words, text[slice(*assignment.name)]) is not None
+        assignment.value
+        for assignment in found
+        if assignment.name not in heads and secret_name_kind(naming_words, text[slice(*assignment.name)]) is not None
     )
     secret_starts = [start for start, _ in secret_values]
     naming_values = NamingValues(
@@ -180,7 +198,7 @@ def plain_assignments(view: TextView, naming_words: NamingWords) -> list[tuple[I
             continue
         value = _value(text, assignment.value, ending)
         if value is not None:
-            values.append((assignment.name, value, PUBLIC_KEY_TOKEN if ending == PUBLIC_KEY_TOKEN else PAGE_CURSOR))
+            values.append((assignment.name, value, ending if ending in _OWN_KINDS else PAGE_CURSOR))
     return sorted(values)
 
 

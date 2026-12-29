@@ -32,6 +32,7 @@ from secret_redactor.stages import _endpoint_suffixes
 from secret_redactor.stages import _entropy_shapes
 from secret_redactor.stages import _escaped_quotes
 from secret_redactor.stages import _field_name_letters
+from secret_redactor.stages import _field_pairs
 from secret_redactor.stages import _field_runs
 from secret_redactor.stages import _fillers
 from secret_redactor.stages import _harmless
@@ -106,6 +107,7 @@ STAGE_MODULES = (
     _entropy_shapes,
     _escaped_quotes,
     _field_name_letters,
+    _field_pairs,
     _field_runs,
     _fillers,
     _harmless,

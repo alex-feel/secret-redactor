@@ -13,6 +13,7 @@ import re
 from bisect import bisect_left
 from bisect import bisect_right
 from collections.abc import Iterator
+from typing import TYPE_CHECKING
 
 from secret_redactor._intervals import Interval
 from secret_redactor._intervals import union
@@ -32,6 +33,9 @@ from secret_redactor.stages._urls import Url
 from secret_redactor.stages._urls import urls_in_piece
 from secret_redactor.stages._value_shapes import has_value_shape
 from secret_redactor.stages._written_forms import WrittenForms
+
+if TYPE_CHECKING:
+    from secret_redactor.stages._field_pairs import FieldPair
 
 _TOKEN = re.compile(r'[^\s`"\']+')
 """A token: a maximal run of characters other than whitespace, backticks and quotes."""
@@ -156,6 +160,9 @@ class TextView:
             and a stand-in that a first pass left glued to a placeholder still opens there. A
             bracket glued to other characters, as inside a password that holds `<`, opens none, so a
             finding that takes it in never takes away a stand-in that the first pass read.
+        field_pairs: The pairs of fields found in the text for each `[fields]` table a reader asked
+            for, keyed by the table's items (`field_pairs` of `_field_pairs.py`), so the text is
+            scanned for the pairs of one table once; empty until the first such reading.
     """
 
     __slots__ = (
@@ -172,6 +179,7 @@ class TextView:
         '_substitutions',
         '_url_starts',
         'client_ports',
+        'field_pairs',
         'inert',
         'key_blocks',
         'mark_kind_words',
@@ -209,6 +217,7 @@ class TextView:
         self.client_ports = client_ports
         self.mark_kind_words = mark_kind_words
         self.password_option_clients = password_option_clients
+        self.field_pairs: dict[frozenset[tuple[str, frozenset[str]]], list[FieldPair]] = {}
         self.inert = inert_values(mark_kind_words)
         self.placeholders: tuple[Interval, ...] = tuple((start, end) for start, end, _, _ in placeholder.finditer(text))
         self._placeholder_starts = [start for start, _ in self.placeholders]

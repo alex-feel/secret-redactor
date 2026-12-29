@@ -13,6 +13,7 @@ import re
 from bisect import bisect_left
 from bisect import bisect_right
 from collections.abc import Iterable
+from collections.abc import Mapping
 from collections.abc import Sequence
 from dataclasses import dataclass
 from encodings.aliases import aliases as codec_aliases
@@ -22,6 +23,7 @@ from secret_redactor.stages._connection import HIGHEST_PORT
 from secret_redactor.stages._connection import PASSWORD_PARAMETER
 from secret_redactor.stages._connection import closing_semicolon_end
 from secret_redactor.stages._connection import starts_documented_parameter
+from secret_redactor.stages._field_pairs import field_pairs
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._setting_names import names_value_alone
@@ -190,14 +192,17 @@ def separates_parameters(view: TextView, offset: int) -> bool:
     return view.text[offset] == ';' or view.parameter_boundary(offset, offset + 1) is not None
 
 
-def assignments(view: TextView) -> list[Assignment]:
+def assignments(view: TextView, fields: Mapping[str, frozenset[str]] | None = None) -> list[Assignment]:
     """Find every assignment of a text, whatever its name.
 
     The forms are `NAME=VALUE` (which covers `export NAME=VALUE` and `.env` lines), `NAME = VALUE`
     with spaces or tabs on both sides of the `=`, `NAME: VALUE` with a space or tab after the colon,
     `NAME := VALUE` with or without spaces, JSON-like `"name": value` or `'name': value`, and the
     attribute pair of an XML element, `key="NAME" value="VALUE"`, with the name quoted, one or more
-    blanks or line breaks before `value` and a quoted value, in that order. The name matches
+    blanks or line breaks before `value` and a quoted value, in that order, and every setting written
+    as two fields that a `[fields]` table of naming words makes (`field_pairs`), as
+    `Key=DbPassword,Value=VALUE`, which is the assignment of its second value to its first value
+    `DbPassword`. The name matches
     `[A-Za-z_][A-Za-z0-9_.-]*` and is not glued to a preceding name character; in `NAME = VALUE` it is
     the word the blanks and the `=` follow. A command-line option written `--NAME=VALUE`,
     `-NAME=VALUE` or `-DNAME=VALUE` at the start of a token is the assignment of the name after its
@@ -207,15 +212,18 @@ def assignments(view: TextView) -> list[Assignment]:
     a URL; a final `,` before blanks and the next assignment of a list is no part of it
     (`list_comma_end`); a parameter of a connection string takes the connection-string value end
     (`connection_value`), so `;Password=...;` gives the password without the final `;`. An
-    assignment whose name lies inside a URL, as a query parameter does, is left to the URL; a URL
+    assignment of the other forms whose name lies inside a URL, as a query parameter does, is left
+    to the URL, while a pair of fields is read inside a URL too; a URL
     that is itself a connection-string parameter value ends where the next parameter starts, so
     the parameters after it are assignments. In `a=b=c` both `a` and `b` are assignments.
 
     Args:
         view: The scanned text.
+        fields: The `[fields]` table of the naming words of the stage that reads the assignments
+            (`NamingWords.fields`); the built-in table when omitted.
 
     Returns:
-        The assignments with a non-empty value, sorted by the start of the name.
+        The assignments with a non-empty value, each once, sorted by the start of the name and then of the value.
     """
     text = view.text
     found: list[Assignment] = []
@@ -227,13 +235,17 @@ def assignments(view: TextView) -> list[Assignment]:
             value = assigned_value(view, name, match.end())
             if value[0] < value[1]:
                 found.append(Assignment(name, value))
-    return sorted(found, key=lambda item: item.name)
+    for pair in field_pairs(view, _BUILTIN_WORDS.fields if fields is None else fields):
+        value = assigned_value(view, pair.first, pair.second)
+        if value[0] < value[1]:
+            found.append(Assignment(pair.first, value))
+    return sorted(set(found), key=lambda item: (item.name, item.value))
 
 
 def attribute_names(view: TextView) -> list[Interval]:
     """Return the names of the `key="NAME" value="VALUE"` attribute pairs of a text, whatever value follows them.
 
-    A name is read as `assignments` reads it, a pair that a placeholder touches giving none; the name
+    A name is read as `assignments` reads it, a pair that shares a character with a placeholder giving none; the name
     of a pair never lies inside a URL, because a quote ends a token. Unlike `assignments`, it keeps a
     name whose value is empty or a placeholder, as a first pass leaves it.
 

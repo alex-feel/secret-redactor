@@ -10,6 +10,7 @@ import re
 from bisect import bisect_right
 from collections.abc import Iterable
 from collections.abc import Iterator
+from collections.abc import Mapping
 from collections.abc import Sequence
 from itertools import pairwise
 
@@ -135,7 +136,9 @@ _HEADER_FLAG = re.compile(
 """A header passed to `curl -H`, as in `-H "X-Request-Id: ..."`; the name ends at the colon."""
 
 
-def assigned_hex_ids(view: TextView, records: Sequence[Interval]) -> list[Interval]:
+def assigned_hex_ids(
+    view: TextView, records: Sequence[Interval], *, fields: Mapping[str, frozenset[str]] | None = None
+) -> list[Interval]:
     """Return the assigned values outside every HTML comment that are a bare hex id and no record value.
 
     The value is tested without the punctuation a sentence puts after it
@@ -143,17 +146,18 @@ def assigned_hex_ids(view: TextView, records: Sequence[Interval]) -> list[Interv
     part here: under a name that names a secret, `Exclusions._assigned_value` keeps a hex id that is no
     filler in the value unmarked whatever the text shows. An assignment whose value starts inside an HTML comment
     (`html_comments`) gives none, and neither does a value in `records`, the value of a public
-    verification record or a marked public key token or page cursor, which is marked with its own
+    verification record or a marked public key token, public key or page cursor, which is marked with its own
     kind instead. Such a value is hex digits followed by at most a sentence
     mark and a closer, and none of them is the `<` that opens a comment, so a value that starts
-    outside every comment lies wholly outside every comment.
+    outside every comment lies wholly outside every comment. The assignments are read with the
+    `[fields]` table `fields`, the built-in one when omitted (`assignments`).
     """
     text = view.text
     comments = list(html_comments(text))
     comment_starts = [start for start, _ in comments]
     taken = set(records)
     found: list[Interval] = []
-    for assignment in assignments(view):
+    for assignment in assignments(view, fields):
         start, end = assignment.value
         form_end = strip_trailing_marks(text, start, end)
         if (
@@ -165,7 +169,9 @@ def assigned_hex_ids(view: TextView, records: Sequence[Interval]) -> list[Interv
     return found
 
 
-def connection_parts(view: TextView, endpoints: re.Pattern[str] | None) -> list[tuple[Interval, str]]:
+def connection_parts(
+    view: TextView, endpoints: re.Pattern[str] | None, *, fields: Mapping[str, frozenset[str]] | None = None
+) -> list[tuple[Interval, str]]:
     """Return the port values, Redis endpoint lists and host values of a text, each with its kind.
 
     A port value (`port_parameters`) is marked as `port`, an endpoint list (`endpoint_lists`)
@@ -175,9 +181,10 @@ def connection_parts(view: TextView, endpoints: re.Pattern[str] | None) -> list[
     endpoint list inside a URL is left to the URL reading, which marks it as a `url part` or leaves
     it unmarked as the value of a connection parameter. A host value that lies wholly inside an
     endpoint list returned keeps `endpoints` alone, the narrower reading; the lists, sorted by
-    start, are looked up by bisection.
+    start, are looked up by bisection. The assignments are read with the `[fields]` table
+    `fields`, the built-in one when omitted (`assignments`).
     """
-    found = assignments(view)
+    found = assignments(view, fields)
     lists = [(start, end) for start, end in endpoint_lists(view.text) if view.url_containing(start) is None]
     starts = [start for start, _ in lists]
     hosts = [
@@ -435,7 +442,9 @@ _COUNT_VALUE = re.compile(r'[0-9]+(?=[\])},;]*\Z)', re.ASCII)
 """A count assigned whole: digits with only closers, `,` or `;` after them in the value; `token_counts` bounds how many."""
 
 
-def token_counts(view: TextView, *, max_length: int = DEFAULT_MAX_TOKEN_COUNT_LENGTH) -> list[Interval]:
+def token_counts(
+    view: TextView, *, max_length: int = DEFAULT_MAX_TOKEN_COUNT_LENGTH, fields: Mapping[str, frozenset[str]] | None = None
+) -> list[Interval]:
     """Return the digits of every count of model tokens assigned whole, sorted.
 
     The name's last component is `tokens`, or its last two are `token count` or `token limit`
@@ -446,12 +455,13 @@ def token_counts(view: TextView, *, max_length: int = DEFAULT_MAX_TOKEN_COUNT_LE
     as in `create(max_tokens=1843)`: a widened finding there holds the name and the number, and
     cutting the number out of it would leave the name replaced beside the number in clear. The
     components are read once and searched by bisection, so the work stays linear in the text. A
-    `max_length` of 0 marks nothing.
+    `max_length` of 0 marks nothing. The assignments are read with the `[fields]` table `fields`,
+    the built-in one when omitted (`assignments`).
     """
     text = view.text
     components: list[Interval] | None = None
     found: list[Interval] = []
-    for assignment in assignments(view):
+    for assignment in assignments(view, fields):
         words = name_components(text[assignment.name[0] : assignment.name[1]])
         if not words or not (words[-1] == 'tokens' or words[-2:] in (['token', 'count'], ['token', 'limit'])):
             continue

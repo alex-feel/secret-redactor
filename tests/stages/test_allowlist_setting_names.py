@@ -92,24 +92,30 @@ def test_no_setting_name_is_marked_where_the_name_names_no_secret_or_stands_outs
     assert kinds_of(text, SETTING_NAME) == []
 
 
+def test_a_name_with_a_colon_that_the_keyword_rule_reports_is_not_marked() -> None:
+    text = f'<add key="Movies:Service{NAME}" value="" />'
+
+    assert keyword_findings(text) == [f'Movies:Service{NAME}']
+    assert kinds_of(text, SETTING_NAME) == []
+
+
 @pytest.mark.parametrize(
     ('text', 'name'),
     [
         ('<add key="Password1" value="" />', 'Password1'),
         (f'<add key="token_{WITH_DIGIT}" value="true" />', f'token_{WITH_DIGIT}'),
-        (f'<add key="Movies:Service{NAME}" value="" />', f'Movies:Service{NAME}'),
     ],
 )
-def test_a_name_the_keyword_rule_reports_is_not_marked(text: str, name: str) -> None:
-    assert keyword_findings(text) == [name]
-    assert kinds_of(text, SETTING_NAME) == []
+def test_a_name_after_the_first_field_of_a_pair_is_read_by_no_keyword_and_is_marked(text: str, name: str) -> None:
+    assert keyword_findings(text) == []
+    assert kinds_of(text, SETTING_NAME) == [name]
 
 
-def test_a_name_the_keyword_rule_reads_stays_unmarked_in_a_token_a_placeholder_borders() -> None:
+def test_a_name_after_the_first_field_of_a_pair_is_marked_in_a_token_a_placeholder_borders() -> None:
     text = f'x=[redacted secret 1]key="token_{WITH_DIGIT}" value="true"'
 
     assert keyword_findings(text) == []
-    assert kinds_of(text, SETTING_NAME) == []
+    assert kinds_of(text, SETTING_NAME) == [f'token_{WITH_DIGIT}']
     assert kinds_of(text, 'placeholder') == ['[redacted secret 1]']
 
 

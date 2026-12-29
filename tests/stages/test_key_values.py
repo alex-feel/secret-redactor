@@ -388,6 +388,10 @@ def test_the_value_of_an_xml_key_value_pair_is_reported_with_the_kind_its_name_n
     assert found(f'<add key="{name}" value="{XML_VALUE}" />') == [(XML_VALUE, kind)]
 
 
+def test_the_value_of_an_xml_name_value_pair_is_reported_with_the_kind_its_name_names() -> None:
+    assert found(f'<add name="{XML_NAME}" value="{XML_VALUE}" />') == [(XML_VALUE, Kind.PASSWORD)]
+
+
 @pytest.mark.parametrize('value', ['hunter2', 'correct horse battery staple'])
 def test_a_short_password_and_a_passphrase_in_an_xml_pair_are_reported(value: str) -> None:
     assert found(f'<add key="{XML_NAME}" value="{value}" />') == [(value, Kind.PASSWORD)]
@@ -404,7 +408,6 @@ def test_a_short_password_and_a_passphrase_in_an_xml_pair_are_reported(value: st
         '<add key="TokenEndpoint" value="https://login.example.com/oauth2/token" />',
         f'<add key="Username" value="{XML_VALUE}" />',
         f'<add value="{XML_VALUE}" key="{XML_NAME}" />',
-        f'<add name="{XML_NAME}" value="{XML_VALUE}" />',
     ],
 )
 def test_nothing_is_reported_in_an_xml_pair_whose_value_or_form_holds_no_secret(text: str) -> None:

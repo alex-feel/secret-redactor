@@ -36,7 +36,9 @@ class Keywords:
     """Finds the value that follows a naming word on the same line.
 
     A naming word, such as `password`, `api key` or `пароль`, matches only as a whole word, without
-    regard to case, and never inside or right next to a placeholder. A naming word with a `/` right
+    regard to case, and never inside or right next to a placeholder. A naming word that is the first
+    field of a pair of fields, as `key` in `Key=Env,Value=...`, names nothing, because the value is
+    the pair's (`KeyValues`). A naming word with a `/` right
     before it and a query field, a `?`, a field name and its `=`, right after it is the last segment
     of a route and names the resource the route serves, as `tokens` in
     `/api/v1/tokens?limit=20&offset=40`, so it names nothing. The query after such a segment is no
