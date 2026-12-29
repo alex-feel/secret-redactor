@@ -1,4 +1,4 @@
-"""The benchmark's command line: `python -m benchmark run --config NAME [options]`."""
+"""The benchmark's command line: `python -m benchmark run --config NAME [options]` and `python -m benchmark external`."""
 
 import sys
 

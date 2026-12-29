@@ -10,7 +10,12 @@ the redacted text again to see whether a second pass changes it. Besides the met
 `--write` stores the counts of the configurations run in `results.json` next to this module, keeping
 the other configurations stored there, and renders `results.md` from that file. `--check` compares
 the counts with `results.json` and exits with status 1 when any differs, listing every difference.
-Both take only the configurations of the results table, `configs.CHECKED`.
+Both take only the configurations of the results table, `configs.CHECKED`. `--record` stores each
+configuration run on the generated cases as the row `<config>@generated` of `comparison.json`, with the
+commit named by `--library-commit`, and `--check-record` compares the rows with that file and exits
+with status 1 when any differs (`benchmark.comparison`); neither reads or writes `results.json`.
+`python -m benchmark external` scores a command that redacts standard input on the same cases and
+stores its row the same way (`benchmark.external`).
 Usage errors exit with status 2, and so does a configuration that cannot be built: an extra it needs
 is not installed, its model directory does not hold the model's files, or the model there is one a
 model stage cannot be built from, such as a model whose tokenizer is not a fast tokenizer. The time
@@ -32,7 +37,9 @@ from pathlib import Path
 from typing import Any
 from typing import TextIO
 
+from benchmark import comparison
 from benchmark import configs
+from benchmark import external
 from benchmark.configs import UsageError
 from benchmark.generate import CATEGORIES
 from benchmark.generate import DEFAULT_SEED
@@ -75,11 +82,13 @@ class Measurement:
         flagged_by_stage: For each category and language with a flagged negative case, how many of its
             negative cases each stage flagged.
         seconds: The time the two redactions of every case took.
+        predictions: The prediction of each case, in case order.
     """
 
     score: Score
     flagged_by_stage: dict[tuple[str, str], dict[str, int]]
     seconds: float
+    predictions: tuple[Prediction, ...]
 
 
 def predict(redactor: Redactor, text: str) -> tuple[Prediction, frozenset[str]]:
@@ -119,7 +128,7 @@ def measure(redactor: Redactor, cases: Sequence[Case]) -> Measurement:
             flagged.setdefault((case.category, case.language), Counter()).update(stages)
     seconds = time.perf_counter() - started
     by_stage = {group: dict(sorted(counter.items())) for group, counter in flagged.items()}
-    return Measurement(score(cases, predictions), by_stage, seconds)
+    return Measurement(score(cases, predictions), by_stage, seconds, tuple(predictions))
 
 
 def _group_order(group: tuple[str, str]) -> tuple[int, str, int, str]:
@@ -130,14 +139,23 @@ def _group_order(group: tuple[str, str]) -> tuple[int, str, int, str]:
     return category_rank, category, language_rank, language
 
 
-def _groups(measurement: Measurement) -> list[dict[str, Any]]:
-    groups: list[dict[str, Any]] = []
+def groups(measurement: Measurement) -> list[dict[str, Any]]:
+    """Lay out a measurement's counts as the groups a results document stores.
+
+    Args:
+        measurement: The measurement.
+
+    Returns:
+        One entry per category and language, in category and language order: every count of the
+        group and how many of its negative cases each stage flagged.
+    """
+    entries: list[dict[str, Any]] = []
     for group in sorted(measurement.score.groups, key=_group_order):
         category, language = group
         counts = asdict(measurement.score.groups[group])
         stages = measurement.flagged_by_stage.get(group, {})
-        groups.append({'category': category, 'language': language, **counts, 'flagged_by_stage': stages})
-    return groups
+        entries.append({'category': category, 'language': language, **counts, 'flagged_by_stage': stages})
+    return entries
 
 
 def document(measurements: Mapping[str, Measurement], *, seed: int | None, size: int) -> Document:
@@ -157,7 +175,7 @@ def document(measurements: Mapping[str, Measurement], *, seed: int | None, size:
         'caught_fraction': DEFAULT_CAUGHT_FRACTION,
         'platform': f'{platform.system()} {platform.machine()}',
         'python': f'{platform.python_implementation()} {sys.version_info.major}.{sys.version_info.minor}',
-        'configurations': {name: _groups(measurement) for name, measurement in measurements.items()},
+        'configurations': {name: groups(measurement) for name, measurement in measurements.items()},
     }
 
 
@@ -350,19 +368,23 @@ def render(results: Document) -> str:
     return _page('Benchmark results', source, results)
 
 
-def render_measured(results: Document) -> str:
+MEASURED_SOURCE = (
+    'The counts below were measured by this run; only `--write` stores them in `results.json`. '
+    'The metrics are defined in `docs/benchmark.md`.'
+)
+"""The source line of a run's printed tables, naming the command that stores them."""
+
+
+def render_measured(results: Document, source: str = MEASURED_SOURCE) -> str:
     """Render the tables of a run's own measurements as Markdown, as the command prints them.
 
     Args:
         results: The document of the configurations the run measured.
+        source: The line under the heading that says where the counts come from and what stores them.
 
     Returns:
         The tables of `render`, under a heading that names the run as the source of the counts.
     """
-    source = (
-        'The counts below were measured by this run; only `--write` stores them in `results.json`. '
-        'The metrics are defined in `docs/benchmark.md`.'
-    )
     return _page('Benchmark run', source, results)
 
 
@@ -467,10 +489,42 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument('--seed', type=int, default=DEFAULT_SEED, help='the seed the cases are generated from')
     command.add_argument('--size', type=int, default=DEFAULT_SIZE, help='the number of generated cases')
     command.add_argument('--cases', type=Path, help='score a labeled JSON Lines file instead of generated cases')
+    command.add_argument('--library-commit', metavar='SHA', help='the commit of the library, for --record and --check-record')
     stored = command.add_mutually_exclusive_group()
     stored.add_argument('--write', action='store_true', help='store the counts in results.json and render results.md')
     stored.add_argument('--check', action='store_true', help='exit with status 1 when the counts differ from results.json')
+    record = 'store each configuration as the row CONFIG@SET in comparison.json'
+    stored.add_argument('--record', action='store_true', help=record)
+    check = 'exit with status 1 when a row differs from comparison.json'
+    stored.add_argument('--check-record', action='store_true', help=check)
+    _external_options(commands.add_parser('external', help='score a command that redacts standard input over the cases'))
     return parser
+
+
+def _external_options(command: argparse.ArgumentParser) -> None:
+    command.add_argument('--tool', required=True, help='the name of the program the command runs')
+    command.add_argument('--tool-version', required=True, help='its version, as stated by the caller')
+    marker = 'an argument that makes the command write ZQXJ{n}JXQZ for each replaced value'
+    command.add_argument('--marker-arg', action='append', default=[], metavar='ARG', help=marker)
+    plain = 'the text the command writes in place of a value without the marker arguments'
+    command.add_argument('--plain-replacement', metavar='TEXT', help=plain)
+    command.add_argument('--ok-status', type=int, action='append', metavar='N', help='an exit status of success (default 0)')
+    command.add_argument('--timeout', type=float, default=60.0, help='the seconds one call may take')
+    command.add_argument('--workers', type=int, default=4, help='the calls run at once')
+    union = 'unite the spans of each case with those of a configuration on the same text'
+    command.add_argument('--union-with', metavar='CONFIG', help=union)
+    command.add_argument('--model-dir', type=Path, help='the model directory of a configuration that runs a model')
+    command.add_argument('--seed', type=int, default=DEFAULT_SEED, help='the seed the cases are generated from')
+    command.add_argument('--size', type=int, default=DEFAULT_SIZE, help='the number of generated cases')
+    command.add_argument('--cases', type=Path, help='score a labeled JSON Lines file instead of generated cases')
+    for field in external.TOOL_ARGUMENTS:
+        name = field.replace('_', '-')
+        command.add_argument(f'--tool-{name}', help=f'the {name.replace("-", " ")} of the program, for --record')
+    command.add_argument('--library-commit', metavar='SHA', help='the commit of the library, for --record and --check-record')
+    stored = command.add_mutually_exclusive_group()
+    stored.add_argument('--record', metavar='ROW', help='store the row under this id in comparison.json')
+    stored.add_argument('--check-record', metavar='ROW', help='exit with status 1 when the row differs from comparison.json')
+    command.add_argument('program', nargs='*', metavar='COMMAND', help='after --: the command and its own arguments')
 
 
 def _read(path: Path) -> Document | None:
@@ -484,6 +538,11 @@ def _write(path: Path, text: str) -> None:
 def _run(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
     if arguments.cases is not None and (arguments.write or arguments.check):
         raise UsageError('--cases scores a labeled file; --write and --check apply to the generated cases only')
+    rows = arguments.record or arguments.check_record
+    if rows and arguments.cases is not None:
+        raise UsageError('--cases scores a labeled file; --record and --check-record store rows of a set of the benchmark')
+    if rows and arguments.library_commit is None:
+        raise UsageError('--record and --check-record name the commit of the library: pass --library-commit')
     for name in arguments.config:
         if name not in configs.CONFIGURATIONS:
             raise UsageError(f'unknown configuration {name!r}; known: {", ".join(configs.CONFIGURATIONS)}')
@@ -495,13 +554,17 @@ def _run(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
         if configs.CONFIGURATIONS[name].needs_model and arguments.model_dir is None:
             raise UsageError(f'the {name} configuration runs a model: pass --model-dir')
     labels = configs.parse_labels(arguments.label)
-    stored = _read(results_dir / 'results.json')
+    stored = _read(results_dir / 'results.json') if arguments.write or arguments.check else None
     if arguments.check:
         if stored is None:
             raise UsageError(f'there is no results.json in {results_dir} to check against')
         if (stored['seed'], stored['size']) != (arguments.seed, arguments.size):
             raise UsageError(f'results.json holds seed {stored["seed"]} and size {stored["size"]}; check with those')
     cases = generate(arguments.seed, arguments.size) if arguments.cases is None else load_cases(arguments.cases)
+    record = None
+    if rows:
+        record = comparison.generated(cases, seed=arguments.seed, library_commit=arguments.library_commit, tool=None)
+        comparison.prepare(results_dir, record, storing=arguments.record)
     measurements: dict[str, Measurement] = {}
     for name in arguments.config:
         with configs.open_redactor(name, arguments.model_dir, labels) as redactor:
@@ -510,7 +573,17 @@ def _run(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
         print(f'{name}: {_cases(len(cases))} in {measurement.seconds:.1f} s, {per_case:.1f} ms per case', file=out)
     seed = arguments.seed if arguments.cases is None else None
     measured = document(measurements, seed=seed, size=len(cases))
-    print(render_measured(measured), file=out)
+    print(render_measured(measured, MEASURED_SOURCE if record is None else comparison.MEASURED_SOURCE), file=out)
+    if record is not None:
+        stored_rows = {
+            f'{name}@{record.set_name}': comparison.row(
+                record, {'configuration': name}, measurement, measurement.score.total().second_pass_changes
+            )
+            for name, measurement in measurements.items()
+        }
+        if arguments.record:
+            return comparison.save(results_dir, record, stored_rows, out)
+        return comparison.check(results_dir, record, stored_rows, out)
     if arguments.write:
         merged = merge(stored, measured)
         _write(results_dir / 'results.json', dump(merged))
@@ -538,16 +611,19 @@ def main(
 
     Args:
         argv: The arguments; the process's arguments when omitted.
-        results_dir: The directory holding `results.json` and `results.md`.
+        results_dir: The directory holding `results.json`, `results.md` and `comparison.json`.
         out: Where scores and timings go; standard output when omitted.
         err: Where usage errors go; standard error when omitted.
 
     Returns:
-        0 on success, 1 when `--check` found a difference, 2 on a usage error, a missing extra, or a
-        model directory or configuration a model stage cannot be built from.
+        0 on success, 1 when `--check` or `--check-record` found a difference or a call of `external`
+        failed, 2 on a usage error, a failed control of `external`, a missing extra, or a model
+        directory or configuration a model stage cannot be built from.
     """
     arguments = _parser().parse_args(argv)
     try:
+        if arguments.command == 'external':
+            return external.main(arguments, results_dir, out or sys.stdout)
         return _run(arguments, results_dir, out or sys.stdout)
     except (UsageError, CasesError, ModelFilesError, ConfigurationError) as error:
         print(f'error: {error}', file=err or sys.stderr)
