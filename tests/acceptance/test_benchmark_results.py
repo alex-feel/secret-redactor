@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from benchmark import cli
 from benchmark import configs
 from benchmark import run
 
@@ -19,7 +20,7 @@ def test_benchmark_reproduces_results_table(model_dir: Path) -> None:
     settings = ['--seed', str(stored['seed']), '--size', str(stored['size'])]
     out = io.StringIO()
 
-    code = run.main(['run', *choices, '--model-dir', str(model_dir), *settings, '--check'], out=out)
+    code = cli.main(['run', *choices, '--model-dir', str(model_dir), *settings, '--check'], out=out)
 
     report = out.getvalue()
     assert code == 0, report[report.find('The counts differ') :]

@@ -2,7 +2,8 @@
 
 The test runs by hand, on the commit that last changed `benchmark/comparison.json`, whose library is that
 of the commit the page names: it repeats every command that stored the data, with `--check-record` in
-place of `--record`, and asserts that each finds no difference. It needs the other tool's binary, named
+place of `--record` and the library's commit and version as the data names them, and asserts that each
+finds no difference. It needs the other tool's binary, named
 by `SECRET_REDACTOR_TEST_BETTERLEAKS`, the dump of its rule tests, named by
 `SECRET_REDACTOR_TEST_RULE_TESTS`, and the model files. Without one of them it fails and names what to
 set; it never skips. On a later tree, whose rules differ, it lists what has changed since.
@@ -14,6 +15,7 @@ import os
 
 import pytest
 
+from benchmark import cli
 from benchmark import run
 
 BINARY_VARIABLE = 'SECRET_REDACTOR_TEST_BETTERLEAKS'
@@ -33,7 +35,7 @@ def commands(binary: str, dump: str, model: str, tool: list[str], library: list[
         dump: The dump of its rule tests.
         model: The model directory.
         tool: The arguments that name the tool and its version.
-        library: The arguments that name the library's commit.
+        library: The arguments that name the library's commit and version.
 
     Returns:
         The seven commands, in the order they stored the rows.
@@ -59,7 +61,7 @@ def test_the_comparison_data_reproduces(request: pytest.FixtureRequest, monkeypa
     binary, dump = os.environ.get(BINARY_VARIABLE), os.environ.get(DUMP_VARIABLE)
     if not binary or not dump:
         named = ['--tool', 'NAME', '--tool-version', 'VERSION']
-        steps = commands('$BINARY', '$DUMP', '$MODEL_DIR', named, ['--library-commit', 'SHA'])
+        steps = commands('$BINARY', '$DUMP', '$MODEL_DIR', named, ['--library-commit', 'SHA', '--library-version', 'VERSION'])
         listed = '\n'.join('python -m benchmark ' + ' '.join(step) for step in steps)
         pytest.fail(
             f'set {BINARY_VARIABLE} to the binary of the version comparison.json names and {DUMP_VARIABLE} to the dump '
@@ -71,9 +73,9 @@ def test_the_comparison_data_reproduces(request: pytest.FixtureRequest, monkeypa
         monkeypatch.delenv(variable, raising=False)
     stored = json.loads((run.RESULTS_DIR / 'comparison.json').read_text(encoding='utf-8'))
     tool = ['--tool', stored['tool']['name'], '--tool-version', stored['tool']['version']]
-    library = ['--library-commit', stored['library']['commit']]
+    library = ['--library-commit', stored['library']['commit'], '--library-version', stored['library']['version']]
 
     for step in commands(binary, dump, str(model), tool, library):
         out = io.StringIO()
-        code = run.main(step, out=out)
+        code = cli.main(step, out=out)
         assert code == 0, f'{" ".join(step)}\n{out.getvalue()}'

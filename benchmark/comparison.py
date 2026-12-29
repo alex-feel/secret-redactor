@@ -6,7 +6,8 @@ named configuration as the row `<config>@<set>`; `--check-record` measures the s
 every difference from the stored ones. The file holds six blocks:
 
 - `settings`: seed, size, caught fraction, platform and Python, in the form `results.json` holds them.
-- `library`: the version of the installed package and the commit given with `--library-commit`.
+- `library`: the version given with `--library-version`, or else that of the installed package, and the
+  commit given with `--library-commit`.
 - `date`: the UTC date of the latest `--record`, as `YYYY-MM-DD`; `--check-record` does not compare it.
 - `tool`: the other tool's name, version, source repository, tag, commit, license, how it was installed and
   the SHA-256 of its binary; null until a row of a command is recorded.
@@ -81,19 +82,55 @@ BLOCKS = ('settings', 'library', 'date', 'tool', 'sets', 'rows')
 TOOL_FIELDS = ('name', 'version', 'source', 'tag', 'commit', 'license', 'install', 'binary_digest')
 """The fields of the tool block."""
 
+TOOL = 'betterleaks'
+"""The row of the other tool's command on the generated cases."""
+
+UNION = 'betterleaks+model'
+"""The row that unites the other tool's spans with those of the library's model stage."""
+
+RULES = 'rules@generated'
+"""The row of the library's rule stages on the generated cases."""
+
+MODEL = 'model@generated'
+"""The row of the library's model stage on the generated cases."""
+
+DEFAULT = 'default@generated'
+"""The row of the library's default pipeline on the generated cases."""
+
+TOOL_LIKE = 'betterleaks@like-for-like'
+"""The row of the other tool's command on the like-for-like cases."""
+
+RULES_LIKE = 'rules@like-for-like'
+"""The row of the library's rule stages on the like-for-like cases."""
+
+MODEL_LIKE = 'model@like-for-like'
+"""The row of the library's model stage on the like-for-like cases."""
+
+DEFAULT_LIKE = 'default@like-for-like'
+"""The row of the library's default pipeline on the like-for-like cases."""
+
+TOOL_RULE_TESTS = 'betterleaks@rule-tests'
+"""The row of the other tool's command on its own rule tests."""
+
+RULES_RULE_TESTS = 'rules@rule-tests'
+"""The row of the library's rule stages on the other tool's rule tests."""
+
+DEFAULT_RULE_TESTS = 'default@rule-tests'
+"""The row of the library's default pipeline on the other tool's rule tests."""
+
 PAGE_ROWS = (
-    'betterleaks',
-    'betterleaks+model',
-    'rules@generated',
-    'model@generated',
-    'default@generated',
-    'betterleaks@like-for-like',
-    'rules@like-for-like',
-    'model@like-for-like',
-    'default@like-for-like',
-    'betterleaks@rule-tests',
-    'rules@rule-tests',
-    'default@rule-tests',
+    TOOL,
+    UNION,
+    RULES,
+    MODEL,
+    DEFAULT,
+    TOOL_LIKE,
+    RULES_LIKE,
+    MODEL_LIKE,
+    DEFAULT_LIKE,
+    TOOL_RULE_TESTS,
+    RULES_RULE_TESTS,
+    DEFAULT_RULE_TESTS,
 )
 """The rows the comparison page reads, in the order the data file keeps them."""
 
@@ -336,7 +373,7 @@ def line_classes(tests: rule_tests.RuleTests, letters: str, predictions: Sequenc
 class Facts:
     """What the comparison page reads from a complete comparison document.
 
-    A row is named by its position in `PAGE_ROWS`, and a rule-test line or a generated case by its position
+    A row is named by its id, one of `PAGE_ROWS`, and a rule-test line or a generated case by its position
     in its set.
 
     Args:
@@ -345,8 +382,7 @@ class Facts:
 
     def __init__(self, document: Document) -> None:
         self.document = document
-        self.names: tuple[str, ...] = PAGE_ROWS
-        self.rows: dict[int, Row] = {row: document['rows'][name] for row, name in enumerate(self.names)}
+        self.rows: dict[str, Row] = {name: document['rows'][name] for name in PAGE_ROWS}
         self.class_names: tuple[str, ...] = tuple(PAGE_CLASSES)
         generated = [entry.split('/', 1) for entry in document['sets']['generated']['cases']]
         self.categories = [category for category, _ in generated]
@@ -356,7 +392,7 @@ class Facts:
         self.rule_ids: list[str] = [line['rule'] for line in lines]
         self.paths: list[bool] = [line['path'] for line in lines]
 
-    def total(self, row: int) -> Counts:
+    def total(self, row: str) -> Counts:
         """Sum a row's stored groups.
 
         Args:
@@ -369,7 +405,7 @@ class Facts:
         groups = self.rows[row]['groups']
         return sum((Counts(**{name: group[name] for name in names}) for group in groups), Counts())
 
-    def letters(self, row: int) -> str:
+    def letters(self, row: str) -> str:
         """Give a row's outcome letters.
 
         Args:
@@ -401,7 +437,7 @@ class Facts:
         """
         return [index for index, name in enumerate(self.categories) if name == category]
 
-    def caught(self, row: int, category: str | None = None, language: str | None = None) -> int:
+    def caught(self, row: str, category: str | None = None, language: str | None = None) -> int:
         """Count the cases a row on the generated or like-for-like set catches.
 
         Args:
@@ -429,7 +465,7 @@ class Facts:
         """
         return [index for index, name in enumerate(self.kinds) if name == kind]
 
-    def letters_of(self, row: int, kind: str) -> Counter[str]:
+    def letters_of(self, row: str, kind: str) -> Counter[str]:
         """Count a rule-test row's outcome letters on the lines of a kind.
 
         Args:
@@ -442,7 +478,7 @@ class Facts:
         letters = self.letters(row)
         return Counter(letters[index] for index in self.lines(kind))
 
-    def replaced(self, row: int, kind: str) -> int:
+    def replaced(self, row: str, kind: str) -> int:
         """Count the lines of a kind in which a rule-test row replaces the expected secret, or anything.
 
         Args:
@@ -455,7 +491,7 @@ class Facts:
         counts = self.letters_of(row, kind)
         return counts['x'] if kind.startswith('no-match') else counts['f'] + counts['c']
 
-    def without_path(self, row: int) -> dict[int, str]:
+    def without_path(self, row: str) -> dict[int, str]:
         """Give a command's outcome letter without the path of each rule-test line whose test sets one.
 
         Args:
@@ -475,7 +511,7 @@ class Facts:
         """
         return [index for index in self.lines('match') if self.paths[index]]
 
-    def only(self, row: int, other: int) -> list[int]:
+    def only(self, row: str, other: str) -> list[int]:
         """Give the `no-match` lines one rule-test row replaces something in and another leaves clean.
 
         Args:
@@ -488,7 +524,7 @@ class Facts:
         letters, others = self.letters(row), self.letters(other)
         return [index for index in self.lines('no-match') if letters[index] == 'x' and others[index] != 'x']
 
-    def has(self, row: int, other: int, *codes: str) -> bool:
+    def has(self, row: str, other: str, *codes: str) -> bool:
         """Tell whether a line only one rule-test row replaces something in has one of some class codes.
 
         Args:
@@ -503,7 +539,7 @@ class Facts:
         found = Counter(stored[index] for index in self.only(row, other))
         return any(found[code] for code in codes)
 
-    def classes(self, row: int, positions: Iterable[int]) -> Counter[str]:
+    def classes(self, row: str, positions: Iterable[int]) -> Counter[str]:
         """Sum the class codes a rule-test row stores for some lines into the seven classes of the page.
 
         Args:
@@ -523,7 +559,7 @@ class Recording:
 
     Attributes:
         settings: The settings block of the run.
-        library: The library block: the installed version and the commit given.
+        library: The library block: the version given, or else the installed one, and the commit given.
         tool: The tool fields the run was given, a field not given as None; None for a run of library
             configurations, which names no tool.
         set_name: The name of the set of cases.
@@ -641,12 +677,16 @@ def case_set(arguments: argparse.Namespace, results_dir: Path, *, tool_commit: s
     return CaseSet('generated', tuple(cases), arguments.seed, entry, None)
 
 
-def recording(chosen: CaseSet, *, library_commit: str, tool: dict[str, str | None] | None) -> Recording:
+def recording(
+    chosen: CaseSet, *, library_commit: str, library_version: str | None, tool: dict[str, str | None] | None
+) -> Recording:
     """Describe a run that stores or checks rows of a set.
 
     Args:
         chosen: The set, which is not a labeled file.
         library_commit: The commit of the library, as given with `--library-commit`.
+        library_version: The version of the library given with `--library-version`, or None to take the
+            installed package's.
         tool: The tool fields given, or None for library configurations.
 
     Returns:
@@ -661,7 +701,8 @@ def recording(chosen: CaseSet, *, library_commit: str, tool: dict[str, str | Non
     measured = run.document({}, seed=chosen.seed, size=len(chosen.cases))
     held = [field for field in run.SETTINGS if chosen.tests is None or field not in ('seed', 'size')]
     settings = {field: measured[field] for field in held}
-    library = {'version': secret_redactor.__version__, 'commit': library_commit}
+    version = secret_redactor.__version__ if library_version is None else library_version
+    library = {'version': version, 'commit': library_commit}
     return Recording(settings, library, tool, chosen.name, chosen.entry, chosen.cases, chosen.tests)
 
 

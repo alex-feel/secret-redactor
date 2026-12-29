@@ -27,26 +27,22 @@ from typing import TextIO
 
 from benchmark import comparison
 from benchmark import variant
+from benchmark.comparison import DEFAULT
+from benchmark.comparison import DEFAULT_LIKE
+from benchmark.comparison import DEFAULT_RULE_TESTS
+from benchmark.comparison import MODEL
+from benchmark.comparison import MODEL_LIKE
+from benchmark.comparison import RULES
+from benchmark.comparison import RULES_LIKE
+from benchmark.comparison import RULES_RULE_TESTS
+from benchmark.comparison import TOOL
+from benchmark.comparison import TOOL_LIKE
+from benchmark.comparison import TOOL_RULE_TESTS
+from benchmark.comparison import UNION
 from benchmark.configs import UsageError
 
 PAGE_NAME = 'comparison.md'
 """The page, in the results directory beside `comparison.json`."""
-
-(
-    TOOL,
-    UNION,
-    RULES,
-    MODEL,
-    DEFAULT,
-    TOOL_LIKE,
-    RULES_LIKE,
-    MODEL_LIKE,
-    DEFAULT_LIKE,
-    TOOL_RULE_TESTS,
-    RULES_RULE_TESTS,
-    DEFAULT_RULE_TESTS,
-) = range(12)
-"""The position of each row of the page in `comparison.PAGE_ROWS`, which names them."""
 
 PASSWORD_CATEGORIES = ('named-password', 'unnamed-password', 'login-password', 'human-password')
 """The four password categories the page names."""
@@ -143,7 +139,7 @@ def _largest(facts: comparison.Facts) -> bool:
     return all(random > count for name, count in classes.items() if name != facts.class_names[RANDOM])
 
 
-def _over_masking(facts: comparison.Facts, row: int) -> float:
+def _over_masking(facts: comparison.Facts, row: str) -> float:
     return facts.total(row).over_masking_percent
 
 
@@ -317,13 +313,13 @@ def _table(header: Sequence[str], rows: Iterable[Sequence[str]]) -> list[str]:
 _TOTAL_COLUMNS = ('Cases', 'Caught', 'Fully masked', 'Partial', 'Missed', 'Flagged', 'Leak %', 'Over-masking %')
 
 
-def _totals(facts: comparison.Facts, rows: Sequence[int], *, second_pass: bool) -> list[str]:
+def _totals(facts: comparison.Facts, rows: Sequence[str], *, second_pass: bool) -> list[str]:
     header = ['Configuration', *_TOTAL_COLUMNS, *(['Second-pass changes'] if second_pass else []), 'Placeholders reported']
     cells = []
     for row in rows:
         counts = facts.total(row)
         numbers = [counts.cases, counts.caught, counts.fully_masked, counts.partial, counts.missed, counts.flagged]
-        line = [facts.names[row].removesuffix('@generated'), *map(_number, numbers)]
+        line = [row.removesuffix('@generated'), *map(_number, numbers)]
         line += [_percent(counts.leak_percent), _percent(counts.over_masking_percent)]
         if second_pass:
             stored = facts.rows[row]['second_pass']
@@ -668,9 +664,8 @@ def render(document: comparison.Document) -> str:
     absent = missing(document)
     if absent:
         raise PageError(f'the rows {", ".join(absent)} are not stored')
-    tool = comparison.PAGE_ROWS[TOOL_RULE_TESTS]
-    if 'without_path' not in document['rows'][tool]:
-        raise PageError(f'the row {tool} holds no without_path letters: record it with --path-arg')
+    if 'without_path' not in document['rows'][TOOL_RULE_TESTS]:
+        raise PageError(f'the row {TOOL_RULE_TESTS} holds no without_path letters: record it with --path-arg')
     facts = comparison.Facts(document)
     failed = [claim for claim in CLAIMS if not claim.holds(facts)]
     if failed:

@@ -14,27 +14,21 @@ from benchmark import comparison
 from benchmark import comparison_page
 from benchmark import generate
 from benchmark import run
+from benchmark.comparison import DEFAULT
+from benchmark.comparison import DEFAULT_LIKE
+from benchmark.comparison import DEFAULT_RULE_TESTS
+from benchmark.comparison import MODEL
 from benchmark.comparison import PAGE_CLASSES
-from benchmark.comparison import PAGE_ROWS
 from benchmark.comparison import PATH
 from benchmark.comparison import REPETITIVE
+from benchmark.comparison import RULES
+from benchmark.comparison import RULES_LIKE
+from benchmark.comparison import TOOL
+from benchmark.comparison import TOOL_LIKE
+from benchmark.comparison import TOOL_RULE_TESTS
+from benchmark.comparison import UNION
 from benchmark.comparison import URL
 from tests.benchmark import comparison_data as data
-
-(
-    TOOL,
-    UNION,
-    RULES,
-    MODEL,
-    DEFAULT,
-    TOOL_LIKE,
-    RULES_LIKE,
-    MODEL_LIKE,
-    DEFAULT_LIKE,
-    TOOL_RULE_TESTS,
-    RULES_RULE_TESTS,
-    DEFAULT_RULE_TESTS,
-) = PAGE_ROWS
 
 CLASS_NAMES = tuple(PAGE_CLASSES)
 

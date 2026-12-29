@@ -14,12 +14,16 @@ from typing import Any
 
 import pytest
 
+from benchmark import cli
 from benchmark import comparison
 from benchmark import comparison_page
 from benchmark import configs
 from benchmark import generate
 from benchmark import run
-from benchmark.comparison import PAGE_ROWS
+from benchmark.comparison import DEFAULT_RULE_TESTS
+from benchmark.comparison import RULES
+from benchmark.comparison import TOOL_LIKE
+from benchmark.comparison import TOOL_RULE_TESTS
 from tests.benchmark import comparison_data
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -34,7 +38,7 @@ LIBRARY = ['--library-commit', 'a' * 40]
 
 def call(argv: list[str], results: Path) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
-    code = run.main(argv, results_dir=results, out=out, err=err)
+    code = cli.main(argv, results_dir=results, out=out, err=err)
     return code, out.getvalue(), err.getvalue()
 
 
@@ -92,7 +96,7 @@ def test_the_command_refuses_a_missing_or_unreadable_data_file(tmp_path: Path) -
 
 def test_the_command_leaves_the_page_when_a_row_is_missing_or_a_sentence_fails(tmp_path: Path) -> None:
     (tmp_path / 'comparison.md').write_bytes(b'the page as it was\r\n')
-    rows = (PAGE_ROWS[2], PAGE_ROWS[11])
+    rows = (RULES, DEFAULT_RULE_TESTS)
 
     document = comparison_data.document()
     for row in rows:
@@ -103,14 +107,14 @@ def test_the_command_leaves_the_page_when_a_row_is_missing_or_a_sentence_fails(t
     assert all(row in out for row in rows)
 
     document = comparison_data.document()
-    del document['rows'][PAGE_ROWS[9]]['without_path']
+    del document['rows'][TOOL_RULE_TESTS]['without_path']
     write(tmp_path, document)
     code, out, _ = call(['render-comparison'], tmp_path)
     assert code == 1
     assert 'without_path' in out
 
     document = comparison_data.document()
-    document['rows'][PAGE_ROWS[5]]['letters'] = comparison_data.TOOL
+    document['rows'][TOOL_LIKE]['letters'] = comparison_data.TOOL
     write(tmp_path, document)
     code, out, _ = call(['render-comparison'], tmp_path)
     assert code == 1
@@ -128,7 +132,7 @@ def _completed_but_for_rules(results: Path) -> dict[str, Any]:
     document['settings'] = measured['settings']
     document['library'] = measured['library']
     document['sets']['generated'] = measured['sets']['generated']
-    del document['rows'][PAGE_ROWS[2]]
+    del document['rows'][RULES]
     write(results, document)
     return document
 
@@ -147,7 +151,7 @@ def test_the_record_that_completes_the_rows_writes_the_page(tmp_path: Path, monk
 
 def test_a_record_whose_rows_the_page_refuses_keeps_the_row_and_writes_no_page(tmp_path: Path) -> None:
     document = _completed_but_for_rules(tmp_path)
-    document['rows'][PAGE_ROWS[5]]['letters'] = comparison_data.TOOL
+    document['rows'][TOOL_LIKE]['letters'] = comparison_data.TOOL
     write(tmp_path, document)
 
     code, out, _ = call(['run', '--config', 'rules', '--size', '20', *LIBRARY, '--record'], tmp_path)
@@ -155,7 +159,7 @@ def test_a_record_whose_rows_the_page_refuses_keeps_the_row_and_writes_no_page(t
     assert code == 1
     assert 'does not hold' in out
     stored = json.loads((tmp_path / 'comparison.json').read_text(encoding='utf-8'))
-    assert PAGE_ROWS[2] in stored['rows']
+    assert RULES in stored['rows']
     assert not (tmp_path / 'comparison.md').exists()
 
 

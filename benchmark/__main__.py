@@ -2,7 +2,7 @@
 
 import sys
 
-from benchmark.run import main
+from benchmark.cli import main
 
 if __name__ == '__main__':
     sys.exit(main())

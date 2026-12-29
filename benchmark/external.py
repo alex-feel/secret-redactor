@@ -521,7 +521,8 @@ def recording(arguments: argparse.Namespace, chosen: comparison.CaseSet) -> comp
         absent = [f'--tool-{field.replace("_", "-")}' for field, value in tool.items() if value is None]
         if absent:
             raise UsageError(f'--record stores the facts of the tool: pass {", ".join(absent)}')
-    return comparison.recording(chosen, library_commit=arguments.library_commit, tool=tool)
+    commit, version = arguments.library_commit, arguments.library_version
+    return comparison.recording(chosen, library_commit=commit, library_version=version, tool=tool)
 
 
 def _ran(arguments: argparse.Namespace, command: Command) -> dict[str, Any]:

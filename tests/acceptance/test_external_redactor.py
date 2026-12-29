@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 
+from benchmark import cli
 from benchmark import configs
 from benchmark import run
 from benchmark import variant
@@ -110,7 +111,7 @@ def stand_in(tmp_path: Path, *options: str) -> list[str]:
 
 def call(argv: Sequence[str], results: Path) -> tuple[int, str, str]:
     out, err = io.StringIO(), io.StringIO()
-    code = run.main(argv, results_dir=results, out=out, err=err)
+    code = cli.main(argv, results_dir=results, out=out, err=err)
     return code, out.getvalue(), err.getvalue()
 
 
@@ -373,6 +374,53 @@ def test_another_library_commit_or_version_is_a_difference(recorded: Path, tmp_p
     code, _, err = call(['external', *TOOL, *MARK, *LIBRARY, '--size', '12', '--record', 'stand-in', *command], tmp_path)
     assert code == 2
     assert '0.0.1' in err
+
+
+GIVEN = ['--library-version', '9.9.9']
+"""A library version other than the installed one, as a run on a commit a release is about to be made from gives it."""
+
+
+def test_a_given_library_version_is_stored_and_compared_in_place_of_the_installed_one(tmp_path: Path) -> None:
+    assert __version__ != '9.9.9'
+    command = stand_in(tmp_path)
+    argv = ['external', *TOOL, *MARK, *LIBRARY, '--size', '12']
+
+    code, out, _ = call([*argv, *GIVEN, '--record', 'stand-in', *command], tmp_path)
+    assert code == 0, out
+    assert stored(tmp_path)['library'] == {'version': '9.9.9', 'commit': 'a' * 40}
+
+    code, out, _ = call([*argv, *GIVEN, '--check-record', 'stand-in', *command], tmp_path)
+    assert code == 0, out
+    assert 'matches comparison.json' in out
+
+    code, out, _ = call([*argv, '--library-version', '9.9.8', '--check-record', 'stand-in', *command], tmp_path)
+    assert code == 1
+    assert "library version: comparison.json '9.9.9', measured '9.9.8'" in out
+
+
+def test_a_given_library_version_is_refused_onto_rows_of_the_installed_one(recorded: Path, tmp_path: Path) -> None:
+    command = copy(recorded, tmp_path)
+    before = (tmp_path / 'comparison.json').read_bytes()
+    assert stored(tmp_path)['library']['version'] == __version__
+
+    argv = ['external', *TOOL, *MARK, *LIBRARY, *GIVEN, '--size', '12', '--record', 'stand-in', *command]
+    code, _, err = call(argv, tmp_path)
+
+    assert code == 2
+    assert f"library version {__version__!r} and this run '9.9.9'" in err
+    assert (tmp_path / 'comparison.json').read_bytes() == before
+
+
+def test_run_stores_and_compares_a_given_library_version(tmp_path: Path) -> None:
+    argv = ['run', '--config', 'rules', '--size', '12', *LIBRARY, *GIVEN]
+
+    code, out, _ = call([*argv, '--record'], tmp_path)
+    assert code == 0, out
+    assert stored(tmp_path)['library'] == {'version': '9.9.9', 'commit': 'a' * 40}
+
+    code, out, _ = call([*argv, '--check-record'], tmp_path)
+    assert code == 0, out
+    assert 'matches comparison.json' in out
 
 
 def test_a_second_record_of_a_row_replaces_it_and_keeps_the_others(recorded: Path, tmp_path: Path) -> None:
