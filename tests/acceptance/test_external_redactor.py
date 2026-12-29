@@ -142,7 +142,7 @@ def test_a_stand_in_redactor_is_scored_with_the_benchmarks_own_metrics(tmp_path:
             group = flagged.setdefault((case.category, case.language), {})
             group['stand-in'] = group.get('stand-in', 0) + 1
     measurement = run.Measurement(score(cases, predictions), flagged, 0.0, tuple(predictions), (frozenset(),) * 40)
-    expected = run.render_measured(run.document({'stand-in': measurement}, seed=SEED, size=40))
+    expected = run.render_measured(run.document({'stand-in': measurement}, seed=SEED, size=40), 'measured')
     assert out.startswith('# Benchmark run')
     assert expected[expected.index('- Platform') :] in out
     assert '--record' in out
@@ -218,6 +218,19 @@ def test_a_case_set_holding_the_marker_text_is_refused_before_any_call(tmp_path:
     assert code == 2
     assert 'marker' in err
     assert not log.exists()
+
+
+def test_the_tables_of_a_labeled_file_name_no_command_that_stores_them(tmp_path: Path) -> None:
+    record = {'id': 'one', 'language': 'en', 'category': 'chat', 'text': 'nothing to see here', 'secrets': []}
+    (tmp_path / 'cases.jsonl').write_text(json.dumps(record) + '\n', encoding='utf-8')
+    argv = ['external', '--tool', 's', '--tool-version', '1', *MARK, '--cases', str(tmp_path / 'cases.jsonl')]
+
+    code, out, _ = call([*argv, *stand_in(tmp_path)], tmp_path)
+
+    assert code == 0, out
+    assert 'which neither `--write` nor `--record` stores' in out
+    assert 'only `--record` stores' not in out
+    assert '- Cases: 1 case from a labeled file' in out
 
 
 def test_a_command_that_replaces_nothing_fails_the_positive_control(tmp_path: Path) -> None:

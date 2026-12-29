@@ -345,10 +345,10 @@ def case_count(count: int) -> str:
     return f'{count} case' if count == 1 else f'{count} cases'
 
 
-def _page(title: str, source: str, results: Document) -> str:
-    if results['seed'] is None:
+def _page(title: str, source: str, results: Document, cases: str | None = None) -> str:
+    if cases is None and results['seed'] is None:
         cases = f'- Cases: {case_count(results["size"])} from a labeled file'
-    else:
+    elif cases is None:
         cases = f'- Generated cases: seed {results["seed"]}, {case_count(results["size"])}'
     lines = [
         f'# {title}',
@@ -390,24 +390,19 @@ def render(results: Document) -> str:
     return _page('Benchmark results', source, results)
 
 
-MEASURED_SOURCE = (
-    'The counts below were measured by this run; only `--write` stores them in `results.json`. '
-    'The metrics are defined in `docs/benchmark.md`.'
-)
-"""The source line of a run's printed tables, naming the command that stores them."""
-
-
-def render_measured(results: Document, source: str = MEASURED_SOURCE) -> str:
+def render_measured(results: Document, source: str, cases: str | None = None) -> str:
     """Render the tables of a run's own measurements as Markdown, as the command prints them.
 
     Args:
         results: The document of the configurations the run measured.
         source: The line under the heading that says where the counts come from and what stores them.
+        cases: The line that names the cases, or None for the line of `render`, which names generated
+            cases by their seed and cases with no seed as a labeled file.
 
     Returns:
         The tables of `render`, under a heading that names the run as the source of the counts.
     """
-    return _page('Benchmark run', source, results)
+    return _page('Benchmark run', source, results, cases)
 
 
 def _field(record: Mapping[str, object], name: str) -> object:

@@ -89,6 +89,39 @@ def test_the_tables_of_a_labeled_file_do_not_call_its_cases_generated(tmp_path: 
     assert '- Cases: 1 case from a labeled file' in out
     assert 'Generated cases' not in out
     assert MEASURED_SOURCE in out
+    assert 'which neither `--write` nor `--record` stores' in out
+    assert 'only `--write` stores' not in out
+
+
+def test_the_printed_tables_of_the_generated_cases_name_both_commands_that_store_them(tmp_path: Path) -> None:
+    code, out, _ = call(['run', '--config', 'rules', '--size', '20'], tmp_path)
+
+    assert code == 0
+    assert 'only `--write` stores them in `results.json`, and only `--record` in `comparison.json`' in out
+
+
+def test_the_printed_tables_of_the_variant_name_the_set_and_the_command_that_stores_them(tmp_path: Path) -> None:
+    code, out, _ = call(['run', '--config', 'rules', '--size', '20', '--variant', 'like-for-like'], tmp_path)
+
+    assert code == 0
+    assert 'only `--record` stores them in `comparison.json`' in out
+    assert '`--write`' not in out
+    assert f'- Like-for-like cases: the generated cases of seed {SEED}, 20 cases, with reserved' in out
+    assert 'Generated cases' not in out
+
+
+def test_the_printed_tables_of_rule_tests_name_the_set_and_the_command_that_stores_them(tmp_path: Path) -> None:
+    tests: list[dict[str, object]] = [{'rule': 'r', 'kind': 'NoMatch', 'input': 'nothing to see', 'secrets': [], 'path': None}]
+    dump = tmp_path / 'dump.json'
+    dump.write_text(json.dumps({'revision': 'c' * 40, 'rules': 1, 'tests': tests}), encoding='utf-8')
+
+    code, out, _ = call(['run', '--config', 'rules', '--rule-tests', str(dump)], tmp_path)
+
+    assert code == 0
+    assert 'only `--record` stores them in `comparison.json`' in out
+    assert '`--write`' not in out
+    assert f'- Rule tests of revision {"c" * 40}: 1 case' in out
+    assert 'from a labeled file' not in out
 
 
 def test_the_module_runs_from_the_repository_root() -> None:

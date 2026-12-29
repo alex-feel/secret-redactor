@@ -156,7 +156,7 @@ def test_the_markdown_table_is_a_function_of_the_document() -> None:
     assert '| rules |' in page
     assert '## rules' in page
     assert 'docs/benchmark.md' in page
-    measured = run.render_measured(document)
+    measured = run.render_measured(document, 'The counts below were measured by this run.')
     assert measured.startswith('# Benchmark run\n')
     assert measured.partition('\n- Platform: ')[2] == page.partition('\n- Platform: ')[2] != ''
 

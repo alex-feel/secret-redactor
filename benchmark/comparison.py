@@ -138,11 +138,7 @@ PAGE_ROWS = (
 CAUGHT = 'fc'
 """The outcome letters of a case or line whose every secret is covered to the caught fraction."""
 
-MEASURED_SOURCE = (
-    'The counts below were measured by this run; only `--record` stores them in `comparison.json`. '
-    'The metrics are defined in `docs/benchmark.md`.'
-)
-"""The source line of the printed tables of a run that can store rows."""
+_METRICS = 'The metrics are defined in `docs/benchmark.md`.'
 
 type Document = dict[str, Any]
 """A comparison document, as `comparison.json` holds it."""
@@ -676,6 +672,46 @@ def case_set(arguments: argparse.Namespace, results_dir: Path, *, tool_commit: s
         return CaseSet(variant.NAME, made.cases, arguments.seed, dict(made.counts), None)
     entry = {'cases': [f'{case.category}/{case.language}' for case in cases]}
     return CaseSet('generated', tuple(cases), arguments.seed, entry, None)
+
+
+def source_line(chosen: CaseSet, *, results_table: bool) -> str:
+    """Give the source line of the tables a run prints, which names what can store their counts.
+
+    Args:
+        chosen: The set the run measured.
+        results_table: Whether the command stores the counts of the generated cases in `results.json`
+            too, as `run --write` does.
+
+    Returns:
+        The line: `--write` and `--record` for the generated cases of `run`, `--record` for any other
+        set of the benchmark, and neither for a labeled file.
+    """
+    if chosen.name is None:
+        labeled = 'on a labeled file, which neither `--write` nor `--record` stores'
+        return f'The counts below were measured by this run {labeled}. {_METRICS}'
+    stores = 'only `--record` stores them in `comparison.json`'
+    if results_table and chosen.name == 'generated':
+        stores = 'only `--write` stores them in `results.json`, and only `--record` in `comparison.json`'
+    return f'The counts below were measured by this run; {stores}. {_METRICS}'
+
+
+def cases_line(chosen: CaseSet) -> str | None:
+    """Name the cases of a set in the tables a run prints.
+
+    Args:
+        chosen: The set the run measured.
+
+    Returns:
+        The line for the like-for-like cases and the rule tests, or None for the generated cases and a
+        labeled file, which the tables name by their seed or as a labeled file.
+    """
+    count = run.case_count(len(chosen.cases))
+    if chosen.name == variant.NAME:
+        hosts = 'with reserved `.test` hosts and `eyJ` JWT values'
+        return f'- Like-for-like cases: the generated cases of seed {chosen.seed}, {count}, {hosts}'
+    if chosen.tests is not None:
+        return f'- Rule tests of revision {chosen.tests.revision}: {count}'
+    return None
 
 
 def recording(

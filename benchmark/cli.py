@@ -149,7 +149,8 @@ def _run(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
         timing = f'{run.case_count(len(cases))} in {measurement.seconds:.1f} s, {per_case:.1f} ms per case'
         print(f'{name}: {timing}', file=out)
     measured = run.document(measurements, seed=chosen.seed, size=len(cases))
-    print(run.render_measured(measured, run.MEASURED_SOURCE if record is None else comparison.MEASURED_SOURCE), file=out)
+    source = comparison.source_line(chosen, results_table=True)
+    print(run.render_measured(measured, source, comparison.cases_line(chosen)), file=out)
     if record is not None:
         stored_rows = {
             f'{name}@{record.set_name}': comparison.row(

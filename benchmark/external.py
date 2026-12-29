@@ -621,7 +621,8 @@ def main(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
     if arguments.union_with is not None:
         configurations = measured_document['configurations']
         configurations[name] = run.without_second_pass(configurations[name])
-    print(run.render_measured(measured_document, comparison.MEASURED_SOURCE), file=out)
+    source = comparison.source_line(chosen, results_table=False)
+    print(run.render_measured(measured_document, source, comparison.cases_line(chosen)), file=out)
     print(f'{runner.calls} calls of the command', file=out)
     if record is None:
         return 0
