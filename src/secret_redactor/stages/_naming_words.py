@@ -130,7 +130,10 @@ def _kinds(table: Mapping[str, Iterable[str]], name: str, what: str) -> Mapping[
 
 def _field_name(name: object) -> str:
     if not isinstance(name, str) or _FIELD_NAME.fullmatch(name.lower()) is None:
-        raise ConfigurationError(f'every field of [{_FIELD_TABLE}] must be a field name of ASCII letters, digits, `_` and `-`')
+        raise ConfigurationError(
+            f'every field of [{_FIELD_TABLE}] must be a field name of ASCII letters, digits, `_` and `-`'
+            ' that opens with an ASCII letter or `_`'
+        )
     return name.lower()
 
 

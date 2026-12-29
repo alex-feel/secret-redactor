@@ -40,6 +40,11 @@ def test_a_field_that_is_no_field_name_or_second_fields_outside_an_array_are_ref
         read(tmp_path, f'[fields]\n{table}\n')
 
 
+def test_the_refusal_of_a_field_that_opens_with_a_digit_names_the_opening_character(tmp_path: Path) -> None:
+    with pytest.raises(ConfigurationError, match='opens with an ASCII letter or `_`'):
+        read(tmp_path, "[fields]\n'1field' = ['value']\n")
+
+
 def test_merged_unites_the_second_fields_of_one_first_field() -> None:
     words = NamingWords(fields={'key': ['value']}).merged(NamingWords(fields={'Key': ['val'], 'variable': ['default']}))
 
