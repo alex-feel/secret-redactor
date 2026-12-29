@@ -10,10 +10,10 @@ and changes only two things in them:
   character is not `J` gets `J` as its third character, at every occurrence of that value in the text,
   so that it starts with `eyJ` as an encoded JSON header does.
 
-The checks below raise `VariantError`: the same ids, categories and languages in the same order; every
-text and every secret span of unchanged length and position; every secret equal to the original but
-for that one character; every negative case still without a secret; no renamed host overlapping a
-secret; no `example.com`, `example.net` or `example.org` left; no JWT-shaped run outside a secret.
+A new case keeps the id, category, language and secret spans of its generated case. The checks below
+raise `VariantError`: every text of unchanged length; every secret equal to the original but for that
+one character; no renamed host overlapping a secret; no `example.com`, `example.net` or `example.org`
+left; no JWT-shaped run outside a secret.
 """
 
 import re
@@ -62,10 +62,8 @@ def _inside(start: int, end: int, case: Case) -> bool:
 
 
 def _problem(case: Case, new: Case, values: set[str]) -> str | None:
-    if (new.id, new.category, new.language) != (case.id, case.category, case.language):
-        return 'changed its id, category or language'
-    if len(new.text) != len(case.text) or new.secrets != case.secrets or bool(new.secrets) != bool(case.secrets):
-        return 'changed the length of its text or a secret span'
+    if len(new.text) != len(case.text):
+        return 'changed the length of its text'
     for start, end, _ in case.secrets:
         old, value = case.text[start:end], new.text[start:end]
         changed = [index for index, (a, b) in enumerate(zip(old, value, strict=True)) if a != b]
