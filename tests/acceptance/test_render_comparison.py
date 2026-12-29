@@ -7,6 +7,7 @@ on the generated cases with the `rules` configuration.
 
 import io
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -170,6 +171,10 @@ def test_the_other_tools_name_stays_in_the_comparisons_own_files() -> None:
 
     assert 'comparison.py' in naming
     assert naming <= set(NAMING_FILES)
+    row_id = re.compile(rf"^[A-Z_]+ = '{TOOL_NAME}[^']*'$")
+    lines = [line for line in (benchmark / 'comparison.py').read_text('utf-8').splitlines() if TOOL_NAME in line.lower()]
+    assert lines
+    assert [line for line in lines if not row_id.match(line)] == []
     for command in ('external', 'render-comparison'):
         result = subprocess.run(
             [sys.executable, '-m', 'benchmark', command, '--help'],

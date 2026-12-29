@@ -5,6 +5,9 @@ from collections import Counter
 import pytest
 
 from benchmark import comparison
+from benchmark import rule_tests
+from benchmark.generate import Case
+from benchmark.score import Prediction
 
 RUN = 'repetitive or low-entropy value: run'
 PATH = 'path or URL: path'
@@ -114,3 +117,46 @@ def test_the_codes_sum_into_the_seven_classes_of_the_page() -> None:
     )
     with pytest.raises(ValueError, match='blank'):
         comparison.page_classes(['blank'])
+
+
+def test_only_replaced_no_match_lines_and_uncovered_match_lines_get_a_class() -> None:
+    owned, component, random = 'Wq3r' + 'Pz8vKm2Lx7', 'Mc4t' + 'Rb9wQe3Ny6', 'Zq8vR2m' + 'Xk4LpT9'
+    lines = [
+        ('no-match', 'this-rule', f'key "{owned}"', (), (5, 5 + len(owned)), 'x'),
+        ('no-match', 'this-rule', f'id: {random}', (), (4, 4 + len(random)), 'x'),
+        ('no-match', 'this-rule', 'nothing here', (), None, '-'),
+        ('match', 'sample-id', 't Wq3r', ('Wq3r',), None, 'm'),
+        ('match', 'other-rule', f'k {owned}', (owned,), (2, 2 + len(owned)), 'f'),
+        ('match', 'sample-id', 't Wq3r-made-up', ('Wq3r-made-up',), (2, 6), 'p'),
+        ('match-component', 'part-rule', f'c {component}', (component,), None, 'm'),
+        ('no-match-component', 'part-rule', f'c {random}', (), (2, 2 + len(random)), 'x'),
+        ('no-match', 'this-rule', f'value "{component}"', (), (7, 7 + len(component)), 'x'),
+        ('match', 'path-rule', 'key: Wq3r', ('Wq3r',), None, 'm'),
+    ]
+    cases = tuple(Case(f'rt-{n}', '-', kind, text, []) for n, (kind, _, text, _, _, _) in enumerate(lines, start=1))
+    tests = rule_tests.RuleTests(
+        cases,
+        tuple(rule for _, rule, _, _, _, _ in lines),
+        (*(None,) * (len(lines) - 1), 'app.cfg'),
+        tuple(expected for _, _, _, expected, _, _ in lines),
+        'c' * 40,
+        4,
+        {},
+        0,
+    )
+    predictions = [Prediction(() if span is None else (span,)) for _, _, _, _, span, _ in lines]
+
+    classes = comparison.line_classes(tests, ''.join(letter for *_, letter in lines), predictions)
+
+    assert classes == [
+        'expected secret of another rule',
+        'random-looking value',
+        None,
+        'short provider value (under 16 characters)',
+        None,
+        None,
+        None,
+        None,
+        'expected secret of another rule',
+        'line from a test that sets a file path',
+    ]

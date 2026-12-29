@@ -59,7 +59,7 @@ def test_the_page_names_the_stored_date_versions_and_commits() -> None:
 
     assert 'made on 2026-12-30' in page
     assert f'Secret Redactor 0.2.0, commit `{"a" * 40}`' in page
-    assert '`made-up==2.0.3`), source [https://example.org/tool](https://example.org/tool) at tag `v2.0.3`' in page
+    assert ' 2.0.3 (`made-up==2.0.3`), source [https://example.org/tool](https://example.org/tool) at tag `v2.0.3`' in page
     assert f'commit `{"c" * 40}`' in page
     assert '- Platform: Linux x86_64, CPython 3.14' in page
     assert '- Caught fraction: 0.8' in page

@@ -266,6 +266,9 @@ def test_a_union_unites_the_commands_spans_with_a_configurations(tmp_path: Path)
     assert not [group for group in row['groups'] if 'second_pass_changes' in group]
     assert '| Configuration | Cases | Caught |' in out
     assert 'Second-pass changes' not in out
+    header = next(line for line in out.splitlines() if line.startswith('| Configuration |'))
+    totals = next(line for line in out.splitlines() if line.startswith('| stand-in+rules |'))
+    assert totals.count('|') == header.count('|')
 
 
 def test_a_command_alone_prints_its_second_pass_changes(tmp_path: Path) -> None:
@@ -644,6 +647,20 @@ def test_the_letters_without_the_path_are_stored_only_with_the_path_argument_and
     code, out, _ = call([*base, PATH_ARG, '--check-record', 'with', *command], tmp_path)
     assert code == 1
     assert 'with without_path case rt-1: comparison.json f, measured m' in out
+
+
+def test_a_union_on_the_rule_tests_unites_the_call_without_the_path_with_the_configuration(tmp_path: Path) -> None:
+    dump = write_dump(tmp_path, [rule_test('config-key', 'Match', f'api_key: {RANDOM_VALUE}', [RANDOM_VALUE], 'app.cfg')])
+    base = ['external', *TOOL, *MARK, *LIBRARY, '--rule-tests', dump, PATH_ARG]
+
+    code, out, _ = call([*base, '--record', 'alone', *stand_in(tmp_path)], tmp_path)
+    assert code == 0, out
+    code, out, _ = call([*base, '--union-with', 'rules', '--record', 'united', *stand_in(tmp_path)], tmp_path)
+    assert code == 0, out
+
+    rows = stored(tmp_path)['rows']
+    assert (rows['alone']['letters'], rows['alone']['without_path']) == ('f', 'm')
+    assert (rows['united']['letters'], rows['united']['without_path']) == ('f', 'f')
 
 
 def test_the_variant_is_recorded_with_its_counts_for_a_command_and_a_configuration(tmp_path: Path) -> None:

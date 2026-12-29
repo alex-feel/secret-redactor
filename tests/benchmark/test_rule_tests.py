@@ -72,6 +72,8 @@ def test_a_dump_of_another_revision_is_refused(tmp_path: Path) -> None:
         [{'rule': 'a', 'kind': 'Match', 'input': 'text'}],
         [rule_test('a', 'Match', 'hidden value', ['other words'])],
         [{**rule_test('a', 'NoMatch', 'text', []), 'path': 7}],
+        [rule_test('a', 'NoMatch', 'hidden value', ['hidden'])],
+        [rule_test('a', 'NoMatchComponent', 'hidden value', ['hidden'])],
     ],
 )
 def test_a_malformed_test_is_refused_by_number_without_quoting_its_text(tmp_path: Path, tests: list[dict[str, Any]]) -> None:
