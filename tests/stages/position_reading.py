@@ -28,6 +28,20 @@ def components(text: str) -> list[str]:
     return [text[start:end] for start, end in token_components(TextView(text))]
 
 
+def client_passwords(text: str, ports: frozenset[str] | None = None) -> list[str]:
+    """Read the client passwords of a text.
+
+    Returns:
+        The text of each position of the client-password source.
+    """
+    view = TextView(text) if ports is None else TextView(text, client_ports=ports)
+    return [
+        text[position.start : position.end]
+        for position in credential_positions(view)
+        if position.source == CredentialSource.CLIENT_PASSWORD
+    ]
+
+
 def generated_bot_token(seed: int) -> str:
     generator = random.Random(seed)
     identifier = ''.join(generator.choices(string.digits, k=10))
