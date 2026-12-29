@@ -123,7 +123,14 @@ class Exclusions:
         )
         links = link_targets(view)
         addresses = [address for address, _ in marked_addresses(view)]
-        freed = union([*shown, *records, *(part for part, _ in connection_parts(view, self._endpoints)), *addresses])
+        freed = union(
+            [
+                *shown,
+                *records,
+                *(part for part, _ in connection_parts(view, self._endpoints, fields=self._key_values.naming_words.fields)),
+                *addresses,
+            ]
+        )
         plain_counts: list[Interval] = []
         secret_counts: list[Interval] = []
         closed = None
@@ -133,7 +140,7 @@ class Exclusions:
             secret_counts = subtract_all(plain_counts, reported)
             closed = ClosedTokens(view)
         freed_plain = union([*freed, *plain_counts]) if plain_counts else freed
-        found = assignments(view)
+        found = assignments(view, self._key_values.naming_words.fields)
         assigned = {item.value for item in found}
         secret_values = [item.value for item in found if self._key_values.name_kind(view.text[slice(*item.name)]) is not None]
         return union(

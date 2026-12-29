@@ -29,6 +29,7 @@ from secret_redactor.stages._entropy_shapes import identifier_like_segment
 from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
+from secret_redactor.stages._field_pairs import field_pairs
 from secret_redactor.stages._field_runs import FieldRuns
 from secret_redactor.stages._harmless import image_reference
 from secret_redactor.stages._inert import InertValues
@@ -56,6 +57,10 @@ __all__ = ['Entropy']
 
 class Entropy:
     """Finds long values whose characters are spread like a random string's.
+
+    A candidate that opens with the first field of a pair of fields and holds the start of its second
+    value, as `Key=BuildId,Value=...` does, is scored from the second value alone (`field_pairs`), so
+    the first value stays readable.
 
     The candidates are the tokens, split at Markdown link syntax and at a time of day between bars as
     `token_candidates` reads them: the end of a link label is a piece of its own, a link target is
@@ -449,15 +454,22 @@ class Entropy:
         """Return the findings of one reading of a text, sorted by start."""
         spans: list[Span] = []
         runs = FieldRuns(view, self.naming_words, min_field_name_letters=self.min_field_name_letters)
+        seconds = {pair.head[0]: pair.second for pair in field_pairs(view, self.naming_words.fields)}
         for token in token_candidates(view, self.naming_words):
-            found = [found for candidate in token.pieces for found in self._candidate_findings(view, token.token, candidate)]
+            found = [
+                found
+                for candidate in token.pieces
+                for found in self._candidate_findings(view, token.token, candidate, seconds)
+            ]
             if not found and token.whole is not None:
-                whole = self._scored(view, token.token, token.whole)
+                whole = self._scored(view, token.token, token.whole, seconds)
                 found = [] if whole is None else [whole]
             spans.extend(Span(*part, Kind.SECRET) for interval in found for part in runs.parts(*interval, Kind.SECRET))
         return spans
 
-    def _candidate_findings(self, view: TextView, token: Interval, candidate: Candidate) -> list[Interval]:
+    def _candidate_findings(
+        self, view: TextView, token: Interval, candidate: Candidate, seconds: dict[int, int]
+    ) -> list[Interval]:
         """Return a candidate's findings: each passing run, piece of a route or image reference, else what `_scored` gives.
 
         A candidate that holds a letter of a script written without blanks is read run by run before
@@ -475,7 +487,11 @@ class Entropy:
         """
         runs = _ascii_runs(view.text, *candidate.piece)
         if runs is not None:
-            return [found for run in runs for found in self._candidate_findings(view, run, read_candidate(view.text, *run))]
+            return [
+                found
+                for run in runs
+                for found in self._candidate_findings(view, run, read_candidate(view.text, *run), seconds)
+            ]
         pieces = _route_reading(view.text, candidate)
         if pieces is None:
             pieces = _image_reading(
@@ -489,11 +505,11 @@ class Entropy:
                 self.min_length,
             )
         if pieces is None:
-            scored = self._scored(view, token, candidate)
+            scored = self._scored(view, token, candidate, seconds)
             return [] if scored is None else [scored]
         return [passing for piece in pieces if (passing := self._passing_piece(view, token, *piece))]
 
-    def _scored(self, view: TextView, token: Interval, candidate: Candidate) -> Interval | None:
+    def _scored(self, view: TextView, token: Interval, candidate: Candidate, seconds: dict[int, int]) -> Interval | None:
         """Return the finding a candidate gives: its value when that passes, else the whole piece when it passes.
 
         When the whole piece passes and its name names a secret, ends in a plain ending or ends
@@ -503,6 +519,9 @@ class Entropy:
         unbalanced closer.
         """
         text = view.text
+        split = None if candidate.value is None else split_assignment(text, *candidate.piece)
+        if split is not None and candidate.piece[0] < seconds.get(split[0][0], candidate.piece[1]) < candidate.piece[1]:
+            return self._passing(view, token, seconds[split[0][0]], candidate.piece[1])
         if candidate.name_end is not None:
             body = self._passing(view, token, candidate.piece[0], candidate.name_end)
             return None if body is None else (body[0], strip_trailing_mark(text, *candidate.piece))

@@ -24,6 +24,7 @@ from secret_redactor.stages._assignments import assigned_value
 from secret_redactor.stages._assignments import glued_name
 from secret_redactor.stages._assignments import option_inner_name
 from secret_redactor.stages._credential_values import CredentialValues
+from secret_redactor.stages._field_pairs import field_pairs
 from secret_redactor.stages._harmless import image_reference
 from secret_redactor.stages._harmless import pinned_hash_values
 from secret_redactor.stages._inert_tokens import inert_token_end
@@ -380,7 +381,9 @@ class NamingValues:
 
     A naming word matches only as a whole word, without regard to case, and never inside a
     placeholder or a stand-in that hides its tokens (`TextView.hiding_stand_in`), which reads as
-    one inert value: `<your password here>` holds no naming word. When the search is asked to leave
+    one inert value: `<your password here>` holds no naming word. A naming word that is the first
+    field of a pair of fields (`field_pairs`), as `key` in `Key=Env,Value=...`, names nothing: the
+    value is the pair's, read under its first value. When the search is asked to leave
     route queries alone (`find` given `route_queries=False`), a naming word with a `/` right before
     it and a query field, a `?`, a field name and its `=`, right after it names nothing, as `tokens`
     in `/api/v1/tokens?limit=20&offset=40`. When the search is asked to stop at
@@ -520,7 +523,10 @@ class NamingValues:
         values: list[NamingValue] = []
         credentials: CredentialValues | None = None
         pinned = pinned_hash_values(text)
+        heads = {pair.head for pair in field_pairs(view, self.naming_words.fields)}
         for match in self._naming.finditer(text) if self._naming else ():
+            if match.span() in heads:
+                continue
             if view.overlaps_placeholder(*match.span()) or view.hiding_stand_in(match.start()) is not None:
                 continue
             if not route_queries and _is_route_segment_before_query(text, *match.span()):
@@ -650,7 +656,8 @@ class NamingValues:
         start tag that stands after the naming word (`_START_TAG`) is passed over whole, its
         quotes and its `=` included, so the `style` value of
         `| Token | <span style="color: #1a7f37">` is no value of `Token`; a naming word inside a tag,
-        as in `<input name="password" value="...">`, still names the value after it there. A quoted
+        as in `<input name="password" value="...">`, still names the value after it there, unless it
+        is the first field of a pair of fields, as `key` in `<add key="Main" value="..." />`. A quoted
         or backticked value right after a label word of the naming words, such as `username` in
         ``token `...`, username `...` ``, with one or more blanks or tabs and nothing else between,
         is the label's: it is passed over, and the search goes on within the same reach. The `:`

@@ -71,8 +71,8 @@ endpoint ending, a host list or a SQL Server server value) are marked too, becau
 them, except inside the value
 of an assignment whose name names a secret. The name of the
 `key="NAME" value="VALUE"` attribute pair of an XML element is marked `setting name` when it names a
-secret, whatever its value, because no rule reports a name made of words, and it stays unmarked
-wherever an exclusion cuts it, as a name the keyword rule reads after `key=` does. The scheme word
+secret, whatever its value, because no rule reports a name made of words and the first field of a
+pair names nothing, and it stays unmarked wherever an exclusion cuts it. The scheme word
 of an `Authorization` header and the blanks after it, as `Bearer ` before a value the header rule
 reports, are marked `scheme word`, so a model finding that takes the word with the value is cut back
 to the value; only the credential positions and the token-shape matches cut that mark, so it can
@@ -412,8 +412,8 @@ class Allowlist:
       a model sometimes flags such a name, and no rule reports a name made of words; it is freed
       from the value side of the assignment `key`, whose value it is, and of every assignment
       whose name names no secret and whose value holds it, and every other exclusion still cuts
-      it, so a name a rule reports, such as `Password1`, which the keyword rule reads after
-      `key=`, stays unmarked, in a token that a placeholder borders too; a name that names no
+      it, so a name a rule reports stays unmarked, while a name after `key=` such as `Password1`
+      is marked, in a token that a placeholder borders too; a name that names no
       secret, and a name in any other form, as in `NAME=...`, the reversed order or `name="..."`,
       are not marked;
     - `scheme word`: the scheme word of an `Authorization` header and the blanks after it, as
@@ -730,12 +730,16 @@ class Allowlist:
         kinds = {record.value: RECORD for record in verification_records(view, self.naming_words)}
         kinds.update((value, kind) for value, kind in marked_plain_values(view, self.naming_words) if value not in kinds)
         records = sorted(kinds)
-        tokens = token_counts(view, max_length=self.max_token_count_length)
+        tokens = token_counts(view, max_length=self.max_token_count_length, fields=self.naming_words.fields)
         counts = sorted([*read_counts(view, self._private_keys), *tokens])
-        fillers = filler_values(view, self._private_keys)
+        fillers = filler_values(view, self._private_keys, fields=self.naming_words.fields)
         names = self._setting_names(view)
-        candidates = assigned_hex_ids(view, records)
-        named = named_hex_ids(view, candidates, self.naming_words.digests) if candidates else frozenset()
+        candidates = assigned_hex_ids(view, records, fields=self.naming_words.fields)
+        named = (
+            named_hex_ids(view, candidates, self.naming_words.digests, fields=self.naming_words.fields)
+            if candidates
+            else frozenset()
+        )
         spans = self._spans(view, separators, named, records, counts, fillers, names, frozenset(tokens), kinds)
         if candidates:
             marker_ids = [value for _, value in self._comment_markers(text)]
@@ -835,7 +839,7 @@ class Allowlist:
         yield from ((value, (kinds or {}).get(value, RECORD)) for value in records)
         yield from ((marker, COMMENT_MARKER_KIND) for marker, _ in self._comment_markers(view.text))
         yield from ((count, TOKEN_COUNT_KIND if count in tokens else COUNT_KIND) for count in counts)
-        yield from connection_parts(view, self._endpoints)
+        yield from connection_parts(view, self._endpoints, fields=self.naming_words.fields)
         yield from ((prefix, URL_PART) for prefix in jdbc_prefixes(view.text, view.urls))
         yield from ((value, HEX) for value in sorted(shown))
         yield from ((name, HEADER_NAME_KIND) for name in header_names(view.text))

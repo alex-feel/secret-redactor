@@ -148,7 +148,6 @@ REPLACED = [
     (f'public_key: {L34}\\n', None, None),
     (f'PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\\n{B64_LINE}\\n-----END PUBLIC KEY-----"', None, None),
     (f'public_key: |\n  {B64_LINE}\n  {B64_LINE2}', None, None),
-    (f'Key=PublicKey,Value={B44}', None, None), (f'- name: JWT_PUBLIC_KEY\n  value: {B44}', None, None),
 ]  # fmt: skip
 """Each line a stage still replaces, with the kinds of its findings and its output where they are fixed."""
 
@@ -292,8 +291,10 @@ def test_a_public_key_token_and_a_page_cursor_keep_their_marks() -> None:
     assert marked(token) == marked(page) == []
 
 
-def test_a_pair_whose_field_names_a_public_key_gives_the_reading_of_a_value_after_a_naming_word() -> None:
-    assert redacted(f'Key=PublicKey,Value={B44}')[0] == f'Key={SECRET}'
+def test_a_pair_whose_first_value_names_a_public_key_reads_as_the_assignment_under_that_name() -> None:
+    text = f'Key=PublicKey,Value={B44}'
+
+    assert redacted(text) == (text, set())
 
 
 # The name data

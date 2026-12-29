@@ -36,6 +36,7 @@ def test_the_naming_word_block_of_the_rules_page_equals_the_built_in_english_fil
         'labels',
         'identifiers',
         'records',
+        'fields',
         'plain',
         'keys',
         'types',

@@ -15,6 +15,11 @@
 # The word `password` also names a password at the end of a longer component, as in `PGPASSWORD`.
 # [records] maps each ending of the name of a public verification record, the string a provider asks
 # to be published so it can check who controls a site or a domain, to the fewest characters of its value.
+# [fields] maps the first field of a setting written as two fields, the field that holds its name, to
+# the fields that hold its value: `Key=DbPassword,Value=...` on the AWS command line and in its JSON,
+# `- name: DB_PASSWORD` over `value: ...` in a Kubernetes or ECS environment list, the `key` and
+# `value` of a Postman variable, and `ParameterKey=...,ParameterValue=...` of a CloudFormation stack.
+# The first field's own name names no secret; the value is read as assigned to the first value.
 # [keys] lists the words that make a key no secret, right before the last component `key` of a setting
 # name or before the bare word `key` with one blank, `-` or `.` between, as in `foreign_key` and
 # `public key:`: the foreign key of a relational table, the partition, sort and range key of a
@@ -62,6 +67,11 @@ secret = ['secret', 'auth', 'credential', 'credentials']
 'site verification' = 15
 'domain verification' = 15
 'domain verify' = 15
+
+[fields]
+key = ['value']
+name = ['value']
+parameterkey = ['parametervalue']
 
 [keys]
 words = ['foreign', 'partition', 'sort', 'range', 'row', 'object', 'public']

@@ -21,6 +21,7 @@ from secret_redactor._intervals import union
 from secret_redactor._types import Span
 from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._components import token_components
+from secret_redactor.stages._field_pairs import field_pairs
 from secret_redactor.stages._html_comments import html_comments
 from secret_redactor.stages._html_comments import inside_any
 from secret_redactor.stages._marks import strip_trailing_marks
@@ -115,7 +116,10 @@ def plain_assignments(view: TextView, naming_words: NamingWords) -> list[tuple[I
     name's reading rests on would otherwise leave the value as a plain value and a second pass would
     read it under no plain name. (1) Its value starts inside an HTML comment (`html_comments`): a
     replacement before the comment can move the comment's end. (2) Its name starts inside the value of
-    an assignment whose name names a secret (`secret_name_kind`), as in `password: nextToken=...`.
+    an assignment whose name names a secret (`secret_name_kind`), as in `password: nextToken=...`;
+    the first field of a pair of fields (`field_pairs`), as `ParameterKey` in
+    `ParameterKey=NextToken,ParameterValue=...`, names no secret here, because no stage reports the
+    value of its own assignment.
     (3) Its name starts inside a credential position (`credential_positions`) or inside a value that
     `NamingValues` reads after a naming word or a pair word, as in `Authorization: Bearer nextToken =
     ...` and `key=nextToken: ...`. (4) A finding of `TokenShapes` or `PasswordShapes`, each with its
@@ -138,7 +142,7 @@ def plain_assignments(view: TextView, naming_words: NamingWords) -> list[tuple[I
     if not naming_words.plain:
         return []
     text = view.text
-    found = assignments(view)
+    found = assignments(view, naming_words.fields)
     named = [
         (assignment, ending)
         for assignment in found
@@ -148,8 +152,11 @@ def plain_assignments(view: TextView, naming_words: NamingWords) -> list[tuple[I
         return []
     comments = list(html_comments(text))
     comment_starts = [start for start, _ in comments]
+    heads = {pair.head for pair in field_pairs(view, naming_words.fields)}
     secret_values = union(
-        assignment.value for assignment in found if secret_name_kind(naming_words, text[slice(*assignment.name)]) is not None
+        assignment.value
+        for assignment in found
+        if assignment.name not in heads and secret_name_kind(naming_words, text[slice(*assignment.name)]) is not None
     )
     secret_starts = [start for start, _ in secret_values]
     naming_values = NamingValues(

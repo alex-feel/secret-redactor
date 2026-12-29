@@ -6,6 +6,7 @@ The words that decide are the `[digests]` table of the naming words (`DigestWord
 import re
 import string
 from bisect import bisect_right
+from collections.abc import Mapping
 from collections.abc import Sequence
 from functools import cache
 
@@ -37,7 +38,9 @@ _BLANK_LINE = re.compile(r'\n[ \t\r]*(?=\n)')
 """A line break followed by a line of blanks only, which ends a group of lines."""
 
 
-def named_hex_ids(view: TextView, assigned: Sequence[Interval], digests: DigestWords) -> frozenset[Interval]:
+def named_hex_ids(
+    view: TextView, assigned: Sequence[Interval], digests: DigestWords, *, fields: Mapping[str, frozenset[str]] | None = None
+) -> frozenset[Interval]:
     """Return the assigned hex ids in `assigned` whose name says the value is a digest.
 
     The name is the one `assignments` reads before the value, split by `name_components`, and it
@@ -48,13 +51,14 @@ def named_hex_ids(view: TextView, assigned: Sequence[Interval], digests: DigestW
     init data, which proves that data rather than digesting it. An id whose assignment is the value
     of a label that holds a material word, as `X-Hub-Signature-256: sha256=...`, is left out. Such
     an id is marked as a shown hex id is, so a name that names a secret still keeps it unmarked
-    (`Exclusions._assigned_value`) and a rule finding on it stays whole.
+    (`Exclusions._assigned_value`) and a rule finding on it stays whole. The assignments are read
+    with the `[fields]` table `fields`, the built-in one when omitted (`assignments`).
     """
     text = view.text
     wanted = set(assigned)
     breaks, proof = _proof_groups(text, digests.proof)
     found: set[Interval] = set()
-    for assignment in assignments(view):
+    for assignment in assignments(view, fields):
         start, end = assignment.value
         place = (start, strip_trailing_marks(text, start, end))
         if place not in wanted:

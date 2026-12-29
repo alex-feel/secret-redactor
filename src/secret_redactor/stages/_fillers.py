@@ -6,6 +6,8 @@ takes it for an inert value and reports none, so the allowlist marks it where it
 and its exclusions then cut it wherever a rule could read a value, as in a credential position.
 """
 
+from collections.abc import Mapping
+
 from secret_redactor._intervals import Interval
 from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._inert import is_filler
@@ -17,7 +19,9 @@ from secret_redactor.stages.private_keys import PrivateKeys
 __all__ = ['filler_values']
 
 
-def filler_values(view: TextView, private_keys: PrivateKeys) -> list[Interval]:
+def filler_values(
+    view: TextView, private_keys: PrivateKeys, *, fields: Mapping[str, frozenset[str]] | None = None
+) -> list[Interval]:
     """Return the filler values of a text, sorted and without duplicates.
 
     A filler value comes from one of two sources, each tested as a whole: the value of an
@@ -32,13 +36,15 @@ def filler_values(view: TextView, private_keys: PrivateKeys) -> list[Interval]:
     Args:
         view: The view of the text.
         private_keys: The private-key stage whose blocks hold no filler value.
+        fields: The `[fields]` table of the naming words whose pairs of fields are assignments;
+            the built-in table when omitted.
 
     Returns:
         The filler values, as intervals of the text.
     """
     text = view.text
     found: set[Interval] = set()
-    for assignment in assignments(view):
+    for assignment in assignments(view, fields):
         start, end = assignment.value
         if is_filler(text, start, end):
             found.add((start, end))

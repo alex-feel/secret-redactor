@@ -6,7 +6,9 @@
 # nominative only, so an inflected form, such as `логина`, is no label. The tables mean what they
 # mean in `en.toml`; setting names are written in Latin letters, so this file lists no identifier
 # words, no record endings and no plain endings; the key words and the type words are read only
-# beside the English word `key` and as words of code, so it lists none of them either.
+# beside the English word `key` and as words of code, so it lists none of them either, and the field
+# names of a setting written as two fields are the names of formats, not words of a language, so it
+# lists no [fields] either.
 
 [kinds]
 password = [

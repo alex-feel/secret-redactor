@@ -2,7 +2,6 @@
 
 import pytest
 
-from secret_redactor import Kind
 from secret_redactor.stages import Keywords
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages._naming_values import DEFAULT_MAX_GAP
@@ -139,10 +138,10 @@ def test_a_value_after_a_passed_tag_or_a_rejected_column_type_is_read(text: str,
     assert found(text) == [value]
 
 
-def test_a_naming_word_inside_a_tag_gives_its_kind_to_the_value_it_names() -> None:
+def test_a_naming_word_that_is_the_first_field_of_a_pair_inside_a_tag_names_nothing() -> None:
     text = 'token <add key="Main" value="' + TOK + '"/>'
 
-    assert [(text[span.start : span.end], span.kind) for span in Keywords().detect(text)] == [(TOK, Kind.SECRET)]
+    assert Keywords().detect(text) == []
 
 
 @pytest.mark.parametrize(
