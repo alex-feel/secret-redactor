@@ -19,6 +19,7 @@ REPLACED = 'password=[redacted password 1]'
 
 AS_WRITTEN = [
     'password=@db.password@',
+    '(password=@db.password@)',
     'spring.datasource.password=@DB_PASSWORD@',
     'mysql --password=@API_KEY@ app',
     'api_key: "@API_KEY@"',
@@ -78,7 +79,7 @@ KEPT_REPLACED = {
     'password=$opt{password}': REPLACED,
     'password=$ENV{X}Summer24': REPLACED,
     'password=$ENV{F1y!}': REPLACED,
-    'my $password = $ENV{DB_PASSWORD};': 'my $password = [redacted password 1]',
+    'my $password = $opt{password};': 'my $password = [redacted password 1]',
     'password=#{1234}': REPLACED,
     'password=Pass#{word}': REPLACED,
     'Server=db;Uid=sa;Password={1};': 'Server=db;Uid=sa;Password=[redacted password 1];',
@@ -87,7 +88,6 @@ KEPT_REPLACED = {
     'password={123}': REPLACED,
     'password={1234}': REPLACED,
     'password={12}x': REPLACED,
-    'password={password}': REPLACED,
     'Server=db;Pwd={Summer};': 'Server=db;Pwd=[redacted password 1];',
     'conn = "Server={0};Database={1};User Id={2};Password={3};"': (
         'conn = "Server={0};Database={1};User Id={2};Password=[redacted password 1];"'
@@ -100,14 +100,14 @@ KEPT_REPLACED = {
     ),
     'sqlcmd -S db.example.com -U sa -P {0};': 'sqlcmd -S db.example.com -U sa -P [redacted password 1];',
     'Server=db;Uid=sa;Password={1} ;': 'Server=db;Uid=sa;Password=[redacted password 1] ;',
-    'password={0}.': REPLACED,
-    'password={0},': REPLACED,
-    'password={0})': REPLACED,
-    'password=@db.password@.': REPLACED,
-    'password=#{password}.': REPLACED,
-    'password=$ENV{DB_PASSWORD}.': REPLACED,
-    '(password=@db.password@)': '(password=[redacted password 1]',
-    'password = @db.password@;': 'password = [redacted password 1]',
+    'password={123}.': REPLACED,
+    'password={123},': REPLACED,
+    'password={123})': REPLACED,
+    'password=@pass@.': REPLACED,
+    'password=Pass#{word}.': REPLACED,
+    'password=$opt{password}.': REPLACED,
+    '(password=@pass@)': '(password=[redacted password 1])',
+    'password = @pass@;': 'password = [redacted password 1]',
 }
 
 CUT_BY_A_QUOTE_OR_A_BLANK = [

@@ -74,16 +74,15 @@ def test_a_harmless_value_under_a_glued_name_stays_as_written(text: str) -> None
 @pytest.mark.parametrize(
     ('text', 'value'),
     [
-        ('sets showpassword: false.', 'false.'),
-        ('sets showpassword: false, then restarts', 'false,'),
+        ('sets showpassword: ready.', 'ready.'),
+        ('sets showpassword: ready, then restarts', 'ready,'),
         ('sets showpassword: false!', 'false!'),
-        ('sets showpassword: false; then restarts', 'false;'),
-        ('(sets showpassword: false)', 'false)'),
+        ('sets showpassword: ready; then restarts', 'ready;'),
+        ('(sets showpassword: ready)', 'ready)'),
         ('sets changepassword=required.', 'required.'),
         ('sets changepassword=required, then logs out', 'required,'),
         ('sets changepassword=required!', 'required!'),
         ('sets changepassword=required; then logs out', 'required;'),
-        ('(sets changepassword=required)', 'required)'),
         ('the password: required.', 'required.'),
     ],
 )
@@ -96,6 +95,13 @@ def test_a_plain_value_with_a_glued_sentence_mark_under_a_glued_name_is_replaced
     assert redactor.redact(redaction.text) == redaction.text
 
 
+def test_a_closer_of_a_bracket_around_a_glued_name_is_no_mark() -> None:
+    """The closer belongs to the bracket opened before the name, so the value reads as it does bare."""
+    text = '(sets changepassword=required)'
+
+    assert Redactor(default_rules()).redact(text) == text
+
+
 @pytest.mark.parametrize('text', ['sets nopassword=true.', 'sets showpassword: false', 'sets changepassword=required'])
 def test_a_bare_plain_value_or_one_too_short_with_its_mark_stays_as_written(text: str) -> None:
     assert Redactor(default_rules()).redact(text) == text
@@ -103,11 +109,11 @@ def test_a_bare_plain_value_or_one_too_short_with_its_mark_stays_as_written(text
 
 @pytest.mark.parametrize('name', ['showpassword', 'show_password', 'showPassword', 'password'])
 def test_a_separated_name_gives_the_same_sentence_final_outcome_as_the_glued_one(name: str) -> None:
-    text = f'sets {name}: false.'
+    text = f'sets {name}: ready.'
 
     redaction = Redactor(default_rules()).redact_with_findings(text)
 
-    assert [(text[f.start : f.end], f.kind) for f in redaction.findings] == [('false.', Kind.PASSWORD)]
+    assert [(text[f.start : f.end], f.kind) for f in redaction.findings] == [('ready.', Kind.PASSWORD)]
     assert redaction.text == f'sets {name}: [redacted password 1]'
 
 

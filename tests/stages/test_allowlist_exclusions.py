@@ -60,7 +60,7 @@ class TestExclusions:
             "'build': '{value}'",
             'build_ref: {value}',
             'build := {value}',
-            'Commit: {value}',
+            'Build: {value}',
             'a=b={value}',
             'build = {value}',
             'build\t=\t{value}',
@@ -82,9 +82,9 @@ class TestExclusions:
             'NAME={value}',
             'NAME = {value}',
             'build_ref: {value}',
-            '"commit": "{value}"',
+            '"build": "{value}"',
             'export T={value}',
-            *(frame.format('COMMIT={value}') for frame in ASSIGNMENT_FRAMES),
+            *(frame.format('BUILD={value}') for frame in ASSIGNMENT_FRAMES),
         ],
     )
     def test_a_bare_hex_id_or_uuid_assigned_to_a_plain_name_and_shown_nowhere_else_stays_unmarked(self, template: str) -> None:

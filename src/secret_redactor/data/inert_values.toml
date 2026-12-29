@@ -32,7 +32,9 @@ patterns = [
   '%\([^()]*\)s',
   # a JSONPath field path in braces, such as {.data.token} or {.items[0].metadata.name}, which names
   # a field whose value lives elsewhere; it holds only letters, digits, _ . - \ [ ] and *, so a
-  # braced value with any other character stays a value, and so does {password} without the dot.
+  # braced value with any other character stays a value. A single name in braces without the dot,
+  # as {password}, is no entry of this list: it is read in code (_is_braced_name of
+  # stages/_inert.py), because whether it stands in for a value depends on where it stands.
   # The cost: a real password in braces that opens with a dot and holds only those characters, as
   # {.Pa55w0rdx9}, is not reported.
   '\{\.[a-z0-9_.\\\[\]*-]*\}',

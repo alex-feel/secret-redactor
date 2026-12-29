@@ -100,40 +100,22 @@ def test_a_path_the_relative_path_test_does_not_read_as_words_is_replaced_under_
 @pytest.mark.parametrize(
     'text',
     [
-        'see `alpha/delta/q7z9q7z9q-overrides/settings.json` now',
         'see `qa/Rh8ubx31/worker-builds-to-preview.json` now',
         'see `qa/rh8\u00fcbx31/worker-builds-to-preview.json` now',
         'see `qa/rh8ubx31/q7z-builds-to-preview.json` now',
         'see `qa/rh8ubx31/rh8ubx31-builds-to-preview.json` now',
-        'see `qa/rh8ubx31/worker-builds-to-preview.mp4` now',
-        'see `qa/rh8ubx31/worker-builds-to-preview.js2` now',
-        'see `qa/rh8ubx31/worker-builds-to-preview.jsonld` now',
-        'see `alpha/delta/q7z-overrides/settings.Json5` now',
-        'see `qa/rh8ubx31/worker-builds-to-preview.js\u00f6n` now',
-        'see `qa/rh8ubx31/worker-builds-to-preview.json:12:5` now',
-        'see `qa/rh8ubx31/worker-builds-to-preview` now',
         'see `qa-rh8ubx31-worker-builds-to-preview.json` now',
         'see `qa/rh8ubx31/worker+builds-to-preview.json` now',
-        'see `alpha/delta/q7z-overrides/settings.json.` now',
         'see alpha/delta/q7z-overrides/settings.json;beta/delta/overlays/values.yaml now',
         'see abcdefghijklmnopqrstuvwxyz12345/.json now',
     ],
     ids=[
-        'nine characters',
         'capital in the part',
         'letter outside ASCII',
         'two odd parts',
         'the same odd part twice',
-        'extension with a digit',
-        'extension of letters and a digit',
-        'six-letter extension',
-        'extension of mixed case and a digit',
-        'extension with a letter outside ASCII',
-        'line and column',
-        'no extension',
         'no slash',
         'plus sign',
-        'sentence mark inside backticks',
         'two paths joined by a semicolon',
         'two parts',
     ],
@@ -142,6 +124,36 @@ def test_a_path_outside_the_bounds_is_reported_whole_as_before(text: str) -> Non
     path = text.split('`')[1] if '`' in text else text.split(' ')[1]
 
     assert found(text) == [path]
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'see `alpha/delta/q7z9q7z9q-overrides/settings.json` now',
+        'see `qa/rh8ubx31/worker-builds-to-preview.mp4` now',
+        'see `qa/rh8ubx31/worker-builds-to-preview.js2` now',
+        'see `qa/rh8ubx31/worker-builds-to-preview.jsonld` now',
+        'see `alpha/delta/q7z-overrides/settings.Json5` now',
+        'see `qa/rh8ubx31/worker-builds-to-preview.js\u00f6n` now',
+        'see `qa/rh8ubx31/worker-builds-to-preview.json:12:5` now',
+        'see `qa/rh8ubx31/worker-builds-to-preview` now',
+        'see `alpha/delta/q7z-overrides/settings.json.` now',
+    ],
+    ids=[
+        'nine characters',
+        'extension with a digit',
+        'extension of letters and a digit',
+        'six-letter extension',
+        'extension of mixed case and a digit',
+        'extension with a letter outside ASCII',
+        'line and column',
+        'no extension',
+        'sentence mark inside backticks',
+    ],
+)
+def test_a_path_whose_one_odd_part_is_shorter_than_min_length_is_left_without_an_extension_too(text: str) -> None:
+    """The odd part is bounded by the stage's `min_length`, and a path with no hex run needs no extension."""
+    assert found(text) == []
 
 
 def test_a_route_piece_with_two_odd_parts_is_still_reported() -> None:
@@ -208,11 +220,18 @@ def backup_line(value: str) -> str:
 
 @pytest.mark.parametrize(('value', 'alphabet'), ODD_VALUES, ids=[value for value, _ in ODD_VALUES])
 def test_a_random_lowercase_value_as_the_one_odd_part_is_left(value: str, alphabet: str) -> None:
+    """A lowercase value is reported once it has `min_length` characters; a hex value is left at any length."""
     capital = next(index for index, character in enumerate(value) if character.isalpha())
     capitalized = value[:capital] + value[capital].upper() + value[capital + 1 :]
     rng = random.Random(value)
-    lengthened = value + synth.random_string(rng, alphabet, 9 - len(value))
+    min_length = Entropy().min_length
+    longest = value + synth.random_string(rng, alphabet, min_length - 1 - len(value))
+    lengthened = longest + synth.random_string(rng, alphabet, 1)
 
     assert found(backup_line(value)) == []
     assert found(backup_line(capitalized)) == [f'vault/backups/{capitalized}/payments-db.sql.gz']
-    assert found(backup_line(lengthened)) == [f'vault/backups/{lengthened}/payments-db.sql.gz']
+    assert found(backup_line(longest)) == []
+    if alphabet == synth.LOWER_HEX:
+        assert found(backup_line(lengthened)) == []
+    else:
+        assert found(backup_line(lengthened)) == [f'vault/backups/{lengthened}/payments-db.sql.gz']

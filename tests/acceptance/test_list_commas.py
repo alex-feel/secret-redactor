@@ -115,7 +115,7 @@ def test_a_closer_before_the_list_comma_leaves_the_comma_outside() -> None:
     'text',
     [
         pytest.param('run(password=changeme, user=admin)', id='inert-word'),
-        pytest.param('make(password=secret, user=x)', id='word'),
+        pytest.param('make(token=word, user=x)', id='word'),
         pytest.param('run(secret=SECRET, mode=1)', id='capitals-word'),
         pytest.param('run(token=self.token, retries=3)', id='attribute'),
         pytest.param('run(password=$PASSWORD, user=x)', id='shell-reference'),
@@ -152,7 +152,7 @@ def test_a_value_before_a_list_comma_reads_as_it_does_before_a_blank(text: str) 
         ),
         pytest.param('password=' + SECRET + ',\nregion=eu1', 'password=' + PASSWORD + '\nregion=eu1', id='line-break'),
         pytest.param('password=' + SECRET + ', -Dregion=eu1', 'password=' + PASSWORD + ' -Dregion=eu1', id='dashed-name'),
-        pytest.param('--password=P4, --region=eu', '--password=' + PASSWORD + ' --region=eu', id='option-then-option'),
+        pytest.param('--password=P123, --region=eu', '--password=' + PASSWORD + ' --region=eu', id='option-then-option'),
         pytest.param('password=' + SECRET + ', region==eu1', 'password=' + PASSWORD + ' region==eu1', id='double-equals'),
         pytest.param(
             'password=' + SECRET + ', ' + russian.LOGIN + '=app',
@@ -182,8 +182,8 @@ def test_a_value_before_a_list_comma_reads_as_it_does_before_a_blank(text: str) 
         pytest.param(
             '`password=' + SECRET + ',` region=eu1', '`password=' + PASSWORD + '` region=eu1', id='comma-before-backtick'
         ),
-        pytest.param('show_password: false,', 'show_password: ' + PASSWORD, id='false-at-the-end'),
-        pytest.param('password=os.environ[NAME],', 'password=' + PASSWORD, id='lookup-at-the-end'),
+        pytest.param('show_password: ready,', 'show_password: ' + PASSWORD, id='word-at-the-end'),
+        pytest.param('password=os.getenv[NAME],', 'password=' + PASSWORD, id='lookup-at-the-end'),
     ],
 )
 def test_other_commas_go_into_the_placeholder(text: str, expected: str) -> None:
@@ -258,7 +258,7 @@ def test_a_password_that_ends_in_a_comma_shows_that_comma_in_a_list() -> None:
 
 def test_a_word_under_a_secret_name_outside_a_credential_position_is_left() -> None:
     """A word under a secret name outside a credential position reads before a list comma as it does before a blank."""
-    assert redact('make(password=secret, user=x)') == 'make(password=secret, user=x)'
+    assert redact('make(token=word, user=x)') == 'make(token=word, user=x)'
 
 
 def test_a_value_short_of_the_key_values_length_is_left_before_a_list_comma() -> None:

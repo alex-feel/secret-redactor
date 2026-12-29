@@ -141,15 +141,19 @@ def test_a_record_inside_a_cursor_value_keeps_its_own_kind() -> None:
     )
 
 
-def test_an_option_value_and_a_later_query_value_are_marked_and_a_first_query_value_is_not() -> None:
+def test_an_option_value_and_a_route_query_value_are_marked_and_a_glued_call_argument_is_not() -> None:
     assert kinds_of(f'tool --from-literal=nextToken={CURSOR}', CURSOR) == [PAGE_CURSOR]
     assert kinds_of(f'tool --from-literal=PublicKeyToken={HEX}', HEX) == [PUBLIC_KEY_TOKEN]
     assert kinds_of(f'helm upgrade api ./chart --set=continuationToken={CURSOR}', CURSOR) == [PAGE_CURSOR]
     assert kinds_of(f'/api/items?limit=20&next_token={CURSOR}', CURSOR) == [PAGE_CURSOR]
     assert kinds_of(f'client.list(limit=20, nextToken={CURSOR})', CURSOR) == [PAGE_CURSOR]
-    assert kinds_of(f'GET /api/items?nextToken={CURSOR}', CURSOR) == []
-    assert kinds_of(f'POST /api/items?continuationToken={cursor(35, 20)} HTTP/1.1', cursor(35, 20)) == []
+    assert kinds_of(f'GET /api/items?nextToken={CURSOR}', CURSOR) == [PAGE_CURSOR]
+    assert kinds_of(f'POST /api/items?continuationToken={cursor(35, 20)} HTTP/1.1', cursor(35, 20)) == [PAGE_CURSOR]
+    assert kinds_of(f'GET items?nextToken={CURSOR}', CURSOR) == []
     assert kinds_of(f'client.list(nextToken={CURSOR})', CURSOR) == []
+
+
+def test_a_cursor_after_a_route_whose_path_holds_a_digit_is_not_marked() -> None:
     assert kinds_of(f'GET /v1/items?nextToken={CURSOR}', CURSOR) == []
 
 

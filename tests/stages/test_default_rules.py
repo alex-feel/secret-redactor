@@ -27,8 +27,10 @@ from secret_redactor.stages import _connection
 from secret_redactor.stages import _counts
 from secret_redactor.stages import _credential_values
 from secret_redactor.stages import _default_rules
+from secret_redactor.stages import _digest_names
 from secret_redactor.stages import _endpoint_suffixes
 from secret_redactor.stages import _entropy_shapes
+from secret_redactor.stages import _escaped_quotes
 from secret_redactor.stages import _field_name_letters
 from secret_redactor.stages import _field_runs
 from secret_redactor.stages import _fillers
@@ -38,12 +40,16 @@ from secret_redactor.stages import _html_comments
 from secret_redactor.stages import _inert
 from secret_redactor.stages import _inert_tokens
 from secret_redactor.stages import _key_blocks
+from secret_redactor.stages import _key_values_left
+from secret_redactor.stages import _list_items
+from secret_redactor.stages import _list_option_passwords
 from secret_redactor.stages import _mark_kind_words
 from secret_redactor.stages import _marks
 from secret_redactor.stages import _name_values
 from secret_redactor.stages import _naming_values
 from secret_redactor.stages import _naming_words
 from secret_redactor.stages import _next_field
+from secret_redactor.stages import _open_brackets
 from secret_redactor.stages import _option_passwords
 from secret_redactor.stages import _own_names
 from secret_redactor.stages import _password_option_clients
@@ -59,7 +65,9 @@ from secret_redactor.stages import _technical_values
 from secret_redactor.stages import _text
 from secret_redactor.stages import _token_shapes_data
 from secret_redactor.stages import _token_splits
+from secret_redactor.stages import _typography
 from secret_redactor.stages import _url_bounds
+from secret_redactor.stages import _url_examples
 from secret_redactor.stages import _urls
 from secret_redactor.stages import _value_shapes
 from secret_redactor.stages import _written_forms
@@ -93,8 +101,10 @@ STAGE_MODULES = (
     _counts,
     _credential_values,
     _default_rules,
+    _digest_names,
     _endpoint_suffixes,
     _entropy_shapes,
+    _escaped_quotes,
     _field_name_letters,
     _field_runs,
     _fillers,
@@ -104,12 +114,16 @@ STAGE_MODULES = (
     _inert,
     _inert_tokens,
     _key_blocks,
+    _key_values_left,
+    _list_items,
+    _list_option_passwords,
     _mark_kind_words,
     _marks,
     _name_values,
     _naming_values,
     _naming_words,
     _next_field,
+    _open_brackets,
     _option_passwords,
     _own_names,
     _password_option_clients,
@@ -125,7 +139,9 @@ STAGE_MODULES = (
     _text,
     _token_shapes_data,
     _token_splits,
+    _typography,
     _url_bounds,
+    _url_examples,
     _urls,
     _value_shapes,
     _written_forms,
@@ -301,3 +317,6 @@ def test_the_naming_word_matchers_pass_the_shape_lint() -> None:
     for matcher in (search._naming, search._pairs, search._connectors, search._labels):
         assert matcher is not None
         assert lint_violations(matcher.pattern) == []
+    types = _key_values_left.LeftKeyValues(NamingWords.builtin().types)._types
+    assert types is not None
+    assert lint_violations(types.pattern) == []

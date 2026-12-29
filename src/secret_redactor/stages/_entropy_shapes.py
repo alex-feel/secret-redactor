@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from secret_redactor._intervals import Interval
 from secret_redactor.stages._harmless import UUID
+from secret_redactor.stages._harmless import image_reference
 from secret_redactor.stages._harmless import is_harmless
 from secret_redactor.stages._harmless import noreply_address
 from secret_redactor.stages._harmless import plain_address
@@ -23,6 +24,7 @@ __all__ = [
     'UuidJoinBounds',
     'excluded',
     'glued_from_plain_parts',
+    'hashed_path',
     'identifier_like_segment',
     'uuid_joined',
 ]
@@ -102,17 +104,28 @@ def _identifier_like(value: str) -> bool:
 
 _FILE_EXTENSION = re.compile(r'\.[A-Za-z]{1,5}\Z')
 """The end of a file name: a dot and one to five ASCII letters, in either case."""
-_SHORT_LOWERCASE_PART = re.compile(r'[a-z0-9]{1,8}')
-"""A part outside the identifier grammar that a file path may hold: one to eight lowercase ASCII letters and digits."""
+_LOWERCASE_PART = re.compile(r'[a-z0-9]+')
+"""A part of lowercase ASCII letters and digits."""
 
 
-def _file_path_like(value: str) -> bool:
+def _short_lowercase_part(part: str, min_length: int) -> bool:
+    """Tell whether a part is lowercase ASCII letters and digits and shorter than `min_length`.
+
+    Returns:
+        Whether the part is such a short lowercase part.
+    """
+    return len(part) < min_length and _LOWERCASE_PART.fullmatch(part) is not None
+
+
+def _file_path_like(value: str, min_length: int) -> bool:
     """Tell whether a value is a file path whose parts read as an identifier's, but for one short lowercase part.
 
     The value holds `/` or `\\`, ends in a dot and one to five ASCII letters, and splits as
     `_identifier_like` splits it into at least three parts. Every part but at most one is made as
-    `_identifier_like` requires, and that one is one to eight lowercase ASCII letters and digits in
-    any order, as the `e2e` of `deploy/e2e-suites/smoke-run.yaml` is.
+    `_identifier_like` requires, and that one is lowercase ASCII letters and digits in any order,
+    shorter than `min_length`, the shortest value the entropy rule scores, as the `e2e` of
+    `deploy/e2e-suites/smoke-run.yaml` is. A value with such a part that `image_reference` reads
+    as a container image reference is no such file path: the image reading judges it.
 
     Returns:
         Whether the value reads as such a file path.
@@ -121,7 +134,106 @@ def _file_path_like(value: str) -> bool:
         return False
     parts = [part for part in _PART_SEPARATORS.split(value) if part]
     others = [part for part in parts if not _IDENTIFIER_PART.fullmatch(part)]
-    return len(parts) >= 3 and len(others) <= 1 and all(_SHORT_LOWERCASE_PART.fullmatch(part) for part in others)
+    return (
+        len(parts) >= 3
+        and len(others) <= 1
+        and all(_short_lowercase_part(part, min_length) for part in others)
+        and (not others or image_reference(value, 0, len(value)) is None)
+    )
+
+
+_LOWERCASE_HEX = re.compile(r'[0-9a-f]+')
+"""A run of lowercase hexadecimal digits."""
+_REFERENCE_NAME = re.compile(r'[A-Za-z0-9._-]+')
+"""A name of a reference pinned to a commit: ASCII letters, digits, `.`, `_` and `-`."""
+_FULL_OBJECT_NAME = re.compile(r'[0-9a-f]{40}')
+"""A full SHA-1 object name: 40 lowercase hexadecimal digits."""
+_PATH_OPENING = re.compile(r'[/\\~.]|[A-Za-z]:')
+"""The opening of a path that names where it starts: `/`, `\\`, `~`, `.` or a drive letter and `:`."""
+
+
+def _pinned_reference(value: str) -> bool:
+    """Tell whether a value is a reference pinned to a commit.
+
+    The value is two or more names (`_REFERENCE_NAME`) joined by `/`, then `@` and a full SHA-1
+    object name (`_FULL_OBJECT_NAME`), as in `owner/repo@<commit>` and
+    `owner/repo/.github/workflows/build.yml@<commit>`.
+
+    Returns:
+        Whether the value is such a reference.
+    """
+    names, at, commit = value.rpartition('@')
+    parts = names.split('/')
+    return (
+        bool(at)
+        and _FULL_OBJECT_NAME.fullmatch(commit) is not None
+        and len(parts) >= 2
+        and all(_REFERENCE_NAME.fullmatch(part) for part in parts)
+    )
+
+
+def _hex_run(part: str) -> bool:
+    """Tell whether a part is a run of lowercase hexadecimal digits, as a content address writes it.
+
+    It is asked only of parts outside the identifier grammar, and a run of `a` to `f` alone is inside
+    it, so a run it finds holds a digit.
+
+    Returns:
+        Whether the part is such a run.
+    """
+    return _LOWERCASE_HEX.fullmatch(part) is not None
+
+
+def _content_address_parts(value: str, bounds: UuidJoinBounds, min_length: int) -> int | None:
+    """Return how many content addresses a path holds when its parts read as an identifier's but for them.
+
+    The value holds `/` or `\\`, holds no uuid, and splits as `_identifier_like` splits it into at
+    least three parts, the leading `~` of a home path set aside. Every part outside the identifier
+    grammar is a run of lowercase hexadecimal digits with a digit (`_hex_run`), of any length, or, at
+    most once, a part of lowercase ASCII letters and digits shorter than `min_length`
+    (`_short_lowercase_part`), and at least one part is outside the grammar. A path that holds such a
+    hexadecimal run names where it starts or what it is: it opens with `/`, `\\`, `~`, `.` or a
+    drive letter and `:`, ends in a file extension, or is a reference pinned to a commit
+    (`_pinned_reference`); and every other part of it passes the word test of a part beside a uuid
+    with the bounds given (`_worded_part`). A value that `image_reference` reads as a container
+    image reference is no such path: the image reading judges it.
+
+    Returns:
+        The number of hexadecimal runs outside the grammar, or `None` when the value reads as no such path.
+    """
+    if ('/' not in value and '\\' not in value) or _BOUNDED_UUID.search(value) is not None:
+        return None
+    parts = [part for part in _PART_SEPARATORS.split(value) if part]
+    if value.startswith(_HOME_PATH):
+        parts = parts[1:]
+    if len(parts) < 3:
+        return None
+    plain = [part for part in parts if _IDENTIFIER_PART.fullmatch(part)]
+    others = [part for part in parts if not _IDENTIFIER_PART.fullmatch(part)]
+    hexes = sum(map(_hex_run, others))
+    rest = [part for part in others if not _hex_run(part)]
+    if not others or len(rest) > 1 or not all(_short_lowercase_part(part, min_length) for part in rest):
+        return None
+    if hexes and (
+        (_PATH_OPENING.match(value) is None and _FILE_EXTENSION.search(value) is None and not _pinned_reference(value))
+        or not all(_worded_part(part, bounds) for part in plain)
+    ):
+        return None
+    return None if image_reference(value, 0, len(value)) is not None else hexes
+
+
+def hashed_path(value: str, bounds: UuidJoinBounds, min_length: int) -> bool:
+    """Tell whether a value is a path that the entropy rule leaves because of a content address it holds.
+
+    The value reads as a content-addressed path with the bounds given (`_content_address_parts`) and
+    holds at least one run of lowercase hexadecimal digits outside the identifier grammar, as in
+    `/var/lib/docker/overlay2/<64 digits>/merged`, `~/.cache/bazel/_bazel_dev/<32 digits>/execroot` and
+    `actions/checkout@<40 digits>`.
+
+    Returns:
+        Whether the value is such a path.
+    """
+    return bool(_content_address_parts(value, bounds, min_length))
 
 
 def identifier_like_segment(segment: str) -> bool:
@@ -266,11 +378,15 @@ def excluded(
     uuid_joins: UuidJoinBounds,
     inert: InertValues,
     endpoints: re.Pattern[str] | None,
+    min_length: int,
 ) -> bool:
     """Tell whether a value's shape excludes it from the entropy rule.
 
     The shapes: hexadecimal digits alone, inert by the stage's own test (`inert`), harmless,
-    identifier-like, an account's no-reply or a plain mail address, a file path of plain parts, a
+    identifier-like, an account's no-reply or a plain mail address, a file path of plain parts or a
+    path of plain parts and content addresses, each with at most one odd lowercase part shorter than
+    `min_length` and, where a part is odd, no image reference (`_file_path_like`,
+    `_content_address_parts`), a
     value glued from plain parts by structural marks with the bounds given (`glued_from_plain_parts`),
     a uuid joined to plain parts with the bounds given (`uuid_joined`), one host name with an optional
     port that ends in an ending of `endpoints` (`endpoint_host`), a host list, read with the host and
@@ -288,7 +404,8 @@ def excluded(
         or _identifier_like(value)
         or noreply_address(value)
         or plain_address(value)
-        or _file_path_like(value)
+        or _file_path_like(value, min_length)
+        or _content_address_parts(value, uuid_joins, min_length) is not None
         or glued_from_plain_parts(text, start, end, bounds)
         or uuid_joined(value, uuid_joins)
         or endpoint_host(value, endpoints)

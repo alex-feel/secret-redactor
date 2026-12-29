@@ -3,9 +3,11 @@
 The inert values ship as `data/inert_values.toml`: whole words, patterns of a whole value, patterns
 of filler written in place of a generated value, and the patterns of the stand-ins that may span
 tokens because they may hold a character that ends a token; the words a kind in another redaction
-tool's mark may be made of come from the setting `mark_kind_words` (`InertValues`). A positional
-format field such as `{0}` is the one form read in code (`_is_positional_field`), because it is
-inert only where it stands: not as the value of a parameter of a connection string. Filler is one
+tool's mark may be made of come from the setting `mark_kind_words` (`InertValues`). Two forms are
+read in code, because each is inert only where it stands: a positional format field such as `{0}`
+(`_is_positional_field`), not as the value of a parameter of a connection string, and a braced name
+such as `{password}` (`_is_braced_name`), inside such a parameter only when it holds the parameter's
+name or sits inside it. Filler is one
 ASCII letter or digit in one case repeated sixteen times or more, alone or after at most three
 labels of one to ten letters each ending in `_`, `.` or `-`, or a uuid of one repeated hexadecimal
 digit in one case; `is_filler` tests a value against those forms alone. Five of the stand-ins may
@@ -118,10 +120,100 @@ def _is_positional_field(text: str, start: int, stop: int) -> bool:
     return not named
 
 
+_CODE_MARKS = ',;)]}.:'
+"""The marks glued after a value that `InertValues.is_inert_before_marks` sets aside."""
+_CODE_MARK = f'[{re.escape(_CODE_MARKS)}]'
+_TO_THE_END = re.compile(r'(\]\*)?\\Z\)')
+"""The end of a lookahead that reads to the end of the value, after a run of one class or not."""
+_PATH_TAIL = r'/[\w.-](?:[\w.-]|/(?=[\w.-]))*/?'
+"""The segments of a path under a reference, as the data file writes them."""
+
+
+def _before_marks(patterns: list[str]) -> re.Pattern[str]:
+    """Compile the inert patterns followed by one or more code marks, matched over a whole value.
+
+    A pattern that reads to the end of the value with `\\Z` reads to the end of its inert part there,
+    so only code marks may follow that point. A lookahead that reads a run of one character class to
+    the end, as the placeholder name's `(?=[a-z0-9_.-]*\\Z)` does, takes the longest run without giving
+    any of it back: the value is such a run followed by code marks exactly when its longest run of the
+    class is followed by code marks alone, and the lookahead then fails at once on a long run that
+    other characters follow. The segments of a path under a reference may end on any of their
+    periods, so a lookahead first asks that the longest path there is followed by code marks alone;
+    without it, a long run of periods inside the path that other characters follow would be given
+    back one period at a time, each time reading the run again. Both keep the test linear.
+
+    Returns:
+        The pattern, compiled without regard to case.
+    """
+    end = f'(?={_CODE_MARK}*+\\Z))'
+
+    def to_the_end(match: re.Match[str]) -> str:
+        return (']*+' if match.group(1) else '') + end
+
+    guard = f'(?={_PATH_TAIL.replace(")*/?", ")*+/?")}{_CODE_MARK}*+\\Z)'
+    body = _TO_THE_END.sub(to_the_end, '|'.join(f'(?:{pattern})' for pattern in patterns))
+    return re.compile(f'(?:{body.replace(_PATH_TAIL, guard + _PATH_TAIL)}){_CODE_MARK}+', re.IGNORECASE)
+
+
+_BRACED_NAME = re.compile(r'\{([^\W\d]\w*)(?:![rsa])?\}')
+"""A single-braced name, such as `{password}` or `{api_key!r}`, as `str.format` and an f-string write a field."""
+
+
+def _squeezed(name: str) -> str:
+    return ''.join(character for character in name.casefold() if character.isalnum())
+
+
+def _is_braced_name(text: str, start: int, stop: int) -> bool:
+    """Tell whether a value is a single-braced name that stands in for a value.
+
+    Outside a parameter of a `;`-separated connection string such a name is a template field. Inside
+    one, where the drivers read braces as the quotes of a real value, as in `Pwd={Summer};`, it is
+    one only when the name in braces holds the parameter's name or sits inside it, letters and digits
+    compared without case, as in `Password={db_password};`; a name with no letter and no digit, as
+    an empty one, is no name. A parameter is one that a `;` opens, its name running from that `;` to
+    the `=` right before the value, or one that a `;` closes right after the value. The name of a
+    parameter that only a `;` closes is read between the nearest `;` or line break before the value
+    and the value: it ends at the last `=` there and starts after the `=` before that one, and with
+    no `=` there it is all that stands between them. So a name holds nothing of an earlier
+    parameter, assignment or line. The scan back for the opening `;` stops at the nearest `;`, `=`
+    or line break.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        stop: The offset just past the value.
+
+    Returns:
+        Whether `text[start:stop]` is such a name.
+    """
+    match = _BRACED_NAME.fullmatch(text, start, stop)
+    if match is None:
+        return False
+    opening = -1
+    if start >= 1 and text[start - 1] == '=':
+        index = start - 2
+        while index >= 0 and text[index] not in ';=\n':
+            index -= 1
+        if index >= 0 and text[index] == ';':
+            opening = index
+    if opening < 0 and not text.startswith(';', stop):
+        return True
+    if opening >= 0:
+        name = text[opening + 1 : start - 1]
+    else:
+        begin = text.rfind(';', 0, start) + 1
+        begin = max(begin, text.rfind('\n', begin, start) + 1)
+        parts = text[begin:start].rsplit('=', 2)
+        name = parts[-2] if len(parts) > 1 else parts[0]
+    parameter = _squeezed(name)
+    field = _squeezed(match.group(1))
+    return bool(parameter) and bool(field) and (parameter in field or field in parameter)
+
+
 class InertValues:
     """The inert-value test, with the mark kinds of one `mark_kind_words` setting."""
 
-    __slots__ = ('_pattern',)
+    __slots__ = ('_before_marks', '_pattern')
 
     def __init__(self, mark_kind_words: frozenset[str]) -> None:
         """Compile the test.
@@ -129,7 +221,9 @@ class InertValues:
         Args:
             mark_kind_words: The checked mark kind words (`mark_kind_words_setting`).
         """
-        self._pattern = _alternation([*_PATTERNS, _mark_pattern(mark_kind_words), *_SPACED])
+        patterns = [*_PATTERNS, _mark_pattern(mark_kind_words), *_SPACED]
+        self._pattern = _alternation(patterns)
+        self._before_marks = _before_marks(patterns)
 
     def is_inert(self, text: str, start: int = 0, end: int | None = None) -> bool:
         """Tell whether a value stands in for a secret rather than being one.
@@ -168,7 +262,11 @@ class InertValues:
         `$CACHE{NAME}`, an interpolation of one name, as `#{password}`, `#{Octopus.Action.Password}`
         or `#{NAME}#`, a positional format field of one or two digits or none, with an optional width
         and format part, as `{0}`, `{1:s}`, `{0,-12}` or `{}`, unless it is the value of a parameter
-        of a `;`-separated connection string, as in `Pwd={1};`, another redaction tool's mark, as
+        of a `;`-separated connection string, as in `Pwd={1};`, a name in single braces, as `str.format`
+        and an f-string write a field, with an optional conversion, as `{password}` or `{api_key!r}`,
+        except as the value of such a parameter, where it is inert only when, letters and digits
+        compared without case, it holds the parameter's name or sits inside it, as in
+        `Password={db_password};`, while `Pwd={Summer};` is a value, another redaction tool's mark, as
         `[REDACTED:password]`, `<redacted:api-key>` or `***REDACTED:token***`, whose kind is one to four
         words of `mark_kind_words` joined by single `-`, `_`, `.` or `:`, and `REDACTED` alone between
         runs of two or more `*`, and the words `changeme`, `null`, `none`, `true`, `false` and
@@ -192,7 +290,45 @@ class InertValues:
         stop = len(text) if end is None else end
         if stop - start <= _LONGEST_WORD and text[start:stop].casefold() in _WORDS:
             return True
-        return self._pattern.fullmatch(text, start, stop) is not None or _is_positional_field(text, start, stop)
+        return (
+            self._pattern.fullmatch(text, start, stop) is not None
+            or _is_positional_field(text, start, stop)
+            or _is_braced_name(text, start, stop)
+        )
+
+    def is_inert_before_marks(self, text: str, start: int, end: int) -> bool:
+        """Tell whether a value that ends in a run of code marks is inert once a tail of that run is set aside.
+
+        The marks are `,`, `;`, `)`, `]`, `}`, `.` and `:`. The value is inert this way exactly when
+        some cut after its first character has only those marks between it and the end of the value
+        and the value up to the cut is inert by `is_inert`, read where it stands, so a stand-in keeps
+        its own closer, as `${NAME}` does in `${NAME},`, a value of marks alone is never cut to
+        nothing, a positional field right before a `;` stays a value, and a braced name right before
+        a `;` is read as the value of the parameter that `;` closes. The cuts are not tried one by
+        one: the words are compared on the few cuts short enough, the patterns are matched once with
+        the marks after them, and the positional field and the braced name have one cut, after the
+        closing brace, so the time stays linear in the length of the value.
+
+        Args:
+            text: The text holding the value.
+            start: The offset of the value's first character.
+            end: The offset just past the value.
+
+        Returns:
+            Whether `text[start:end]` is inert without a tail of the run of code marks it ends in.
+        """
+        run = end
+        while run > start and text[run - 1] in _CODE_MARKS:
+            run -= 1
+        first = max(run, start + 1)
+        if first >= end:
+            return False
+        if any(text[start:cut].casefold() in _WORDS for cut in range(first, min(end - 1, start + _LONGEST_WORD) + 1)):
+            return True
+        if self._before_marks.fullmatch(text, start, end) is not None:
+            return True
+        cut = text.find('}', start, end) + 1
+        return first <= cut < end and (_is_positional_field(text, start, cut) or _is_braced_name(text, start, cut))
 
 
 @cache

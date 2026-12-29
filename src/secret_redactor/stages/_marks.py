@@ -1,8 +1,10 @@
 """The punctuation a sentence puts after a value, which some readings leave out of what they read.
 
 A value typed in a sentence is often followed by a period, a comma or the closer of a bracket that
-opened before it, as in `see VALUE.` or `(see VALUE)`. The readings that take a value from running
-text, `Entropy`, `PasswordShapes` and the unquoted token or pair value after a naming word in
+opened before it, as in `see VALUE.` or `(see VALUE)`. The sentence marks are `.`, `,`, `;`, `:`,
+`!`, `?` and the ellipsis character `…` (`_typography`), which is one mark, as one period is.
+The readings that take a value from running text, `Entropy`,
+`PasswordShapes` and the unquoted token or pair value after a naming word in
 `Keywords`, report it without one such character before whitespace or the end of the text
 (`strip_trailing_mark`), so that punctuation neither hides the value nor goes into its
 placeholder, unless the value without it is shorter than `min_length` (`trailing_mark_end`): then
@@ -12,15 +14,23 @@ a value, a closer and a mark, as in `(see VALUE).`: these readings still leave o
 the mark stays out and the closer goes into the placeholder, as in `(see [redacted secret 1].`,
 except after the last piece of a route that `Entropy` reads, where both stay out (see below). A
 value after a separator or under a setting name keeps every mark and closer glued to it, except a
-sentence tail: a period, or a closing `»` whose opening `«` stands before the value on its line,
-or one of each. The shared value-shape test still judges a name that holds `.`, `_` or `-`
-without a run of `,`, `;`, `)`, `]` and `}` at its end (`is_name`), while a value it passes keeps
-that run in its span. A quoted value ends at its quote.
+sentence tail: a period, which is `.` or the ellipsis character `…`, or a closing `»` whose
+opening `«` stands before the value on its line,
+or one of each; and except, for a value assigned with `=` or `:=`, the closer and the comma of a
+bracket that opened before it on its line (`bracket_closer_end`). The shared value-shape test
+still judges a name that holds `.`, `_` or `-` without a run of `,`, `;`, `)`, `]` and `}` at its
+end (`is_name`), while a value it passes keeps that run in its span. A quoted value ends at its quote.
 
 `bracketed_core` reads the inside of a value written in brackets, `(` or `[` with its matching
 closer at the end of the value or right before one sentence mark that ends it, as in
 `(~/.ssh/id_ed25519):`; the readings after a naming word and under a setting name leave a value
 whose inside is a path or a relative path to a file written as words (`is_bracketed_path`).
+
+`bracket_closer_end` sets aside the closer of a bracket that opened before the name of a value
+assigned with `=` or `:=`, and a comma glued to such a value inside a bracket, as in `get(url, auth=creds)`,
+so `KeyValues`, the separator reading of `Keywords` and the connection-string password read the
+value without them; `changes_open_brackets` tells the redactor when a replacement takes away an
+opener or a closer that such a reading counted.
 
 `named_value_ends` decides where a value after a separator or under a setting name ends: the inert
 test reads it without its sentence tail, and its span ends before the tail only when one or more
@@ -57,9 +67,18 @@ reported span from it: a route is read piece by piece up to where `strip_trailin
 so the last piece of a route ends there and both characters of the tail stay out of its span.
 """
 
+import re
+from bisect import bisect_left
+from collections.abc import Iterable
+
+from secret_redactor.stages._open_brackets import OpenBrackets
+from secret_redactor.stages._typography import SENTENCE_MARKS as TYPOGRAPHIC_SENTENCE_MARKS
+
 __all__ = [
     'SENTENCE_MARKS',
+    'bracket_closer_end',
     'bracketed_core',
+    'changes_open_brackets',
     'named_value_ends',
     'sentence_tail_start',
     'span_tail_start',
@@ -68,9 +87,12 @@ __all__ = [
     'trailing_mark_end',
 ]
 
-SENTENCE_MARKS = frozenset('.,;:!?')
-"""The marks that may end a sentence or a clause right after a value."""
+SENTENCE_MARKS = frozenset('.,;:!?') | TYPOGRAPHIC_SENTENCE_MARKS
+"""The marks that may end a sentence or a clause right after a value, the ellipsis character among them (`_typography`)."""
+_PERIODS = frozenset('.') | TYPOGRAPHIC_SENTENCE_MARKS
+"""The marks a sentence tail reads as its period: `.` and the marks that end a sentence as a run of dots does."""
 _OPENERS = {')': '(', ']': '[', '}': '{', '>': '<'}
+_ROUND_SQUARE_CURLY = ((')', '('), (']', '['), ('}', '{'))
 
 
 def named_value_ends(text: str, start: int, end: int, *, min_length: int) -> tuple[int, int]:
@@ -102,10 +124,79 @@ def named_value_ends(text: str, start: int, end: int, *, min_length: int) -> tup
     )
 
 
+def bracket_closer_end(text: str, start: int, end: int, brackets: OpenBrackets) -> int:
+    """Return the end of a value assigned with `=` without the closer of a bracket that opened before its name.
+
+    The last character of the value is set aside when it is `)`, `]` or `}` with more such closers
+    than matching openers in the value, and a matching opener stands open before the value on its
+    line, more of them than such closers between the start of the line and the value, as in
+    `get(url, auth=creds)` and `[auth=service]`: the closer belongs to the bracket around the
+    assignment, not to the value. Closers before it are set aside the same way while brackets
+    opened before the value remain for them, as in `mount(Adapter(auth=handler))`. A value assigned
+    otherwise, a closer whose opener is inside the value, as in `password=Pa55(w0rd)`, and a closer
+    with no open bracket left before the value stay. A `,` glued to the end of the value is set
+    aside first when a `(`, `[` or `{` stands open before the value on its line, as in
+    `get(url, auth=basic, timeout=10)`, because there it separates the arguments of a call or the
+    items of a list.
+
+    Args:
+        text: The text holding the value.
+        start: The offset of the value's first character.
+        end: The offset just past the value.
+        brackets: The open brackets of `text`.
+
+    Returns:
+        The end without the closers set aside.
+    """
+    if end - start < 2 or not _assigned_with_equals(text, start):
+        return end
+    if text[end - 1] == ',' and brackets.any_open(start):
+        end -= 1
+    original_end = end
+    while end - start >= 2:
+        closer = text[end - 1]
+        opener = _OPENERS.get(closer)
+        if opener is None or opener == '<' or brackets.balance(start, end, opener) >= 0:
+            break
+        if brackets.count(start, opener) <= text.count(closer, end, original_end):
+            break
+        end -= 1
+    return end
+
+
+def changes_open_brackets(text: str, stretches: Iterable[tuple[int, int]]) -> bool:
+    """Tell whether replacing stretches of a text could change the brackets open before a later value on its line.
+
+    `bracket_closer_end` sets a closer or comma aside, and a `password=` after a glued comma is read
+    as a parameter, by the brackets open before the value on its line: the number of each opener
+    less the number of its closer there. When a replacement removes a `(`, `[` or `{` without its
+    closer, or a `)`, `]` or `}` without its opener, that number changes for every value after the
+    replaced stretch on the same line, so one that holds `=` may be read otherwise on the next
+    pass, and the redactor runs its steps again on its output.
+
+    Args:
+        text: The text holding the stretches.
+        stretches: The stretches, each as the offset of its first character and the offset just past it.
+
+    Returns:
+        Whether a stretch holds one such opener and its closer in unequal numbers and an `=` follows it on its line.
+    """
+    equals: list[int] | None = None
+    for start, end in stretches:
+        if all(text.count(opener, start, end) == text.count(closer, start, end) for closer, opener in _ROUND_SQUARE_CURLY):
+            continue
+        if equals is None:
+            equals = [match.start() for match in re.finditer('[=\n]', text)]
+        index = bisect_left(equals, end)
+        if index < len(equals) and text[equals[index]] == '=':
+            return True
+    return False
+
+
 def span_tail_start(text: str, start: int, end: int) -> int:
     """Return where a span ends before the sentence tail after it, when the line goes on after the tail.
 
-    The tail is one period, or one closing `»` whose opening `«` stands before `start` on the same
+    The tail is one period, `.` or `…`, or one closing `»` whose opening `«` stands before `start` on the same
     line with no `»` between that `«` and `start`, or one of each in either order. It is read only
     when whitespace or the end of the text follows the value, directly or after a run of backticks
     that closes a code span or a code block whose fence is glued to its last line (unless a
@@ -137,13 +228,13 @@ def _value_tail_start(text: str, start: int, end: int) -> int:
     if end <= start or not _ends_before_space(text, _past_closing_backticks(text, start, end)):
         return end
     tail = end
-    if text[tail - 1] == '.':
+    if text[tail - 1] in _PERIODS:
         tail -= 1
         if tail > start and _open_guillemet_closer(text, start, tail - 1):
             tail -= 1
     elif _open_guillemet_closer(text, start, tail - 1):
         tail -= 1
-        if tail > start and text[tail - 1] == '.':
+        if tail > start and text[tail - 1] in _PERIODS:
             tail -= 1
     return tail if tail > start else end
 
@@ -189,7 +280,7 @@ def strip_trailing_mark(text: str, start: int, end: int) -> int:
     """Return the end of a candidate without one trailing sentence mark or unbalanced closer.
 
     The last character is stripped when the candidate stands before whitespace or the end of the
-    text and that character is one of `.`, `,`, `;`, `:`, `!` and `?`, or a closer `)`, `]`, `}` or
+    text and that character is one of `.`, `,`, `;`, `:`, `!`, `?` and `…`, or a closer `)`, `]`, `}` or
     `>` that has fewer matching openers than closers in the candidate.
 
     Args:

@@ -10,7 +10,7 @@ from secret_redactor.stages._command_words import command_words
 from secret_redactor.stages._command_words import escaped_quote_value
 from secret_redactor.stages._text import TextView
 
-__all__ = ['option_passwords']
+__all__ = ['SSHPASS', 'SSHPASS_ARGUMENT_OPTIONS', 'option_passwords']
 
 _LINE_CONTINUATION = re.compile(r'\\\r?\n')
 """A `\\` that ends a line and continues a shell command onto the next one."""
@@ -18,10 +18,10 @@ _LINE_CONTINUATION = re.compile(r'\\\r?\n')
 _WORD = re.compile(r'(?:\\(?!\r?\n)|[^\s\\])+')
 """A run of characters other than whitespace, without a `\\` that continues the line."""
 
-_SSHPASS = 'sshpass'
+SSHPASS = 'sshpass'
 """The client that takes its own options first and then the command it runs."""
 
-_SSHPASS_ARGUMENT_OPTIONS = frozenset({'-f', '-d', '-p', '-P'})
+SSHPASS_ARGUMENT_OPTIONS = frozenset({'-f', '-d', '-p', '-P'})
 """The options of `sshpass` that its manual page documents with an argument, the word after them.
 
 `-e`, `-v`, `-h` and `-V` take none: `-e` reads the password from `SSHPASS`, or from the variable
@@ -155,7 +155,7 @@ def _reach(text: str, client: re.Match[str], end: int) -> int:
     read with a string quoted on its line as part of its word (`command_words`), so the `--` of
     `-Q "SELECT 1 -- note"` ends nothing. `sshpass` takes its own options first and then the
     command it runs, so after it the command also ends at the first word that neither opens with
-    `-` nor follows one of `_SSHPASS_ARGUMENT_OPTIONS`: in `sshpass -f FILE ssh -p 2222 host` and
+    `-` nor follows one of `SSHPASS_ARGUMENT_OPTIONS`: in `sshpass -f FILE ssh -p 2222 host` and
     `sshpass -e ssh -p 2222 host` the `-p` is the port of `ssh`. Each scan is bounded by the reach
     found before it, so the stretch is read a fixed number of times whatever it holds.
 
@@ -176,12 +176,12 @@ def _reach(text: str, client: re.Match[str], end: int) -> int:
         if text[first:last] == '--':
             reach = first
             break
-    if client['client'] == _SSHPASS:
+    if client['client'] == SSHPASS:
         takes_argument = False
         for word in _WORD.finditer(text, start, reach):
             if not word[0].startswith('-') and not takes_argument:
                 return word.start()
-            takes_argument = word[0] in _SSHPASS_ARGUMENT_OPTIONS
+            takes_argument = word[0] in SSHPASS_ARGUMENT_OPTIONS
     return reach
 
 

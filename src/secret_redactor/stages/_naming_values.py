@@ -27,6 +27,9 @@ from secret_redactor.stages._credential_values import CredentialValues
 from secret_redactor.stages._harmless import image_reference
 from secret_redactor.stages._harmless import pinned_hash_values
 from secret_redactor.stages._inert_tokens import inert_token_end
+from secret_redactor.stages._key_values_left import LeftKeyValues
+from secret_redactor.stages._key_values_left import is_key_form
+from secret_redactor.stages._marks import bracket_closer_end
 from secret_redactor.stages._marks import named_value_ends
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._marks import trailing_mark_end
@@ -38,6 +41,8 @@ from secret_redactor.stages._paths import is_bracketed_path
 from secret_redactor.stages._paths import is_drive_path_before_line_reference
 from secret_redactor.stages._paths import is_path
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import APOSTROPHES
+from secret_redactor.stages._typography import SENTENCE_MARKS as TYPOGRAPHIC_SENTENCE_MARKS
 from secret_redactor.stages._value_shapes import has_value_shape
 from secret_redactor.stages._written_forms import WrittenForms
 
@@ -71,10 +76,16 @@ An attribute value is read up to 500 characters, a name up to 61, and up to 8 bl
 
 _OPENING_MARKS = '([{<*_~'
 """The openers and Markdown emphasis marks set aside at the start of a token before its core is judged."""
-_CLOSING_MARKS = '.,;:!?)]}>*_~'
-"""The sentence marks, closers and Markdown emphasis marks set aside at the end of a token before its core is judged."""
-_WORD = re.compile(r'[^\W\d_](?:[-_.]?[^\W\d_])*')
-"""Letters joined by `-`, `_` or `.`; Unicode letters, so a word in any alphabet is a word."""
+_CLOSING_MARKS = '.,;:!?)]}>*_~' + ''.join(sorted(TYPOGRAPHIC_SENTENCE_MARKS))
+"""The sentence marks, the ellipsis character among them, closers and Markdown emphasis marks set aside at the end of a token.
+
+They are set aside before the core of the token is judged.
+"""
+_WORD = re.compile(r'[^\W\d_](?:[-_.' + re.escape(''.join(sorted(APOSTROPHES))) + r']?[^\W\d_])*')
+"""Letters joined by `-`, `_`, `.` or an apostrophe mark, as the curly apostrophe joins them in a word such as shouldn't.
+
+Unicode letters, so a word in any alphabet is a word.
+"""
 _TRACKER_KEY = re.compile(r'[A-Z][A-Z0-9_]+-[0-9]+', re.ASCII)
 """An issue-tracker reference: an uppercase project key, a hyphen and a number, as in `OPS-1234`."""
 _VERSION_TAG = re.compile(r'v?[0-9]+\.[0-9][0-9.]*(?:[a-z0-9.-]*|[A-Z0-9.-]*)', re.ASCII)
@@ -274,6 +285,35 @@ def _is_route_segment_before_query(text: str, start: int, end: int) -> bool:
     return start > 0 and text[start - 1] == '/' and _QUERY_FIELD.match(text, end) is not None
 
 
+_KEY_FORM = 'key'
+"""The bare naming-word form that a word of the naming words' `keys` right before it makes name no secret."""
+_KEY_WORD_JOINS = ' -.'
+"""The joins between such a word and the bare `key`: one blank, as the naming-word files write a form of
+two words, and the `-` and `.` that split a setting name into components."""
+
+
+def _follows_key_word(text: str, start: int, key_words: frozenset[str], longest: int) -> bool:
+    """Tell whether a word of the naming words' `keys` stands right before an offset, joined to it by one mark.
+
+    Args:
+        text: The text.
+        start: The offset of the bare naming word `key`.
+        key_words: The words of `keys`, lowercased.
+        longest: The length of the longest of them.
+
+    Returns:
+        Whether one blank, `-` or `.` stands right before the offset and a whole word, lowercased one
+        of `key_words`, right before that mark.
+    """
+    if start < 2 or text[start - 1] not in _KEY_WORD_JOINS:
+        return False
+    end = start - 1
+    begin = end
+    while begin > 0 and end - begin <= longest and (text[begin - 1].isalnum() or text[begin - 1] == '_'):
+        begin -= 1
+    return text[begin:end].lower() in key_words
+
+
 def _skip_blanks(text: str, position: int) -> int:
     while position < len(text) and text[position] in _BLANKS:
         position += 1
@@ -297,16 +337,29 @@ def _separator_length(text: str, position: int) -> int:
     return 0
 
 
-def _names_its_label(forms: WrittenForms, text: str, word: tuple[int, int], slot: tuple[int, int]) -> bool:
+_GAP_WORD = re.compile(r'[^\W\d_]+')
+"""A run of letters: a word between a quoted label and the value read after it, and a word of a connector."""
+
+
+def _names_its_label(
+    forms: WrittenForms, connector_parts: frozenset[str], text: str, word: tuple[int, int], slot: tuple[int, int]
+) -> bool:
     """Tell whether a naming word names the quoted interface label it stands in rather than the value read after it.
 
     The word stands inside such a label (`WrittenForms.quoted_label_closer`), and the value read
     after it holds a whitespace character, as the next label of `"Reset password" -> "Send reset link"`
-    does. A value of one token after the label, as in ``the `admin password` is `...` ``, is still
-    read.
+    does, or follows the label after other words: a run of letters between the closing quote and the
+    value that is no word of a connector, as `then` in `Enter "Password login" then "..."` and
+    `id` in `placeholder="Enter your password" id="..."`. A value of one token after the label with
+    nothing but marks, digits, blanks and connector words between, as in
+    ``the `admin password` is `...` `` and `"db password" set to "..."`, is still read; each run of
+    letters of a connector counts as a word of its own, so `set` alone counts for `set to`.
 
     Args:
         forms: The written forms of the stage, with its label words and bounds.
+        connector_parts: The runs of letters of the stage's connectors, casefolded: each word of a
+            connector of several words on its own, and each part of a word written with a mark or
+            a digit inside.
         text: The scanned text.
         word: The span of the naming word.
         slot: The span of the value read after it.
@@ -314,9 +367,12 @@ def _names_its_label(forms: WrittenForms, text: str, word: tuple[int, int], slot
     Returns:
         Whether the value is left unread.
     """
-    if not any(character.isspace() for character in text[slot[0] : slot[1]]):
+    if any(character.isspace() for character in text[slot[0] : slot[1]]):
+        return forms.quoted_label_closer(text, *word) >= 0
+    if not any(quote in text[word[1] : slot[0]] for quote in _QUOTES):
         return False
-    return forms.quoted_label_closer(text, *word) >= 0
+    closer = forms.quoted_label_closer(text, *word)
+    return closer >= 0 and any(gap.casefold() not in connector_parts for gap in _GAP_WORD.findall(text, closer + 1, slot[0]))
 
 
 class NamingValues:
@@ -363,14 +419,23 @@ class NamingValues:
     only a later value of hexadecimal digits alone that holds a digit is read (`is_hex`), and the
     first later value of `min_length` or more of any other form ends the search with nothing. A
     quoted value right after a label word, such as `username` or `login`, with one or more blanks
-    between, is the label's and no candidate either. A naming word inside a quoted interface label
+    between, is the label's and no candidate either. The bare naming word `key` names nothing
+    where a word of the naming words' `keys` stands right before it, in any case and joined to it
+    by one blank, `-` or `.` (`_follows_key_word`), as `public` in `public key: ...` and `foreign`
+    in `foreign.key: ...`; a word further away, as `public` in `public api key: ...`, does not
+    count. A value slot after a form that names a secret only through `key`, as `key` and `api key` do
+    (`is_key_form`), is left when its value is a key notation or a type word of the naming words'
+    `types` (`LeftKeyValues`), as `ctrl+shift+p` and `string;` are. A naming word inside a quoted interface label
     (`WrittenForms.quoted_label_closer`) names the label: the value read after it is dropped when
-    it holds whitespace, as the next label of `"Reset password" -> "Send reset link"`. A token of the third form is a
+    it holds whitespace, as the next label of `"Reset password" -> "Send reset link"`, or when a
+    word that is no connector word stands between the label's closing quote and the value, as
+    `then` in `Enter "Password login" then "..."` (`_names_its_label`). A token of the third form is a
     candidate only when it
     has the shape of a secret (`has_value_shape`), because the word after a naming word is
     usually the next word of the sentence; only its part before `](` is judged, and a word or a
     tracker key such as `OPS-1234` is no candidate, judged by its core without the punctuation
-    around it. Neither is a lowercase `repo/chart` inside a Helm command that takes a chart
+    around it; the core sets the ellipsis character aside as a trailing sentence mark, and letters
+    joined by the curly apostrophe are a word. Neither is a lowercase `repo/chart` inside a Helm command that takes a chart
     (`_is_chart_reference`). The shape test reads the token with its leading openers, but a token
     in brackets whose inside is a path or a relative path to a file written as words
     (`is_bracketed_path`), as in `(~/.config/gh/hosts.yml)` or `(keys/deploy.pem)`, is never read:
@@ -418,8 +483,16 @@ class NamingValues:
         self.forms = forms
         self._naming = words_matcher(naming_words.kinds, capture=True)
         self._naming_kinds = [naming_words.kinds[form] for form in _ordered(naming_words.kinds)]
+        self._key_forms = [is_key_form(form) for form in _ordered(naming_words.kinds)]
+        self._bare_keys = [form == _KEY_FORM for form in _ordered(naming_words.kinds)]
+        self._key_words = naming_words.keys
+        self._longest_key_word = max((len(word) for word in naming_words.keys), default=0)
+        self._left = LeftKeyValues(naming_words.types)
         self._pairs = words_matcher(naming_words.pairs)
         self._connectors = words_matcher(naming_words.connectors)
+        self._connector_parts = frozenset(
+            part.casefold() for connector in naming_words.connectors for part in _GAP_WORD.findall(connector)
+        )
         self._labels = _label_matcher(naming_words.labels)
 
     def find(self, view: TextView, *, min_repeat_length: int | None = None, route_queries: bool = True) -> list[NamingValue]:
@@ -452,13 +525,19 @@ class NamingValues:
                 continue
             if not route_queries and _is_route_segment_before_query(text, *match.span()):
                 continue
+            if self._bare_keys[(match.lastindex or 1) - 1] and _follows_key_word(
+                text, match.start(), self._key_words, self._longest_key_word
+            ):
+                continue
             bound = None
             if min_repeat_length is not None:
                 if credentials is None:
                     credentials = CredentialValues(view, match.re, min_repeat_length=min_repeat_length)
                 bound = credentials.bound(*match.span())
             slot = self._value_slot(view, match.span(), bound)
-            if slot is not None and _names_its_label(self.forms, text, match.span(), slot):
+            if slot is not None and _names_its_label(self.forms, self._connector_parts, text, match.span(), slot):
+                continue
+            if slot is not None and self._key_forms[(match.lastindex or 1) - 1] and self._left.leaves(text, *slot):
                 continue
             if slot is not None and intersect(slot, pinned) != [slot]:
                 values.append(NamingValue(*slot, self._naming_kinds[(match.lastindex or 1) - 1], match.span()))
@@ -552,10 +631,12 @@ class NamingValues:
         separator (`glued_name`), is a connection-string parameter (`assigned_value`): after
         `access token`, that word is `token`, never the naming phrase as a whole, and after
         `--password` it is `password`, the name of an option, whose value takes the shared value
-        end, as no connection-string parameter's does.
+        end, as no connection-string parameter's does. Either end is read without the closer and
+        the comma of a bracket that opened before the value on its line (`bracket_closer_end`).
         When the separator is the `=` of a command-line option whose value opens with an inner name
-        that names a secret or ends in a plain ending of the built-in naming words
-        (`option_inner_name`), as in `--from-literal=password=...` and `--from-literal=nextToken=...`,
+        that names a secret, ends in a plain ending or ends in a key word and `key` of the built-in
+        naming words (`option_inner_name`), as in `--from-literal=password=...`,
+        `--from-literal=nextToken=...` and `--from-literal=public_key=...`,
         the name of the assignment is that inner name and the value starts after its `=`; any other
         inner name leaves the value after the option's `=` as it is.
         The shape test reads a value after a
@@ -639,6 +720,7 @@ class NamingValues:
                 if inner is not None:
                     name, value_from = inner, inner[1] + 1
                 start, end = assigned_value(view, name, value_from)
+                end = bracket_closer_end(text, start, end, view.open_brackets)
                 if (
                     at == position
                     and start == at + length

@@ -17,6 +17,7 @@ from secret_redactor._types import Kind
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_words import NamingWords
@@ -130,6 +131,7 @@ class LonePasswords:
         self._account_word = re.compile(r'(?<!\w)(?:' + alternatives + r')(?!\w)', re.IGNORECASE)
         self._account_word_start = re.compile(r'(?<!\w)(?:' + alternatives + ')', re.IGNORECASE)
 
+    @reads_escaped_quotes
     def detect(self, text: str, /) -> list[Span]:
         """Find the lone passwords in a text.
 

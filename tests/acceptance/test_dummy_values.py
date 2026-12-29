@@ -69,8 +69,8 @@ def test_the_rules_leave_a_run_under_a_setting_name_with_a_sentence_tail_as_writ
 @pytest.mark.parametrize(
     ('text', 'value'),
     [
-        (f'API_KEY={ZEROS}.', ZEROS),
-        (f'password: {SEVENS},', SEVENS),
+        ('API_KEY=' + '0' * 15 + '.', '0' * 15),
+        ('password: ' + '7' * 15 + ',', '7' * 15),
         ('password: ' + '7' * 15, '7' * 15),
         ('SECRET=' + NIL_UUID[:-1] + 'f', NIL_UUID[:-1] + 'f'),
         (f'password: {SEEDED}', SEEDED),

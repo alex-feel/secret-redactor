@@ -10,7 +10,9 @@ recognizers find, and the allowlist never vetoes a character of them, so both si
 positions. A URL userinfo password or a query or fragment value under a name of
 `CREDENTIAL_PARAMETERS` that is a capitals stand-in (`is_url_stand_in`) is the exception: no rule
 stage reports it, and the allowlist marks it with its URL unless the URL reading's own value runs
-on past it, as up to the `)` that closes a command substitution.
+on past it, as up to the `)` that closes a command substitution. A URL userinfo password that shows
+the URL is an example (`UrlExamples.leaves`), an example word or the user name at a local or
+documentation host, or the template pair, is the second exception, read the same way on both sides.
 
 Every recognizer treats placeholders as hard delimiters: it never anchors inside one, and no value
 it reports reaches into one. A credential position names the offsets it anchored at, so the rule
@@ -25,6 +27,7 @@ from dataclasses import dataclass
 from dataclasses import field
 from dataclasses import replace
 from enum import StrEnum
+from itertools import accumulate
 from types import MappingProxyType
 
 from secret_redactor._types import Kind
@@ -37,6 +40,9 @@ from secret_redactor.stages._command_words import COMMAND_ENDS
 from secret_redactor.stages._command_words import command_words
 from secret_redactor.stages._command_words import escaped_quote_value
 from secret_redactor.stages._connection import PASSWORD_PARAMETER
+from secret_redactor.stages._list_items import is_option_item
+from secret_redactor.stages._list_option_passwords import list_option_passwords
+from secret_redactor.stages._marks import bracket_closer_end
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._option_passwords import option_passwords
 from secret_redactor.stages._paths import password_name_before_path
@@ -140,6 +146,10 @@ _NAMED_HEADER = re.compile(
 
 _SEPARATOR = re.compile('[;,]')
 
+_BRACKET_ANCHOR = re.compile('[([{,]')
+
+_CLOSERS = {')': '(', ']': '[', '}': '{'}
+
 _CURL = re.compile(r'(?<![A-Za-z0-9_-])curl(?![A-Za-z0-9_-])', re.ASCII)
 
 _CURL_USER_FLAG = re.compile(r'(?<![A-Za-z0-9_-])(?:--user[ \t]+|-u[ \t]*)(?=[^\s-])', re.ASCII)
@@ -183,7 +193,10 @@ class CredentialSource(StrEnum):
     CLIENT_PASSWORD = 'client password'
     """The password glued to the `-p` of a MySQL or MariaDB client, as in `mysql -u app -pPASS`."""
     OPTION_PASSWORD = 'option password'
-    """The word after a client's password option, as in `sqlcmd -U app -P PASS`."""
+    """The word after a client's password option, as in `sqlcmd -U app -P PASS`, or the item after it in a list.
+
+    The list form is a bracketed list of quoted items, as in `["sqlcmd", "-P", "PASS"]`.
+    """
     BOT_PATH = 'bot path'
     """The `<id>:<token>` part of a `/bot<id>:<token>` URL path segment."""
     HEADER = 'header'
@@ -331,18 +344,76 @@ def _header_value(view: TextView, match: re.Match[str], kind: Kind) -> Iterator[
 
 
 def _connection_positions(view: TextView) -> Iterator[CredentialPosition]:
+    """Yield the connection-string and option passwords of a text.
+
+    A `password=`, `pwd=` or `user password=` parameter is read at the start of a token, after a
+    `;` or a `,` that separates parameters, and inside a bracket: right after a glued `(`, `[` or
+    `{`, or after a glued `,` while such a bracket opened before it on its line, as in
+    `login(password=...)`, `[password=...]` and `connect(host=db,password=...)`. Inside a bracket
+    the parameter is read as at the start of a token, so a value that is a path as a whole is no
+    password; a command-line option is read only where it opens a token (`_option_position`). The
+    value ends before the closer of a bracket that opened before the name (`bracket_closer_end`),
+    so that closer stays outside the password, and a value that is only such a closer, as in
+    `login(password=)`, is empty. A bracket that stands inside a password already read gives no
+    password of its own: that value holds it.
+    """
     text = view.text
+    brackets = view.open_brackets
     token_starts = [start for start, _ in view.tokens]
     separator_ends = [match.end() for match in _SEPARATOR.finditer(text) if separates_parameters(view, match.start())]
-    for anchor, at_token_start in (*((start, True) for start in token_starts), *((end, False) for end in separator_ends)):
-        match = PASSWORD_PARAMETER.match(text, anchor)
-        if match is None or view.overlaps_placeholder(*match.span()):
+    read = [
+        position
+        for anchor, at_token_start in (*((start, True) for start in token_starts), *((end, False) for end in separator_ends))
+        for position in _parameter_position(view, anchor, at_token_start=at_token_start)
+    ]
+    read.extend(position for token_start in token_starts for position in _option_position(view, token_start))
+    yield from read
+    ordered = sorted((position.start, position.end) for position in read)
+    starts = [start for start, _ in ordered]
+    reaches = list(accumulate((end for _, end in ordered), max))
+    reach = -1
+    for match in _BRACKET_ANCHOR.finditer(text):
+        anchor = match.end()
+        if text[match.start()] == ',' and not brackets.any_open(match.start()):
             continue
-        start, end = connection_value(view, match.end())
-        if start < end and not (at_token_start and password_name_before_path(text, match.span(), (start, end))):
-            yield CredentialPosition(start, end, Kind.PASSWORD, CredentialSource.CONNECTION_STRING, (anchor,))
-    for token_start in token_starts:
-        yield from _option_position(view, token_start)
+        before = bisect_right(starts, anchor)
+        if anchor < reach or (before and reaches[before - 1] > anchor):
+            continue
+        for position in _parameter_position(view, anchor, at_token_start=True):
+            reach = max(reach, position.end)
+            yield position
+
+
+def _parameter_position(view: TextView, anchor: int, *, at_token_start: bool) -> Iterator[CredentialPosition]:
+    """Yield the password of a `password=`, `pwd=` or `user password=` parameter that starts at an anchor.
+
+    The value takes the connection-string value end (`connection_value`) without the closers and
+    the comma of a bracket that opened before the name (`bracket_closer_end`); a value that is only
+    such a closer is empty, and at the start of a token a value that is a path as a whole is no
+    password (`password_name_before_path`).
+    """
+    text = view.text
+    match = PASSWORD_PARAMETER.match(text, anchor)
+    if match is None or view.overlaps_placeholder(*match.span()):
+        return
+    start, end = connection_value(view, match.end())
+    end = _without_bracket_closer(view, start, end)
+    if start < end and not (at_token_start and password_name_before_path(text, match.span(), (start, end))):
+        yield CredentialPosition(start, end, Kind.PASSWORD, CredentialSource.CONNECTION_STRING, (anchor,))
+
+
+def _without_bracket_closer(view: TextView, start: int, end: int) -> int:
+    """Return the end of a value without the closers and the comma of a bracket opened before its name.
+
+    The end is the one `bracket_closer_end` returns; a value that is only a closer of a bracket open
+    before it gives `start`, so it is empty.
+    """
+    text = view.text
+    brackets = view.open_brackets
+    end = bracket_closer_end(text, start, end, brackets)
+    if end - start == 1 and text[start] in _CLOSERS and brackets.count(start, _CLOSERS[text[start]]) > 0:
+        return start
+    return end
 
 
 def _option_position(view: TextView, token_start: int) -> Iterator[CredentialPosition]:
@@ -597,7 +668,7 @@ def _names_an_argument(text: str, client: re.Match[str]) -> bool:
     item = _item_before(text, client.start() - 1)
     if item is None:
         return _is_option_argument(text, client.start() - 1)
-    return item.startswith('-') and item != '--'
+    return is_option_item(item)
 
 
 def _array_reach(text: str, start: int, end: int) -> int:
@@ -649,8 +720,10 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     The positions are URL userinfo passwords; URL query and fragment values whose parameter name is
     in `CREDENTIAL_PARAMETERS` (a value holding `&` or `;` stays whole unless what follows starts
     the next `name=value`); connection-string `password=`, `pwd=` and `user password=` values after
-    `;`, after a `,` that starts the next parameter of the Redis client form, or at the start of a
-    token, by the connection-string value end (`connection_value`); the value of a command-line
+    `;`, after a `,` that starts the next parameter of the Redis client form, at the start of a
+    token, or right after a glued `(`, `[` or `{` or a glued `,` inside such a bracket, by the
+    connection-string value end (`connection_value`) without the closer and the comma of a bracket
+    opened before the name (`bracket_closer_end`); the value of a command-line
     option named `password` or `pwd` at the start of a token, as `--password=`, `-password=` or
     `--pwd=`, by the shared value end, unless that value is a path as a whole (`_option_position`);
     a final `,` that separates a connection-string or option value from the next assignment of a
@@ -659,7 +732,8 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     which continues onto the next line after a line ending in `\\`; the password glued to the `-p` of a
     MySQL or MariaDB client earlier in the same command (`mysql_positions`); the word after the
     password option of a client of the view's table, as `sqlcmd -P PASS`, `redis-cli -a PASS` or
-    `ldapsearch -w PASS` (`option_passwords`); the `<id>:<token>` part of a
+    `ldapsearch -w PASS` (`option_passwords`), also as the item after that option in a bracketed list,
+    as `["redis-cli", "-a", "PASS"]` (`list_option_passwords`); the `<id>:<token>` part of a
     `/bot<id>:<token>` URL path segment; and the values of `Authorization: Bearer|Token|Basic`, of
     `Authorization:` after a scheme word of `VENDOR_SCHEMES` (a value of 8 characters or more that
     holds an ASCII digit and passes the shared value-shape test) and of the headers in
@@ -691,7 +765,8 @@ def credential_positions(view: TextView) -> list[CredentialPosition]:
     positions.update(mysql_positions(view))
     positions.update(
         CredentialPosition(start, end, Kind.PASSWORD, CredentialSource.OPTION_PASSWORD, (client, option))
-        for start, end, client, option in option_passwords(view)
+        for reader in (option_passwords, list_option_passwords)
+        for start, end, client, option in reader(view)
     )
     bounded = (replace(position, end=view.stand_in_bound(position.start, position.end)) for position in positions)
     kept = {position for position in bounded if position.start < position.end}

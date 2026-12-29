@@ -26,6 +26,7 @@ from secret_redactor.stages._entropy_shapes import GluedBounds
 from secret_redactor.stages._entropy_shapes import UuidJoinBounds
 from secret_redactor.stages._entropy_shapes import excluded
 from secret_redactor.stages._entropy_shapes import identifier_like_segment
+from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
 from secret_redactor.stages._field_runs import FieldRuns
@@ -46,6 +47,7 @@ from secret_redactor.stages._setting_names import names_value_alone
 from secret_redactor.stages._setting_names import secret_name_kind
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._token_splits import split_assignment
+from secret_redactor.stages._typography import plain_quotes
 from secret_redactor.stages._value_shapes import holds_unspaced_letter
 from secret_redactor.stages._value_shapes import shannon_entropy
 
@@ -71,9 +73,10 @@ class Entropy:
     the option; dashes after a leading bracket open no option, so `(--opt=VALUE)` is scored as
     `--opt=VALUE`, option included, and the `+` of an added line of a unified diff opens no name, so
     `+NAME=VALUE` is scored whole.
-    An option whose value opens with an inner name that names a secret or ends in a plain ending of
-    the built-in naming words, as `--from-literal=password=` and `--from-literal=nextToken=` do, is
-    scored from that inner name, so the option and the inner name stay outside the finding
+    An option whose value opens with an inner name that names a secret, ends in a plain ending or
+    ends in a key word and `key` of the built-in naming words, as `--from-literal=password=`,
+    `--from-literal=nextToken=` and `--from-literal=public_key=` do, is scored from that inner name,
+    so the option and the inner name stay outside the finding
     (`option_inner_name`).
     When
     the name names a secret for `KeyValues` with the stage's naming words, as `DB_PASSWORD` does,
@@ -147,9 +150,19 @@ class Entropy:
     that shape is left too), identifier-like (at least three parts joined by one or more of `_`,
     `-`, `.`, `/`, `\\`, `:` and `@`, each made of letters, digits, or letters followed by digits,
     as a POSIX or Windows path of plain parts is), a file path that holds `/` or `\\`, splits so
-    into at least three parts, all so made but for one of one to eight lowercase
-    ASCII letters and digits, and ends in a dot and one to five ASCII letters (`_file_path_like`, as
-    `deploy/e2e-suites/smoke-run.yaml` is), a value glued from plain parts, that holds a structural
+    into at least three parts, all so made but for one of lowercase ASCII letters and digits shorter
+    than `min_length`, and ends in a dot and one to five ASCII letters (`_file_path_like`, as
+    `deploy/e2e-suites/smoke-run.yaml` is), a path of plain parts and content addresses that holds
+    `/` or `\\` and no uuid and splits so into at least three parts, the leading `~` of a home path
+    set aside, every part outside the identifier grammar a run of lowercase hexadecimal digits with a
+    digit, of any length, or, at most once, a part of lowercase ASCII letters and digits shorter than
+    `min_length`, where a path with such a run also opens with `/`, `\\`, `~`, `.` or a drive letter
+    and `:`, ends in a dot and one to five ASCII letters or is a reference pinned to a commit
+    (`owner/repo@` and 40 lowercase hexadecimal digits), and its other parts pass the word test of a
+    part beside a uuid (`_content_address_parts`, as `/var/lib/docker/overlay2/<hex>/merged`,
+    `actions/checkout@<hex>` and `config/crd/bases/payments.example.org_v1beta1_paymentrequests`
+    are), neither path form reaching a value read as a container image reference where a part is
+    odd, which the image reading judges instead, a value glued from plain parts, that holds a structural
     mark and a letter, every part between marks a name, at least `glued_min_worded_share` of its letters in words
     and parts of at least `glued_min_mean_part_length` characters on average, as glued code, markup
     and lists are (`glued_from_plain_parts`), a uuid joined to plain parts, every part between the
@@ -239,7 +252,8 @@ class Entropy:
         placeholder: The placeholder form whose placeholders are hard delimiters.
         min_length: The shortest value scored. A query value under a code name in a route, and
             the first part of an image reference assigned to such a name, also pass by the lower
-            floor of `code_value_min_length`.
+            floor of `code_value_min_length`. It also bounds the one odd lowercase part of a path
+            that the path shapes leave.
         min_bits_per_char: The lowest entropy, in bits per character, of a value reported. Such a
             query value or part also passes by the lower floor of `code_value_min_bits_per_char`.
         code_value_min_length: The shortest query value under a code name, `code`, `sig` or a name
@@ -296,7 +310,8 @@ class Entropy:
                 shortest common generated keys and tokens, and below it ordinary long words,
                 identifiers and file names reach high entropy too often. A query value under a
                 code name in a route, and the first part of an image reference assigned to such a
-                name, also pass by the lower floor of `code_value_min_length`.
+                name, also pass by the lower floor of `code_value_min_length`. It also bounds the one
+                odd lowercase part of a path that the path shapes leave.
             min_bits_per_char: The lowest entropy reported, in bits per character. A random string of
                 32 or more characters drawn from letters, digits and punctuation scores well above 4,
                 while text, identifiers and hexadecimal ids score below it. Such a query value or
@@ -391,8 +406,11 @@ class Entropy:
         self._endpoints = endpoint_pattern(self.endpoint_suffixes)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
+    @reads_escaped_quotes
     def detect(self, text: str, /) -> list[Span]:
         """Find the high-entropy values in a text.
+
+        The text is read with its typographic quotes as plain ones (`plain_quotes`).
 
         The text is read once; when it holds a public verification record written in one piece
         (`one_piece`), or a value assigned to a name that ends in a plain ending of the stage's
@@ -410,6 +428,7 @@ class Entropy:
         Returns:
             One span per value found, sorted by start.
         """
+        text = plain_quotes(text)
         view = TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words)
         found = self._findings(view)
         records = one_piece(view, verification_records(view, self.naming_words))
@@ -459,7 +478,14 @@ class Entropy:
         pieces = _route_reading(view.text, candidate)
         if pieces is None:
             pieces = _image_reading(
-                view.text, candidate, self.random_tag_length, self._glued, self._uuid_joins, view.inert, self._endpoints
+                view.text,
+                candidate,
+                self.random_tag_length,
+                self._glued,
+                self._uuid_joins,
+                view.inert,
+                self._endpoints,
+                self.min_length,
             )
         if pieces is None:
             scored = self._scored(view, token, candidate)
@@ -469,8 +495,8 @@ class Entropy:
     def _scored(self, view: TextView, token: Interval, candidate: Candidate) -> Interval | None:
         """Return the finding a candidate gives: its value when that passes, else the whole piece when it passes.
 
-        When the whole piece passes and its name names a secret or ends in a plain ending
-        (`_names_secret`), the finding is the value alone. A
+        When the whole piece passes and its name names a secret, ends in a plain ending or ends
+        in a key word and `key` (`_names_secret`), the finding is the value alone. A
         piece whose value is empty is scored without its separator and the `=` signs after it, and
         when that passes, the finding is the whole piece without one trailing sentence mark or
         unbalanced closer.
@@ -483,7 +509,7 @@ class Entropy:
             return self._passing(view, token, *candidate.piece)
         value_start, value_end = candidate.value
         value_end = strip_trailing_marks(text, value_start, value_end)
-        if excluded(text, value_start, value_end, self._glued, self._uuid_joins, view.inert, self._endpoints):
+        if excluded(text, value_start, value_end, self._glued, self._uuid_joins, view.inert, self._endpoints, self.min_length):
             return None
         value = self._passing(view, token, *candidate.value)
         if value is not None:
@@ -499,8 +525,9 @@ class Entropy:
         """Tell whether the name before a candidate's value names it alone.
 
         Returns:
-            Whether the candidate opens with a name that names a secret for `KeyValues` or ends in a
-            plain ending of the stage's naming words (`names_value_alone`).
+            Whether the candidate opens with a name that names a secret for `KeyValues`, ends in a
+            plain ending of the stage's naming words or ends in a word of their `keys` and `key`
+            (`names_value_alone`).
         """
         split = split_assignment(text, *candidate.piece)
         return split is not None and names_value_alone(self.naming_words, text[slice(*split[0])])
@@ -526,7 +553,9 @@ class Entropy:
                 value = text[start:shape_end]
                 if (
                     len(value) >= self.code_value_min_length
-                    and not excluded(text, start, shape_end, self._glued, self._uuid_joins, view.inert, self._endpoints)
+                    and not excluded(
+                        text, start, shape_end, self._glued, self._uuid_joins, view.inert, self._endpoints, self.min_length
+                    )
                     and any(character.isalpha() for character in value)
                     and any(character.isdigit() for character in value)
                     and shannon_entropy(value) >= self.code_value_min_bits_per_char
@@ -550,7 +579,7 @@ class Entropy:
             return None
         value = text[start:end]
         if (
-            excluded(text, shape_start, shape_end, self._glued, self._uuid_joins, view.inert, self._endpoints)
+            excluded(text, shape_start, shape_end, self._glued, self._uuid_joins, view.inert, self._endpoints, self.min_length)
             or not any(character.isalpha() for character in value)
             or not any(character.isdigit() for character in value)
         ):
@@ -578,13 +607,15 @@ def _image_reading(
     uuid_joins: UuidJoinBounds,
     inert: InertValues,
     endpoints: re.Pattern[str] | None,
+    min_length: int,
 ) -> list[Interval] | None:
     """Return the parts of a candidate, or of its value, that reads as an image reference with a release tag.
 
     The candidate's piece is tried first, then its value, each without the punctuation a sentence
     puts after it (`strip_trailing_marks`); the first that is an image reference (`image_reference`)
     decides. A reference excluded whole by its shape (`excluded`, with the stage's glued bounds, uuid-join bounds,
-    inert test and endpoint suffixes), or one whose tag does not read as a release name (`_release_tag`), is scored whole, as
+    inert test, endpoint suffixes and `min_length`), or one whose tag does not read as a release name
+    (`_release_tag`), is scored whole, as
     `registry.example.com/team/app:` and a tag of 16 random letters and digits is. Otherwise its
     parts are the registry host, each path component, the tag and the digest, those present, left
     to right.
@@ -598,7 +629,7 @@ def _image_reading(
         reference = image_reference(text, start, end)
         if reference is None:
             continue
-        if excluded(text, start, end, glued, uuid_joins, inert, endpoints) or (
+        if excluded(text, start, end, glued, uuid_joins, inert, endpoints, min_length) or (
             reference.tag is not None and not _release_tag(text[slice(*reference.tag)], random_tag_length)
         ):
             return None

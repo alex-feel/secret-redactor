@@ -13,11 +13,13 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.errors import ConfigurationError
+from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._password_shape import password_spans
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import plain_quotes
 
 __all__ = ['PasswordShapes']
 
@@ -36,9 +38,10 @@ class PasswordShapes:
     token with the dashes of a command-line option before such a name and `=`, as `--password=`
     does; dashes after a leading bracket open no option, so `(--opt=VALUE)` is tested whole, and the
     `+` of an added line of a unified diff opens no name, so `+NAME=VALUE` is tested whole.
-    An option whose value opens with an inner name that names a secret or ends in a plain ending of
-    the built-in naming words, as `--from-literal=password=` and `--from-literal=nextToken=` do,
-    gives the value after that inner name, and neither `=` counts (`option_inner_name`).
+    An option whose value opens with an inner name that names a secret, ends in a plain ending or
+    ends in a key word and `key` of the built-in naming words, as `--from-literal=password=`,
+    `--from-literal=nextToken=` and `--from-literal=public_key=` do, gives the value after that inner
+    name, and neither `=` counts (`option_inner_name`).
     A token
     that holds `](` with no link around it and no URL is tested whole when none of its pieces is a
     finding.
@@ -74,8 +77,9 @@ class PasswordShapes:
         """Configure the stage.
 
         Args:
-            naming_words: The naming words that tell a parameter name that names a secret or ends
-                in a plain ending, which decides whether a token with one `;` is split at it as a
+            naming_words: The naming words that tell a parameter name that names a secret, ends
+                in a plain ending or ends in a key word and `key`, which decides whether a token with one
+                `;` is split at it as a
                 connection string; the built-in English and Russian words when omitted. Give the
                 stage the words `KeyValues` and `Entropy` get, so all three read the same names.
             min_length: The shortest password the stage reports. NIST SP 800-63B-4 lets a service
@@ -98,8 +102,11 @@ class PasswordShapes:
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.naming_words = NamingWords.builtin() if naming_words is None else naming_words
 
+    @reads_escaped_quotes
     def detect(self, text: str, /) -> list[Span]:
         """Find the passwords in a text.
+
+        The text is read with its typographic quotes as plain ones (`plain_quotes`).
 
         Args:
             text: The text to search.
@@ -107,6 +114,7 @@ class PasswordShapes:
         Returns:
             One `password` span per candidate that has the shape, left to right.
         """
+        text = plain_quotes(text)
         return password_spans(
             TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words),
             self.naming_words,

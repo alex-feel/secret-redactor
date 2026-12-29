@@ -1,6 +1,7 @@
 """Tests of the stage that finds values assigned to secret names."""
 
 import random
+import time
 from typing import cast
 
 import pytest
@@ -11,6 +12,7 @@ from benchmark import synth
 from secret_redactor import ConfigurationError
 from secret_redactor import Kind
 from secret_redactor import PlaceholderFormat
+from secret_redactor import Redactor
 from secret_redactor.stages import KeyValues
 from secret_redactor.stages import NamingWords
 from tests.stages.chat_texts import assert_nothing_reported_beside_a_placeholder
@@ -448,3 +450,33 @@ def test_a_name_that_ends_in_no_plain_ending_keeps_its_value_reported(name: str)
     text = f'{name}={value}'
 
     assert [text[span.start : span.end] for span in KeyValues().detect(text)] == [value]
+
+
+SLOWDOWN = 20
+"""How many times longer one line of calls under a secret name may take to redact than plain assignments.
+
+On one line of glued calls every value runs to the line's last value; the copy step takes no text
+of a value longer than every stretch no region holds, so those nested values cost nothing there.
+"""
+
+KIBIBYTES_32 = 32 << 10
+
+
+def seconds_to_redact(text: str) -> float:
+    """Return the fewest seconds of three redactions of a text by `KeyValues` alone."""
+    redactor = Redactor([KeyValues()])
+    timings = []
+    for _ in range(3):
+        started = time.perf_counter()
+        redactor.redact(text)
+        timings.append(time.perf_counter() - started)
+    return min(timings)
+
+
+def test_one_line_of_calls_under_a_secret_name_is_redacted_about_as_fast_as_plain_assignments() -> None:
+    call = 'f(auth=creds)'
+    plain = 'auth=creds '
+
+    calls = seconds_to_redact(call * (KIBIBYTES_32 // len(call)))
+
+    assert calls < SLOWDOWN * seconds_to_redact(plain * (KIBIBYTES_32 // len(plain)))

@@ -19,16 +19,20 @@ from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._assignments import call_arguments
 from secret_redactor.stages._candidates import link_targets
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._endpoint_suffixes import endpoint_pattern
 from secret_redactor.stages._entropy_shapes import UuidJoinBounds
+from secret_redactor.stages._entropy_shapes import hashed_path
 from secret_redactor.stages._harmless import DIGEST
 from secret_redactor.stages._harmless import HEX_ID
 from secret_redactor.stages._inert import is_filler
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_values import NamingValues
 from secret_redactor.stages._positions import URL_STAND_IN_SOURCES
+from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._url_examples import UrlExamples
 from secret_redactor.stages._urls import jdbc_prefixes
 from secret_redactor.stages._urls import starts_url
 from secret_redactor.stages.entropy import Entropy
@@ -41,7 +45,8 @@ class Exclusions:
     """The characters the allowlist never marks, read with the rule stages it is given.
 
     They hold every credential position but a URL userinfo password or a credential-named query or
-    fragment value that is a capitals stand-in, every token-shape match, every value read after a
+    fragment value that is a capitals stand-in and a URL userinfo password that shows the URL is an
+    example (`UrlExamples.leaves`), every token-shape match, every value read after a
     naming word, every finding of the entropy and lone-password stages, the quoted hex id arguments
     of a call assigned to a name that names a secret and every such argument `KeyValues` reports,
     and the value side of every assignment less
@@ -55,6 +60,7 @@ class Exclusions:
         token_shapes: TokenShapes,
         naming_values: NamingValues,
         entropy: Entropy,
+        url_examples: UrlExamples,
         lone_passwords: LonePasswords,
     ) -> None:
         """Take the rule stages the exclusions are read with.
@@ -64,6 +70,7 @@ class Exclusions:
             token_shapes: The token-shape stage whose matches are never marked.
             naming_values: The values read after a naming word, with the default reach and length of `keywords.Keywords`.
             entropy: The entropy stage whose findings are never marked.
+            url_examples: The reading of the URL userinfo passwords that are examples, which are no exclusion.
             lone_passwords: The lone-password stage whose findings are never marked.
         """
         self._key_values = key_values
@@ -71,7 +78,10 @@ class Exclusions:
         self._naming_values = naming_values
         self._entropy = entropy
         self._uuid_joins = UuidJoinBounds(entropy.uuid_joined_long_part_length, entropy.uuid_joined_min_mean_word_length)
+        self._endpoints = endpoint_pattern(entropy.endpoint_suffixes)
+        self._min_length = entropy.min_length
         self._lone_passwords = lone_passwords
+        self._url_examples = url_examples
 
     def excluded(
         self,
@@ -90,7 +100,7 @@ class Exclusions:
         name that names a secret less every character `KeyValues` reports in the text. The freed
         intervals and the counts are merged once and handed to every plain-named assignment as one
         set, so the work stays linear in the text.
-        The port values and endpoint lists of the text (`connection_parts`) and its marked mail
+        The port values, endpoint lists and host values of the text (`connection_parts`) and its marked mail
         addresses (`marked_addresses`) are freed as the shown hex ids are. Every value the entropy
         stage or the lone-password stage reports is never marked. The `jdbc:` prefixes before the
         URLs of the text are left to the URL reading with the URLs, so an assigned value that opens
@@ -101,7 +111,8 @@ class Exclusions:
         filler argument is none of them, because the value-shape test rejects it.
         A URL userinfo password or a credential-named query or fragment value that is a capitals
         stand-in (`is_url_stand_in`) is no exclusion, so the URL reading marks it, unless its own
-        value runs on past it, as up to the `)` that closes a command substitution.
+        value runs on past it, as up to the `)` that closes a command substitution, and neither is a
+        URL userinfo password that shows the URL is an example (`UrlExamples.leaves`).
         """
         urls = union(
             [
@@ -112,7 +123,7 @@ class Exclusions:
         )
         links = link_targets(view)
         addresses = [address for address, _ in marked_addresses(view)]
-        freed = union([*shown, *records, *(part for part, _ in connection_parts(view)), *addresses])
+        freed = union([*shown, *records, *(part for part, _ in connection_parts(view, self._endpoints)), *addresses])
         plain_counts: list[Interval] = []
         secret_counts: list[Interval] = []
         closed = None
@@ -132,6 +143,10 @@ class Exclusions:
                     for position in credential_positions(view)
                     if not (
                         position.source in URL_STAND_IN_SOURCES and is_url_stand_in(view.text, position.start, position.end)
+                    )
+                    and not (
+                        position.source is CredentialSource.USERINFO
+                        and self._url_examples.leaves(view.text, position.start, position.end)
                     )
                 ),
                 *(
@@ -179,15 +194,16 @@ class Exclusions:
         standing alone, its label and target marked or left as they are there, while what follows
         the link's `)` is never marked, the intervals of `shown` apart; a value that is a prefixed digest,
         such as `sha256:...` or `app@sha256:...`, is no secret, nor is a path or a file name that joins
-        a uuid to plain parts (`joined_uuid_path`); any other value, a bare hex id or
+        a uuid to plain parts (`joined_uuid_path`), nor a path the entropy rule leaves because of a
+        content address it holds (`hashed_path`); any other value, a bare hex id or
         uuid that is no filler included, is never marked, because a secret has that shape too. Each interval in
         `shown` (sorted, no two overlapping) is freed in every such plain-named value that holds it:
         in the value it is itself, in the value of an assignment it stands inside, as in
         `Body: site-challenge=id`, and behind the URL or the link a value opens with. It is a bare
         hex id the text also shows where the stage marks it (`_allowlist_regions.shown_hex_ids`), the value of a
         public verification record (`_records.verification_records`) or a public key token or page
-        cursor the stage marks (`_plain_values.marked_plain_values`), a port value or an endpoint list
-        (`connection_parts`), a mail address or an account no-reply address the stage marks
+        cursor the stage marks (`_plain_values.marked_plain_values`), a port value, an endpoint list or a
+        host value (`connection_parts`), a mail address or an account no-reply address the stage marks
         (`marked_addresses`), or a setting name a reading hands over (`Allowlist._setting_names`); a value
         whose name names a secret frees none of them. `excluded` merges the counts and token counts
         of the text into `shown` once, so each is freed the same way in every plain-named value that
@@ -219,7 +235,11 @@ class Exclusions:
             parts = subtract((start, end), [(start, link_end)])
         else:
             form_end = strip_trailing_marks(text, start, end)
-            if DIGEST.fullmatch(text, start, form_end) is not None or joined_uuid_path(text[start:form_end], self._uuid_joins):
+            if (
+                DIGEST.fullmatch(text, start, form_end) is not None
+                or joined_uuid_path(text[start:form_end], self._uuid_joins)
+                or hashed_path(text[start:form_end], self._uuid_joins, self._min_length)
+            ):
                 parts = subtract((start, end), [(start, form_end)])
             else:
                 parts = [(start, end)]

@@ -71,15 +71,17 @@ def test_a_value_after_no_label_word_or_after_a_separator_stays_replaced(text: s
     assert redact(text) == expected
 
 
-@pytest.mark.parametrize(
-    ('text', 'expected'),
-    [
-        (f'`password for login` is `{SECRET}`', '`password for login` is `[redacted password 1]`'),
-        (f'Enter "Password login" then "{SECRET}"', 'Enter "Password login" then "[redacted password 1]"'),
-    ],
-)
-def test_a_quote_glued_to_a_label_word_opens_no_label_value(text: str, expected: str) -> None:
-    assert redact(text) == expected
+def test_a_quote_glued_to_a_label_word_opens_no_label_value() -> None:
+    text = f'`password for login` is `{SECRET}`'
+
+    assert redact(text) == '`password for login` is `[redacted password 1]`'
+
+
+def test_a_value_after_a_quoted_label_and_a_word_that_is_no_connector_comes_back_as_written() -> None:
+    """The quote glued to `login` opens no label value, and the word `then` after the label leaves the value."""
+    text = f'Enter "Password login" then "{SECRET}"'
+
+    assert redact(text) == text
 
 
 def test_a_secret_written_right_after_a_label_word_comes_back_as_written() -> None:

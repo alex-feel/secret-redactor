@@ -45,6 +45,7 @@ def findings(text: str) -> list[Finding]:
         'password = settings.SECRET_KEY, then settings.SECRET_KEY, again',
         'const apiToken = process.env.API_TOKEN;',
         'API tokens start with `acme_live_`, so search the logs for that prefix.',
+        'api_key: Optional[str] = None,',
     ],
 )
 def test_a_name_after_a_secret_name_comes_back_as_written(text: str) -> None:
@@ -58,7 +59,6 @@ def test_a_name_after_a_secret_name_comes_back_as_written(text: str) -> None:
         ('password: string;', 'password: [redacted password 1]'),
         ('password: sunflowers,', 'password: [redacted password 1]'),
         ('token: user_token_1,', 'token: [redacted token 1]'),
-        ('api_key: Optional[str] = None,', 'api_key: [redacted api key 1] = None,'),
         ('token: config.auth.token.', 'token: [redacted token 1]'),
         ('password = settings.SECRET_KEY,foo', 'password = [redacted password 1]'),
         ('password = (settings.SECRET_KEY)', 'password = [redacted password 1]'),
@@ -72,7 +72,7 @@ def test_a_plain_word_or_a_value_that_is_no_name_stays_replaced(text: str, redac
     ('text', 'redacted', 'value'),
     [
         ('password=settings.SECRET_KEY,', 'password=[redacted password 1]', 'settings.SECRET_KEY,'),
-        ('login(user, password=self._password)', 'login(user, password=[redacted password 1]', 'self._password)'),
+        ('login(user, password=self._password)', 'login(user, password=[redacted password 1])', 'self._password'),
     ],
 )
 def test_a_value_after_a_glued_password_sign_stays_a_credential(text: str, redacted: str, value: str) -> None:

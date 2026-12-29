@@ -8,9 +8,12 @@ from collections.abc import Callable
 
 import pytest
 
+from secret_redactor.stages import DEFAULT_ENDPOINT_SUFFIXES
 from secret_redactor.stages import Allowlist
+from secret_redactor.stages import Entropy
 from secret_redactor.stages._allowlist_regions import joined_uuid_path
 from secret_redactor.stages._allowlist_regions import whole_values
+from secret_redactor.stages._endpoint_suffixes import endpoint_pattern
 from secret_redactor.stages._entropy_shapes import UuidJoinBounds
 from secret_redactor.stages._text import TextView
 from tests.stages.allowlist_marks import marked
@@ -68,7 +71,7 @@ MARKS = [
     ('run as corp\\<U> now', ['corp\\<U>']),
     ('run <U>\\ now', []),
     ('at uploads/<U>.png:42 here', ['uploads/<U>.png:42']),
-    ('{\\"path\\":\\"uploads/<U>.png\\"}', ['uploads/<U>.png\\']),
+    ('{\\"path\\":\\"uploads/<U>.png\\"}', ['uploads/<U>.png']),
     ('the key is at /keys/<U>.pem', ['/keys/<U>.pem']),
     ('the api key is uploads/<U>.png', []),
     ('login --password ./cache/<U>.bin', ['./cache/<U>.bin']),
@@ -203,7 +206,7 @@ def fewest_seconds(read: Callable[[TextView], object], view: TextView) -> float:
 
 
 def read_whole_values(view: TextView) -> object:
-    return list(whole_values(view, UuidJoinBounds()))
+    return list(whole_values(view, UuidJoinBounds(), endpoint_pattern(DEFAULT_ENDPOINT_SUFFIXES), Entropy().min_length))
 
 
 @pytest.mark.parametrize('template', ['[shot](uploads/<U>.png)', '[doc](docs/setup.md) saved to uploads/<U>.png'])

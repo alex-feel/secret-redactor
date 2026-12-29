@@ -95,16 +95,19 @@ def test_an_unclosed_value_after_a_label_word_is_read_by_the_pair_reading() -> N
     assert found(text) == [(SECRET, 'password')]
 
 
+def test_a_closing_quote_glued_to_a_label_word_opens_no_label_value() -> None:
+    assert found(f'`password for login` is `{SECRET}`') == [(SECRET, 'password')]
+
+
 @pytest.mark.parametrize(
-    ('text', 'value', 'kind'),
+    'text',
     [
-        (f'`password for login` is `{SECRET}`', SECRET, 'password'),
-        (f'Enter "Password login" then "{SECRET}"', SECRET, 'password'),
-        (f'the `token role` field holds `{TOKEN}`', TOKEN, 'token'),
+        f'Enter "Password login" then "{SECRET}"',
+        f'the `token role` field holds `{TOKEN}`',
     ],
 )
-def test_a_closing_quote_glued_to_a_label_word_opens_no_label_value(text: str, value: str, kind: str) -> None:
-    assert found(text) == [(value, kind)]
+def test_a_glued_closing_quote_opens_no_label_value_and_a_word_that_is_no_connector_drops_the_value(text: str) -> None:
+    assert found(text) == []
 
 
 @pytest.mark.parametrize(

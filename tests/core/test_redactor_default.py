@@ -1,6 +1,7 @@
 """Tests of `Redactor.default`, with the newmean-pii package replaced by a double so no model files are needed."""
 
 import random
+from collections.abc import Callable
 from collections.abc import Collection
 from dataclasses import dataclass
 from dataclasses import field
@@ -20,6 +21,9 @@ from secret_redactor import Stage
 from secret_redactor import Step
 from secret_redactor import _redactor
 from secret_redactor import default_steps
+from secret_redactor.stages import DEFAULT_URL_EXAMPLE_WORDS
+from secret_redactor.stages import DEFAULT_URL_TEMPLATE_PASSWORDS
+from secret_redactor.stages import DEFAULT_URL_TEMPLATE_USERS
 from secret_redactor.stages import NamingWords
 from secret_redactor.stages import NewmeanStage
 
@@ -145,6 +149,9 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
         mark_kind_words: Collection[str],
         min_field_name_letters: int,
         password_option_clients: Collection[str],
+        url_example_words: Collection[str],
+        url_template_passwords: Collection[str],
+        url_template_users: Collection[str],
     ) -> list[Step]:
         given.append(naming_words)
         return default_steps(
@@ -156,6 +163,9 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
             mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
             password_option_clients=password_option_clients,
+            url_example_words=url_example_words,
+            url_template_passwords=url_template_passwords,
+            url_template_users=url_template_users,
         )
 
     monkeypatch.setattr(_redactor, 'default_steps', recording_steps)
@@ -251,6 +261,43 @@ def test_the_default_redactor_reads_the_endpoint_suffixes_it_is_given(tmp_path: 
         assert redactor.redact(text) == text
     with Redactor.default(tmp_path, endpoint_suffixes=[]) as redactor:
         assert redactor.redact(text) == 'connect to [redacted secret 1] now'
+
+
+URL_EXAMPLE_LISTS: dict[str, Callable[[Path, Collection[str]], Redactor]] = {
+    'url_example_words': lambda path, value: Redactor.default(path, url_example_words=value),
+    'url_template_users': lambda path, value: Redactor.default(path, url_template_users=value),
+    'url_template_passwords': lambda path, value: Redactor.default(path, url_template_passwords=value),
+}
+
+
+@pytest.mark.parametrize('setting', URL_EXAMPLE_LISTS)
+@pytest.mark.parametrize(
+    'value', ['changeit', [cast(str, 5)], ['change it'], ['p@ss']], ids=['single string', 'no string', 'blank', 'at sign']
+)
+def test_the_default_redactor_refuses_malformed_url_example_lists_before_it_builds_the_model(
+    vendor: Vendor, tmp_path: Path, setting: str, value: Collection[str]
+) -> None:
+    with pytest.raises(ConfigurationError, match=setting):
+        URL_EXAMPLE_LISTS[setting](tmp_path, value)
+
+    assert vendor.built == []
+
+
+@pytest.mark.usefixtures('vendor')
+def test_the_default_redactor_reads_the_url_example_lists_it_is_given(tmp_path: Path) -> None:
+    lines = ['postgres://app:changeit@localhost/app', 'postgres://dbuser:letmein@db.corp.internal/app']
+    with Redactor.default(tmp_path) as redactor:
+        assert [redactor.redact(line) for line in lines] == [
+            'postgres://app:[redacted password 1]@localhost/app',
+            'postgres://dbuser:[redacted password 1]@db.corp.internal/app',
+        ]
+    with Redactor.default(
+        tmp_path,
+        url_example_words=DEFAULT_URL_EXAMPLE_WORDS | {'changeit'},
+        url_template_users=DEFAULT_URL_TEMPLATE_USERS | {'dbuser'},
+        url_template_passwords=DEFAULT_URL_TEMPLATE_PASSWORDS | {'letmein'},
+    ) as redactor:
+        assert [redactor.redact(line) for line in lines] == lines
 
 
 @pytest.mark.usefixtures('vendor')

@@ -79,7 +79,7 @@ PROTECTED_TEMPLATES = (
     'export T={value}',
     '"{word}": "{value}"',
     '{word}_ref: {value}',
-    'Commit := {value}',
+    'Build := {value}',
     'Server=db.example.com;Password={value};',
     'curl -u admin:{value} https://api.example.com/v1',
     'Authorization: Bearer {value}',
@@ -272,7 +272,14 @@ def test_a_veto_by_the_allowlist_never_removes_a_protected_character(drawn: Text
 @settings(max_examples=100, deadline=None)
 @given(drawn=texts())
 def test_two_vetoed_models_that_flag_the_same_values_do_not_protect_each_other(drawn: Text) -> None:
-    def flagged(_text: str) -> list[Span]:
+    def flagged(text: str) -> list[Span]:
+        """Flag the drawn values in the drawn text alone: a further run reads a text with other offsets.
+
+        Returns:
+            The spans of the drawn values, and none for any other text.
+        """
+        if text != drawn.text:
+            return []
         return [Span(start, end, Kind.SECRET) for start, end in (*drawn.protected, *drawn.harmless)]
 
     first = FakeStage('first', find=flagged)

@@ -19,12 +19,14 @@ from secret_redactor._intervals import subtract
 from secret_redactor._intervals import union
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
+from secret_redactor.stages._assignments import Assignment
 from secret_redactor.stages._assignments import assignments
 from secret_redactor.stages._assignments import port_parameters
 from secret_redactor.stages._candidates import link_targets
 from secret_redactor.stages._components import token_components
 from secret_redactor.stages._connection import endpoint_lists
 from secret_redactor.stages._entropy_shapes import UuidJoinBounds
+from secret_redactor.stages._entropy_shapes import hashed_path
 from secret_redactor.stages._entropy_shapes import uuid_joined
 from secret_redactor.stages._harmless import BOT_COMMAND
 from secret_redactor.stages._harmless import DIGEST
@@ -36,6 +38,9 @@ from secret_redactor.stages._harmless import UUID
 from secret_redactor.stages._harmless import WORKLOAD_NAME
 from secret_redactor.stages._harmless import mail_addresses
 from secret_redactor.stages._harmless import noreply_address
+from secret_redactor.stages._host_names import endpoint_host
+from secret_redactor.stages._host_names import host_list
+from secret_redactor.stages._host_names import sql_server_value
 from secret_redactor.stages._html_comments import html_comments
 from secret_redactor.stages._html_comments import inside_any
 from secret_redactor.stages._marks import strip_trailing_marks
@@ -53,6 +58,7 @@ HEX = 'hex id'
 DIGEST_KIND = 'digest'
 UUID_KIND = 'uuid'
 JOINED_UUID_KIND = 'joined uuid'
+HASHED_PATH_KIND = 'hashed path'
 PACKAGE_FILE_KIND = 'package file'
 BOT_COMMAND_KIND = 'bot command'
 COMMENT_MARKER_KIND = 'comment marker'
@@ -65,6 +71,7 @@ TOKEN_COUNT_KIND = 'token count'
 FILLER_KIND = 'filler'
 PORT_KIND = 'port'
 ENDPOINTS_KIND = 'endpoints'
+HOST_KIND = 'host'
 SETTING_NAME_KIND = 'setting name'
 SCHEME_WORD_KIND = 'scheme word'
 PLACEHOLDER = 'placeholder'
@@ -72,6 +79,9 @@ WORKLOAD_NAME_KIND = 'workload name'
 STACK_FRAME_KIND = 'stack frame'
 NOREPLY_KIND = 'no reply address'
 MAIL_KIND = 'mail address'
+
+_LINK_AND_URL_LEFT_OUT = frozenset({JOINED_UUID_KIND, HASHED_PATH_KIND})
+"""The whole-value kinds left out inside a relative link target and where a piece starts or ends in a URL."""
 
 _WHOLE_VALUES = (
     (HEX_ID, HEX),
@@ -155,19 +165,65 @@ def assigned_hex_ids(view: TextView, records: Sequence[Interval]) -> list[Interv
     return found
 
 
-def connection_parts(view: TextView) -> list[tuple[Interval, str]]:
-    """Return the port values and Redis endpoint lists of a text, each with its kind.
+def connection_parts(view: TextView, endpoints: re.Pattern[str] | None) -> list[tuple[Interval, str]]:
+    """Return the port values, Redis endpoint lists and host values of a text, each with its kind.
 
-    A port value (`port_parameters`) is marked as `port`, and an endpoint list (`endpoint_lists`)
-    whose first character lies in no URL as `endpoints`. Both are freed in the value of every
-    assignment that holds them unless that assignment's name names a secret. An endpoint list
-    inside a URL is left to the URL reading, which marks it as a `url part` or leaves it unmarked
-    as the value of a connection parameter.
+    A port value (`port_parameters`) is marked as `port`, an endpoint list (`endpoint_lists`)
+    whose first character lies in no URL as `endpoints`, and an assigned host value
+    (`host_values`, with the listed endings `endpoints`) as `host`. All three are freed in the
+    value of every assignment that holds them unless that assignment's name names a secret. An
+    endpoint list inside a URL is left to the URL reading, which marks it as a `url part` or leaves
+    it unmarked as the value of a connection parameter. A host value that lies wholly inside an
+    endpoint list returned keeps `endpoints` alone, the narrower reading; the lists, sorted by
+    start, are looked up by bisection.
     """
-    return [
-        *((port, PORT_KIND) for port in port_parameters(view.text, assignments(view))),
-        *(((start, end), ENDPOINTS_KIND) for start, end in endpoint_lists(view.text) if view.url_containing(start) is None),
+    found = assignments(view)
+    lists = [(start, end) for start, end in endpoint_lists(view.text) if view.url_containing(start) is None]
+    starts = [start for start, _ in lists]
+    hosts = [
+        (start, end)
+        for start, end in host_values(view, found, endpoints)
+        if (index := bisect_right(starts, start) - 1) < 0 or lists[index][1] < end
     ]
+    return [
+        *((port, PORT_KIND) for port in port_parameters(view.text, found)),
+        *((endpoint_list, ENDPOINTS_KIND) for endpoint_list in lists),
+        *((value, HOST_KIND) for value in hosts),
+    ]
+
+
+def documented_host(value: str, endpoints: re.Pattern[str] | None) -> bool:
+    """Tell whether a value is a host list, a SQL Server server value or one host under a listed ending.
+
+    These are the three host values the entropy rule leaves (`_entropy_shapes.excluded`): a host
+    list (`host_list`), a SQL Server server value (`sql_server_value`) and one host name, optionally
+    with a port, that ends in an ending of `endpoints` (`endpoint_host`). The value may have any
+    length: no floor applies, so a value shorter than the entropy rule reads is a host value too.
+
+    Returns:
+        Whether the value reads as such a host value.
+    """
+    return host_list(value) or sql_server_value(value) or endpoint_host(value, endpoints)
+
+
+def host_values(view: TextView, assigned: Sequence[Assignment], endpoints: re.Pattern[str] | None) -> list[Interval]:
+    """Return the values of the assignments `assigned` that are host values (`documented_host`), without trailing marks.
+
+    The value is tested without the punctuation a sentence puts after it (`strip_trailing_marks`).
+    No value here lies inside a URL but one that opens with it, since `assignments` leaves a name
+    inside a URL to the URL reading, and a value that opens with a scheme is no host value.
+
+    Returns:
+        The values, sorted by start.
+    """
+    text = view.text
+    found: list[Interval] = []
+    for assignment in assigned:
+        start, end = assignment.value
+        end = strip_trailing_marks(text, start, end)
+        if start < end and documented_host(text[start:end], endpoints):
+            found.append((start, end))
+    return found
 
 
 def marked_addresses(view: TextView) -> list[tuple[Interval, str]]:
@@ -267,9 +323,11 @@ def _relative(text: str, start: int, end: int) -> Iterator[Interval]:
         yield start, end
 
 
-def whole_values(view: TextView, uuid_joins: UuidJoinBounds) -> Iterator[tuple[Interval, str]]:
+def whole_values(
+    view: TextView, uuid_joins: UuidJoinBounds, endpoints: re.Pattern[str] | None, min_length: int
+) -> Iterator[tuple[Interval, str]]:
     """Yield the token pieces that are a whole hex id, digest, uuid, package file name, bot command, workload name or
-    stack frame, or a joined uuid.
+    stack frame, or a joined uuid, a host value or a hashed path.
 
     A piece is a token split at Markdown link syntax, without the `[` or `(` it opens with; one
     more opening `<` or `{` is set aside. The piece is tested without the punctuation a sentence
@@ -285,6 +343,13 @@ def whole_values(view: TextView, uuid_joins: UuidJoinBounds) -> Iterator[tuple[I
     entropy rule leaves it. Such a piece is left out when every character of it lies in a relative
     link target, which is marked as a link target already, and when its first or its last character
     lies in a URL, whose parts the URL reading decides. Both tests look the piece up by bisection.
+
+    A piece that is neither is a `host` when it is a host value with the listed endings
+    `endpoints` (`documented_host`), because the entropy rule leaves it.
+
+    A piece that is none of these is a `hashed path` when it is a path that the entropy rule leaves
+    because of a content address it holds (`hashed_path`, with the bounds `uuid_joins` and the odd
+    part shorter than `min_length`), and is left out where a joined uuid is.
     """
     text = view.text
     linked: list[Interval] | None = None
@@ -293,8 +358,8 @@ def whole_values(view: TextView, uuid_joins: UuidJoinBounds) -> Iterator[tuple[I
             if text[start] in _OPENERS:
                 start += 1
             form_end = strip_trailing_marks(text, start, end)
-            kind = _whole_value_kind(text, start, form_end, uuid_joins)
-            if kind == JOINED_UUID_KIND:
+            kind = _whole_value_kind(text, start, form_end, uuid_joins, endpoints, min_length)
+            if kind in _LINK_AND_URL_LEFT_OUT:
                 if linked is None:
                     linked = union(relative_link_targets(view))
                 if (
@@ -307,7 +372,9 @@ def whole_values(view: TextView, uuid_joins: UuidJoinBounds) -> Iterator[tuple[I
                 yield (start, form_end), kind
 
 
-def _whole_value_kind(text: str, start: int, end: int, uuid_joins: UuidJoinBounds) -> str | None:
+def _whole_value_kind(
+    text: str, start: int, end: int, uuid_joins: UuidJoinBounds, endpoints: re.Pattern[str] | None, min_length: int
+) -> str | None:
     for shape, kind in _WHOLE_VALUES:
         if start < end and shape.fullmatch(text, start, end) is not None:
             return kind
@@ -315,6 +382,10 @@ def _whole_value_kind(text: str, start: int, end: int, uuid_joins: UuidJoinBound
         return STACK_FRAME_KIND
     if start < end and joined_uuid_path(text[start:end], uuid_joins):
         return JOINED_UUID_KIND
+    if start < end and documented_host(text[start:end], endpoints):
+        return HOST_KIND
+    if start < end and hashed_path(text[start:end], uuid_joins, min_length):
+        return HASHED_PATH_KIND
     return None
 
 

@@ -7,6 +7,7 @@ from secret_redactor._placeholders import DEFAULT_PLACEHOLDER
 from secret_redactor._placeholders import PlaceholderFormat
 from secret_redactor._types import Span
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._positions import CredentialPosition
@@ -14,6 +15,7 @@ from secret_redactor.stages._positions import CredentialSource
 from secret_redactor.stages._positions import authorization_schemes
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import plain_quotes
 
 __all__ = ['AuthHeaders']
 
@@ -59,8 +61,11 @@ class AuthHeaders:
         self.placeholder = placeholder
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
 
+    @reads_escaped_quotes
     def detect(self, text: str, /) -> list[Span]:
         """Find the header values in a text.
+
+        The text is read with its typographic quotes as plain ones (`plain_quotes`).
 
         Args:
             text: The text to search.
@@ -68,6 +73,7 @@ class AuthHeaders:
         Returns:
             One span per header value, sorted by start.
         """
+        text = plain_quotes(text)
         view = TextView(text, self.placeholder, mark_kind_words=self.mark_kind_words)
         closed = ClosedTokens(view)
         return [
@@ -104,8 +110,12 @@ def _reports(view: TextView, closed: ClosedTokens, position: CredentialPosition)
     """Tell whether the stage reports a header value.
 
     Returns:
-        Whether the value is not inert and no placeholder borders its token or the token of an anchor.
+        Whether the value is not inert, also once the code marks glued after it are set aside
+        (`InertValues.is_inert_before_marks`), and no placeholder borders its token or the token of an anchor.
     """
-    return not view.inert.is_inert(view.text, position.start, position.end) and closed.reportable(
-        position.start, position.end, position.anchors
+    inert = view.inert
+    return (
+        not inert.is_inert(view.text, position.start, position.end)
+        and not inert.is_inert_before_marks(view.text, position.start, position.end)
+        and closed.reportable(position.start, position.end, position.anchors)
     )

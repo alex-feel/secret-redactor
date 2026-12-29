@@ -25,6 +25,7 @@ _PASSWORD_FLAG_BEFORE = re.compile(r'(?<![^\s`"\'])-p(?:\\?["\'])?\Z')
 _QUOTES = '"\''
 _OPENERS = '`"\''
 _BLANKS = ' \t'
+_WHITESPACE = ' \t\r\n'
 _SIGNS = ':=>'
 
 _EDGE = re.compile(r'^[\W_]+|[\W_]+$')
@@ -118,6 +119,32 @@ def _after_password_option(text: str, start: int, options: frozenset[str]) -> bo
     return False
 
 
+def _after_password_option_item(text: str, start: int, options: frozenset[str]) -> bool:
+    """Tell whether a value is the quoted item after a quoted item that is one of a table's password options.
+
+    As `list_option_passwords` reads a list, a comma with blanks or line breaks around it stands
+    between the two items, as in `"-a", "PASS"`.
+
+    Returns:
+        Whether an opening quote stands right before the value and an item of `options`, in the same
+        quotes on both sides, and a comma before that quote.
+    """
+    if not start or text[start - 1] not in _QUOTES:
+        return False
+    at = _back(text, start - 1, _WHITESPACE)
+    if not at or text[at - 1] != ',':
+        return False
+    close = _back(text, at - 1, _WHITESPACE)
+    if not close or text[close - 1] not in _QUOTES:
+        return False
+    quote = text[close - 1]
+    for option in options:
+        first = close - 1 - len(option)
+        if first >= 1 and text[first - 1] == quote and text.startswith(option, first):
+            return True
+    return False
+
+
 def under_own_name(text: str, start: int, end: int, *, password_options: frozenset[str] = frozenset()) -> bool:
     """Tell whether a value stands right after a name that equals it and names a secret.
 
@@ -128,7 +155,8 @@ def under_own_name(text: str, start: int, end: int, *, password_options: frozens
     to it (`root:root@`) is no such name. A name of any length is read. A value glued to a `-p` flag
     that opens a token, as in `mysql -u root -ppassword`, stands under the flag's name when it is the
     word `password`, the flag's long name, and so does the word `password` after one of the password
-    options of a client table and blanks, as in `sqlcmd -U sa -P password`.
+    options of a client table and blanks, as in `sqlcmd -U sa -P password`, or written as the quoted
+    item after that option in a list, as in `["sqlcmd", "-P", "password"]`.
 
     Args:
         text: The text.
@@ -144,7 +172,9 @@ def under_own_name(text: str, start: int, end: int, *, password_options: frozens
         return False
     if _PASSWORD_FLAG_BEFORE.search(text, max(0, start - 4), start) is not None:
         return core == 'password'
-    if core == 'password' and _after_password_option(text, start, password_options):
+    if core == 'password' and (
+        _after_password_option(text, start, password_options) or _after_password_option_item(text, start, password_options)
+    ):
         return True
     match = _NAME_BEFORE.search(text, _name_floor(text, start, len(core)), start)
     return match is not None and _folded(match['name']) == core and any(word in core for word in _SECRET_WORDS)

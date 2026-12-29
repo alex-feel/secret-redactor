@@ -68,8 +68,8 @@ def test_a_masked_value_a_placeholder_name_and_a_doubled_dollar_path_come_back_a
         ('password: yourtoken1', 'password: [redacted password 1]'),
         ('password: Example2023!', 'password: [redacted password 1]'),
         ('password: test1234', 'password: [redacted password 1]'),
-        ('password: abcd****wxyz,', 'password: [redacted password 1]'),
-        ('password: example2024,', 'password: [redacted password 1]'),
+        ('password: abcd*wxyz,', 'password: [redacted password 1]'),
+        ('password: yourself2024,', 'password: [redacted password 1]'),
         ('password: ***' + generated(synth.ALNUM, 10), 'password: [redacted password 1]'),
         ('password: (YOUR_PASSWORD)', 'password: [redacted password 1]'),
         ('password: YOUR_PASSWORD!', 'password: [redacted password 1]'),
@@ -156,8 +156,8 @@ def test_a_period_glued_after_the_form_is_part_of_it(text: str) -> None:
     assert redacted(text) == text
 
 
-def test_a_period_glued_after_a_bracketed_mark_still_keeps_it_replaced() -> None:
-    assert redacted('DB_PASSWORD=[REDACTED].') == 'DB_PASSWORD=[redacted password 1]'
+def test_a_period_glued_after_a_bracketed_value_that_is_no_mark_keeps_it_replaced() -> None:
+    assert redacted('DB_PASSWORD=[REDACTED1].') == 'DB_PASSWORD=[redacted password 1]'
 
 
 @pytest.mark.parametrize(

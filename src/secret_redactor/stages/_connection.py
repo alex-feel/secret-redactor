@@ -84,8 +84,9 @@ name is documented, because otherwise it is the next parameter of the space-sepa
 PASSWORD_PARAMETER = re.compile(r'(?:user password|password|pwd)=', re.ASCII | re.IGNORECASE)
 """A connection-string password parameter name and its `=`.
 
-It names a parameter after `;` (ODBC, ADO, JDBC) and at the start of a token (libpq, or a string of
-that one parameter), so its value always ends where a connection-string value does.
+It names a parameter after `;` (ODBC, ADO, JDBC), at the start of a token (libpq, or a string of
+that one parameter) and right after a glued `(`, `[` or `{`, or a glued `,` inside such a bracket,
+as in `login(password=...)`, so its value always ends where a connection-string value does.
 """
 
 SEMICOLON_PARAMETER = re.compile(f';(?={_SPACED_NAME})', re.ASCII)

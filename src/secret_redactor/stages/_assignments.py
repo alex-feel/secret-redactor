@@ -11,6 +11,8 @@ Every reading treats placeholders as hard delimiters.
 
 import re
 from bisect import bisect_left
+from bisect import bisect_right
+from collections.abc import Iterable
 from collections.abc import Sequence
 from dataclasses import dataclass
 from encodings.aliases import aliases as codec_aliases
@@ -31,8 +33,17 @@ from secret_redactor.stages._token_splits import option_name_start
 _CONNECTION_SEPARATORS = ';,'
 """The characters that separate connection-string parameters: `;`, and `,` in the Redis client form."""
 
-_NEXT_ASSIGNMENT = re.compile(r'[ \t]+[A-Za-z_][A-Za-z0-9_.-]*[ \t]*:?=(?!=)', re.ASCII)
+_NEXT_NAME = r'[A-Za-z_][A-Za-z0-9_.-]*[ \t]*:?=(?!=)'
+"""The name and `=` or `:=` of the next assignment of a list."""
+
+_NEXT_ASSIGNMENT = re.compile(r'[ \t]+' + _NEXT_NAME, re.ASCII)
 """Blanks and the name and `=` or `:=` of the next assignment of a list, as after `, ` in `a=1, b=2`."""
+
+_LIST_COMMA = re.compile(r'(?<=\S),[ \t](?=([ \t]*' + _NEXT_NAME + '))', re.ASCII)
+"""A `,` glued to the character before it and the blank after it, with the rest of `_NEXT_ASSIGNMENT` as group 1.
+
+Group 1 holds the blanks after the first one and the name and sign of the next assignment.
+"""
 
 _ASSIGNMENT = re.compile(
     f'(?:{OPTION_DASHES}|(?<![A-Za-z0-9_.-]))'
@@ -89,7 +100,9 @@ def list_comma_end(text: str, start: int, end: int) -> int:
 
     In `login=L2, password=P2, region=eu1` each `,` that blanks and the next `NAME=` or `NAME :=`
     follow separates two assignments, as a `;` separates connection-string parameters, so it is no
-    part of the value before it. A value of that one `,` alone keeps it.
+    part of the value before it. A value of that one `,` alone keeps it. A replacement that takes
+    away part of that next assignment changes the reading on the next pass, so the redactor runs
+    its steps again on its output (`removes_next_assignment`).
 
     Args:
         text: The text holding the value.
@@ -102,6 +115,39 @@ def list_comma_end(text: str, start: int, end: int) -> int:
     if end - start > 1 and text[end - 1] == ',' and _NEXT_ASSIGNMENT.match(text, end):
         return end - 1
     return end
+
+
+def removes_next_assignment(text: str, stretches: Iterable[tuple[int, int]]) -> bool:
+    """Tell whether replacing stretches of a text could take away the next assignment a list comma was set aside for.
+
+    `list_comma_end` sets a value's final `,` aside when blanks and the next `NAME=` or `NAME :=`
+    follow it. A replacement that starts after the first blank and no later than the sign leaves a
+    placeholder where that test read a blank, the name or the sign, so on the next pass the `,`
+    stays in the value, and the redactor runs its steps again on its output. A replacement that
+    starts earlier, at the first blank, the `,` or inside the value, leaves the value's token glued
+    to a placeholder, where no rule stage reports anything on the next pass, and a `,` that a blank
+    precedes ends no value, so neither counts.
+
+    Args:
+        text: The text holding the stretches.
+        stretches: The stretches, each as the offset of its first character and the offset just past it.
+
+    Returns:
+        Whether a stretch starts after the first blank and inside the next assignment after a `,`
+        glued to the character before it.
+    """
+    spans: list[tuple[int, int]] | None = None
+    ends: list[int] = []
+    for start, _ in stretches:
+        if spans is None:
+            if ',' not in text:
+                return False
+            spans = [match.span(1) for match in _LIST_COMMA.finditer(text)]
+            ends = [span_end for _, span_end in spans]
+        index = bisect_right(ends, start)
+        if index < len(spans) and spans[index][0] <= start:
+            return True
+    return False
 
 
 def connection_value(view: TextView, start: int) -> Interval:
@@ -220,9 +266,9 @@ def option_inner_name(text: str, separator: int) -> Interval | None:
 
     The `=` at `separator` ends the name of a command-line option at the start of a token
     (`OPTION_DASHES`), as in `--from-literal=`, and the option's value opens with an identifier-like
-    name and a glued `=`, as in `--from-literal=password=VALUE`. When that inner name names a secret
-    or ends in a plain ending of the built-in naming words (`names_value_alone`), as `password` and
-    `nextToken` do, whatever words a stage was built with, it
+    name and a glued `=`, as in `--from-literal=password=VALUE`. When that inner name names a secret,
+    ends in a plain ending or ends in a key word and `key` of the built-in naming words
+    (`names_value_alone`), as `password`, `nextToken` and `public_key` do, whatever words a stage was built with, it
     starts an assignment of its own: the value is what follows its `=`, and the inner name is a
     component of its own, so neither the option nor the inner name is swallowed by a finding on the
     value. An inner `password=` or `pwd=` is also read as `--password=` is (`_positions._option_position`).

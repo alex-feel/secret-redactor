@@ -108,7 +108,7 @@ def test_a_lone_copy_of_an_unmarked_argument_stays_a_hex_id() -> None:
 
 
 def test_an_id_shown_only_as_such_an_argument_frees_no_plain_assignment() -> None:
-    text = f'commit={HEX40}\npassword = encrypt("{HEX40}")'
+    text = f'build={HEX40}\npassword = encrypt("{HEX40}")'
 
     assert marked(text) == []
 

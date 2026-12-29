@@ -79,7 +79,6 @@ def test_a_template_reference_form_is_inert(value: str) -> None:
         '{0:a b}',
         '{0!r}',
         '{0.name}',
-        '{password}',
         '{12}x',
     ],
 )

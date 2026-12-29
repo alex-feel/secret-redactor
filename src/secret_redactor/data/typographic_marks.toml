@@ -1,0 +1,18 @@
+# Typographic marks that phones and office software write in place of plain ones, each read by
+# the rule stages as the plain mark it stands for, while the text keeps the mark as written.
+
+# Quote marks read as the plain quote they stand for wherever they stand, so a value between them
+# is read as a value between plain quotes, and the quotes stay outside its placeholder.
+quotes = { "“" = '"', "”" = '"', "‘" = "'" }
+
+# Pairs of an opening and a closing quote mark read as plain double quotes around one token on one
+# line, as in «value» or «word»; around several words they keep the reading of a quoted sentence,
+# whose closing mark is a sentence tail after a value inside it.
+token_quotes = { "«" = "»" }
+
+# Marks that are the apostrophe inside a word between two letters or digits, as in shouldn’t, and
+# read as the plain quote they stand for anywhere else, as the closer of ‘…’.
+apostrophes = { "’" = "'" }
+
+# Marks that end a sentence or a clause as a run of dots does, as in "Token expired…".
+sentence_marks = ["…"]

@@ -34,6 +34,7 @@ from secret_redactor._intervals import union
 from secret_redactor._occurrences import after_option_letter
 from secret_redactor._occurrences import free_occurrences
 from secret_redactor._placeholders import PlaceholderFormat
+from secret_redactor._quote_levels import quote_level
 from secret_redactor._stage import Stage
 from secret_redactor._types import KIND_GRAMMAR
 from secret_redactor._types import Kind
@@ -54,6 +55,11 @@ from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPT
 from secret_redactor.stages._password_option_clients import password_option_clients_setting
 from secret_redactor.stages._password_option_clients import password_options
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import plain_quotes
+from secret_redactor.stages._url_examples import DEFAULT_URL_EXAMPLE_WORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_PASSWORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_USERS
+from secret_redactor.stages._url_examples import url_examples_setting
 
 type Step = Stage | Combined
 """A pipeline step: a stage, or what `veto`, `confirm` or `widen` returns."""
@@ -90,6 +96,32 @@ class _Found(NamedTuple):
 
 def _has_alnum(text: str, start: int, end: int) -> bool:
     return any(character.isalnum() for character in text[start:end])
+
+
+def _before_quote_escape(text: str, start: int, end: int) -> int:
+    """Return the end of a finding, moved back off the escape of the quote after it.
+
+    A run of backslashes of odd length right before `"` escapes that quote, at one level of nesting or
+    more: `\\"` in `{\\"token\\":\\"VALUE\\"}`, `\\\\\\"` in a document escaped twice (`quote_level`).
+    A finding that ends inside the quote's escape or at its end stops before the escape, so the quote
+    keeps every level of its escaping; backslashes of the value before the escape stay with the value.
+    Before `'` the last backslash of an odd run escapes the quote and stays in the text. A run of even
+    length is escaped itself and belongs to the value, as in `C:\\\\dir\\\\"`.
+    """
+    after = end
+    while after < len(text) and text[after] == '\\':
+        after += 1
+    if after >= len(text) or text[after] not in '"\'':
+        return end
+    run = end
+    while run > 0 and text[run - 1] == '\\':
+        run -= 1
+    if (after - run) % 2 == 0:
+        return end
+    if text[after] == "'":
+        return end - 1 if after == end and end - 1 > start else end
+    escape = after - quote_level(after - run)[1]
+    return escape if start < escape < end else end
 
 
 def _cut(text: str, interval: Interval, removed: Sequence[Interval]) -> list[Interval]:
@@ -335,7 +367,7 @@ def widen(step: Step) -> Combined:
     substitution, so a finding inside it grows over its closing parenthesis as inside plain
     parentheses. A substitution of one token, as `$(VALUE)`, is one component, so a finding inside
     it grows to the whole of it, both brackets included. A component ends before a sentence tail,
-    a period or a paired closing `»`, when spaces or tabs and more text follow the tail directly on
+    a period (`.` or `…`) or a paired closing `»`, when spaces or tabs and more text follow the tail directly on
     its line, unless the character right
     before the component is `=` (`token_components`), so a finding grows to the value without that
     tail, while a finding the step reported with its tail keeps it. A component that holds a letter
@@ -408,6 +440,10 @@ class Combination:
     numbers: Mapping[str, int]
 
 
+_FREE_RUN = re.compile(rb'\x00+')
+"""A run of characters that no region holds, in the bytes of `_Occupied`."""
+
+
 class _Occupied:
     """A growing set of the characters of a text that regions hold.
 
@@ -427,6 +463,10 @@ class _Occupied:
 
     def add(self, start: int, end: int) -> None:
         self._taken[start:end] = b'\x01' * (end - start)
+
+    def longest_free(self) -> int:
+        """Return the length of the longest run of characters that no region holds."""
+        return max((match.end() - match.start() for match in _FREE_RUN.finditer(self._taken)), default=0)
 
 
 def _precedence(found: _Found) -> tuple[bool, int, int, int, int, str]:
@@ -459,6 +499,9 @@ class Pipeline:
         '_min_repeat_length',
         '_placeholder',
         '_ports',
+        '_url_passwords',
+        '_url_users',
+        '_url_words',
         'stages',
         'steps',
     )
@@ -474,6 +517,9 @@ class Pipeline:
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
+        url_example_words: Collection[str] = DEFAULT_URL_EXAMPLE_WORDS,
+        url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
+        url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
     ) -> None:
         """Validate a step list.
 
@@ -496,6 +542,13 @@ class Pipeline:
             password_option_clients: The clients that take their password as the word after one of
                 their options, as a collection of entries such as `'sqlcmd -P'`; every stage with a
                 `password_option_clients` attribute must hold the same ones.
+            url_example_words: The words left as a URL userinfo password at a local or documentation
+                host, as a collection of strings; every stage with a `url_example_words` attribute must
+                hold the same ones.
+            url_template_passwords: The passwords of the template pair, as a collection of strings;
+                every stage with a `url_template_passwords` attribute must hold the same ones.
+            url_template_users: The user names of the template pair, as a collection of strings; every
+                stage with a `url_template_users` attribute must hold the same ones.
 
         Raises:
             ConfigurationError: When the list is empty, a step is neither a stage nor a combined step, a
@@ -512,7 +565,11 @@ class Pipeline:
                 pipeline's, `min_field_name_letters` is no integer of 1 or more, a stage's
                 `password_option_clients` attribute differs from the pipeline's, `password_option_clients`
                 is a single string or a value that cannot be iterated or holds an entry that is not client
-                words followed by one option, or `min_repeat_length` is below 1. A stage is what the
+                words followed by one option, a stage's `url_example_words`, `url_template_users` or
+                `url_template_passwords` attribute differs from the pipeline's, one of those three is a single
+                string or a value that cannot be iterated or holds an entry that is not a non-empty string
+                free of whitespace, `/`, `?`, `#` and `@` (and, for the users, `:`), or `min_repeat_length`
+                is below 1. A stage is what the
                 run-time check of the `Stage` protocol accepts, so a stage class passed without parentheses
                 is built into the pipeline and its first call raises `StageError`.
         """
@@ -528,6 +585,9 @@ class Pipeline:
         self._endpoints = endpoint_suffixes_setting(endpoint_suffixes)
         self._letters = min_field_name_letters_setting(min_field_name_letters)
         self._clients = password_option_clients_setting(password_option_clients)
+        self._url_words = url_examples_setting('url_example_words', url_example_words)
+        self._url_passwords = url_examples_setting('url_template_passwords', url_template_passwords)
+        self._url_users = url_examples_setting('url_template_users', url_template_users, user=True)
         roles: dict[int, set[_Role]] = {}
         stages: dict[int, Stage] = {}
         names: dict[str, Stage] = {}
@@ -566,6 +626,12 @@ class Pipeline:
             raise ConfigurationError(f'the stage {item.name!r} cuts field names of another letter count than the redactor')
         if getattr(item, 'password_option_clients', self._clients) != self._clients:
             raise ConfigurationError(f'the stage {item.name!r} reads other password option clients than the redactor')
+        if getattr(item, 'url_example_words', self._url_words) != self._url_words:
+            raise ConfigurationError(f'the stage {item.name!r} leaves other URL example words than the redactor')
+        if getattr(item, 'url_template_users', self._url_users) != self._url_users:
+            raise ConfigurationError(f'the stage {item.name!r} leaves other URL template users than the redactor')
+        if getattr(item, 'url_template_passwords', self._url_passwords) != self._url_passwords:
+            raise ConfigurationError(f'the stage {item.name!r} leaves other URL template passwords than the redactor')
         counted = getattr(item, 'min_repeat_length', None)
         if isinstance(counted, int) and counted < self._min_repeat_length:
             raise ConfigurationError(
@@ -594,7 +660,7 @@ class Pipeline:
             _Found(start, end, piece.kind, piece.stage, step_index)
             for step_index, step in enumerate(self.steps)
             for piece in _evaluate(step, call)
-            for start, end in _cut(text, (piece.start, piece.end), protected)
+            for start, end in _cut(text, (piece.start, _before_quote_escape(text, piece.start, piece.end)), protected)
         ]
         regions = self._merge(text, found)
         regions += self._copies(text, protected, regions, found)
@@ -646,37 +712,43 @@ class Pipeline:
         copy is taken only where it overlaps no placeholder, region or earlier copy. No copy is taken
         of a value that stands under its own name at a place that gives it, a region with its text or a
         single finding that gives the inner value, as in `password=password`, except right after a
-        one-letter option such as `-p`.
+        one-letter option such as `-p`. The name is read with typographic quotes as plain ones
+        (`plain_quotes`), so `password=“password”` is such a place as `password="password"` is.
+        A value longer than every stretch of the text that no placeholder or region holds has no
+        copy, so it is never searched for, nor its text taken.
 
         Returns:
             The copies, as regions that report no stage.
         """
+        occupied = _Occupied(len(text), [*protected, *((region.start, region.end) for region in regions)])
+        room = occupied.longest_free()
+        fitting = [region for region in regions if region.end - region.start <= room]
         values: dict[str, Region] = {}
-        for region in sorted(regions, key=lambda region: region.start):
+        for region in sorted(fitting, key=lambda region: region.start):
             value = text[region.start : region.end]
             if len(value) >= self._min_repeat_length:
                 values.setdefault(value, region)
         inner: dict[str, list[_Found]] = {}
         for item in sorted(found, key=lambda item: (item.start, item.end)):
-            if text[item.start].isalnum() and text[item.end - 1].isalnum():
+            if item.end - item.start <= room and text[item.start].isalnum() and text[item.end - 1].isalnum():
                 inner.setdefault(text[item.start : item.end], []).append(item)
         options = password_options(self._clients)
+        read = plain_quotes(text)
         named = {
             text[region.start : region.end]
-            for region in regions
-            if under_own_name(text, region.start, region.end, password_options=options)
+            for region in fitting
+            if under_own_name(read, region.start, region.end, password_options=options)
         }
         named.update(
             value
             for value, items in inner.items()
-            if any(under_own_name(text, item.start, item.end, password_options=options) for item in items)
+            if any(under_own_name(read, item.start, item.end, password_options=options) for item in items)
         )
         for value, items in inner.items():
             if len(value) >= self._min_repeat_length:
                 values.setdefault(value, Region(items[0].start, items[0].end, min(items, key=_precedence).kind, ()))
         if not values:
             return []
-        occupied = _Occupied(len(text), [*protected, *((region.start, region.end) for region in regions)])
         occurrences = free_occurrences(text, values)
         copies: list[Region] = []
         for value, first in sorted(values.items(), key=lambda item: (-len(item[0]), item[1].start)):

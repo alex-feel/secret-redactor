@@ -10,6 +10,7 @@ from secret_redactor.errors import ConfigurationError
 from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._client_ports import client_ports_setting
 from secret_redactor.stages._closed_tokens import ClosedTokens
+from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
 from secret_redactor.stages._field_runs import FieldRuns
@@ -22,6 +23,7 @@ from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
 from secret_redactor.stages._password_option_clients import password_option_clients_setting
 from secret_redactor.stages._text import TextView
+from secret_redactor.stages._typography import plain_quotes
 from secret_redactor.stages._written_forms import DEFAULT_MAX_FORM_LENGTH
 from secret_redactor.stages._written_forms import DEFAULT_MAX_LABEL_WORDS
 from secret_redactor.stages._written_forms import DEFAULT_MIN_LABEL_WORDS
@@ -63,8 +65,8 @@ class Keywords:
     unquoted token right after the naming word, or right after a connector word that follows it, with
     one trailing sentence mark or unbalanced closer stripped before whitespace or the end of the
     text, unless the token without it is shorter than `min_length`: then the character stays, so a
-    password one character short of `min_length` is found with the mark after it, and an inert
-    value of that length, as `${NAME},`, is a value with its mark. Words may stand between the
+    password one character short of `min_length` is found with the mark after it, while an inert
+    value of that length with a glued code mark, as `${NAME},`, is still inert and is left. Words may stand between the
     naming word and a value of the first two forms, and such a
     value shorter than `min_length` is no candidate. After a short own value of letters and digits
     glued to a separator glued to the naming word, where the next named field of a list starts right
@@ -72,12 +74,21 @@ class Keywords:
     is reported (`is_hex`), and the first later value of `min_length` or more of any other form ends
     the search with nothing. A quoted value right after a label word, such
     as `username` or `login`, with one or more blanks between, is the label's and no candidate
-    either. A naming word inside a quoted interface label, written between `"`, `'` or backticks on
+    either. The bare naming word `key` names nothing where a word of the naming words' `keys`
+    stands right before it, in any case and joined to it by one blank, `-` or `.`, as `public` in
+    `public key: ...`; a word further away, as `public` in `public api key: ...`, does not count.
+    A value slot after a form that names a secret only through `key`, as `key` and `api key` do
+    (`is_key_form`), is left when its value is a key notation or a type word of the naming words'
+    `types` (`LeftKeyValues`), as `ctrl+shift+p` and `string;` are. A naming word inside a quoted
+    interface label, written between `"`, `'` or backticks on
     its line and followed by no `:` or `=`, names the label: a value read after it that holds
     whitespace is not reported, as the next label of
-    `"Reset password" -> "Send reset link"` (`WrittenForms.quoted_label_closer`). A value after a
+    `"Reset password" -> "Send reset link"` (`WrittenForms.quoted_label_closer`), and neither is a
+    value of one token that follows the label after a word that is no connector word, as the value
+    after `then` in `Enter "Password login" then "..."`. A value after a
     separator takes the connection-string value end when the word glued to the separator, the assignment name, is a
-    connection-string parameter; that word leaves out the dashes of a command-line option, so in
+    connection-string parameter, and ends before the closer and the comma of a bracket that opened
+    before it on its line (`bracket_closer_end`); that word leaves out the dashes of a command-line option, so in
     `--password=` it is `password`, and an option is a connection-string parameter only as any
     other name is, when a separator that starts the next parameter follows its value. A token of the third form is a candidate
     only when it passes the shared value-shape test, because the word after a
@@ -239,8 +250,11 @@ class Keywords:
         self.password_option_clients = password_option_clients_setting(password_option_clients)
         self._values = NamingValues(self.naming_words, max_gap=max_gap, min_length=min_length, forms=forms)
 
+    @reads_escaped_quotes
     def detect(self, text: str, /) -> list[Span]:
         """Find the values after naming words and pair words in a text.
+
+        The text is read with its typographic quotes as plain ones (`plain_quotes`).
 
         Args:
             text: The text to search.
@@ -248,6 +262,7 @@ class Keywords:
         Returns:
             One span per value found, sorted by start.
         """
+        text = plain_quotes(text)
         view = TextView(
             text,
             self.placeholder,

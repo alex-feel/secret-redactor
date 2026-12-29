@@ -1,15 +1,19 @@
 """The naming words: the words people write right before a secret, as data.
 
-A naming-word file is TOML with up to seven tables. `[kinds]` maps each kind word to the exact forms
+A naming-word file is TOML with up to ten tables. `[kinds]` maps each kind word to the exact forms
 that name it, `[pairs]` lists the words before a user name and its password, `[connectors]` lists
 the words that may stand between a naming word and an unquoted value, and `[identifiers]` maps each
 kind word to the words that make a setting name name a secret of that kind. `[labels]` lists the
 words that name the quoted value right after them as something other than a secret, such as
 `username`. `[plain]` lists the endings that make a setting name name no secret although it holds
-a naming word, such as `next page token`. `[pairs]`, `[connectors]`, `[labels]` and `[plain]` each
+a naming word, such as `next page token`. `[keys]` lists the words that make a key no secret right
+before the last component `key` of a setting name or the bare naming word `key`, such as `foreign`,
+and `[types]` the type and literal words a value under a name that names a secret only through
+`key` is left as, such as `string`. `[pairs]`, `[connectors]`, `[labels]`, `[plain]`, `[keys]` and `[types]` each
 hold one array, `words`. `[records]` maps each ending of the name of a public verification record,
-such as `site verification`, to the fewest characters of its value. The built-in English and
-Russian files ship in `data/naming_words/`.
+such as `site verification`, to the fewest characters of its value. `[digests]` holds the arrays
+of `DigestWords`, the words that say a hex id assigned under a name is a digest. The built-in
+English and Russian files ship in `data/naming_words/`.
 """
 
 import os
@@ -17,6 +21,8 @@ import re
 import tomllib
 from collections.abc import Iterable
 from collections.abc import Mapping
+from dataclasses import dataclass
+from dataclasses import fields
 from importlib.resources import files
 from types import MappingProxyType
 from typing import Self
@@ -24,14 +30,66 @@ from typing import Self
 from secret_redactor._types import KIND_GRAMMAR
 from secret_redactor.errors import ConfigurationError
 
-__all__ = ['NamingWords']
+__all__ = ['DigestWords', 'NamingWords']
 
 _KIND = re.compile(KIND_GRAMMAR, re.ASCII)
 _BUILTIN_FILES = ('en.toml', 'ru.toml')
 _KIND_TABLES = ('kinds', 'identifiers')
 _PLAIN_TABLE = 'plain'
-_WORD_TABLES = ('pairs', 'connectors', 'labels', _PLAIN_TABLE)
+_KEYS_TABLE = 'keys'
+_TYPES_TABLE = 'types'
+_WORD_TABLES = ('pairs', 'connectors', 'labels', _PLAIN_TABLE, _KEYS_TABLE, _TYPES_TABLE)
 _RECORD_TABLE = 'records'
+_DIGEST_TABLE = 'digests'
+
+
+@dataclass(frozen=True, slots=True)
+class DigestWords:
+    """The words that say whether a hex id of 32, 40 or 64 digits assigned under a name is a digest.
+
+    A word of `words`, `hashed` or `material` is compared with one lowercase component of the name
+    (`name_components`), so an entry that is not one component, such as `content hash` or `sha256`,
+    matches no name. A `joined` word is compared with the last two components joined, so a word a
+    name splits in two, such as `md5`, belongs there. A `proof` field is looked for in the text as
+    a whole name, as it is stored, in lowercase.
+
+    Attributes:
+        words: The last word of letters of a name that says the value is a digest, as `sha` in
+            `sha256` and `head_sha` or `commit` in `git_commit`; digits after a word are no word.
+        joined: The last two components of a name joined, as `etag` for `ETag` and `md5`.
+        hashed: The component right before a last `hash` that names what was hashed, as `commit` in
+            `commit_hash`; `hash` after any other word gives no mark.
+        material: The components that make a name hold key material, a signature or the derivative
+            of a credential, as `key`, `signature` and `user`; one in the name, or in the label whose
+            value is the assignment, keeps the value unmarked.
+        proof: The fields beside which a name that is `hash` alone is a proof rather than a digest,
+            as `auth_date` in the group of lines that holds it.
+    """
+
+    words: frozenset[str] = frozenset()
+    joined: frozenset[str] = frozenset()
+    hashed: frozenset[str] = frozenset()
+    material: frozenset[str] = frozenset()
+    proof: frozenset[str] = frozenset()
+
+
+_DIGEST_ARRAYS = tuple(field.name for field in fields(DigestWords))
+
+
+def _digests(table: Mapping[str, object]) -> DigestWords:
+    """Read the arrays of a `[digests]` table.
+
+    Returns:
+        The words, lowercased, with each run of whitespace collapsed to one space.
+
+    Raises:
+        ConfigurationError: When the table holds a key that is not one of its arrays, an array is not
+            a list or a word is not a non-empty string.
+    """
+    unknown = sorted(set(table) - set(_DIGEST_ARRAYS))
+    if unknown:
+        raise ConfigurationError(f'[{_DIGEST_TABLE}] may hold only the arrays {", ".join(_DIGEST_ARRAYS)}')
+    return DigestWords(**{name: _words(table.get(name, ()), _DIGEST_TABLE) for name in _DIGEST_ARRAYS})
 
 
 def _normal(word: object, table: str) -> str:
@@ -106,17 +164,21 @@ class NamingWords:
     to one space, so two sets that list `Access  Token` and `access token` hold the same form. In
     running text, the rules match a form, a pair word, a connector or a label word without regard to
     case, and one of several words, such as the form `access token` or the connector `set to`, only
-    where its words stand one space apart: `access  token`, with two spaces or a tab, does not match. A setting
-    name is read by its components instead (`secret_name_kind`): a form of two words matches two
-    adjacent components, and a form whose second word is `key` only at the end of the name, so the
-    form `api key` makes `API_KEY`, `api-key` and `apiKey` name an API key and leaves `API_KEY_ID`,
-    while a form of three or more words matches no setting name. A form names exactly one
-    kind, and so does an identifier word. A record ending matches the last components of a setting
+    where its words stand one space apart: `access  token`, with two spaces or a tab, does not match.
+    Between a quoted label and a value the words of a connector are compared one at a time instead,
+    as runs of letters, so `set` alone, `set  to` with two blanks and `set-to` count there for
+    `set to` (`NamingValues`). A setting name is read by its components instead
+    (`secret_name_kind`): a form of two words matches two adjacent components, and a form whose
+    second word is `key` only at the end of the name, so the form `api key` makes `API_KEY`,
+    `api-key` and `apiKey` name an API key and leaves `API_KEY_ID`, while a form of three or more
+    words matches no setting name. A form names exactly one kind, and so does an identifier word. A
+    record ending matches the last components of a setting
     name that names no secret, so the ending `site verification` makes `example-site-verification`
     the name of a public verification record (`record_minimum`); an ending has exactly one minimum. A
     plain ending matches the last components of a setting name the same way and makes the name name no
     secret, whatever naming word it holds (`secret_name_kind`), so the ending `next page token` makes
-    `nextPageToken` and `next_page_token` name a page cursor rather than a token.
+    `nextPageToken` and `next_page_token` name a page cursor rather than a token. The digest words
+    tell the allowlist which hex ids assigned under a name are digests (`DigestWords`).
 
     Attributes:
         kinds: Each naming-word form, lowercased, with the kind it names.
@@ -130,9 +192,25 @@ class NamingWords:
             secret, such as `username`.
         plain: Each ending of a setting name that holds a naming word and names no secret, such as
             `next page token`, lowercased.
+        keys: The words that make a key no secret right before the last component `key` of a setting
+            name or the bare naming word `key`, such as `foreign`, lowercased.
+        types: The type and literal words a value under a name that names a secret only through
+            `key` is left as, such as `string`, lowercased.
+        digests: The words that say a hex id assigned under a name is a digest.
     """
 
-    __slots__ = ('connectors', 'identifiers', 'kinds', 'labels', 'pairs', 'plain', 'records')
+    __slots__ = (
+        'connectors',
+        'digests',
+        'identifiers',
+        'keys',
+        'kinds',
+        'labels',
+        'pairs',
+        'plain',
+        'records',
+        'types',
+    )
 
     def __init__(
         self,
@@ -144,13 +222,17 @@ class NamingWords:
         records: Mapping[str, int] | None = None,
         labels: Iterable[str] = (),
         plain: Iterable[str] = (),
+        keys: Iterable[str] = (),
+        types: Iterable[str] = (),
+        digests: Mapping[str, Iterable[str]] | None = None,
     ) -> None:
         """Build a set of naming words.
 
         A kind that is not one or more lowercase ASCII words separated by single spaces, a word or a
         record ending that is empty or not a string, a form or an identifier word that names two
         kinds, a record minimum that is not a whole number of at least 1, and a record ending given
-        two minimums raise `ConfigurationError`.
+        two minimums raise `ConfigurationError`, and so do digest arrays other than those of
+        `DigestWords`.
 
         Args:
             kinds: Each kind word with the forms that name it.
@@ -161,6 +243,9 @@ class NamingWords:
                 characters of its value; none when omitted.
             labels: The label words.
             plain: The endings of setting names that name no secret; none when omitted.
+            keys: The words before a last `key` or the bare word `key` that make it name no secret; none when omitted.
+            types: The type and literal words left under a key name; none when omitted.
+            digests: Each array of `DigestWords` by its name, with its words; none when omitted.
         """
         self.kinds = _kinds(kinds or {}, 'kinds', 'naming word')
         self.pairs = _words(pairs, 'pairs')
@@ -169,6 +254,9 @@ class NamingWords:
         self.records = _records((records or {}).items())
         self.labels = _words(labels, 'labels')
         self.plain = _words(plain, _PLAIN_TABLE)
+        self.keys = _words(keys, _KEYS_TABLE)
+        self.types = _words(types, _TYPES_TABLE)
+        self.digests = _digests(digests or {})
 
     @classmethod
     def builtin(cls) -> Self:
@@ -204,11 +292,11 @@ class NamingWords:
 
     @classmethod
     def _parse(cls, data: Mapping[str, object], source: str) -> Self:
-        unknown = sorted(set(data) - {*_KIND_TABLES, *_WORD_TABLES, _RECORD_TABLE})
+        unknown = sorted(set(data) - {*_KIND_TABLES, *_WORD_TABLES, _RECORD_TABLE, _DIGEST_TABLE})
         if unknown:
             raise ConfigurationError(f'{source} holds tables a naming-word file does not have: {", ".join(unknown)}')
         tables: dict[str, Mapping[str, object]] = {}
-        for name in (*_KIND_TABLES, *_WORD_TABLES, _RECORD_TABLE):
+        for name in (*_KIND_TABLES, *_WORD_TABLES, _RECORD_TABLE, _DIGEST_TABLE):
             table = data.get(name, {})
             if not isinstance(table, Mapping):
                 raise ConfigurationError(f'[{name}] in {source} must be a table')
@@ -223,6 +311,9 @@ class NamingWords:
             records=_records(tables[_RECORD_TABLE].items()),
             labels=cls._array(tables['labels'].get('words', []), 'labels'),
             plain=cls._array(tables[_PLAIN_TABLE].get('words', []), _PLAIN_TABLE),
+            keys=cls._array(tables[_KEYS_TABLE].get('words', []), _KEYS_TABLE),
+            types=cls._array(tables[_TYPES_TABLE].get('words', []), _TYPES_TABLE),
+            digests={str(name): cls._array(words, _DIGEST_TABLE) for name, words in tables[_DIGEST_TABLE].items()},
         )
 
     @staticmethod
@@ -239,7 +330,8 @@ class NamingWords:
 
         Returns:
             A set holding every form, pair word, connector, identifier word, record ending, label
-            word and plain ending of all the sets; sets that give one form or one identifier word
+            word, plain ending, key word, type word and digest word of all the sets; sets that give one form or one
+            identifier word
             two kinds, or one record ending two minimums, raise `ConfigurationError`.
         """
         everything = (self, *others)
@@ -251,6 +343,11 @@ class NamingWords:
             records=_records(pair for words in everything for pair in words.records.items()),
             labels=frozenset().union(*(words.labels for words in everything)),
             plain=frozenset().union(*(words.plain for words in everything)),
+            keys=frozenset().union(*(words.keys for words in everything)),
+            types=frozenset().union(*(words.types for words in everything)),
+            digests={
+                name: frozenset().union(*(getattr(words.digests, name) for words in everything)) for name in _DIGEST_ARRAYS
+            },
         )
 
     def __eq__(self, other: object) -> bool:
@@ -258,11 +355,13 @@ class NamingWords:
 
         Returns:
             Whether both sets hold the same words with the same kinds, the same record endings with
-            the same minimums, the same label words and the same plain endings.
+            the same minimums, the same label words, the same plain endings, the same key words, the
+            same type words and the same digest words.
         """
         if not isinstance(other, NamingWords):
             return NotImplemented
-        return (self.kinds, self.pairs, self.connectors, self.identifiers, self.records, self.labels, self.plain) == (
+        mine = (self.kinds, self.pairs, self.connectors, self.identifiers, self.records, self.labels, self.plain)
+        return (*mine, self.keys, self.types, self.digests) == (
             other.kinds,
             other.pairs,
             other.connectors,
@@ -270,6 +369,9 @@ class NamingWords:
             other.records,
             other.labels,
             other.plain,
+            other.keys,
+            other.types,
+            other.digests,
         )
 
     def __hash__(self) -> int:
@@ -287,6 +389,9 @@ class NamingWords:
                 frozenset(self.records.items()),
                 self.labels,
                 self.plain,
+                self.keys,
+                self.types,
+                self.digests,
             )
         )
 
@@ -295,10 +400,12 @@ class NamingWords:
 
         Returns:
             The number of forms, pair words, connectors, identifier words, record endings, label
-            words and plain endings.
+            words, plain endings, key words, type words and digest words.
         """
         return (
             f'NamingWords({len(self.kinds)} forms, {len(self.pairs)} pair words, '
             f'{len(self.connectors)} connectors, {len(self.identifiers)} identifier words, '
-            f'{len(self.records)} record endings, {len(self.labels)} label words, {len(self.plain)} plain endings)'
+            f'{len(self.records)} record endings, {len(self.labels)} label words, {len(self.plain)} plain endings, '
+            f'{len(self.keys)} key words, {len(self.types)} type words, '
+            f'{sum(len(getattr(self.digests, name)) for name in _DIGEST_ARRAYS)} digest words)'
         )

@@ -4,6 +4,7 @@
 name its value belongs to, nor a sentence written without blanks around a value.
 """
 
+import re
 from bisect import bisect_left
 
 from secret_redactor._intervals import Interval
@@ -39,13 +40,17 @@ def token_components(view: TextView) -> list[Interval]:
     parameter it belongs to. Inside one token, the value of an assignment is split at no further
     `=`: a password may hold one, and a finding on part of such a value has to grow to all of it, so
     in `a=b=c` the components are `a` and `b=c`, except that an inner name that opens the value of a
-    command-line option and names a secret or ends in a plain ending of the built-in naming words
-    starts an assignment of its own (`option_inner_name`), so
+    command-line option and names a secret, ends in a plain ending or ends in a key word and `key`
+    of the built-in naming words starts an assignment of its own (`option_inner_name`), so
     in `--from-literal=password=VALUE` the components are `from-literal`, `password` and `VALUE`.
+    A piece that opens with `/` and whose first `?` has no `=` before it and is followed at once by an
+    identifier-like name and `=` is a route written without a scheme (`_route_query`): the route before the `?` is one
+    component and its first parameter splits into name and value as a later one does, so in
+    `/api/items?token=VALUE` the components are `/api/items`, `token` and `VALUE`.
     A value that is a token of its own, as in `NAME = VALUE`
     and `NAME: VALUE`, is split as every token is, so in `conf: a=b` the components are `conf`, `a` and
     `b`, and in `Cookie: session=v` the cookie name stays a component of its own. A component ends
-    before a sentence tail when the line goes on after it (`span_tail_start`): a period, or a
+    before a sentence tail when the line goes on after it (`span_tail_start`): a period, `.` or `…`, or a
     closing `»` whose opening `«` stands before the component on its line, or one of each, followed
     by one or more spaces or tabs and another character, unless the character right before the
     component is `=`, so in `see VALUE. next` the component is `VALUE`. A component that holds a
@@ -120,6 +125,24 @@ def _url_components(url: Url) -> list[Interval]:
     return parts
 
 
+_QUERY_NAME = re.compile(r'[A-Za-z_][A-Za-z0-9_.-]*=', re.ASCII)
+"""The name and `=` that open the first parameter of a query."""
+
+
+def _route_query(text: str, start: int, end: int) -> int | None:
+    """Return the `?` that opens the query of a route written without a scheme, or `None`.
+
+    The piece opens with `/`, and its first `?` has no `=` before it and is followed at once by an identifier-like
+    name and `=` (`_QUERY_NAME`), as in `/api/items?token=VALUE`; the text before the `?` is the route, one component.
+    """
+    if not text.startswith('/', start, end):
+        return None
+    mark = text.find('?', start, end)
+    if mark < 0 or '=' in text[start:mark] or _QUERY_NAME.match(text, mark + 1, end) is None:
+        return None
+    return mark
+
+
 def _plain_components(view: TextView, passwords: list[Interval], start: int, end: int, parts: list[Interval]) -> None:
     text = view.text
     index = bisect_left(passwords, (start + 1,))
@@ -131,6 +154,11 @@ def _plain_components(view: TextView, passwords: list[Interval], start: int, end
         split = split_assignment(text, start, end)
         if split is None:
             head_end = view.parameter_boundary(start, end)
+            mark = _route_query(text, start, end if head_end is None else head_end)
+            if mark is not None:
+                parts.append((start, mark))
+                start = mark + 1
+                continue
             parts.append((start, end if head_end is None else head_end))
             if head_end is None:
                 return

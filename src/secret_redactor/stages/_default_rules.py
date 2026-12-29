@@ -14,6 +14,9 @@ from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
+from secret_redactor.stages._url_examples import DEFAULT_URL_EXAMPLE_WORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_PASSWORDS
+from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_USERS
 from secret_redactor.stages.auth_headers import AuthHeaders
 from secret_redactor.stages.entropy import Entropy
 from secret_redactor.stages.key_values import KeyValues
@@ -36,6 +39,9 @@ def default_rules(
     mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
     min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
     password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
+    url_example_words: Collection[str] = DEFAULT_URL_EXAMPLE_WORDS,
+    url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
+    url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
 ) -> list[Stage]:
     """Build the built-in rule stages with their default settings, in their default order.
 
@@ -63,6 +69,16 @@ def default_rules(
             options, given to `UrlCredentials` and `Keywords`, a collection of entries such as
             `'sqlcmd -P'`; it must be the redactor's `password_option_clients`, and a redactor refuses
             other ones.
+        url_example_words: The words left as a URL userinfo password at a local or documentation host,
+            compared as written, given to `UrlCredentials`, as in
+            `DEFAULT_URL_EXAMPLE_WORDS | {'changeit'}`; an empty collection turns that reading off; it
+            must be the redactor's `url_example_words`, and a redactor refuses other ones.
+        url_template_passwords: The passwords of the template pair, left with a user of
+            `url_template_users` at any host, given to `UrlCredentials`; it must be the
+            redactor's `url_template_passwords`, and a redactor refuses other ones.
+        url_template_users: The user names of the template pair, left with a password of
+            `url_template_passwords` at any host, given to `UrlCredentials`; it must be the
+            redactor's `url_template_users`, and a redactor refuses other ones.
         naming_words: The naming words given to `KeyValues`, `Keywords`, `Entropy` and
             `LonePasswords`, used as given; the built-in English and Russian words when omitted. To
             add a language to the built-in words, merge them:
@@ -83,6 +99,9 @@ def default_rules(
             client_ports=client_ports,
             mark_kind_words=words,
             password_option_clients=password_option_clients,
+            url_example_words=url_example_words,
+            url_template_passwords=url_template_passwords,
+            url_template_users=url_template_users,
             placeholder=placeholder,
         ),
         AuthHeaders(mark_kind_words=words, placeholder=placeholder),
