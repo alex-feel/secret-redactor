@@ -484,6 +484,8 @@ class TestProviderPrefixes:
         assert ('hooks.slack.com/...', 'provider prefix') in marked('post to hooks.slack.com/...')
         assert ('http://hooks.slack.com/...', 'provider prefix') in marked('post to http://hooks.slack.com/...')
         assert ('https://hooks.slack.com/...', 'provider prefix') in marked('post to https://hooks.slack.com/...')
+        assert ('hooks.slack-gov.com/...', 'provider prefix') in marked('post to hooks.slack-gov.com/...')
+        assert ('https://hooks.slack-gov.com/...', 'provider prefix') in marked('post to https://hooks.slack-gov.com/...')
 
     def test_a_prefix_with_a_body_or_glued_to_a_word_is_not_marked(self) -> None:
         value = token('github-pat', 13)

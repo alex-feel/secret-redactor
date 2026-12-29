@@ -50,10 +50,12 @@ mechanically to every adapted pattern:
 6. The per-rule entropy threshold is not carried over: the shape itself is the evidence.
 7. Every pattern compiles under `re.ASCII` with warnings turned into errors.
 
-Two additions are made to adapted patterns: `slack-webhook-url` names the last part of its URL path
-`body`, when that part has 16 or more characters and no part before it has 16 or more, through two
-lookaheads that consume nothing, so every match keeps the span its gitleaks rule gives it, and one whose
-`body` is an inert value is not reported. `hashicorp-tf-api-token` names the part after `.atlasv1.`
+Three additions are made to adapted patterns. `slack-webhook-url` takes the host `hooks.slack-gov.com` beside
+`hooks.slack.com`, because GovSlack serves the same URLs under `slack-gov.com`, and matches both hosts as
+written, where the gitleaks rule lets any character stand for each period. It also names the last part of
+its URL path `body`, when that part has 16 or more characters and no part before it has 16 or more, through
+two lookaheads that consume nothing, so every match keeps the span the pattern gives it without them, and one
+whose `body` is an inert value is not reported. `hashicorp-tf-api-token` names the part after `.atlasv1.`
 `body`, so a token whose tail is an inert value, such as a run of `x`, is not reported.
 
 One bound differs from the gitleaks source: a vault service token of the `hvs.` form takes a body of 90 to
@@ -187,11 +189,13 @@ _BUILTIN_TOKEN_SHAPES = (
     _shape('slack-app-token', r'(?i)xapp-\d-[A-Z0-9]+-\d+-[a-z0-9]+', prefixes=('xapp-',)),
     _shape(
         'slack-webhook-url',
-        r'(?:https?://)?hooks.slack.com/(?:services|workflows|triggers)/'
+        r'(?:https?://)?hooks\.slack(?:-gov)?\.com/(?:services|workflows|triggers)/'
         r'(?:(?=[A-Za-z0-9+/]{43,56}(?![A-Za-z0-9+/]))'
         r'(?=(?:[A-Za-z0-9+]{0,15}/)*(?P<body>[A-Za-z0-9+]{16,})(?![A-Za-z0-9+/])))?'
         r'[A-Za-z0-9+/]{43,56}',
-        prefixes=('https://hooks.slack.com/', 'http://hooks.slack.com/', 'hooks.slack.com/'),
+        prefixes=tuple(
+            f'{scheme}{host}/' for host in ('hooks.slack.com', 'hooks.slack-gov.com') for scheme in ('https://', 'http://', '')
+        ),
     ),
     _shape(
         'discord-webhook-url',

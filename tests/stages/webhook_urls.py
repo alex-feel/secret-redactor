@@ -14,6 +14,8 @@ DISCORD_HOSTS = (
     'ptb.discord.com',
     'ptb.discordapp.com',
 )
+SLACK_HOSTS = ('hooks.slack.com', 'hooks.slack-gov.com')
+"""The hosts of a Slack webhook URL: Slack's own and the one GovSlack serves the same URLs at."""
 SLACK_TEAM = 'T' + '0' * 8
 SLACK_CHANNEL = 'B' + '0' * 8
 SLACK_SAMPLE_LAST = 'X' * 24
@@ -46,11 +48,11 @@ def alnum(seed: int, length: int) -> str:
     return synth.random_string(random.Random(seed), synth.ALNUM, length)
 
 
-def slack_url(*parts: str, scheme: str = 'https://', path_word: str = 'services') -> str:
-    """Return a Slack webhook URL whose path parts after the path word are `parts`, joined by `/`."""
-    return f'{scheme}hooks.slack.com/{path_word}/' + '/'.join(parts)
+def slack_url(*parts: str, scheme: str = 'https://', path_word: str = 'services', host: str = 'hooks.slack.com') -> str:
+    """Return a URL of the Slack webhook form at `host` whose path parts after the path word are `parts`, joined by `/`."""
+    return f'{scheme}{host}/{path_word}/' + '/'.join(parts)
 
 
-def slack_sample(*, scheme: str = 'https://', path_word: str = 'services') -> str:
-    """Return the sample URL of Slack's documentation."""
-    return slack_url(SLACK_TEAM, SLACK_CHANNEL, SLACK_SAMPLE_LAST, scheme=scheme, path_word=path_word)
+def slack_sample(*, scheme: str = 'https://', path_word: str = 'services', host: str = 'hooks.slack.com') -> str:
+    """Return the sample URL of Slack's documentation, at `host`."""
+    return slack_url(SLACK_TEAM, SLACK_CHANNEL, SLACK_SAMPLE_LAST, scheme=scheme, path_word=path_word, host=host)

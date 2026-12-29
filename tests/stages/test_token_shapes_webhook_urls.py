@@ -11,6 +11,7 @@ from secret_redactor.stages import TokenShapes
 from secret_redactor.stages import builtin_token_shapes
 from tests.stages.webhook_urls import DISCORD_HOSTS
 from tests.stages.webhook_urls import SLACK_CHANNEL
+from tests.stages.webhook_urls import SLACK_HOSTS
 from tests.stages.webhook_urls import SLACK_TEAM
 from tests.stages.webhook_urls import alnum
 from tests.stages.webhook_urls import discord_token
@@ -21,7 +22,7 @@ from tests.stages.webhook_urls import snowflake
 
 STAGE = TokenShapes()
 SLACK_WITHOUT_BODY = re.compile(
-    r'(?:https?://)?hooks.slack.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{43,56}', re.ASCII
+    r'(?:https?://)?hooks\.slack(?:-gov)?\.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{43,56}', re.ASCII
 )
 """The Slack webhook URL pattern without the `body` lookaheads, whose spans the shape must keep."""
 SLACK = next(shape for shape in builtin_token_shapes() if shape.id == 'slack-webhook-url')
@@ -233,6 +234,49 @@ def test_a_slack_webhook_url_is_reported_over_the_span_of_the_pattern_without_bo
     assert made_up_spans(TokenShapes([SLACK]), text) == expected_spans
 
 
+SLACK_LOOKALIKE_HOSTS = [
+    'hooks-slack.com',
+    'hooksxslack.com',
+    'hooks.slackxcom',
+    'hooks.slack-com',
+    'hooks/slack/com',
+    'hooks.slack-gov-com',
+    'hooks.slackgov.com',
+    'hooks.slack-govx.com',
+    'hooks.slack-go.com',
+    'hooks.slack.gov.com',
+]
+
+
+@pytest.mark.parametrize('host', SLACK_LOOKALIKE_HOSTS)
+@pytest.mark.parametrize('scheme', ['https://', 'http://', ''])
+def test_a_host_that_only_resembles_the_slack_host_is_no_slack_webhook_url(host: str, scheme: str) -> None:
+    url = slack_url(alnum(44, 9), alnum(45, 9), alnum(46, 24), scheme=scheme, host=host)
+    text = f'post to {url} please'
+
+    assert SLACK_WITHOUT_BODY.search(text) is None
+    assert made_up_spans(TokenShapes([SLACK]), text) == []
+    assert made_up_spans(TokenShapes([SLACK]), text.replace(host, 'hooks.slack.com')) != []
+
+
+@pytest.mark.parametrize('host', SLACK_HOSTS)
+@pytest.mark.parametrize('scheme', ['https://', 'http://', ''])
+@pytest.mark.parametrize('path_word', ['services', 'workflows', 'triggers'])
+def test_a_slack_webhook_url_at_either_host_is_one_token_span(host: str, scheme: str, path_word: str) -> None:
+    url = slack_url(alnum(47, 9), alnum(48, 9), alnum(49, 24), scheme=scheme, path_word=path_word, host=host)
+    text = f'post to {url} please'
+
+    assert spans(text) == whole(text, url)
+
+
+@pytest.mark.parametrize('host', SLACK_HOSTS)
+def test_the_sample_url_at_either_host_is_not_reported(host: str) -> None:
+    text = f'post to {slack_sample(host=host)} please'
+
+    assert SLACK_WITHOUT_BODY.search(text) is not None
+    assert spans(text) == []
+
+
 def test_the_sample_followed_by_more_path_is_reported_up_to_the_56th_character_of_its_run() -> None:
     text = slack_sample() + '/' + 'x' * 20
     run = text.index('/services/') + len('/services/')
@@ -246,7 +290,8 @@ def test_the_body_group_changes_no_span_of_the_slack_pattern() -> None:
     pattern = re.compile(SLACK.pattern, re.ASCII)
     for _ in range(2000):
         tail = synth.random_string(rng, alphabet + '/' * 8 + 'x' * 20, rng.randint(30, 70))
-        text = f'post to https://hooks.slack.com/{rng.choice(("services", "workflows", "triggers"))}/{tail} please'
+        path_word = rng.choice(('services', 'workflows', 'triggers'))
+        text = f'post to https://{rng.choice(SLACK_HOSTS)}/{path_word}/{tail} please'
         expected_spans = [match.span() for match in SLACK_WITHOUT_BODY.finditer(text)]
         assert [match.span() for match in pattern.finditer(text)] == expected_spans
 
@@ -254,6 +299,6 @@ def test_the_body_group_changes_no_span_of_the_slack_pattern() -> None:
 def test_the_slack_shape_keeps_its_reading_and_names_one_group_body() -> None:
     assert SLACK.group == 0
     assert SLACK.kind == 'token'
-    assert SLACK.prefixes == ('https://hooks.slack.com/', 'http://hooks.slack.com/', 'hooks.slack.com/')
+    assert SLACK.prefixes == tuple(f'{scheme}{host}/' for host in SLACK_HOSTS for scheme in ('https://', 'http://', ''))
     assert re.compile(SLACK.pattern, re.ASCII).groupindex == {'body': 1}
     assert re.compile(SLACK.pattern, re.ASCII).groups == 1
