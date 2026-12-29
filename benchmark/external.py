@@ -605,8 +605,7 @@ def main(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
     without_path: list[str] = []
     flagged: dict[tuple[str, str], Counter[str]] = {}
     for case, outcome, (extra, stages) in zip(cases, done, united, strict=True):
-        changed = outcome.second_pass_changed and arguments.union_with is None
-        predictions.append(Prediction(outcome.spans + extra, second_pass_changed=changed))
+        predictions.append(Prediction(outcome.spans + extra, second_pass_changed=outcome.second_pass_changed))
         if outcome.without_path is not None:
             without_path.append(comparison.letter(case, Prediction(outcome.without_path + extra)))
         names = stages | ({arguments.tool} if outcome.spans else set())
@@ -619,6 +618,9 @@ def main(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
     measured = arguments.tool if arguments.union_with is None else f'{arguments.tool}+{arguments.union_with}'
     name = arguments.record or arguments.check_record or measured
     measured_document = run.document({name: measurement}, seed=chosen.seed, size=len(cases))
+    if arguments.union_with is not None:
+        configurations = measured_document['configurations']
+        configurations[name] = run.without_second_pass(configurations[name])
     print(run.render_measured(measured_document, comparison.MEASURED_SOURCE), file=out)
     print(f'{runner.calls} calls of the command', file=out)
     if record is None:

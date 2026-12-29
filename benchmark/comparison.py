@@ -21,11 +21,11 @@ every difference from the stored ones. The file holds six blocks:
   alone so that a check with the program at another path compares equal, its marker arguments and its
   path argument apart, or a configuration, or both for a union), the groups in the form of `results.json`,
   one outcome letter per case in the order of the set, and the second-pass changes, or null where they
-  are undefined. A row of a command measured with `--path-arg` also holds `without_path`, one outcome
-  letter per line whose test sets a path, from the call that gave that line no path. A row on the rule
-  tests also holds, per line, the class of a replaced `no-match` line by what is replaced there, the class
-  of an uncovered `match` line by where its expected secret stands, and the library's stage names behind
-  its findings.
+  are undefined, as for a union, whose groups then hold no second-pass count either. A row of a command
+  measured with `--path-arg` also holds `without_path`, one outcome letter per line whose test sets a
+  path, from the call that gave that line no path. A row on the rule tests also holds, per line, the
+  class of a replaced `no-match` line by what is replaced there, the class of an uncovered `match` line
+  by where its expected secret stands, and the library's stage names behind its findings.
 
 The outcome letters are `f` fully masked, `c` caught, `p` partial and `m` missed for a case holding a
 secret, and `x` replaced in and `-` left clean for a case holding none. No case text, no path and no span
@@ -404,7 +404,7 @@ class Facts:
         """
         names = [field.name for field in fields(Counts)]
         groups = self.rows[row]['groups']
-        return sum((Counts(**{name: group[name] for name in names}) for group in groups), Counts())
+        return sum((Counts(**{name: group[name] for name in names if name in group}) for group in groups), Counts())
 
     def letters(self, row: str) -> str:
         """Give a row's outcome letters.
@@ -749,7 +749,8 @@ def row(
         The row; on the rule tests it also holds the class and the stage names of each line.
     """
     letters = ''.join(map(letter, recording.cases, measurement.predictions))
-    stored: Row = {'set': recording.set_name, 'ran': dict(ran), 'groups': run.groups(measurement), 'letters': letters}
+    groups = run.groups(measurement) if second_pass is not None else run.without_second_pass(run.groups(measurement))
+    stored: Row = {'set': recording.set_name, 'ran': dict(ran), 'groups': groups, 'letters': letters}
     if without_path is not None:
         stored['without_path'] = without_path
     stored['second_pass'] = second_pass

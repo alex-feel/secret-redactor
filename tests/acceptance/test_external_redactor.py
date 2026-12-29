@@ -249,6 +249,19 @@ def test_a_union_unites_the_commands_spans_with_a_configurations(tmp_path: Path)
     assert total(row, 'caught') == score(cases, predictions).total().caught
     assert row['second_pass'] is None
     assert row['ran']['configuration'] == 'rules'
+    assert row['groups']
+    assert not [group for group in row['groups'] if 'second_pass_changes' in group]
+    assert '| Configuration | Cases | Caught |' in out
+    assert 'Second-pass changes' not in out
+
+
+def test_a_command_alone_prints_its_second_pass_changes(tmp_path: Path) -> None:
+    argv = ['external', '--tool', 's', '--tool-version', '1', *MARK, '--size', '12', *stand_in(tmp_path)]
+
+    code, out, _ = call(argv, tmp_path)
+
+    assert code == 0, out
+    assert 'Second-pass changes' in out
 
 
 @pytest.fixture(scope='module')

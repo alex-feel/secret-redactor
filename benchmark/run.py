@@ -238,8 +238,22 @@ def differences(expected: Document, actual: Document, names: Iterable[str]) -> l
     return lines
 
 
+def without_second_pass(groups: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """Drop the second-pass count from groups whose second pass is undefined, such as those of a union of spans.
+
+    The tables of a document whose groups hold no second-pass count show no second-pass column.
+
+    Args:
+        groups: The groups, as `groups` lays them out.
+
+    Returns:
+        The groups without `second_pass_changes`.
+    """
+    return [{field: value for field, value in group.items() if field != 'second_pass_changes'} for group in groups]
+
+
 def _counts(group: Mapping[str, Any]) -> Counts:
-    return Counts(**{field: group[field] for field in Counts.__dataclass_fields__})
+    return Counts(**{field: group[field] for field in Counts.__dataclass_fields__ if field in group})
 
 
 def _sums(groups: Iterable[Mapping[str, Any]], position: str) -> dict[str, tuple[Counts, Counter[str]]]:
@@ -264,13 +278,17 @@ _COLUMNS = (
 )
 
 
-def _cells(counts: Counts) -> list[str]:
+def _columns(second_pass: bool) -> tuple[str, ...]:
+    return _COLUMNS if second_pass else tuple(column for column in _COLUMNS if column != 'Second-pass changes')
+
+
+def _cells(counts: Counts, second_pass: bool) -> list[str]:
     numbers = [counts.cases, counts.caught, counts.fully_masked, counts.partial, counts.missed, counts.flagged]
     return [
         *map(str, numbers),
         f'{counts.leak_percent:.2f}',
         f'{counts.over_masking_percent:.2f}',
-        str(counts.second_pass_changes),
+        *([str(counts.second_pass_changes)] if second_pass else []),
         str(counts.placeholders_reported),
     ]
 
@@ -285,17 +303,24 @@ def _stages(stages: Counter[str]) -> str:
     return ', '.join(f'{stage} {count}' for stage, count in sorted(stages.items())) or 'none'
 
 
+def _second_pass(groups: Iterable[Mapping[str, Any]]) -> bool:
+    return all('second_pass_changes' in group for group in groups)
+
+
 def _configuration(name: str, groups: list[dict[str, Any]]) -> list[str]:
     known = configs.CONFIGURATIONS.get(name)
     lines = [f'## {name}', '']
     if known is not None:
         lines.extend([f'Runs {known.description}.', ''])
     by_category = _sums(groups, 'category')
+    second_pass, columns = _second_pass(groups), _columns(_second_pass(groups))
     lines.extend([f'### {name} by category', ''])
-    lines.extend(_table(('Category', *_COLUMNS), ([category, *_cells(c)] for category, (c, _) in by_category.items())))
+    by_category_rows = ([category, *_cells(c, second_pass)] for category, (c, _) in by_category.items())
+    lines.extend(_table(('Category', *columns), by_category_rows))
     lines.extend(['', f'### {name} by language', ''])
-    rows = ([language, *_cells(c)] for language, (c, _) in sorted(_sums(groups, 'language').items(), key=_language))
-    lines.extend(_table(('Language', *_COLUMNS), rows))
+    by_language = sorted(_sums(groups, 'language').items(), key=_language)
+    rows = ([language, *_cells(c, second_pass)] for language, (c, _) in by_language)
+    lines.extend(_table(('Language', *columns), rows))
     lines.extend(['', f'### {name}: flagged negative cases by stage', ''])
     negatives = [(category, c, stages) for category, (c, stages) in by_category.items() if c.negatives]
     rows = ([category, str(c.negatives), str(c.flagged), _stages(stages)] for category, c, stages in negatives)
@@ -337,8 +362,11 @@ def _page(title: str, source: str, results: Document) -> str:
         '## Totals',
         '',
     ]
-    totals = {name: sum(map(_counts, groups), Counts()) for name, groups in results['configurations'].items()}
-    lines.extend(_table(('Configuration', *_COLUMNS), ([name, *_cells(c)] for name, c in totals.items())))
+    configurations = results['configurations']
+    totals = {name: sum(map(_counts, groups), Counts()) for name, groups in configurations.items()}
+    second_pass = _second_pass(group for groups in configurations.values() for group in groups)
+    rows = ([name, *_cells(c, second_pass)] for name, c in totals.items())
+    lines.extend(_table(('Configuration', *_columns(second_pass)), rows))
     lines.append('')
     for name, groups in results['configurations'].items():
         lines.extend(_configuration(name, groups))
