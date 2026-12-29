@@ -19,11 +19,18 @@ Before the cases, two controls run: a text with no secret, holding Cyrillic lett
 must come back byte for byte, and a private-key block of the generated cases must come back with a
 replaced span. A case text holding a marker half or the plain replacement is refused before any call.
 
+On another tool's rule tests (`--rule-tests`), `--path-arg ARG` gives each call of a case whose test sets
+a file path one more argument, ARG with `{path}` filled in by that path, after the command's own and the
+marker arguments: the marker call, the cross-check and the second pass all carry it. Each such case is
+run once more without it, aligned as the first call, and the outcome letter of that call is stored as
+the case's letter without the path; that call has no cross-check and no second pass of its own.
+
 A call that exits with a status outside `--ok-status`, gives no answer within `--timeout`, writes to
 standard error or writes output that is not UTF-8, or whose output fails the alignment, is an error of its
-case and never a miss: a run with an error prints the errors and no table, and stores nothing.
-`--union-with` unites each case's spans with those a configuration of the benchmark finds on the same
-text; the second pass of such a row is undefined.
+case and never a miss, the call without the path included: a run with an error prints the errors and no
+table, and stores nothing. `--union-with` unites each case's spans with those a configuration of the
+benchmark finds on the same text, before and without the path alike; the second pass of such a row is
+undefined.
 """
 
 from __future__ import annotations
@@ -226,6 +233,7 @@ class Command:
         plain_replacement: The text it writes in place of a value without the marker arguments.
         ok_status: The exit statuses of a call that succeeded.
         timeout: The seconds a call may take.
+        path_argument: The argument that gives a call a rule test's file path, holding `{path}` once, or None.
     """
 
     arguments: tuple[str, ...]
@@ -233,6 +241,7 @@ class Command:
     plain_replacement: str | None
     ok_status: frozenset[int]
     timeout: float
+    path_argument: str | None = None
 
     @property
     def marker(self) -> re.Pattern[str]:
@@ -249,10 +258,12 @@ class Outcome:
     Attributes:
         spans: The replaced spans.
         second_pass_changed: Whether a second pass changed the output.
+        without_path: For a case given a file path, the spans of the call without it; None otherwise.
     """
 
     spans: tuple[Interval, ...]
     second_pass_changed: bool
+    without_path: tuple[Interval, ...] | None = None
 
 
 class Runner:
@@ -325,48 +336,60 @@ class Runner:
         except AlignmentError as error:
             raise CallError(f'the output cannot be read as the text with replaced spans on {which}: {error}') from None
 
-    def outcome(self, text: str) -> Outcome:
-        """Run the calls of one case: the first call, the cross-check and the second pass.
-
-        Args:
-            text: The case's text.
-
-        Returns:
-            The replaced spans and whether a second pass changed the output.
-
-        Raises:
-            CallError: When any call fails, or the output without the marker arguments is not the text
-                with the plain replacement at the spans.
-        """
+    def _given(self, text: str, data: bytes, path: tuple[str, ...]) -> tuple[list[Interval], bool]:
         command = self.command
-        data = text.encode('utf-8')
         which = 'the marker call' if command.marker_arguments else 'the plain call'
-        first = self.call(command.marker_arguments, data, which)
+        first = self.call((*command.marker_arguments, *path), data, which)
         spans = self.spans(text, first, which)
         if not spans:
-            return Outcome((), second_pass_changed=False)
+            return [], False
         again_input, again_arguments = first, command.marker_arguments
         if command.marker_arguments and command.plain_replacement is not None:
-            plain = self.call((), data, 'the plain call')
+            plain = self.call(path, data, 'the plain call')
             if plain != render(text, spans, command.plain_replacement).encode('utf-8'):
                 raise CallError(
                     'the output without the marker arguments differs from the text with the plain replacement at the spans'
                 )
             again_input, again_arguments = plain, ()
-        again = self.call(again_arguments, again_input, 'the second pass')
-        return Outcome(tuple(spans), second_pass_changed=again != again_input)
+        again = self.call((*again_arguments, *path), again_input, 'the second pass')
+        return spans, again != again_input
 
-    def outcome_or_error(self, text: str) -> Outcome | str:
-        """Run the calls of one case, turning a failure into its reason.
+    def outcome(self, text: str, path: str | None = None) -> Outcome:
+        """Run the calls of one case: the first call, the cross-check, the second pass, the call without the path.
+
+        A failed call, or an output without the marker arguments that is not the text with the plain
+        replacement at the spans, raises the `CallError` that names it.
 
         Args:
             text: The case's text.
+            path: The file path its rule test sets, or None.
+
+        Returns:
+            The replaced spans, whether a second pass changed the output, and, for a case given its path,
+            the spans of the call without it.
+        """
+        command = self.command
+        data = text.encode('utf-8')
+        argument = command.path_argument
+        extra = (argument.replace('{path}', path),) if argument is not None and path is not None else ()
+        spans, changed = self._given(text, data, extra)
+        if not extra:
+            return Outcome(tuple(spans), second_pass_changed=changed)
+        which = 'the call without the path'
+        without = self.spans(text, self.call(command.marker_arguments, data, which), which)
+        return Outcome(tuple(spans), second_pass_changed=changed, without_path=tuple(without))
+
+    def outcome_or_error(self, case: tuple[str, str | None]) -> Outcome | str:
+        """Run the calls of one case, turning a failure into its reason.
+
+        Args:
+            case: The case's text and the file path its rule test sets, or None.
 
         Returns:
             The outcome, or the reason the case failed.
         """
         try:
-            return self.outcome(text)
+            return self.outcome(*case)
         except CallError as error:
             return str(error)
 
@@ -424,8 +447,9 @@ def command(arguments: argparse.Namespace) -> Command:
 
     Raises:
         UsageError: When no command, no marker argument and no plain replacement, a marker argument
-            without both halves of the marker, an empty plain replacement without marker arguments, or a
-            timeout or worker count below 1 is given.
+            without both halves of the marker, an empty plain replacement without marker arguments, a
+            timeout or worker count below 1, or a path argument that does not hold `{path}` once or comes
+            without `--rule-tests` is given.
     """
     if not arguments.program:
         raise UsageError('name the command after --')
@@ -440,8 +464,13 @@ def command(arguments: argparse.Namespace) -> Command:
         raise UsageError('a plain replacement read as the marker cannot be empty')
     if arguments.timeout <= 0 or arguments.workers < 1:
         raise UsageError('--timeout must be above 0 and --workers at least 1')
+    path = arguments.path_arg
+    if path is not None and path.count('{path}') != 1:
+        raise UsageError(f'a path argument holds {{path}} once, not {path!r}')
+    if path is not None and arguments.rule_tests is None:
+        raise UsageError('--path-arg gives the file path of a rule test: it needs --rule-tests')
     ok = frozenset(arguments.ok_status or (0,))
-    return Command(tuple(arguments.program), markers, plain, ok, arguments.timeout)
+    return Command(tuple(arguments.program), markers, plain, ok, arguments.timeout, path)
 
 
 def refuse_marked(cases: Sequence[Case], command: Command) -> None:
@@ -466,12 +495,12 @@ def _tool(arguments: argparse.Namespace) -> dict[str, str | None]:
     return {'name': arguments.tool, 'version': arguments.tool_version, **given}
 
 
-def recording(arguments: argparse.Namespace, cases: Sequence[Case]) -> comparison.Recording | None:
+def recording(arguments: argparse.Namespace, chosen: comparison.CaseSet) -> comparison.Recording | None:
     """Describe the run that `--record` or `--check-record` stores or checks.
 
     Args:
         arguments: The arguments of `external`.
-        cases: The cases.
+        chosen: The set of cases.
 
     Returns:
         The recording, or None when neither option is given.
@@ -491,7 +520,7 @@ def recording(arguments: argparse.Namespace, cases: Sequence[Case]) -> compariso
         absent = [f'--tool-{field.replace("_", "-")}' for field, value in tool.items() if value is None]
         if absent:
             raise UsageError(f'--record stores the facts of the tool: pass {", ".join(absent)}')
-    return comparison.generated(cases, seed=arguments.seed, library_commit=arguments.library_commit, tool=tool)
+    return comparison.recording(chosen, library_commit=arguments.library_commit, tool=tool)
 
 
 def _ran(arguments: argparse.Namespace, command: Command) -> dict[str, Any]:
@@ -504,6 +533,8 @@ def _ran(arguments: argparse.Namespace, command: Command) -> dict[str, Any]:
             'plain_replacement': command.plain_replacement,
         }
     }
+    if command.path_argument is not None:
+        ran['command']['path_argument'] = command.path_argument
     if arguments.union_with is not None:
         ran['configuration'] = arguments.union_with
     return ran
@@ -545,15 +576,18 @@ def main(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
     """
     runner = Runner(command(arguments))
     _check_union(arguments)
-    cases = generate(arguments.seed, arguments.size) if arguments.cases is None else run.load_cases(arguments.cases)
-    record = recording(arguments, cases)
+    chosen = comparison.case_set(arguments, results_dir, tool_commit=arguments.tool_commit, out=out)
+    cases = chosen.cases
+    paths = chosen.tests.paths if chosen.tests is not None else (None,) * len(cases)
+    record = recording(arguments, chosen)
     refuse_marked(cases, runner.command)
     if record is not None:
         comparison.prepare(results_dir, record, storing=arguments.record is not None)
     run_controls(runner)
     started = time.perf_counter()
     with ThreadPoolExecutor(arguments.workers) as pool:
-        outcomes = list(pool.map(runner.outcome_or_error, [case.text for case in cases]))
+        work = [(case.text, path) for case, path in zip(cases, paths, strict=True)]
+        outcomes = list(pool.map(runner.outcome_or_error, work))
     errors = [(case.id, outcome) for case, outcome in zip(cases, outcomes, strict=True) if isinstance(outcome, str)]
     done = [outcome for outcome in outcomes if isinstance(outcome, Outcome)]
     if errors:
@@ -565,26 +599,30 @@ def main(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
         return 1
     united = _united(arguments, cases)
     predictions: list[Prediction] = []
+    without_path: list[str] = []
     flagged: dict[tuple[str, str], Counter[str]] = {}
     for case, outcome, (extra, stages) in zip(cases, done, united, strict=True):
         changed = outcome.second_pass_changed and arguments.union_with is None
         predictions.append(Prediction(outcome.spans + extra, second_pass_changed=changed))
+        if outcome.without_path is not None:
+            without_path.append(comparison.letter(case, Prediction(outcome.without_path + extra)))
         names = stages | ({arguments.tool} if outcome.spans else set())
         if not case.secrets and names:
             flagged.setdefault((case.category, case.language), Counter()).update(names)
     by_stage = {group: dict(sorted(counter.items())) for group, counter in flagged.items()}
     seconds = time.perf_counter() - started
-    measurement = run.Measurement(score(cases, predictions), by_stage, seconds, tuple(predictions))
+    behind = tuple(stages for _, stages in united)
+    measurement = run.Measurement(score(cases, predictions), by_stage, seconds, tuple(predictions), behind)
     measured = arguments.tool if arguments.union_with is None else f'{arguments.tool}+{arguments.union_with}'
     name = arguments.record or arguments.check_record or measured
-    seed = arguments.seed if arguments.cases is None else None
-    measured_document = run.document({name: measurement}, seed=seed, size=len(cases))
+    measured_document = run.document({name: measurement}, seed=chosen.seed, size=len(cases))
     print(run.render_measured(measured_document, comparison.MEASURED_SOURCE), file=out)
     print(f'{runner.calls} calls of the command', file=out)
     if record is None:
         return 0
     second_pass = None if arguments.union_with is not None else measurement.score.total().second_pass_changes
-    rows = {name: comparison.row(record, _ran(arguments, runner.command), measurement, second_pass)}
+    letters = ''.join(without_path) if runner.command.path_argument is not None else None
+    rows = {name: comparison.row(record, _ran(arguments, runner.command), measurement, second_pass, without_path=letters)}
     if arguments.record is not None:
         return comparison.save(results_dir, record, rows, out)
     return comparison.check(results_dir, record, rows, out)

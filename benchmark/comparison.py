@@ -11,21 +11,43 @@ every difference from the stored ones. The file holds six blocks:
 - `tool`: the other tool's name, version, source repository, tag, commit, license, how it was installed and
   the SHA-256 of its binary; null until a row of a command is recorded.
 - `sets`: per set of cases, what a page needs to know of it without generating it: for `generated`, the
-  category and language of each case in case order, written `category/language`.
-- `rows`: per row id, the set, what ran (a command with its arguments, its marker arguments apart, or a
-  configuration, or both for a union), the groups in the form of `results.json`, one outcome letter per
-  case in the order of the set, and the second-pass changes, or null where they are undefined.
+  category and language of each case in case order, written `category/language`; for `like-for-like`,
+  the counts of what the variant changed (`benchmark.variant`), its cases sharing the categories and
+  languages of the generated ones; for `rule-tests`, the commit of the other tool's source, the number of
+  rules its default configuration registers, the tests of each kind, the tests left out, and per line
+  its kind, its rule id and whether its test sets a file path (`benchmark.rule_tests`).
+- `rows`: per row id, the set, what ran (a command with its arguments, its marker arguments and its path
+  argument apart, or a configuration, or both for a union), the groups in the form of `results.json`,
+  one outcome letter per case in the order of the set, and the second-pass changes, or null where they
+  are undefined. A row of a command measured with `--path-arg` also holds `without_path`, one outcome
+  letter per line whose test sets a path, from the call that gave that line no path. A row on the rule
+  tests also holds, per line, the class of a replaced `no-match` line by what is replaced there, the class
+  of an uncovered `match` line by where its expected secret stands, and the library's stage names behind
+  its findings.
 
 The outcome letters are `f` fully masked, `c` caught, `p` partial and `m` missed for a case holding a
-secret, and `x` replaced in and `-` left clean for a case holding none. No case text and no span offset is
-stored. A `--record` replaces the row it names and keeps the others, and it refuses a run whose settings,
-library, tool or set differ from the stored ones, so rows measured under two settings never share a file.
+secret, and `x` replaced in and `-` left clean for a case holding none. No case text, no path and no span
+offset is stored. A `--record` replaces the row it names and keeps the others, and it refuses a run whose
+settings, library, tool or set differ from the stored ones, so rows measured under two settings never
+share a file; a run on the rule tests is held to the caught fraction, the platform and the Python version.
+
+The classes are a reading of a value's shape by stated rules, not a judgment of each line. A replaced
+value gets one class code (`classify_value`), a line the code of its value that reads most like a secret
+(`ORDER`), or `expected secret of another rule` when a replaced value is the expected secret of another
+rule's test (`classify_line`); the page sums the codes into seven classes (`PAGE_CLASSES`). An uncovered
+`match` line gets the first context class that holds (`classify_context`).
 """
 
 from __future__ import annotations
 
+import argparse
 import datetime
 import json
+import math
+import re
+from collections import Counter
+from collections.abc import Collection
+from collections.abc import Iterable
 from collections.abc import Mapping
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -34,11 +56,17 @@ from typing import Any
 from typing import TextIO
 
 import secret_redactor
+from benchmark import rule_tests
 from benchmark import run
+from benchmark import variant
 from benchmark.configs import UsageError
+from benchmark.generate import DEFAULT_SEED
+from benchmark.generate import DEFAULT_SIZE
 from benchmark.generate import Case
+from benchmark.generate import generate
 from benchmark.score import Prediction
 from benchmark.score import score_case
+from secret_redactor._intervals import Interval
 
 FILE_NAME = 'comparison.json'
 """The data file, in the results directory."""
@@ -77,6 +105,226 @@ type Document = dict[str, Any]
 type Row = dict[str, Any]
 """One stored row."""
 
+RUN = 'repetitive or low-entropy value: run'
+"""The narrower code of a repetitive value whose letters and digits hold a run of 8 or more of one character."""
+
+REPETITIVE = 'repetitive or low-entropy value'
+"""The code of a value of one character repeated, few distinct characters or low entropy."""
+
+PATH = 'path or URL: path'
+"""The narrower code of a path or URL that does not start with `http://` or `https://`."""
+
+URL = 'path or URL'
+"""The code of a web address, and of a path or URL the narrower code does not take."""
+
+OTHER_SECRET = 'expected secret of another rule'
+"""The code of a line whose replaced value another rule's test expects as its secret."""
+
+ORDER = (
+    'random-looking value',
+    'other value',
+    'short value',
+    'code expression',
+    RUN,
+    REPETITIVE,
+    'placeholder word',
+    'reference to a variable or template',
+    PATH,
+    URL,
+    'hex digest or id',
+    'UUID',
+    'word or identifier',
+    'blank',
+)
+"""The value codes, the one that reads most like a secret first: a line takes the first of its values' codes."""
+
+_RANDOM_CLASS = (
+    'Random-looking value: 12 or more characters with letters and digits and an entropy of at least 3.3 bits per character'
+)
+_SHORT_CLASS = 'Short value (under 12 characters), or a longer one that lacks letters or digits or stays below that entropy'
+_DUMMY_CLASS = 'Dummy value: one character repeated, few distinct characters or low entropy, often after a provider prefix'
+
+PAGE_CLASSES = {
+    _RANDOM_CLASS: ('random-looking value',),
+    "Value another rule's test expects as its secret": (OTHER_SECRET,),
+    _SHORT_CLASS: ('short value', 'other value'),
+    _DUMMY_CLASS: (RUN, REPETITIVE),
+    'Placeholder word, variable reference or template (`$VAR`, `${...}`, `{{...}}`)': (
+        'placeholder word',
+        'reference to a variable or template',
+    ),
+    'Code, identifier, path or URL': ('code expression', 'word or identifier', PATH, URL),
+    'Hex run of 16 or more characters, or UUID': ('hex digest or id', 'UUID'),
+}
+"""The seven classes of the page, each with the codes it sums."""
+
+_PLACEHOLDER_WORDS = re.compile(
+    r'(?i)(x{3,}|\*{3,}|your|example|placeholder|changeme|change_me|redacted|dummy|sample|fake|mock|'
+    r'insert|replace|todo|test|foo|bar|secret|password|passwd|token|apikey|api_key|key_here|here|value|'
+    r'undefined|null|none|true|false|empty|abc|demo)'
+)
+_REFERENCE = re.compile(
+    r'(\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|%[A-Za-z_][A-Za-z0-9_]*%|process\.env|os\.environ|getenv|\{\{|\}\}|ENV\[|env\()'
+)
+_HEX = re.compile(r'^[0-9a-fA-F]+$')
+_UUID = re.compile(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$')
+_WORDISH = re.compile(r'^[A-Za-z]+([_.\-][A-Za-z]+)*$')
+_CODEISH = re.compile(r'[()\[\];]|=>|->|::|\bnew\b|\breturn\b|\bfunc\b|\bdef\b|\bconst\b|\bvar\b|\blet\b')
+_PREFIXED = re.compile(r'^[A-Za-z]{2,10}[_-]')
+_URL_RULE = re.compile(r'(^|-)(url|uri|webhook)(-|$)')
+
+
+def _entropy(value: str) -> float:
+    if not value:
+        return 0.0
+    counts = Counter(value)
+    return -sum(count / len(value) * math.log2(count / len(value)) for count in counts.values())
+
+
+def classify_value(text: str) -> str:
+    """Give a replaced value the code of its shape.
+
+    Args:
+        text: The replaced value.
+
+    Returns:
+        One of `ORDER`: the rules are tried in a fixed order, and the first that holds decides.
+    """
+    value = text.strip().strip('\'"`').strip()
+    if not value:
+        return 'blank'
+    if _REFERENCE.search(value):
+        return 'reference to a variable or template'
+    web = value.startswith(('http://', 'https://'))
+    if web or value.count('/') >= 2 or value.count('\\') >= 2:
+        return URL if web else PATH
+    core = re.sub(r'[^A-Za-z0-9]', '', value)
+    longest_run = max((len(match.group(0)) for match in re.finditer(r'(.)\1*', core)), default=0)
+    repetitive = RUN if longest_run >= 8 else REPETITIVE
+    if len(core) >= 8 and (longest_run >= 8 or len(set(core.lower())) <= 4 or _entropy(core) < 2.5):
+        return repetitive
+    if _UUID.match(value):
+        return 'UUID'
+    if _HEX.match(value) and len(value) >= 16:
+        return 'hex digest or id'
+    if _CODEISH.search(value):
+        return 'code expression'
+    if len(value) >= 8 and len(set(value.lower())) / len(value) < 0.3:
+        return repetitive
+    if _WORDISH.match(value):
+        return 'placeholder word' if _PLACEHOLDER_WORDS.search(value) else 'word or identifier'
+    if _PLACEHOLDER_WORDS.search(value) and _entropy(value) < 3.6:
+        return 'placeholder word'
+    has_digit = any(character.isdigit() for character in value)
+    has_alpha = any(character.isalpha() for character in value)
+    if len(value) >= 12 and has_digit and has_alpha and _entropy(value) >= 3.3:
+        return 'random-looking value'
+    return 'short value' if len(value) < 12 else 'other value'
+
+
+def classify_line(text: str, spans: Iterable[Interval], rule: str, owners: Mapping[str, Collection[str]]) -> str:
+    """Give a line in which something is replaced the code of what is replaced there.
+
+    Args:
+        text: The line.
+        spans: The replaced spans; at least one.
+        rule: The id of the rule the line's test belongs to.
+        owners: For each secret a test of the set expects, the rules whose tests expect it.
+
+    Returns:
+        `expected secret of another rule` when a replaced value is a secret only other rules' tests
+        expect, and otherwise the code of the replaced value that comes first in `ORDER`.
+    """
+    codes: list[str] = []
+    other = False
+    for start, end in spans:
+        value = text[start:end]
+        codes.append(classify_value(value))
+        rules = owners.get(value.strip().strip('\'"`'), ())
+        other = other or bool(rules and rule not in rules)
+    return OTHER_SECRET if other else min(codes, key=ORDER.index)
+
+
+def classify_context(text: str, secret: str, rule: str, *, has_path: bool) -> str:
+    """Give a line whose expected secret is left uncovered the class of where the secret stands.
+
+    Args:
+        text: The line.
+        secret: Its longest expected secret.
+        rule: The id of the rule the line's test belongs to.
+        has_path: Whether the line's test sets a file path.
+
+    Returns:
+        The first class that holds, in this order: a credential URL, a curl command, a test with a path,
+        a multi-line block, a `generic-` rule, a token with a fixed prefix, a short value, any other.
+    """
+    if '://' in secret or _URL_RULE.search(rule):
+        return 'URL that carries the credential (webhook URL, URI)'
+    if rule.startswith('curl-'):
+        return 'credential in a curl command'
+    if has_path:
+        return 'line from a test that sets a file path'
+    if '\n' in text:
+        return 'value in a multi-line block (YAML, JSON, XML, config)'
+    if rule.startswith('generic-'):
+        return 'generic password or key after a naming word'
+    if _PREFIXED.match(secret) and len(secret) >= 20:
+        return 'provider token with a fixed prefix'
+    if len(secret) < 16:
+        return 'short provider value (under 16 characters)'
+    return 'provider value with no fixed prefix'
+
+
+def page_classes(codes: Iterable[str]) -> Counter[str]:
+    """Sum line codes into the seven classes of the page.
+
+    Args:
+        codes: The code of each line.
+
+    Returns:
+        The lines of each class of `PAGE_CLASSES`, every class present and in its order.
+
+    Raises:
+        ValueError: When a code belongs to no class of the page.
+    """
+    class_of = {code: name for name, held in PAGE_CLASSES.items() for code in held}
+    sums = Counter(dict.fromkeys(PAGE_CLASSES, 0))
+    for code in codes:
+        if code not in class_of:
+            raise ValueError(f'the code {code!r} belongs to no class of the page')
+        sums[class_of[code]] += 1
+    return sums
+
+
+def line_classes(tests: rule_tests.RuleTests, letters: str, predictions: Sequence[Prediction]) -> list[str | None]:
+    """Classify the lines of a rule-test row that the page sorts into classes.
+
+    Args:
+        tests: The rule tests the row was measured on.
+        letters: The row's outcome letter of each line.
+        predictions: The row's prediction of each line.
+
+    Returns:
+        Per line, the code of a replaced `no-match` line, the context class of a `match` line whose
+        expected secret no replaced span touches, and None for every other line.
+    """
+    owners: dict[str, set[str]] = {}
+    for case, rule, expected in zip(tests.cases, tests.rules, tests.expected, strict=True):
+        if not case.category.startswith('no-match'):
+            for secret in expected:
+                owners.setdefault(secret, set()).add(rule)
+    classes: list[str | None] = []
+    for index, (case, outcome, prediction) in enumerate(zip(tests.cases, letters, predictions, strict=True)):
+        rule = tests.rules[index]
+        if case.category == 'no-match' and outcome == 'x':
+            classes.append(classify_line(case.text, prediction.spans, rule, owners))
+        elif case.category == 'match' and outcome == 'm':
+            secret = max(tests.expected[index], key=len)
+            classes.append(classify_context(case.text, secret, rule, has_path=tests.paths[index] is not None))
+        else:
+            classes.append(None)
+    return classes
+
 
 @dataclass(frozen=True, slots=True)
 class Recording:
@@ -90,6 +338,7 @@ class Recording:
         set_name: The name of the set of cases.
         set_entry: What the set's entry in `sets` holds for these cases.
         cases: The cases, which name the case of a differing outcome letter.
+        tests: The rule tests behind the cases of the set `rule-tests`, or None for any other set.
     """
 
     settings: dict[str, Any]
@@ -98,24 +347,131 @@ class Recording:
     set_name: str
     set_entry: dict[str, Any]
     cases: tuple[Case, ...]
+    tests: rule_tests.RuleTests | None = None
 
 
-def generated(cases: Sequence[Case], *, seed: int, library_commit: str, tool: dict[str, str | None] | None) -> Recording:
-    """Describe a run on generated cases.
+@dataclass(frozen=True, slots=True)
+class CaseSet:
+    """The cases a run measures, and what `comparison.json` stores of them.
+
+    Attributes:
+        name: The name of the set, or None for a labeled file.
+        cases: The cases.
+        seed: The seed of generated cases and of the variant made from them, or None.
+        entry: What the set's entry in `sets` holds, or None for a labeled file.
+        tests: The rule tests behind the cases of the set `rule-tests`, or None for any other set.
+    """
+
+    name: str | None
+    cases: tuple[Case, ...]
+    seed: int | None
+    entry: dict[str, Any] | None
+    tests: rule_tests.RuleTests | None
+
+
+def add_set_options(command: argparse.ArgumentParser) -> None:
+    """Add the options that choose the cases to a command of the benchmark.
 
     Args:
-        cases: The generated cases.
-        seed: The seed they were generated from.
+        command: The parser of `run` or `external`.
+    """
+    command.add_argument('--seed', type=int, default=DEFAULT_SEED, help='the seed the cases are generated from')
+    command.add_argument('--size', type=int, default=DEFAULT_SIZE, help='the number of generated cases')
+    command.add_argument('--cases', type=Path, help='score a labeled JSON Lines file instead of generated cases')
+    variant_help = 'score the generated cases with reserved .test hosts and eyJ JWT values'
+    command.add_argument('--variant', choices=(variant.NAME,), help=variant_help)
+    command.add_argument('--rule-tests', type=Path, metavar='DUMP', help="score another tool's rule tests from its dump")
+
+
+def _tool_commit(results_dir: Path) -> str:
+    stored = read(results_dir)
+    if stored is None or stored['tool'] is None:
+        raise UsageError(
+            f'the rule tests are held to the commit of the tool, and {FILE_NAME} holds no tool yet: '
+            'record a row of the tool first'
+        )
+    commit: str = stored['tool']['commit']
+    return commit
+
+
+def case_set(arguments: argparse.Namespace, results_dir: Path, *, tool_commit: str | None, out: TextIO) -> CaseSet:
+    """Build the cases the arguments name.
+
+    With `--record` or `--check-record`, the rule tests must come from the tool's commit: the one given,
+    or else the one `comparison.json` holds; without them any dump is read, and its revision is printed.
+
+    Args:
+        arguments: The arguments of `run` or `external`.
+        results_dir: The directory holding `comparison.json`.
+        tool_commit: The tool commit the command was given, or None.
+        out: Where the revision of a dump read without storing is printed.
+
+    Returns:
+        The set.
+
+    Raises:
+        UsageError: When more than one set is named, the dump is refused or names another revision than
+            the tool's commit, or the variant fails one of its checks.
+    """
+    named = [arguments.variant, arguments.rule_tests, arguments.cases]
+    if sum(option is not None for option in named) > 1:
+        raise UsageError('name one set of cases: --variant, --rule-tests or --cases')
+    if arguments.rule_tests is not None:
+        storing = bool(arguments.record or arguments.check_record)
+        revision = (tool_commit or _tool_commit(results_dir)) if storing else None
+        try:
+            tests = rule_tests.load(arguments.rule_tests, revision)
+        except rule_tests.DumpError as error:
+            raise UsageError(str(error)) from None
+        if not storing:
+            print(f'rule tests of revision {tests.revision}', file=out)
+        lines = [
+            {'kind': case.category, 'rule': rule, 'path': path is not None}
+            for case, rule, path in zip(tests.cases, tests.rules, tests.paths, strict=True)
+        ]
+        entry = {
+            'commit': tests.revision,
+            'rules': tests.rule_count,
+            'totals': tests.totals,
+            'left_out': tests.left_out,
+            'lines': lines,
+        }
+        return CaseSet(rule_tests.NAME, tests.cases, None, entry, tests)
+    if arguments.cases is not None:
+        return CaseSet(None, tuple(run.load_cases(arguments.cases)), None, None, None)
+    cases = generate(arguments.seed, arguments.size)
+    if arguments.variant is not None:
+        try:
+            made = variant.like_for_like(cases)
+        except variant.VariantError as error:
+            raise UsageError(str(error)) from None
+        return CaseSet(variant.NAME, made.cases, arguments.seed, dict(made.counts), None)
+    entry = {'cases': [f'{case.category}/{case.language}' for case in cases]}
+    return CaseSet('generated', tuple(cases), arguments.seed, entry, None)
+
+
+def recording(chosen: CaseSet, *, library_commit: str, tool: dict[str, str | None] | None) -> Recording:
+    """Describe a run that stores or checks rows of a set.
+
+    Args:
+        chosen: The set, which is not a labeled file.
         library_commit: The commit of the library, as given with `--library-commit`.
         tool: The tool fields given, or None for library configurations.
 
     Returns:
-        The recording, whose set entry holds the category and language of each case in case order.
+        The recording; a run on the rule tests is held to the caught fraction, the platform and the Python
+        version only.
+
+    Raises:
+        UsageError: When the set is a labeled file.
     """
-    settings = {field: value for field, value in run.document({}, seed=seed, size=len(cases)).items() if field in run.SETTINGS}
+    if chosen.name is None or chosen.entry is None:
+        raise UsageError('--record and --check-record store rows of a set of the benchmark, not of a labeled file')
+    measured = run.document({}, seed=chosen.seed, size=len(chosen.cases))
+    held = [field for field in run.SETTINGS if chosen.tests is None or field not in ('seed', 'size')]
+    settings = {field: measured[field] for field in held}
     library = {'version': secret_redactor.__version__, 'commit': library_commit}
-    entry = {'cases': [f'{case.category}/{case.language}' for case in cases]}
-    return Recording(settings, library, tool, 'generated', entry, tuple(cases))
+    return Recording(settings, library, tool, chosen.name, chosen.entry, chosen.cases, chosen.tests)
 
 
 def letter(case: Case, prediction: Prediction) -> str:
@@ -138,26 +494,36 @@ def letter(case: Case, prediction: Prediction) -> str:
     return 'p' if counts.partial else 'm'
 
 
-def row(recording: Recording, ran: Mapping[str, Any], measurement: run.Measurement, second_pass: int | None) -> Row:
+def row(
+    recording: Recording,
+    ran: Mapping[str, Any],
+    measurement: run.Measurement,
+    second_pass: int | None,
+    *,
+    without_path: str | None = None,
+) -> Row:
     """Build the stored row of a measurement.
 
     Args:
         recording: The run the row was measured in.
         ran: What ran: a command, a configuration, or both.
-        measurement: The measurement, holding the prediction of each case.
+        measurement: The measurement, holding the prediction and the stage names of each case.
         second_pass: The second-pass changes, or None where they are undefined.
+        without_path: For a command measured with `--path-arg`, the outcome letter of each line whose
+            test sets a path, from the call that gave it no path; None otherwise.
 
     Returns:
-        The row.
+        The row; on the rule tests it also holds the class and the stage names of each line.
     """
     letters = ''.join(map(letter, recording.cases, measurement.predictions))
-    return {
-        'set': recording.set_name,
-        'ran': dict(ran),
-        'groups': run.groups(measurement),
-        'letters': letters,
-        'second_pass': second_pass,
-    }
+    stored: Row = {'set': recording.set_name, 'ran': dict(ran), 'groups': run.groups(measurement), 'letters': letters}
+    if without_path is not None:
+        stored['without_path'] = without_path
+    stored['second_pass'] = second_pass
+    if recording.tests is not None:
+        stored['classes'] = line_classes(recording.tests, letters, measurement.predictions)
+        stored['stages'] = [sorted(stages) for stages in measurement.stages]
+    return stored
 
 
 def read(results_dir: Path) -> Document | None:
@@ -206,8 +572,8 @@ def refuse(stored: Document | None, recording: Recording) -> None:
     if stored is None:
         return
     for field, value in recording.settings.items():
-        if stored['settings'].get(field) != value:
-            raise UsageError(_refusal(field, stored['settings'].get(field), value))
+        if field in stored['settings'] and stored['settings'][field] != value:
+            raise UsageError(_refusal(field, stored['settings'][field], value))
     for field, value in recording.library.items():
         if stored['library'].get(field) != value:
             raise UsageError(_refusal(f'library {field}', stored['library'].get(field), value))
@@ -242,8 +608,9 @@ def store(stored: Document | None, recording: Recording, rows: Mapping[str, Row]
         tool = dict(recording.tool)
     sets = {**(stored['sets'] if stored is not None else {}), recording.set_name: recording.set_entry}
     kept = stored['rows'] if stored is not None else {}
+    merged = {**(stored['settings'] if stored is not None else {}), **recording.settings}
     return {
-        'settings': recording.settings,
+        'settings': {field: merged[field] for field in run.SETTINGS if field in merged},
         'library': recording.library,
         'date': today,
         'tool': tool,
@@ -276,20 +643,31 @@ def _group_lines(name: str, stored: Sequence[Mapping[str, Any]], measured: Seque
     return lines
 
 
-def _row_lines(name: str, stored: Row, measured: Row, cases: Sequence[Case]) -> list[str]:
+def _per_case(where: str, old: Sequence[object] | None, new: Sequence[object] | None, cases: Sequence[Case]) -> list[str]:
+    if old is None or new is None:
+        if old is new:
+            return []
+        return [f'{where}: in {FILE_NAME}, not measured' if new is None else f'{where}: measured, not in {FILE_NAME}']
+    if len(old) != len(new):
+        return [f'{where}: {FILE_NAME} {len(old)} cases, measured {len(new)}']
+    return [
+        f'{where} case {case.id}: {FILE_NAME} {was}, measured {now}'
+        for case, was, now in zip(cases, old, new, strict=True)
+        if was != now
+    ]
+
+
+def _row_lines(name: str, stored: Row, measured: Row, recording: Recording) -> list[str]:
     lines = _differ(f'{name} set', stored.get('set'), measured['set'])
     lines += _differ(f'{name} ran', stored.get('ran'), measured['ran'])
     lines += _differ(f'{name} second_pass', stored.get('second_pass'), measured['second_pass'])
     lines += _group_lines(name, stored.get('groups', []), measured['groups'])
-    old, new = str(stored.get('letters', '')), measured['letters']
-    if len(old) != len(new):
-        lines.append(f'{name} letters: {FILE_NAME} {len(old)} cases, measured {len(new)}')
-    else:
-        lines.extend(
-            f'{name} case {case.id}: {FILE_NAME} {was}, measured {now}'
-            for case, was, now in zip(cases, old, new, strict=True)
-            if was != now
-        )
+    lines += _per_case(name, str(stored.get('letters', '')), measured['letters'], recording.cases)
+    if recording.tests is not None:
+        with_path = [case for case, path in zip(recording.cases, recording.tests.paths, strict=True) if path is not None]
+        lines += _per_case(f'{name} without_path', stored.get('without_path'), measured.get('without_path'), with_path)
+        for field in ('classes', 'stages'):
+            lines += _per_case(f'{name} {field}', stored.get(field), measured.get(field), recording.cases)
     return lines
 
 
@@ -307,7 +685,8 @@ def differences(stored: Document, recording: Recording, rows: Mapping[str, Row])
     """
     lines: list[str] = []
     for field, value in recording.settings.items():
-        lines += _differ(f'settings {field}', stored['settings'].get(field), value)
+        if field in stored['settings']:
+            lines += _differ(f'settings {field}', stored['settings'][field], value)
     for field, value in recording.library.items():
         lines += _differ(f'library {field}', stored['library'].get(field), value)
     if recording.tool is not None:
@@ -321,7 +700,7 @@ def differences(stored: Document, recording: Recording, rows: Mapping[str, Row])
         if name not in stored['rows']:
             lines.append(f'{name}: not in {FILE_NAME}')
         else:
-            lines += _row_lines(name, stored['rows'][name], measured, recording.cases)
+            lines += _row_lines(name, stored['rows'][name], measured, recording)
     return lines
 
 
