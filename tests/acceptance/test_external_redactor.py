@@ -320,6 +320,20 @@ def test_a_recorded_row_checks_and_a_changed_count_is_listed(recorded: Path, tmp
     assert f'stand-in case {generate(SEED, 1)[0].id}: comparison.json' in out
 
 
+def test_a_recorded_row_checks_with_the_program_at_another_path(recorded: Path, tmp_path: Path) -> None:
+    shutil.copy(recorded / 'comparison.json', tmp_path / 'comparison.json')
+    program, script = Path(sys.executable), str(recorded / 'stand_in.py')
+    elsewhere = program.parent / '..' / program.parent.name / program.name
+    assert str(elsewhere) != str(program)
+    argv = ['external', '--tool', 'stand-in', '--tool-version', '1', *MARK, *LIBRARY, '--size', '12']
+
+    code, out, _ = call([*argv, '--check-record', 'stand-in', '--', str(elsewhere), script], tmp_path)
+
+    assert code == 0, out
+    assert 'matches comparison.json' in out
+    assert stored(recorded)['rows']['stand-in']['ran']['command']['arguments'] == [program.name, script]
+
+
 def test_a_record_with_other_settings_or_tool_fields_is_refused(recorded: Path, tmp_path: Path) -> None:
     command = copy(recorded, tmp_path)
     before = (tmp_path / 'comparison.json').read_bytes()

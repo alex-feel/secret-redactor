@@ -17,8 +17,9 @@ every difference from the stored ones. The file holds six blocks:
   languages of the generated ones; for `rule-tests`, the commit of the other tool's source, the number of
   rules its default configuration registers, the tests of each kind, the tests left out, and per line
   its kind, its rule id and whether its test sets a file path (`benchmark.rule_tests`).
-- `rows`: per row id, the set, what ran (a command with its arguments, its marker arguments and its path
-  argument apart, or a configuration, or both for a union), the groups in the form of `results.json`,
+- `rows`: per row id, the set, what ran (a command with its arguments, the program named by its file name
+  alone so that a check with the program at another path compares equal, its marker arguments and its
+  path argument apart, or a configuration, or both for a union), the groups in the form of `results.json`,
   one outcome letter per case in the order of the set, and the second-pass changes, or null where they
   are undefined. A row of a command measured with `--path-arg` also holds `without_path`, one outcome
   letter per line whose test sets a path, from the call that gave that line no path. A row on the rule

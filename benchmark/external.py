@@ -526,11 +526,12 @@ def recording(arguments: argparse.Namespace, chosen: comparison.CaseSet) -> comp
 
 
 def _ran(arguments: argparse.Namespace, command: Command) -> dict[str, Any]:
+    program, *given = command.arguments
     ran: dict[str, Any] = {
         'command': {
             'tool': arguments.tool,
             'version': arguments.tool_version,
-            'arguments': list(command.arguments),
+            'arguments': [Path(program).name, *given],
             'marker_arguments': list(command.marker_arguments),
             'plain_replacement': command.plain_replacement,
         }
