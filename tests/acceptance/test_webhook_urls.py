@@ -140,10 +140,8 @@ def test_the_rules_replace_a_slack_webhook_url_at_the_govslack_host() -> None:
 
 
 def test_the_rules_leave_the_sample_url_at_the_govslack_host_as_written() -> None:
-    sample = slack_sample().replace('hooks.slack.com', 'hooks.slack-gov.com')
-    note = slack_note([sample] * 3)
+    note = slack_note([slack_sample(host='hooks.slack-gov.com')] * 3)
 
-    assert 'hooks.slack-gov.com' in note
     assert redacted_twice(RULES, note) == note
 
 

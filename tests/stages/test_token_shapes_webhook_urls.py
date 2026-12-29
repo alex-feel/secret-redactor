@@ -12,7 +12,6 @@ from secret_redactor.stages import builtin_token_shapes
 from tests.stages.webhook_urls import DISCORD_HOSTS
 from tests.stages.webhook_urls import SLACK_CHANNEL
 from tests.stages.webhook_urls import SLACK_HOSTS
-from tests.stages.webhook_urls import SLACK_SAMPLE_LAST
 from tests.stages.webhook_urls import SLACK_TEAM
 from tests.stages.webhook_urls import alnum
 from tests.stages.webhook_urls import discord_token
@@ -272,7 +271,7 @@ def test_a_slack_webhook_url_at_either_host_is_one_token_span(host: str, scheme:
 
 @pytest.mark.parametrize('host', SLACK_HOSTS)
 def test_the_sample_url_at_either_host_is_not_reported(host: str) -> None:
-    text = f'post to {slack_url(SLACK_TEAM, SLACK_CHANNEL, SLACK_SAMPLE_LAST, host=host)} please'
+    text = f'post to {slack_sample(host=host)} please'
 
     assert SLACK_WITHOUT_BODY.search(text) is not None
     assert spans(text) == []

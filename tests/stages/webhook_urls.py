@@ -53,6 +53,6 @@ def slack_url(*parts: str, scheme: str = 'https://', path_word: str = 'services'
     return f'{scheme}{host}/{path_word}/' + '/'.join(parts)
 
 
-def slack_sample(*, scheme: str = 'https://', path_word: str = 'services') -> str:
-    """Return the sample URL of Slack's documentation."""
-    return slack_url(SLACK_TEAM, SLACK_CHANNEL, SLACK_SAMPLE_LAST, scheme=scheme, path_word=path_word)
+def slack_sample(*, scheme: str = 'https://', path_word: str = 'services', host: str = 'hooks.slack.com') -> str:
+    """Return the sample URL of Slack's documentation, at `host`."""
+    return slack_url(SLACK_TEAM, SLACK_CHANNEL, SLACK_SAMPLE_LAST, scheme=scheme, path_word=path_word, host=host)
