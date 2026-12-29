@@ -41,12 +41,24 @@ from benchmark import comparison_page
 from benchmark import configs
 from benchmark import external
 from benchmark import run
+from benchmark import variant
 from benchmark.configs import UsageError
+from benchmark.generate import DEFAULT_SEED
+from benchmark.generate import DEFAULT_SIZE
 from secret_redactor import ConfigurationError
 from secret_redactor import ModelFilesError
 
 _LIBRARY_COMMIT = 'the commit of the library, for --record and --check-record'
 _LIBRARY_VERSION = 'the version of the library, for --record and --check-record; the installed one when omitted'
+
+
+def _set_options(command: argparse.ArgumentParser) -> None:
+    command.add_argument('--seed', type=int, default=DEFAULT_SEED, help='the seed the cases are generated from')
+    command.add_argument('--size', type=int, default=DEFAULT_SIZE, help='the number of generated cases')
+    command.add_argument('--cases', type=Path, help='score a labeled JSON Lines file instead of generated cases')
+    variant_help = 'score the generated cases with reserved .test hosts and eyJ JWT values'
+    command.add_argument('--variant', choices=(variant.NAME,), help=variant_help)
+    command.add_argument('--rule-tests', type=Path, metavar='DUMP', help="score another tool's rule tests from its dump")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -56,7 +68,7 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument('--config', action='append', required=True, help=f'one of: {", ".join(configs.CONFIGURATIONS)}')
     command.add_argument('--model-dir', type=Path, help='the model directory of a configuration that runs a model')
     command.add_argument('--label', action='append', default=[], help='LABEL=KIND, for the transformers configuration')
-    comparison.add_set_options(command)
+    _set_options(command)
     command.add_argument('--library-commit', metavar='SHA', help=_LIBRARY_COMMIT)
     command.add_argument('--library-version', metavar='VERSION', help=_LIBRARY_VERSION)
     stored = command.add_mutually_exclusive_group()
@@ -85,7 +97,7 @@ def _external_options(command: argparse.ArgumentParser) -> None:
     union = 'unite the spans of each case with those of a configuration on the same text'
     command.add_argument('--union-with', metavar='CONFIG', help=union)
     command.add_argument('--model-dir', type=Path, help='the model directory of a configuration that runs a model')
-    comparison.add_set_options(command)
+    _set_options(command)
     path = 'one argument holding {path}, given with the file path of each rule test that sets one'
     command.add_argument('--path-arg', metavar='ARG', help=path)
     for field in external.TOOL_ARGUMENTS:

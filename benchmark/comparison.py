@@ -65,8 +65,6 @@ from benchmark import rule_tests
 from benchmark import run
 from benchmark import variant
 from benchmark.configs import UsageError
-from benchmark.generate import DEFAULT_SEED
-from benchmark.generate import DEFAULT_SIZE
 from benchmark.generate import Case
 from benchmark.generate import generate
 from benchmark.score import Counts
@@ -588,20 +586,6 @@ class CaseSet:
     seed: int | None
     entry: dict[str, Any] | None
     tests: rule_tests.RuleTests | None
-
-
-def add_set_options(command: argparse.ArgumentParser) -> None:
-    """Add the options that choose the cases to a command of the benchmark.
-
-    Args:
-        command: The parser of `run` or `external`.
-    """
-    command.add_argument('--seed', type=int, default=DEFAULT_SEED, help='the seed the cases are generated from')
-    command.add_argument('--size', type=int, default=DEFAULT_SIZE, help='the number of generated cases')
-    command.add_argument('--cases', type=Path, help='score a labeled JSON Lines file instead of generated cases')
-    variant_help = 'score the generated cases with reserved .test hosts and eyJ JWT values'
-    command.add_argument('--variant', choices=(variant.NAME,), help=variant_help)
-    command.add_argument('--rule-tests', type=Path, metavar='DUMP', help="score another tool's rule tests from its dump")
 
 
 def _tool_commit(results_dir: Path) -> str:
