@@ -80,9 +80,6 @@ FILE_NAME = 'comparison.json'
 BLOCKS = ('settings', 'library', 'date', 'tool', 'sets', 'rows')
 """The blocks of the data file, in their order."""
 
-TOOL_FIELDS = ('name', 'version', 'source', 'tag', 'commit', 'license', 'install', 'binary_digest')
-"""The fields of the tool block."""
-
 TOOL = 'betterleaks'
 """The row of the other tool's command on the generated cases."""
 
