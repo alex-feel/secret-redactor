@@ -219,7 +219,7 @@ def document() -> dict[str, Any]:
     tool_rule_tests['without_path'] = WITHOUT_PATH
     rules_classes = {**CONTEXTS, 6: 'random-looking value', 9: 'random-looking value', 10: 'random-looking value'}
     default_classes = {1: CONTEXTS[1], 6: 'random-looking value', **DEFAULT_ONLY_CODES}
-    default_stages = {index: ['entropy'] for index in (6, *DEFAULT_ONLY_CODES)} | {9: ['model'], 15: ['model']}
+    default_stages = {index: ['entropy'] for index in (6, *DEFAULT_ONLY_CODES)} | {9: ['newmean'], 15: ['newmean']}
     totals = {'match': 5, 'no-match': 17, 'match-component': 1, 'no-match-component': 1}
     return {
         'settings': {

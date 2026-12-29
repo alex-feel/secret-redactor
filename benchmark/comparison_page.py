@@ -40,6 +40,7 @@ from benchmark.comparison import TOOL_LIKE
 from benchmark.comparison import TOOL_RULE_TESTS
 from benchmark.comparison import UNION
 from benchmark.configs import UsageError
+from secret_redactor.stages import NewmeanStage
 
 PAGE_NAME = 'comparison.md'
 """The page, in the results directory beside `comparison.json`."""
@@ -50,8 +51,8 @@ PASSWORD_CATEGORIES = ('named-password', 'unnamed-password', 'login-password', '
 GAINED_CATEGORIES = ('url-userinfo', 'authorization-header', 'provider-token')
 """The categories in which the page says the other tool gains cases on the like-for-like set."""
 
-MODEL_STAGE = 'model'
-"""The name of the library's model stage."""
+MODEL_STAGE = NewmeanStage.name
+"""The stage name the findings of the library's model stage carry, `newmean`, which the rows store per line."""
 
 RANDOM = 0
 """The position of the random-looking class among the seven classes of the page, `comparison.PAGE_CLASSES`."""
