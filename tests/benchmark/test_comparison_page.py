@@ -112,6 +112,16 @@ def test_the_totals_come_from_the_stored_groups() -> None:
     assert 'the union catches 13 cases against 4 for' in page
 
 
+def test_the_prose_figures_come_from_the_row_each_sentence_names() -> None:
+    page = comparison_render.render(data.document())
+
+    assert 'Of the 4 harmless cases ' in page
+    assert 'replaces 1.00 %, the rule stages 0.10 % and the default pipeline 0.50 %.' in page
+    assert "The library's default pipeline catches 16 and replaces 0.50 % of the characters outside secrets" in page
+    assert 'outside secrets against 3.00 % for the union:' in page
+    assert 'catches 7 of these cases against 4 of the unchanged ones;' in page
+
+
 def test_the_cross_table_counts_each_case_under_the_category_stored_for_it() -> None:
     page = comparison_render.render(data.document())
 
