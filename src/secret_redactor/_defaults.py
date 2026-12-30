@@ -63,9 +63,9 @@ def default_steps(
     Args:
         model: The model stage, such as a `NewmeanStage`.
         placeholder: The placeholder form every built stage recognizes; it must be the redactor's.
-        naming_words: The naming words given to the `Allowlist` and to the rule stages of
-            `default_rules()` that read them, used as given; the built-in English and Russian words
-            when omitted.
+        naming_words: The naming words given to the `Allowlist`, to the rule stages of
+            `default_rules()` that read them and to `drop_prose`, where a form of one near a model
+            finding keeps it, used as given; the built-in English and Russian words when omitted.
         min_repeat_length: The repeat length handed to `default_rules()` for its `Keywords` stage; it
             must be the redactor's `min_repeat_length`, and a redactor refuses a lower one.
         client_ports: The client ports given to the `Allowlist` and to the rule stages of

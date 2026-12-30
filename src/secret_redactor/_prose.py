@@ -114,9 +114,9 @@ class ProseFindings:
                 disjoint; no `=` and no naming word inside one counts.
 
         Returns:
-            The spans whose text is prose, whose line goes on after them with a letter and holds no
-            `=`, and where neither their line nor the line before it holds a naming word, each read
-            outside the placeholders.
+            The spans whose text is prose, whose line goes on after them with a letter, read as
+            written, and holds no `=` outside the placeholders, and where neither their line nor the
+            line before it holds a naming word outside the placeholders.
         """
         breaks: list[int] | None = None
         authored = text
