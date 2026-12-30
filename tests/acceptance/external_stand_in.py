@@ -67,6 +67,7 @@ output = (WITH_KEY if options.get('--path', '').endswith('.cfg') else FOUND).sub
 if '--crlf-to-lf' in options:
     output = output.replace('\\r\\n', '\\n')
 sys.stdout.buffer.write(output.encode('utf-8'))
+sys.exit(int(options.get('--exit', '0')))
 """
 
 TOOL = [

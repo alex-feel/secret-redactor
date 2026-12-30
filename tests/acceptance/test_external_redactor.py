@@ -122,6 +122,58 @@ def test_a_case_set_holding_the_marker_text_is_refused_before_any_call(tmp_path:
     assert not log.exists()
 
 
+def test_a_case_set_holding_the_plain_replacement_is_refused_before_any_call(tmp_path: Path) -> None:
+    log = tmp_path / 'calls.log'
+    command = stand_in(tmp_path, f'--log={log}')
+    record = {'id': 'one', 'language': 'en', 'category': 'chat', 'text': 'see [X] here', 'secrets': []}
+    (tmp_path / 'cases.jsonl').write_text(json.dumps(record) + '\n', encoding='utf-8')
+
+    code, _, err = call(
+        ['external', '--tool', 's', '--tool-version', '1', *MARK, '--cases', str(tmp_path / 'cases.jsonl'), *command], tmp_path
+    )
+
+    assert code == 2
+    assert "the text of case one holds the marker text '[X]'" in err
+    assert not log.exists()
+
+
+def test_an_exit_status_given_with_ok_status_is_a_success(tmp_path: Path) -> None:
+    command = stand_in(tmp_path, '--exit=3')
+    argv = ['external', '--tool', 's', '--tool-version', '1', *MARK, '--size', '12']
+
+    code, _, err = call([*argv, *command], tmp_path)
+    assert code == 2
+    assert 'the identity control failed: exit status 3' in err
+
+    code, out, err = call([*argv, '--ok-status', '0', '--ok-status', '3', *command], tmp_path)
+    assert (code, err) == (0, '')
+    assert out.startswith('# Benchmark run')
+    assert 'error' not in out
+
+
+def test_a_timeout_or_worker_count_below_its_bound_is_refused_before_any_call(tmp_path: Path) -> None:
+    log = tmp_path / 'calls.log'
+    command = stand_in(tmp_path, f'--log={log}')
+    argv = ['external', '--tool', 's', '--tool-version', '1', *MARK, '--size', '12']
+
+    for given in (['--timeout', '0'], ['--timeout', '-1'], ['--workers', '0']):
+        code, _, err = call([*argv, *given, *command], tmp_path)
+        assert code == 2, given
+        assert '--timeout must be above 0 and --workers at least 1' in err, given
+    assert not log.exists()
+
+
+def test_a_command_that_cannot_start_fails_the_first_control(tmp_path: Path) -> None:
+    argv = ['external', '--tool', 's', '--tool-version', '1', *MARK, '--size', '12', '--', str(tmp_path / 'no-such-program')]
+
+    code, out, err = call(argv, tmp_path)
+
+    assert code == 2
+    assert 'the identity control failed: the command cannot start on the identity control' in err
+    assert 'Caught' not in out
+    assert not (tmp_path / 'comparison.json').exists()
+
+
 def test_the_tables_of_a_labeled_file_name_no_command_that_stores_them(tmp_path: Path) -> None:
     record = {'id': 'one', 'language': 'en', 'category': 'chat', 'text': 'nothing to see here', 'secrets': []}
     (tmp_path / 'cases.jsonl').write_text(json.dumps(record) + '\n', encoding='utf-8')
