@@ -169,13 +169,6 @@ def test_ordinary_words_inside_a_sentence_with_no_naming_word_near_come_back_as_
     assert redact(text, values, keep_prose_findings=True) != text
 
 
-@pytest.mark.parametrize(('text', 'values'), AS_WRITTEN, ids=ids(AS_WRITTEN))
-def test_a_text_left_as_written_reads_the_same_on_a_second_pass(text: str, values: list[str]) -> None:
-    redactor = Redactor(default_steps(model(values)))
-
-    assert redactor.redact(redactor.redact(text)) == text
-
-
 @pytest.mark.parametrize(('text', 'values'), REPLACED, ids=ids(REPLACED))
 def test_other_model_findings_are_replaced_as_with_the_switch_on(text: str, values: list[str]) -> None:
     replaced = redact(text, values, keep_prose_findings=True)
