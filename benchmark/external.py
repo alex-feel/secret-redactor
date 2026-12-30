@@ -575,7 +575,8 @@ def main(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
         out: Where the tables, the errors and the differences go.
 
     Returns:
-        0 on success, 1 when a call failed or `--check-record` found a difference. A usage error or a
+        0 on success, 1 when a call failed, `--check-record` found a difference, or a `--record` completed
+        the rows the page reads and the page refuses them (`comparison_render.publish`). A usage error or a
         failed control reaches the caller as the `UsageError` it raises, before any case is run and with
         nothing stored.
     """

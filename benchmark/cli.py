@@ -207,8 +207,9 @@ def main(
         err: Where usage errors go; standard error when omitted.
 
     Returns:
-        0 on success, 1 when `--check` or `--check-record` found a difference or a call of `external`
-        failed, 2 on a usage error, a failed control of `external`, a missing extra, or a model
+        0 on success, 1 when `--check` or `--check-record` found a difference, a call of `external`
+        failed, or the page refuses the stored rows, after a `--record` that completes them or in
+        `render-comparison`, 2 on a usage error, a failed control of `external`, a missing extra, or a model
         directory or configuration a model stage cannot be built from.
     """
     arguments = _parser().parse_args(argv)
