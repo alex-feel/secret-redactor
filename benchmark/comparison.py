@@ -3,7 +3,8 @@
 `comparison.json`, next to this module, holds every row a comparison page reads. `python -m benchmark
 external --record ROW` stores the row of a command, and `python -m benchmark run --record` stores each
 named configuration as the row `<config>@<set>`; `--check-record` measures the same rows again and lists
-every difference from the stored ones. The file holds six blocks:
+every difference from the stored ones (`benchmark.comparison_store`). `row` builds the stored row of a
+measurement, and `benchmark.case_sets` the cases it was measured on. The file holds six blocks:
 
 - `settings`: seed, size, caught fraction, platform and Python, in the form `results.json` holds them.
 - `library`: the version given with `--library-version`, or else that of the installed package, and the
@@ -29,9 +30,7 @@ every difference from the stored ones. The file holds six blocks:
 
 The outcome letters are `f` fully masked, `c` caught, `p` partial and `m` missed for a case holding a
 secret, and `x` replaced in and `-` left clean for a case holding none. No case text, no path and no span
-offset is stored. A `--record` replaces the row it names and keeps the others, and it refuses a run whose
-settings, library, tool or set differ from the stored ones, so rows measured under two settings never
-share a file; a run on the rule tests is held to the caught fraction, the platform and the Python version.
+offset is stored.
 
 `Facts` reads what the comparison page (`benchmark.comparison_page`) shows from a complete document.
 
@@ -44,9 +43,6 @@ rule's test (`classify_line`); the page sums the codes into seven classes (`PAGE
 
 from __future__ import annotations
 
-import argparse
-import datetime
-import json
 import math
 import re
 from collections import Counter
@@ -56,27 +52,15 @@ from collections.abc import Mapping
 from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import fields
-from pathlib import Path
 from typing import Any
-from typing import TextIO
 
-import secret_redactor
 from benchmark import rule_tests
 from benchmark import run
-from benchmark import variant
-from benchmark.configs import UsageError
 from benchmark.generate import Case
-from benchmark.generate import generate
 from benchmark.score import Counts
 from benchmark.score import Prediction
 from benchmark.score import score_case
 from secret_redactor._intervals import Interval
-
-FILE_NAME = 'comparison.json'
-"""The data file, in the results directory."""
-
-BLOCKS = ('settings', 'library', 'date', 'tool', 'sets', 'rows')
-"""The blocks of the data file, in their order."""
 
 TOOL = 'betterleaks'
 """The row of the other tool's command on the generated cases."""
@@ -132,8 +116,6 @@ PAGE_ROWS = (
 
 CAUGHT = 'fc'
 """The outcome letters of a case or line whose every secret is covered to the caught fraction."""
-
-_METRICS = 'The metrics are defined in `docs/benchmark.md`.'
 
 type Document = dict[str, Any]
 """A comparison document, as `comparison.json` holds it."""
@@ -569,161 +551,6 @@ class Recording:
     tests: rule_tests.RuleTests | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class CaseSet:
-    """The cases a run measures, and what `comparison.json` stores of them.
-
-    Attributes:
-        name: The name of the set, or None for a labeled file.
-        cases: The cases.
-        seed: The seed of generated cases and of the variant made from them, or None.
-        entry: What the set's entry in `sets` holds, or None for a labeled file.
-        tests: The rule tests behind the cases of the set `rule-tests`, or None for any other set.
-    """
-
-    name: str | None
-    cases: tuple[Case, ...]
-    seed: int | None
-    entry: dict[str, Any] | None
-    tests: rule_tests.RuleTests | None
-
-
-def _tool_commit(results_dir: Path) -> str:
-    stored = read(results_dir)
-    if stored is None or stored['tool'] is None:
-        raise UsageError(
-            f'the rule tests are held to the commit of the tool, and {FILE_NAME} holds no tool yet: '
-            'record a row of the tool first'
-        )
-    commit: str = stored['tool']['commit']
-    return commit
-
-
-def case_set(arguments: argparse.Namespace, results_dir: Path, *, tool_commit: str | None, out: TextIO) -> CaseSet:
-    """Build the cases the arguments name.
-
-    With `--record` or `--check-record`, the rule tests must come from the tool's commit: the one given,
-    or else the one `comparison.json` holds; without them any dump is read, and its revision is printed.
-
-    Args:
-        arguments: The arguments of `run` or `external`.
-        results_dir: The directory holding `comparison.json`.
-        tool_commit: The tool commit the command was given, or None.
-        out: Where the revision of a dump read without storing is printed.
-
-    Returns:
-        The set.
-
-    Raises:
-        UsageError: When more than one set is named, the dump is refused or names another revision than
-            the tool's commit, or the variant fails one of its checks.
-    """
-    named = [arguments.variant, arguments.rule_tests, arguments.cases]
-    if sum(option is not None for option in named) > 1:
-        raise UsageError('name one set of cases: --variant, --rule-tests or --cases')
-    if arguments.rule_tests is not None:
-        storing = bool(arguments.record or arguments.check_record)
-        revision = (tool_commit or _tool_commit(results_dir)) if storing else None
-        try:
-            tests = rule_tests.load(arguments.rule_tests, revision)
-        except rule_tests.DumpError as error:
-            raise UsageError(str(error)) from None
-        if not storing:
-            print(f'rule tests of revision {tests.revision}', file=out)
-        lines = [
-            {'kind': case.category, 'rule': rule, 'path': path is not None}
-            for case, rule, path in zip(tests.cases, tests.rules, tests.paths, strict=True)
-        ]
-        entry = {
-            'commit': tests.revision,
-            'rules': tests.rule_count,
-            'totals': tests.totals,
-            'left_out': tests.left_out,
-            'lines': lines,
-        }
-        return CaseSet(rule_tests.NAME, tests.cases, None, entry, tests)
-    if arguments.cases is not None:
-        return CaseSet(None, tuple(run.load_cases(arguments.cases)), None, None, None)
-    cases = generate(arguments.seed, arguments.size)
-    if arguments.variant is not None:
-        try:
-            made = variant.like_for_like(cases)
-        except variant.VariantError as error:
-            raise UsageError(str(error)) from None
-        return CaseSet(variant.NAME, made.cases, arguments.seed, dict(made.counts), None)
-    entry = {'cases': [f'{case.category}/{case.language}' for case in cases]}
-    return CaseSet('generated', tuple(cases), arguments.seed, entry, None)
-
-
-def source_line(chosen: CaseSet, *, results_table: bool) -> str:
-    """Give the source line of the tables a run prints, which names what can store their counts.
-
-    Args:
-        chosen: The set the run measured.
-        results_table: Whether the command stores the counts of the generated cases in `results.json`
-            too, as `run --write` does.
-
-    Returns:
-        The line: `--write` and `--record` for the generated cases of `run`, `--record` for any other
-        set of the benchmark, and neither for a labeled file.
-    """
-    if chosen.name is None:
-        labeled = 'on a labeled file, which neither `--write` nor `--record` stores'
-        return f'The counts below were measured by this run {labeled}. {_METRICS}'
-    stores = 'only `--record` stores them in `comparison.json`'
-    if results_table and chosen.name == 'generated':
-        stores = 'only `--write` stores them in `results.json`, and only `--record` in `comparison.json`'
-    return f'The counts below were measured by this run; {stores}. {_METRICS}'
-
-
-def cases_line(chosen: CaseSet) -> str | None:
-    """Name the cases of a set in the tables a run prints.
-
-    Args:
-        chosen: The set the run measured.
-
-    Returns:
-        The line for the like-for-like cases and the rule tests, or None for the generated cases and a
-        labeled file, which the tables name by their seed or as a labeled file.
-    """
-    count = run.case_count(len(chosen.cases))
-    if chosen.name == variant.NAME:
-        hosts = 'with reserved `.test` hosts and `eyJ` JWT values'
-        return f'- Like-for-like cases: the generated cases of seed {chosen.seed}, {count}, {hosts}'
-    if chosen.tests is not None:
-        return f'- Rule tests of revision {chosen.tests.revision}: {count}'
-    return None
-
-
-def recording(
-    chosen: CaseSet, *, library_commit: str, library_version: str | None, tool: dict[str, str | None] | None
-) -> Recording:
-    """Describe a run that stores or checks rows of a set.
-
-    Args:
-        chosen: The set, which is not a labeled file.
-        library_commit: The commit of the library, as given with `--library-commit`.
-        library_version: The version of the library given with `--library-version`, or None to take the
-            installed package's.
-        tool: The tool fields given, or None for library configurations.
-
-    Returns:
-        The recording; a run on the rule tests is held to the caught fraction, the platform and the Python
-        version only.
-
-    Raises:
-        UsageError: When the set is a labeled file.
-    """
-    if chosen.name is None or chosen.entry is None:
-        raise UsageError('--record and --check-record store rows of a set of the benchmark, not of a labeled file')
-    measured = run.document({}, seed=chosen.seed, size=len(chosen.cases))
-    held = [field for field in run.SETTINGS if chosen.tests is None or field not in ('seed', 'size')]
-    settings = {field: measured[field] for field in held}
-    version = secret_redactor.__version__ if library_version is None else library_version
-    library = {'version': version, 'commit': library_commit}
-    return Recording(settings, library, tool, chosen.name, chosen.entry, chosen.cases, chosen.tests)
-
-
 def letter(case: Case, prediction: Prediction) -> str:
     """Give a case's outcome letter.
 
@@ -775,248 +602,3 @@ def row(
         stored['classes'] = line_classes(recording.tests, letters, measurement.predictions)
         stored['stages'] = [sorted(stages) for stages in measurement.stages]
     return stored
-
-
-def read(results_dir: Path) -> Document | None:
-    """Read the stored comparison document.
-
-    Args:
-        results_dir: The directory holding `comparison.json`.
-
-    Returns:
-        The document, or None when there is none.
-
-    Raises:
-        UsageError: When the file is not a JSON object holding every block.
-    """
-    path = results_dir / FILE_NAME
-    if not path.exists():
-        return None
-    try:
-        document = json.loads(path.read_text(encoding='utf-8'))
-    except json.JSONDecodeError as error:
-        raise UsageError(f'{path} is not JSON: {error.msg} at line {error.lineno}') from None
-    if not (isinstance(document, dict) and all(block in document for block in BLOCKS)):
-        raise UsageError(f'{path} is not a comparison document holding the blocks {", ".join(BLOCKS)}')
-    stored: Document = document
-    return stored
-
-
-def _refusal(what: str, stored: object, measured: object) -> str:
-    return (
-        f'{FILE_NAME} holds {what} {stored!r} and this run {measured!r}; '
-        f'record every row with the same {what}, or start from no {FILE_NAME}'
-    )
-
-
-def refuse(stored: Document | None, recording: Recording) -> None:
-    """Refuse a recording that cannot share the stored document.
-
-    Args:
-        stored: The stored document, or None when there is none.
-        recording: The run that would store rows.
-
-    Raises:
-        UsageError: When a setting, the library version or commit, a tool field or the entry of the set
-            differs from what is stored.
-    """
-    if stored is None:
-        return
-    for field, value in recording.settings.items():
-        if field in stored['settings'] and stored['settings'][field] != value:
-            raise UsageError(_refusal(field, stored['settings'][field], value))
-    for field, value in recording.library.items():
-        if stored['library'].get(field) != value:
-            raise UsageError(_refusal(f'library {field}', stored['library'].get(field), value))
-    if recording.tool is not None and stored['tool'] is not None:
-        for field, value in recording.tool.items():
-            if stored['tool'].get(field) != value:
-                raise UsageError(_refusal(f'tool {field}', stored['tool'].get(field), value))
-    entry = stored['sets'].get(recording.set_name)
-    if entry is not None and entry != recording.set_entry:
-        raise UsageError(_refusal(f'the set {recording.set_name}', 'with other cases', 'with these'))
-
-
-def _ordered(rows: Mapping[str, Row]) -> dict[str, Row]:
-    known = [name for name in PAGE_ROWS if name in rows]
-    return {name: rows[name] for name in [*known, *sorted(set(rows) - set(known))]}
-
-
-def store(stored: Document | None, recording: Recording, rows: Mapping[str, Row], today: str) -> Document:
-    """Store rows in the comparison document, keeping the other rows.
-
-    Args:
-        stored: The stored document, or None when there is none.
-        recording: The run the rows were measured in, accepted by `refuse`.
-        rows: The measured rows, by id.
-        today: The date to store.
-
-    Returns:
-        The document with these rows in place of any stored under the same ids.
-    """
-    tool = stored['tool'] if stored is not None else None
-    if recording.tool is not None:
-        tool = dict(recording.tool)
-    sets = {**(stored['sets'] if stored is not None else {}), recording.set_name: recording.set_entry}
-    kept = stored['rows'] if stored is not None else {}
-    merged = {**(stored['settings'] if stored is not None else {}), **recording.settings}
-    return {
-        'settings': {field: merged[field] for field in run.SETTINGS if field in merged},
-        'library': recording.library,
-        'date': today,
-        'tool': tool,
-        'sets': sets,
-        'rows': _ordered({**kept, **rows}),
-    }
-
-
-def _differ(where: str, stored: object, measured: object) -> list[str]:
-    return [] if stored == measured else [f'{where}: {FILE_NAME} {stored!r}, measured {measured!r}']
-
-
-def _group_lines(name: str, stored: Sequence[Mapping[str, Any]], measured: Sequence[Mapping[str, Any]]) -> list[str]:
-    old = {(group['category'], group['language']): group for group in stored}
-    new = {(group['category'], group['language']): group for group in measured}
-    lines: list[str] = []
-    for key in [*old, *(key for key in new if key not in old)]:
-        where = f'{name} {key[0]}/{key[1]}'
-        if key not in new:
-            lines.append(f'{where}: in {FILE_NAME}, not measured')
-        elif key not in old:
-            lines.append(f'{where}: measured, not in {FILE_NAME}')
-        else:
-            fields = [*old[key], *(field for field in new[key] if field not in old[key])]
-            lines.extend(
-                f'{where} {field}: {FILE_NAME} {old[key].get(field)}, measured {new[key].get(field)}'
-                for field in fields
-                if old[key].get(field) != new[key].get(field)
-            )
-    return lines
-
-
-def _per_case(where: str, old: Sequence[object] | None, new: Sequence[object] | None, cases: Sequence[Case]) -> list[str]:
-    if old is None or new is None:
-        if old is new:
-            return []
-        return [f'{where}: in {FILE_NAME}, not measured' if new is None else f'{where}: measured, not in {FILE_NAME}']
-    if len(old) != len(new):
-        return [f'{where}: {FILE_NAME} {len(old)} cases, measured {len(new)}']
-    return [
-        f'{where} case {case.id}: {FILE_NAME} {was}, measured {now}'
-        for case, was, now in zip(cases, old, new, strict=True)
-        if was != now
-    ]
-
-
-def _row_lines(name: str, stored: Row, measured: Row, recording: Recording) -> list[str]:
-    lines = _differ(f'{name} set', stored.get('set'), measured['set'])
-    lines += _differ(f'{name} ran', stored.get('ran'), measured['ran'])
-    lines += _differ(f'{name} second_pass', stored.get('second_pass'), measured['second_pass'])
-    lines += _group_lines(name, stored.get('groups', []), measured['groups'])
-    lines += _per_case(name, str(stored.get('letters', '')), measured['letters'], recording.cases)
-    if recording.tests is not None:
-        with_path = [case for case, path in zip(recording.cases, recording.tests.paths, strict=True) if path is not None]
-        lines += _per_case(f'{name} without_path', stored.get('without_path'), measured.get('without_path'), with_path)
-        for field in ('classes', 'stages'):
-            lines += _per_case(f'{name} {field}', stored.get(field), measured.get(field), recording.cases)
-    return lines
-
-
-def differences(stored: Document, recording: Recording, rows: Mapping[str, Row]) -> list[str]:
-    """List every way measured rows differ from the stored document, the date aside.
-
-    Args:
-        stored: The stored document.
-        recording: The run the rows were measured in.
-        rows: The measured rows, by id.
-
-    Returns:
-        One line per differing setting, library field, given tool field, set entry, row field, count of
-        a group and outcome letter, and per row not stored; empty when everything matches.
-    """
-    lines: list[str] = []
-    for field, value in recording.settings.items():
-        if field in stored['settings']:
-            lines += _differ(f'settings {field}', stored['settings'][field], value)
-    for field, value in recording.library.items():
-        lines += _differ(f'library {field}', stored['library'].get(field), value)
-    if recording.tool is not None:
-        tool = stored['tool'] or {}
-        for field, value in recording.tool.items():
-            if value is not None:
-                lines += _differ(f'tool {field}', tool.get(field), value)
-    if stored['sets'].get(recording.set_name) != recording.set_entry:
-        lines.append(f'sets {recording.set_name}: {FILE_NAME} holds other cases than this run')
-    for name, measured in rows.items():
-        if name not in stored['rows']:
-            lines.append(f'{name}: not in {FILE_NAME}')
-        else:
-            lines += _row_lines(name, stored['rows'][name], measured, recording)
-    return lines
-
-
-def prepare(results_dir: Path, recording: Recording, *, storing: bool) -> None:
-    """Refuse a run of `--record` or `--check-record` before it measures anything.
-
-    Args:
-        results_dir: The directory holding `comparison.json`.
-        recording: The run that would store or check rows.
-        storing: Whether the run stores its rows, as `--record`, or checks them, as `--check-record`.
-
-    Raises:
-        UsageError: When a stored document refuses the rows to store, or there is none to check against.
-    """
-    stored = read(results_dir)
-    if storing:
-        refuse(stored, recording)
-    elif stored is None:
-        raise UsageError(f'there is no {FILE_NAME} in {results_dir} to check against')
-
-
-def save(results_dir: Path, recording: Recording, rows: Mapping[str, Row], out: TextIO) -> Document:
-    """Store measured rows in `comparison.json`, as `--record` does.
-
-    A stored document that `read` or `refuse` refuses is left as it is, and the refusal reaches the caller.
-
-    Args:
-        results_dir: The directory holding `comparison.json`.
-        recording: The run the rows were measured in.
-        rows: The measured rows, by id.
-        out: Where the command reports what it wrote.
-
-    Returns:
-        The stored document, from which `comparison_render.publish` writes the page.
-    """
-    stored = read(results_dir)
-    refuse(stored, recording)
-    today = datetime.datetime.now(datetime.UTC).date().isoformat()
-    document = store(stored, recording, rows, today)
-    (results_dir / FILE_NAME).write_text(run.dump(document), encoding='utf-8', newline='\n')
-    print(f'wrote {FILE_NAME} in {results_dir}', file=out)
-    return document
-
-
-def check(results_dir: Path, recording: Recording, rows: Mapping[str, Row], out: TextIO) -> int:
-    """Compare measured rows with `comparison.json`, as `--check-record` does.
-
-    Args:
-        results_dir: The directory holding `comparison.json`.
-        recording: The run the rows were measured in.
-        rows: The measured rows, by id.
-        out: Where the differences go.
-
-    Returns:
-        0 when everything matches, 1 when anything differs.
-
-    Raises:
-        UsageError: When there is no `comparison.json`, or as `read` raises.
-    """
-    stored = read(results_dir)
-    if stored is None:
-        raise UsageError(f'there is no {FILE_NAME} in {results_dir} to check against')
-    lines = differences(stored, recording, rows)
-    if lines:
-        print(f'The rows differ from {FILE_NAME}:', *lines, sep='\n', file=out)
-        return 1
-    print(f'Every row matches {FILE_NAME}.', file=out)
-    return 0

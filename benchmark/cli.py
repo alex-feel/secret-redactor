@@ -36,8 +36,10 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
+from benchmark import case_sets
 from benchmark import comparison
 from benchmark import comparison_render
+from benchmark import comparison_store
 from benchmark import configs
 from benchmark import external
 from benchmark import run
@@ -146,13 +148,13 @@ def _run(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
             raise UsageError(f'there is no results.json in {results_dir} to check against')
         if (stored['seed'], stored['size']) != (arguments.seed, arguments.size):
             raise UsageError(f'results.json holds seed {stored["seed"]} and size {stored["size"]}; check with those')
-    chosen = comparison.case_set(arguments, results_dir, tool_commit=None, out=out)
+    chosen = case_sets.case_set(arguments, results_dir, tool_commit=None, out=out)
     cases = chosen.cases
     record = None
     if rows:
         commit, version = arguments.library_commit, arguments.library_version
-        record = comparison.recording(chosen, library_commit=commit, library_version=version, tool=None)
-        comparison.prepare(results_dir, record, storing=arguments.record)
+        record = case_sets.recording(chosen, library_commit=commit, library_version=version, tool=None)
+        comparison_store.prepare(results_dir, record, storing=arguments.record)
     measurements: dict[str, run.Measurement] = {}
     for name in arguments.config:
         with configs.open_redactor(name, arguments.model_dir, labels) as redactor:
@@ -161,8 +163,8 @@ def _run(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
         timing = f'{run.case_count(len(cases))} in {measurement.seconds:.1f} s, {per_case:.1f} ms per case'
         print(f'{name}: {timing}', file=out)
     measured = run.document(measurements, seed=chosen.seed, size=len(cases))
-    source = comparison.source_line(chosen, results_table=True)
-    print(run.render_measured(measured, source, comparison.cases_line(chosen)), file=out)
+    source = case_sets.source_line(chosen, results_table=True)
+    print(run.render_measured(measured, source, case_sets.cases_line(chosen)), file=out)
     if record is not None:
         stored_rows = {
             f'{name}@{record.set_name}': comparison.row(
@@ -171,8 +173,8 @@ def _run(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
             for name, measurement in measurements.items()
         }
         if arguments.record:
-            return comparison_render.publish(results_dir, comparison.save(results_dir, record, stored_rows, out), out)
-        return comparison.check(results_dir, record, stored_rows, out)
+            return comparison_render.publish(results_dir, comparison_store.save(results_dir, record, stored_rows, out), out)
+        return comparison_store.check(results_dir, record, stored_rows, out)
     if arguments.write:
         merged = run.merge(stored, measured)
         _write(results_dir / 'results.json', run.dump(merged))

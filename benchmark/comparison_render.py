@@ -22,6 +22,7 @@ from typing import TextIO
 
 from benchmark import comparison
 from benchmark import comparison_page
+from benchmark import comparison_store
 from benchmark.comparison import TOOL_RULE_TESTS
 from benchmark.configs import UsageError
 
@@ -122,7 +123,7 @@ def rerender(results_dir: Path, out: TextIO) -> int:
     Raises:
         UsageError: When there is no `comparison.json`, or it is not a JSON object holding every block.
     """
-    document = comparison.read(results_dir)
+    document = comparison_store.read(results_dir)
     if document is None:
-        raise UsageError(f'there is no {comparison.FILE_NAME} in {results_dir} to render the page from')
+        raise UsageError(f'there is no {comparison_store.FILE_NAME} in {results_dir} to render the page from')
     return _write(results_dir, document, out)

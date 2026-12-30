@@ -68,7 +68,7 @@ def test_the_command_measures_nothing(tmp_path: Path, monkeypatch: pytest.Monkey
 
     for module, name in ((configs, 'open_redactor'), (generate, 'generate'), (run, 'measure')):
         monkeypatch.setattr(module, name, refuse)
-    monkeypatch.setattr('benchmark.comparison.generate', refuse)
+    monkeypatch.setattr('benchmark.case_sets.generate', refuse)
     write(tmp_path, comparison_data.document())
 
     code, _, err = call(['render-comparison'], tmp_path)

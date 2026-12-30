@@ -49,8 +49,10 @@ from pathlib import Path
 from typing import Any
 from typing import TextIO
 
+from benchmark import case_sets
 from benchmark import comparison
 from benchmark import comparison_render
+from benchmark import comparison_store
 from benchmark import configs
 from benchmark import run
 from benchmark.configs import UsageError
@@ -496,7 +498,7 @@ def _tool(arguments: argparse.Namespace) -> dict[str, str | None]:
     return {'name': arguments.tool, 'version': arguments.tool_version, **given}
 
 
-def recording(arguments: argparse.Namespace, chosen: comparison.CaseSet) -> comparison.Recording | None:
+def recording(arguments: argparse.Namespace, chosen: case_sets.CaseSet) -> comparison.Recording | None:
     """Describe the run that `--record` or `--check-record` stores or checks.
 
     Args:
@@ -522,7 +524,7 @@ def recording(arguments: argparse.Namespace, chosen: comparison.CaseSet) -> comp
         if absent:
             raise UsageError(f'--record stores the facts of the tool: pass {", ".join(absent)}')
     commit, version = arguments.library_commit, arguments.library_version
-    return comparison.recording(chosen, library_commit=commit, library_version=version, tool=tool)
+    return case_sets.recording(chosen, library_commit=commit, library_version=version, tool=tool)
 
 
 def _ran(arguments: argparse.Namespace, command: Command) -> dict[str, Any]:
@@ -579,13 +581,13 @@ def main(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
     """
     runner = Runner(command(arguments))
     _check_union(arguments)
-    chosen = comparison.case_set(arguments, results_dir, tool_commit=arguments.tool_commit, out=out)
+    chosen = case_sets.case_set(arguments, results_dir, tool_commit=arguments.tool_commit, out=out)
     cases = chosen.cases
     paths = chosen.tests.paths if chosen.tests is not None else (None,) * len(cases)
     record = recording(arguments, chosen)
     refuse_marked(cases, runner.command)
     if record is not None:
-        comparison.prepare(results_dir, record, storing=arguments.record is not None)
+        comparison_store.prepare(results_dir, record, storing=arguments.record is not None)
     run_controls(runner)
     started = time.perf_counter()
     with ThreadPoolExecutor(arguments.workers) as pool:
@@ -621,8 +623,8 @@ def main(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
     if arguments.union_with is not None:
         configurations = measured_document['configurations']
         configurations[name] = run.without_second_pass(configurations[name])
-    source = comparison.source_line(chosen, results_table=False)
-    print(run.render_measured(measured_document, source, comparison.cases_line(chosen)), file=out)
+    source = case_sets.source_line(chosen, results_table=False)
+    print(run.render_measured(measured_document, source, case_sets.cases_line(chosen)), file=out)
     print(f'{runner.calls} calls of the command', file=out)
     if record is None:
         return 0
@@ -630,5 +632,5 @@ def main(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
     letters = ''.join(without_path) if runner.command.path_argument is not None else None
     rows = {name: comparison.row(record, _ran(arguments, runner.command), measurement, second_pass, without_path=letters)}
     if arguments.record is not None:
-        return comparison_render.publish(results_dir, comparison.save(results_dir, record, rows, out), out)
-    return comparison.check(results_dir, record, rows, out)
+        return comparison_render.publish(results_dir, comparison_store.save(results_dir, record, rows, out), out)
+    return comparison_store.check(results_dir, record, rows, out)
