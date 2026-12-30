@@ -29,6 +29,7 @@ from benchmark.comparison import TOOL_LIKE
 from benchmark.comparison import TOOL_RULE_TESTS
 from benchmark.comparison import UNION
 from benchmark.comparison import URL
+from benchmark.run import without_second_pass
 from tests.benchmark import comparison_data as data
 
 CLASS_NAMES = tuple(PAGE_CLASSES)
@@ -188,9 +189,10 @@ def _letters(row: str, row_letters: str) -> Callable[[Document], None]:
         first = stored['groups'][0]
         rule_tests = stored['set'] == 'rule-tests'
         labels = [f'{kind}/-' for kind, _, _ in data.LINES] if rule_tests else data.CASES
-        counts = (first['over_masked_characters'], first['second_pass_changes'])
+        counts = (first['over_masked_characters'], first.get('second_pass_changes', 0))
         stored['letters'] = row_letters
-        stored['groups'] = data.groups(row_letters, labels, *counts)
+        rebuilt = data.groups(row_letters, labels, *counts)
+        stored['groups'] = rebuilt if 'second_pass_changes' in first else without_second_pass(rebuilt)
 
     return change
 

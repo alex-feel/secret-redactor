@@ -3,7 +3,8 @@
 The generated set holds one English and one Russian case of eight positive categories and four harmless
 cases, the categories interleaved as the generator interleaves them; the rule-test set holds 24 made-up
 lines of every kind. Each row's groups are summed from its outcome letters, so the counts and the
-letters agree as they do in a recorded document. `letters` and `rule_test_letters` build the letters of
+letters agree as they do in a recorded document, and the union's groups hold no second-pass count, as
+`comparison.row` stores them. `letters` and `rule_test_letters` build the letters of
 a row from what differs from a default, so a test changes one outcome by naming it.
 """
 
@@ -16,6 +17,7 @@ from benchmark.comparison import PATH
 from benchmark.comparison import REPETITIVE
 from benchmark.comparison import RUN
 from benchmark.comparison import URL
+from benchmark.run import without_second_pass
 from benchmark.score import Counts
 
 POSITIVE = (
@@ -257,7 +259,7 @@ def document() -> dict[str, Any]:
                 PAGE_ROWS,
                 (
                     _row('generated', TOOL, 20),
-                    _row('generated', UNION, 60, None) | {'groups': groups(UNION, CASES, 60, 7)},
+                    _row('generated', UNION, 60, None) | {'groups': without_second_pass(groups(UNION, CASES, 60, 7))},
                     _row('generated', RULES, 2),
                     _row('generated', MODEL, 50, 3),
                     _row('generated', DEFAULT, 10, 1),
