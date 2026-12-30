@@ -27,6 +27,7 @@ from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
+from secret_redactor.stages._resource_names import DEFAULT_RESOURCE_WORDS
 from secret_redactor.stages._url_examples import DEFAULT_URL_EXAMPLE_WORDS
 from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_PASSWORDS
 from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_USERS
@@ -165,6 +166,7 @@ class RecordingAllowlist(Allowlist):
         url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
         url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
+        resource_words: Collection[str] = DEFAULT_RESOURCE_WORDS,
     ) -> None:
         super().__init__(
             naming_words=naming_words,
@@ -176,6 +178,7 @@ class RecordingAllowlist(Allowlist):
             url_template_passwords=url_template_passwords,
             url_template_users=url_template_users,
             placeholder=placeholder,
+            resource_words=resource_words,
         )
         RecordingAllowlist.built.append(self)
 

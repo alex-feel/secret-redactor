@@ -37,6 +37,8 @@ from secret_redactor.stages._marks import changes_open_brackets
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
 from secret_redactor.stages._password_option_clients import password_option_clients_setting
+from secret_redactor.stages._resource_names import DEFAULT_RESOURCE_WORDS
+from secret_redactor.stages._resource_names import resource_words_setting
 from secret_redactor.stages._url_examples import DEFAULT_URL_EXAMPLE_WORDS
 from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_PASSWORDS
 from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_USERS
@@ -236,6 +238,7 @@ class Redactor:
         url_example_words: Collection[str] = DEFAULT_URL_EXAMPLE_WORDS,
         url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
         url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
+        resource_words: Collection[str] = DEFAULT_RESOURCE_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         sensitivity: float = 0.0,
         naming_words: NamingWords | None = None,
@@ -268,6 +271,8 @@ class Redactor:
                 `url_template_users` at any host, given to `default_steps` and to the redactor.
             url_template_users: The user names of the template pair, left with a password of
                 `url_template_passwords` at any host, given to `default_steps` and to the redactor.
+            resource_words: The words after which the allowlist marks a token of the storage bucket
+                name form `resource name`, as a collection of words, given to `default_steps`.
             placeholder: The form of the placeholders the redactor writes and protects.
             sensitivity: The model's threshold setting, passed to `NewmeanStage` unchanged.
             naming_words: The naming words, passed to `default_steps` unchanged; the built-in English
@@ -284,6 +289,7 @@ class Redactor:
         url_example_words = url_examples_setting('url_example_words', url_example_words)
         url_template_passwords = url_examples_setting('url_template_passwords', url_template_passwords)
         url_template_users = url_examples_setting('url_template_users', url_template_users, user=True)
+        resource_words = resource_words_setting(resource_words)
         model = NewmeanStage(model_dir, sensitivity=sensitivity)
         steps = default_steps(
             model,
@@ -297,6 +303,7 @@ class Redactor:
             url_example_words=url_example_words,
             url_template_passwords=url_template_passwords,
             url_template_users=url_template_users,
+            resource_words=resource_words,
         )
         redactor = cls(
             steps,

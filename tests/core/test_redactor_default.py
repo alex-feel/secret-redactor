@@ -21,6 +21,7 @@ from secret_redactor import Stage
 from secret_redactor import Step
 from secret_redactor import _redactor
 from secret_redactor import default_steps
+from secret_redactor.stages import DEFAULT_RESOURCE_WORDS
 from secret_redactor.stages import DEFAULT_URL_EXAMPLE_WORDS
 from secret_redactor.stages import DEFAULT_URL_TEMPLATE_PASSWORDS
 from secret_redactor.stages import DEFAULT_URL_TEMPLATE_USERS
@@ -152,6 +153,7 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
         url_example_words: Collection[str],
         url_template_passwords: Collection[str],
         url_template_users: Collection[str],
+        resource_words: Collection[str],
     ) -> list[Step]:
         given.append(naming_words)
         return default_steps(
@@ -166,6 +168,7 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
             url_example_words=url_example_words,
             url_template_passwords=url_template_passwords,
             url_template_users=url_template_users,
+            resource_words=resource_words,
         )
 
     monkeypatch.setattr(_redactor, 'default_steps', recording_steps)
@@ -298,6 +301,30 @@ def test_the_default_redactor_reads_the_url_example_lists_it_is_given(tmp_path: 
         url_template_passwords=DEFAULT_URL_TEMPLATE_PASSWORDS | {'letmein'},
     ) as redactor:
         assert [redactor.redact(line) for line in lines] == lines
+
+
+@pytest.mark.parametrize('words', ['bucket', ['s3 bucket']], ids=['single string', 'blank'])
+def test_the_default_redactor_refuses_resource_words_no_token_can_equal_before_it_builds_the_model(
+    vendor: Vendor, tmp_path: Path, words: Collection[str]
+) -> None:
+    with pytest.raises(ConfigurationError, match='resource_words'):
+        Redactor.default(tmp_path, resource_words=words)
+
+    assert vendor.built == []
+
+
+def test_the_default_redactor_reads_the_resource_words_it_is_given(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    name = 'ab3cdef7-metrics-backups'
+    text = f'the key for the bucket {name}'
+    double = Vendor(values=(name,))
+    monkeypatch.setattr(newmean_pii, 'Redactor', double.build)
+
+    with Redactor.default(tmp_path) as redactor:
+        assert redactor.redact(text) == text
+    with Redactor.default(tmp_path, resource_words=[]) as redactor:
+        assert redactor.redact(text) == 'the key for the bucket [redacted secret 1]'
+    with Redactor.default(tmp_path, resource_words=DEFAULT_RESOURCE_WORDS | {'container'}) as redactor:
+        assert redactor.redact(f'the key for the container {name}') == f'the key for the container {name}'
 
 
 @pytest.mark.usefixtures('vendor')

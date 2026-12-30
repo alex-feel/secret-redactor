@@ -64,9 +64,10 @@ of one repeated hexadecimal digit, is marked `filler` under any name, because no
 outside the credential positions and every private key block. A mail address of word and digit parts
 and an account's no-reply address, as a commit trailer writes it, are marked wherever they stand apart
 outside a URL, because the entropy rule leaves them, and in the value of an assignment whose name names
-no secret. The port of a key-value connection
-string beside a documented parameter, the host list that opens a Redis connection string, the
-`jdbc:` prefix of a JDBC URL and a host value the entropy rule leaves (a host under a listed
+no secret. A name of the storage bucket form right after a bucket word, as in `the key for the
+bucket ab3cdef7-metrics-backups`, is marked `resource name`, because no rule reports it there.
+The port of a key-value connection string beside a documented parameter, the host list that opens a
+Redis connection string, the `jdbc:` prefix of a JDBC URL and a host value the entropy rule leaves (a host under a listed
 endpoint ending, a host list or a SQL Server server value) are marked too, because no rule reports
 them, except inside the value
 of an assignment whose name names a secret. The name of the
@@ -107,6 +108,7 @@ from secret_redactor.stages._allowlist_regions import LINK_TARGET
 from secret_redactor.stages._allowlist_regions import PLACEHOLDER
 from secret_redactor.stages._allowlist_regions import PROVIDER_PREFIX
 from secret_redactor.stages._allowlist_regions import RECORD
+from secret_redactor.stages._allowlist_regions import RESOURCE_NAME_KIND
 from secret_redactor.stages._allowlist_regions import SCHEME_WORD_KIND
 from secret_redactor.stages._allowlist_regions import SETTING_NAME_KIND
 from secret_redactor.stages._allowlist_regions import TOKEN_COUNT_KIND
@@ -151,6 +153,9 @@ from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._records import verification_records
+from secret_redactor.stages._resource_names import DEFAULT_RESOURCE_WORDS
+from secret_redactor.stages._resource_names import resource_names
+from secret_redactor.stages._resource_names import resource_words_setting
 from secret_redactor.stages._setting_names import names_value_alone
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._typography import SENTENCE_MARKS as TYPOGRAPHIC_SENTENCE_MARKS
@@ -442,6 +447,13 @@ class Allowlist:
       assignment whose name names no secret, and every other exclusion still cuts it, so it stays
       unmarked after a naming word, under a name that names a secret, where `Entropy` reports the
       token, inside a value `LonePasswords` reports, and inside a URL;
+    - `resource name`: the token right after a word of `resource_words`, with only blanks between,
+      tested without the punctuation a sentence puts after it, when it has the form of a storage
+      bucket name (`_resource_names.resource_names`): 3 to 63 lowercase ASCII letters, digits, `.`
+      and `-`, a letter or digit at each end, no two adjacent periods, none of the prefixes `xn--`,
+      `sthree-` and `amzn-s3-demo-` at its start, a `.` or `-` in it and one part of three or more
+      letters alone between them, as `metrics` in `ab3cdef7-metrics-backups`; a token in a URL is
+      left to the URL reading, and every exclusion still cuts it;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, the ellipsis character, whitespace, a
       backtick, a quote or the end of the text, as in `ghp_...`, `ghp_…` and `(ghp_...)`;
@@ -548,6 +560,8 @@ class Allowlist:
         url_template_passwords: The passwords of the template pair, as a frozenset of strings.
         url_template_users: The user names of the template pair, as a frozenset of strings.
         placeholder: The placeholder form whose placeholders are hard delimiters.
+        resource_words: The words after which a token of the bucket name form is marked `resource name`,
+            as a frozenset of words folded to lower case.
         naming_words: The naming words whose values and identifier words are never marked, whose
             record endings name the public verification records it marks, whose plain endings
             name the public key tokens, public keys and page cursors it marks and whose digest words say which
@@ -575,6 +589,7 @@ class Allowlist:
         url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
         url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
+        resource_words: Collection[str] = DEFAULT_RESOURCE_WORDS,
     ) -> None:
         """Set the stage up.
 
@@ -615,6 +630,9 @@ class Allowlist:
                 `url_template_passwords` at any host, compared as written; it must be the redactor's
                 `url_template_users`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
+            resource_words: The words that name a kind of resource; the token right after one, with
+                blanks between, is marked `resource name` when it has the name form; an empty collection
+                turns that mark off.
 
         Raises:
             ConfigurationError: When `max_token_count_length` is below 0, `min_hex_label_length`
@@ -627,7 +645,9 @@ class Allowlist:
                 entry that is not a host ending, or `url_example_words`, `url_template_users`
                 or `url_template_passwords` is a single string or a value that cannot be iterated, or
                 holds an entry that is not a non-empty string free of whitespace, `/`, `?`, `#` and
-                `@`, or, in `url_template_users`, `:`.
+                `@`, or, in `url_template_users`, `:`, or `resource_words` is a single string or a value
+                that cannot be iterated, or holds an entry that is not a non-empty string free of whitespace,
+                backticks and quotes.
         """
         if max_token_count_length < 0:
             raise ConfigurationError('max_token_count_length must be at least 0')
@@ -636,6 +656,7 @@ class Allowlist:
         self.max_token_count_length = max_token_count_length
         self.min_hex_label_length = min_hex_label_length
         self.placeholder = placeholder
+        self.resource_words = resource_words_setting(resource_words)
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.client_ports = client_ports_setting(client_ports)
         self.endpoint_suffixes = endpoint_suffixes_setting(endpoint_suffixes)
@@ -845,6 +866,7 @@ class Allowlist:
         yield from ((name, HEADER_NAME_KIND) for name in header_names(view.text))
         yield from ((run, BOX_DRAWING_KIND) for run in self._box_drawing_runs(view))
         yield from marked_addresses(view)
+        yield from ((name, RESOURCE_NAME_KIND) for name in resource_names(view, self.resource_words))
         if fillers:
             marked_as_id = {*taken, *shown, *(value for value, kind in wholes if kind in {HEX, UUID_KIND})}
             yield from ((filler, FILLER_KIND) for filler in fillers if filler not in marked_as_id)

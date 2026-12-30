@@ -80,6 +80,7 @@ WORKLOAD_NAME_KIND = 'workload name'
 STACK_FRAME_KIND = 'stack frame'
 NOREPLY_KIND = 'no reply address'
 MAIL_KIND = 'mail address'
+RESOURCE_NAME_KIND = 'resource name'
 
 _LINK_AND_URL_LEFT_OUT = frozenset({JOINED_UUID_KIND, HASHED_PATH_KIND})
 """The whole-value kinds left out inside a relative link target and where a piece starts or ends in a URL."""

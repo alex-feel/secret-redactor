@@ -60,6 +60,7 @@ from secret_redactor.stages import _plain_values
 from secret_redactor.stages import _positions
 from secret_redactor.stages import _prompts
 from secret_redactor.stages import _records
+from secret_redactor.stages import _resource_names
 from secret_redactor.stages import _scopes
 from secret_redactor.stages import _setting_names
 from secret_redactor.stages import _technical_values
@@ -135,6 +136,7 @@ STAGE_MODULES = (
     _positions,
     _prompts,
     _records,
+    _resource_names,
     _scopes,
     _setting_names,
     _technical_values,

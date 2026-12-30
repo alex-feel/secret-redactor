@@ -17,6 +17,7 @@ from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LE
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
+from secret_redactor.stages._resource_names import DEFAULT_RESOURCE_WORDS
 from secret_redactor.stages._url_examples import DEFAULT_URL_EXAMPLE_WORDS
 from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_PASSWORDS
 from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_USERS
@@ -39,6 +40,7 @@ def default_steps(
     url_example_words: Collection[str] = DEFAULT_URL_EXAMPLE_WORDS,
     url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
     url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
+    resource_words: Collection[str] = DEFAULT_RESOURCE_WORDS,
 ) -> list[Step]:
     """Build the default steps around a model stage.
 
@@ -86,6 +88,9 @@ def default_steps(
         url_template_users: The user names of the template pair, left with a password of
             `url_template_passwords` at any host, given to the `Allowlist` and to `default_rules()`; it must be the
             redactor's `url_template_users`, and a redactor refuses other ones.
+        resource_words: The words after which the `Allowlist` marks a token of the storage bucket name
+            form `resource name`, as in `DEFAULT_RESOURCE_WORDS | {...}`; an empty collection turns that
+            mark off. Only the allowlist reads them, so the redactor takes no such setting.
 
     Returns:
         A new list of steps with new rule and allowlist stages.
@@ -103,6 +108,7 @@ def default_steps(
                 url_template_passwords=url_template_passwords,
                 url_template_users=url_template_users,
                 placeholder=placeholder,
+                resource_words=resource_words,
             ),
         ),
         *default_rules(
