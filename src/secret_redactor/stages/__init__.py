@@ -2,6 +2,7 @@
 
 from secret_redactor.stages._default_rules import default_rules as default_rules
 from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES as DEFAULT_ENDPOINT_SUFFIXES
+from secret_redactor.stages._link_phrases import DEFAULT_LINK_PHRASES as DEFAULT_LINK_PHRASES
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS as DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._naming_words import DigestWords as DigestWords
 from secret_redactor.stages._naming_words import NamingWords as NamingWords

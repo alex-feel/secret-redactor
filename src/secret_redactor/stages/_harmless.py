@@ -3,7 +3,7 @@
 The shapes are digests, uuids, files named by a uuid, package file names, stack frames, test names with a
 short prefix, .NET member paths with a compiler-generated name, qualified class names, names of Kubernetes
 workloads and machines, hex ids, chat commands addressed to a bot, references to an issue or pull request
-of another repository, header names, runs of box-drawing characters and two shapes of a mail address. Every
+of another repository, issue keys, header names, runs of box-drawing characters and two shapes of a mail address. Every
 shape but the run of box-drawing characters is written to match a whole value, so a secret that merely
 contains such a shape is not taken for one; the run is searched for anywhere in a text,
 and the allowlist decides itself which runs it marks. The mail addresses are searched for in a text too, by
@@ -41,6 +41,7 @@ __all__ = [
     'DIGEST',
     'HEADER_NAME',
     'HEX_ID',
+    'ISSUE_KEY',
     'ISSUE_REFERENCE',
     'PACKAGE_FILE',
     'STACK_FRAME',
@@ -280,6 +281,10 @@ optionally followed by the `_` and the short code of a managed account, 3 to 8 m
 `/` and a repository name of 1 to 100 ASCII letters, digits, `.`, `-` and `_`; a `#` and the number of the
 issue or pull request, one or more digits.
 """
+
+ISSUE_KEY = re.compile(r'[A-Za-z][A-Za-z0-9_]+-[0-9]+', re.ASCII)
+"""An issue key, as in `PROJ-1234` or `cBilling-37`: a project key of a letter and one or more ASCII
+letters, digits or underscores, a hyphen and the number of the issue."""
 
 BOX_DRAWING = re.compile('[\u2500-\u257f]+')
 """A run of characters of the Unicode block Box Drawing, U+2500 to U+257F, such as the bars and corners of

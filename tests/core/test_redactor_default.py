@@ -21,6 +21,7 @@ from secret_redactor import Stage
 from secret_redactor import Step
 from secret_redactor import _redactor
 from secret_redactor import default_steps
+from secret_redactor.stages import DEFAULT_LINK_PHRASES
 from secret_redactor.stages import DEFAULT_RESOURCE_WORDS
 from secret_redactor.stages import DEFAULT_URL_EXAMPLE_WORDS
 from secret_redactor.stages import DEFAULT_URL_TEMPLATE_PASSWORDS
@@ -147,6 +148,7 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
         naming_words: NamingWords | None,
         client_ports: Collection[str],
         endpoint_suffixes: Collection[str],
+        link_phrases: Collection[str],
         mark_kind_words: Collection[str],
         min_field_name_letters: int,
         password_option_clients: Collection[str],
@@ -162,6 +164,7 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
             naming_words=naming_words,
             client_ports=client_ports,
             endpoint_suffixes=endpoint_suffixes,
+            link_phrases=link_phrases,
             mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
             password_option_clients=password_option_clients,
@@ -325,6 +328,30 @@ def test_the_default_redactor_reads_the_resource_words_it_is_given(monkeypatch: 
         assert redactor.redact(text) == 'the key for the bucket [redacted secret 1]'
     with Redactor.default(tmp_path, resource_words=DEFAULT_RESOURCE_WORDS | {'container'}) as redactor:
         assert redactor.redact(f'the key for the container {name}') == f'the key for the container {name}'
+
+
+@pytest.mark.parametrize('phrases', ['relates to', ['   ']], ids=['single string', 'blanks'])
+def test_the_default_redactor_refuses_link_phrases_that_hold_no_phrase_before_it_builds_the_model(
+    vendor: Vendor, tmp_path: Path, phrases: Collection[str]
+) -> None:
+    with pytest.raises(ConfigurationError, match='link_phrases'):
+        Redactor.default(tmp_path, link_phrases=phrases)
+
+    assert vendor.built == []
+
+
+def test_the_default_redactor_reads_the_link_phrases_it_is_given(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    key = 'cBilling-37'
+    text = f'relates to {key}'
+    double = Vendor(values=(key,))
+    monkeypatch.setattr(newmean_pii, 'Redactor', double.build)
+
+    with Redactor.default(tmp_path) as redactor:
+        assert redactor.redact(text) == text
+    with Redactor.default(tmp_path, link_phrases=[]) as redactor:
+        assert redactor.redact(text) == 'relates to [redacted secret 1]'
+    with Redactor.default(tmp_path, link_phrases=DEFAULT_LINK_PHRASES | {'fixes'}) as redactor:
+        assert redactor.redact(f'fixes {key}') == f'fixes {key}'
 
 
 @pytest.mark.usefixtures('vendor')

@@ -14,6 +14,7 @@ from secret_redactor.stages._client_ports import DEFAULT_CLIENT_PORTS
 from secret_redactor.stages._default_rules import default_rules
 from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
+from secret_redactor.stages._link_phrases import DEFAULT_LINK_PHRASES
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
@@ -34,6 +35,7 @@ def default_steps(
     min_repeat_length: int = DEFAULT_MIN_REPEAT_LENGTH,
     client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
     endpoint_suffixes: Collection[str] = DEFAULT_ENDPOINT_SUFFIXES,
+    link_phrases: Collection[str] = DEFAULT_LINK_PHRASES,
     mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
     min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
     password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
@@ -68,6 +70,8 @@ def default_steps(
         endpoint_suffixes: The endings of the host names of service endpoints that admit no caller by
             the host alone, given to the `Allowlist` and to the `Entropy` stage of `default_rules()`;
             it must be the redactor's `endpoint_suffixes`, and a redactor refuses other ones.
+        link_phrases: The link phrases of issue trackers after which the `Allowlist` marks an issue key,
+            given to it alone, as in `DEFAULT_LINK_PHRASES | {'fixes'}`.
         mark_kind_words: The words a kind in another redaction tool's mark may be made of, given to
             the `Allowlist` and to the rule stages of `default_rules()`; it must be the redactor's
             `mark_kind_words`, and a redactor refuses other ones.
@@ -102,6 +106,7 @@ def default_steps(
                 naming_words=naming_words,
                 client_ports=client_ports,
                 endpoint_suffixes=endpoint_suffixes,
+                link_phrases=link_phrases,
                 mark_kind_words=mark_kind_words,
                 password_option_clients=password_option_clients,
                 url_example_words=url_example_words,

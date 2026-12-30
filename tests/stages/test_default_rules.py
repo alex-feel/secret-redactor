@@ -42,6 +42,7 @@ from secret_redactor.stages import _inert
 from secret_redactor.stages import _inert_tokens
 from secret_redactor.stages import _key_blocks
 from secret_redactor.stages import _key_values_left
+from secret_redactor.stages import _link_phrases
 from secret_redactor.stages import _list_items
 from secret_redactor.stages import _list_option_passwords
 from secret_redactor.stages import _mark_kind_words
@@ -118,6 +119,7 @@ STAGE_MODULES = (
     _inert_tokens,
     _key_blocks,
     _key_values_left,
+    _link_phrases,
     _list_items,
     _list_option_passwords,
     _mark_kind_words,
