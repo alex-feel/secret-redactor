@@ -490,7 +490,8 @@ class Allowlist:
       `State Fixed relates to cBilling-37` (`_link_phrases.linked_issue_keys`); only the token right
       after the phrase is read, a key in quotes, backticks or brackets, after a colon or another word
       and a key whose phrase opens right after any other character get none, and every exclusion
-      still cuts it, so a key inside the value of an assignment stays unmarked;
+      still cuts it, so a key inside a quoted assigned value stays unmarked, while after a label or
+      an unquoted `=`, as in `command: relates to cBilling-37`, the key after the phrase is marked;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, the ellipsis character, whitespace, a
       backtick, a quote or the end of the text, as in `ghp_...`, `ghp_…` and `(ghp_...)`;
