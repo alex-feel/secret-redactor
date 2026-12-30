@@ -190,7 +190,7 @@ A row on the rule tests also stores, per line, a class of what is replaced in a 
 
 `--record` stores rows in `benchmark/comparison.json`. On `external`, `--record ROW` stores the command's row under that id. On `run`, `--record` stores each configuration as the row `CONFIG@SET`, such as `rules@generated` or `default@rule-tests`, on every set, the generated one included. `--check-record` measures the same rows again, compares them with the stored ones, and exits with status 1, listing every difference. Both need `--library-commit`, and both read `--library-version` when it is given. The file stores no case text: per row what ran, with the command's program named by its file name alone, so that a check with the binary at another path compares equal, the counts by category and language, an outcome letter per case and the second-pass changes; beside them the settings, the version of Secret Redactor given with `--library-version`, or else the installed one, with the commit given, the other tool's version, source and digest, the category and language of each generated case, and the date of the latest `--record`, which `--check-record` does not compare. A `--record` replaces the row it names and keeps the others. It refuses rows whose settings, library version or commit, tool fields or set differ from the stored ones, so measuring anew starts from no `comparison.json`.
 
-Once `comparison.json` holds every row of the comparison page, the `--record` that stores the last of them also writes `benchmark/comparison.md`, rendered from `comparison.json` alone. Each comparative sentence of the page rests on a relation between stored rows, and the page is not written when one of them does not hold: the row stays stored, the command names the sentence and the relation, and it exits with status 1. `python -m benchmark render-comparison` writes the page again from the stored data and measures nothing; use it after a change to the wording of the page. It exits with status 2 when `comparison.json` is missing or unreadable, and with status 1, leaving the page as it is, when a row is missing or a relation fails.
+Once `comparison.json` holds every row of the comparison page, the `--record` that stores the last of them also writes `benchmark/comparison.md`, rendered from `comparison.json` alone. Each comparative sentence of the page rests on a relation between stored rows, and the page is not written when one of them does not hold, or when the other tool's row on the rule tests holds no letters without the path because it was recorded without `--path-arg`: the row stays stored, the command says why, naming the sentence and the relation when one fails, and it exits with status 1. `python -m benchmark render-comparison` writes the page again from the stored data and measures nothing; use it after a change to the wording of the page. It exits with status 2 when `comparison.json` is missing or unreadable, and with status 1, leaving the page as it is, when a row is missing, the other tool's row on the rule tests holds no letters without the path, or a relation fails.
 
 `comparison.json` holds every row the page shows, the rows of Secret Redactor included, as measured at the commit the page names. The page is a dated record: nothing updates it, and no CI job measures its rows again, while `benchmark/results.md` follows the main branch.
 
@@ -200,16 +200,16 @@ To reproduce the page, check out the commit that last changed the data, which ho
 git checkout "$(git log -1 --format=%H -- benchmark/comparison.json)"
 ```
 
-Take Betterleaks at the version and the commit the page names, print its rule tests in a container from a clone at that commit, and run every row again with `--check-record` and the commit and the version of Secret Redactor the page names. `$EXPORT` is an export of the repository, `$SCRATCH` an empty directory, `$BL` the Betterleaks binary, `$MODEL_DIR` the model directory, `$LIBRARY_COMMIT` the commit the page names and `$LIBRARY_VERSION` the version it names:
+Take Betterleaks at the version and the commit the page names, print its rule tests in a container from a clone at that commit, and run every row again with `--check-record` and the commit and the version of Secret Redactor the page names. `$EXPORT` is an export of the repository, `$SCRATCH` an empty directory, `$BL` the Betterleaks binary, `$MODEL_DIR` the model directory, `$LIBRARY_COMMIT` and `$LIBRARY_VERSION` the commit and the version of Secret Redactor the page names, and `$TOOL_TAG` and `$TOOL_VERSION` the tag and the version of Betterleaks it names:
 
 ```shell
-docker run --rm -v "$EXPORT/benchmark/dumpruletests:/in:ro" -v "$SCRATCH/out:/out" golang:1.26.0 sh -ec '
-  git clone --quiet --depth 1 --branch v2.0.3 https://github.com/betterleaks/betterleaks /src
+docker run --rm -e TOOL_TAG="$TOOL_TAG" -v "$EXPORT/benchmark/dumpruletests:/in:ro" -v "$SCRATCH/out:/out" golang:1.26.0 sh -ec '
+  git clone --quiet --depth 1 --branch "$TOOL_TAG" https://github.com/betterleaks/betterleaks /src
   cd /src
   mkdir -p cmd/dumpruletests
   cp /in/main.go cmd/dumpruletests/main.go
   go run -buildvcs=true ./cmd/dumpruletests > /out/rule-tests.json'
-TOOL="--tool Betterleaks --tool-version 2.0.3"
+TOOL="--tool Betterleaks --tool-version $TOOL_VERSION"
 MARK="--marker-arg=--replacement=ZQXJ{n}JXQZ --plain-replacement [REDACTED]"
 LIB="--library-commit $LIBRARY_COMMIT --library-version $LIBRARY_VERSION"
 python -m benchmark external $TOOL $MARK $LIB --check-record betterleaks -- "$BL" redact
