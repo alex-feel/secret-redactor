@@ -174,7 +174,7 @@ class Redactor:
         whitespace, `/`, `?`, `#` and `@` (and, for the users, `:`), or `min_repeat_length` is below 1.
 
         Args:
-            steps: The pipeline: stages, and steps built with `veto`, `confirm` and `widen`, whose
+            steps: The pipeline: stages, and steps built with `veto`, `confirm`, `widen` and `drop_prose`, whose
                 findings are united.
             placeholder: The form of the placeholders the redactor writes and protects.
             min_repeat_length: The shortest found value whose other free occurrences are replaced too.
@@ -245,6 +245,7 @@ class Redactor:
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         sensitivity: float = 0.0,
         naming_words: NamingWords | None = None,
+        keep_prose_findings: bool = False,
     ) -> Self:
         """Build the default redactor: the default model stage followed by the built-in rule stages.
 
@@ -282,6 +283,8 @@ class Redactor:
             sensitivity: The model's threshold setting, passed to `NewmeanStage` unchanged.
             naming_words: The naming words, passed to `default_steps` unchanged; the built-in English
                 and Russian words when omitted.
+            keep_prose_findings: Whether the model's findings that are ordinary words of a sentence
+                are kept, passed to `default_steps` unchanged; by default they are dropped.
 
         Returns:
             A redactor that owns its model stage.
@@ -311,6 +314,7 @@ class Redactor:
             url_template_passwords=url_template_passwords,
             url_template_users=url_template_users,
             resource_words=resource_words,
+            keep_prose_findings=keep_prose_findings,
         )
         redactor = cls(
             steps,

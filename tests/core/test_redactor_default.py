@@ -156,6 +156,7 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
         url_template_passwords: Collection[str],
         url_template_users: Collection[str],
         resource_words: Collection[str],
+        keep_prose_findings: bool,
     ) -> list[Step]:
         given.append(naming_words)
         return default_steps(
@@ -172,6 +173,7 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
             url_template_passwords=url_template_passwords,
             url_template_users=url_template_users,
             resource_words=resource_words,
+            keep_prose_findings=keep_prose_findings,
         )
 
     monkeypatch.setattr(_redactor, 'default_steps', recording_steps)
@@ -352,6 +354,20 @@ def test_the_default_redactor_reads_the_link_phrases_it_is_given(monkeypatch: py
         assert redactor.redact(text) == 'relates to [redacted secret 1]'
     with Redactor.default(tmp_path, link_phrases=DEFAULT_LINK_PHRASES | {'fixes'}) as redactor:
         assert redactor.redact(f'fixes {key}') == f'fixes {key}'
+
+
+def test_the_default_redactor_keeps_the_model_s_findings_of_ordinary_words_when_it_is_told(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    words = 'purple tiger eats cold soup'
+    text = f'I set the router to {words} so you can join'
+    double = Vendor(values=(words,))
+    monkeypatch.setattr(newmean_pii, 'Redactor', double.build)
+
+    with Redactor.default(tmp_path) as redactor:
+        assert redactor.redact(text) == text
+    with Redactor.default(tmp_path, keep_prose_findings=True) as redactor:
+        assert redactor.redact(text) == 'I set the router to [redacted secret 1] so you can join'
 
 
 @pytest.mark.usefixtures('vendor')

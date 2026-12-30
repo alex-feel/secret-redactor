@@ -3,6 +3,7 @@
 from collections.abc import Collection
 
 from secret_redactor._combine import Step
+from secret_redactor._combine import drop_prose
 from secret_redactor._combine import veto
 from secret_redactor._combine import widen
 from secret_redactor._occurrences import DEFAULT_MIN_REPEAT_LENGTH
@@ -43,6 +44,7 @@ def default_steps(
     url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
     url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
     resource_words: Collection[str] = DEFAULT_RESOURCE_WORDS,
+    keep_prose_findings: bool = False,
 ) -> list[Step]:
     """Build the default steps around a model stage.
 
@@ -50,9 +52,11 @@ def default_steps(
     `StandIn` with a stand-in word in place of each placeholder, the reading as written deciding inside
     a token a placeholder borders. Its findings are widened to the token components they share a
     character with and vetoed by the `Allowlist`, so the model never masks a harmless shape such as a
-    link target, a commit id or the host of a URL. The built-in rule stages of `default_rules()` follow in their
-    default order. The opt-in `PasswordShapes` stage is not among them; `LonePasswords`, among the rule
-    stages, reports its shape only for a value that stands alone beside an account.
+    link target, a commit id or the host of a URL. Between the two, the findings that are ordinary lowercase
+    words of a sentence with no naming word near them are dropped (`drop_prose`), unless `keep_prose_findings`
+    is set. The built-in rule stages of `default_rules()` follow in their default order. The opt-in
+    `PasswordShapes` stage is not among them; `LonePasswords`, among the rule stages, reports its shape only for a
+    value that stands alone beside an account.
 
     The caller keeps the model: the steps never close it.
 
@@ -95,13 +99,18 @@ def default_steps(
         resource_words: The words after which the `Allowlist` marks a token of the storage bucket name
             form `resource name`, as in `DEFAULT_RESOURCE_WORDS | {...}`; an empty collection turns that
             mark off. Only the allowlist reads them, so the redactor takes no such setting.
+        keep_prose_findings: Whether the model's findings that are ordinary words of a sentence
+            with no naming word near them are kept; by default they are dropped (`drop_prose`).
 
     Returns:
         A new list of steps with new rule and allowlist stages.
     """
+    found = widen(StandIn(model, placeholder=placeholder))
+    if not keep_prose_findings:
+        found = drop_prose(found, naming_words=naming_words)
     return [
         veto(
-            widen(StandIn(model, placeholder=placeholder)),
+            found,
             by=Allowlist(
                 naming_words=naming_words,
                 client_ports=client_ports,

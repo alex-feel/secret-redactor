@@ -9,6 +9,7 @@ from importlib.metadata import version
 
 from secret_redactor._combine import Step
 from secret_redactor._combine import confirm
+from secret_redactor._combine import drop_prose
 from secret_redactor._combine import veto
 from secret_redactor._combine import widen
 from secret_redactor._defaults import default_steps
@@ -49,6 +50,7 @@ __all__ = [
     '__version__',
     'confirm',
     'default_steps',
+    'drop_prose',
     'fetch_model',
     'veto',
     'widen',
