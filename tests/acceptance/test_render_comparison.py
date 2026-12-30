@@ -114,6 +114,7 @@ def test_the_command_leaves_the_page_when_a_row_is_missing_or_a_sentence_fails(t
     code, out, _ = call(['render-comparison'], tmp_path)
     assert code == 1
     assert 'without_path' in out
+    assert TOOL_NAME not in out.lower()
 
     document = comparison_data.document()
     document['rows'][TOOL_LIKE]['letters'] = comparison_data.TOOL
@@ -121,9 +122,19 @@ def test_the_command_leaves_the_page_when_a_row_is_missing_or_a_sentence_fails(t
     code, out, _ = call(['render-comparison'], tmp_path)
     assert code == 1
     claim = next(claim for claim in comparison_page.CLAIMS if not claim.holds(comparison.Facts(document)))
-    assert claim.sentence in out
     assert claim.relation in out
+    assert TOOL_NAME not in out.lower()
     assert (tmp_path / 'comparison.md').read_bytes() == b'the page as it was\r\n'
+
+
+def test_a_record_with_rows_still_missing_names_them_without_the_other_tools_name(tmp_path: Path) -> None:
+    code, out, _ = call(['run', '--config', 'rules', '--size', '20', *LIBRARY, '--record'], tmp_path)
+
+    assert code == 0, out
+    assert "The page is not written until these rows are stored: the other tool's row on the generated cases;" in out
+    assert "the other tool's row on the rule tests; rules@rule-tests; default@rule-tests." in out
+    assert TOOL_NAME not in out.lower()
+    assert not (tmp_path / 'comparison.md').exists()
 
 
 def _completed_but_for_rules(results: Path) -> dict[str, Any]:

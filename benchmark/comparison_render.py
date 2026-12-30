@@ -23,11 +23,22 @@ from typing import TextIO
 from benchmark import comparison
 from benchmark import comparison_page
 from benchmark import comparison_store
+from benchmark.comparison import TOOL
+from benchmark.comparison import TOOL_LIKE
 from benchmark.comparison import TOOL_RULE_TESTS
+from benchmark.comparison import UNION
 from benchmark.configs import UsageError
 
 PAGE_NAME = 'comparison.md'
 """The page, in the results directory beside `comparison.json`."""
+
+ROW_LABELS = {
+    TOOL: "the other tool's row on the generated cases",
+    UNION: 'the union of the other tool and the model stage',
+    TOOL_LIKE: "the other tool's row on the like-for-like cases",
+    TOOL_RULE_TESTS: "the other tool's row on the rule tests",
+}
+"""How the messages of the page name the rows of the other tool; a row of the library goes by its id."""
 
 _FIELD = re.compile(r'\{([a-z_]+(?:\.[a-z_]+)*)\}')
 _TABLE = re.compile(r'\{table:([a-z_]+)\}')
@@ -44,9 +55,9 @@ def missing(document: comparison.Document) -> list[str]:
         document: The comparison document.
 
     Returns:
-        The missing rows, in page order.
+        The missing rows, in page order, each by its label in `ROW_LABELS` or else by its id.
     """
-    return [name for name in comparison.PAGE_ROWS if name not in document['rows']]
+    return [ROW_LABELS.get(name, name) for name in comparison.PAGE_ROWS if name not in document['rows']]
 
 
 def render(document: comparison.Document) -> str:
@@ -64,14 +75,13 @@ def render(document: comparison.Document) -> str:
     """
     absent = missing(document)
     if absent:
-        raise PageError(f'the rows {", ".join(absent)} are not stored')
+        raise PageError(f'these rows are not stored: {"; ".join(absent)}')
     if 'without_path' not in document['rows'][TOOL_RULE_TESTS]:
-        raise PageError(f'the row {TOOL_RULE_TESTS} holds no without_path letters: record it with --path-arg')
+        raise PageError(f'{ROW_LABELS[TOOL_RULE_TESTS]} holds no without_path letters: record it with --path-arg')
     facts = comparison.Facts(document)
     failed = [claim for claim in comparison_page.CLAIMS if not claim.holds(facts)]
     if failed:
-        reasons = [f'the sentence "{c.sentence}" rests on a relation that does not hold: {c.relation}' for c in failed]
-        raise PageError('\n'.join(reasons))
+        raise PageError('\n'.join(f'a relation a sentence of the page rests on does not hold: {c.relation}' for c in failed))
     values, tables = comparison_page.fields(facts), comparison_page.tables(facts)
     lines: list[str] = []
     for line in re.sub(r'\n +', ' ', comparison_page.PAGE).split('\n'):
@@ -105,7 +115,7 @@ def publish(results_dir: Path, document: comparison.Document, out: TextIO) -> in
     """
     absent = missing(document)
     if absent:
-        print(f'The page is not written: the rows {", ".join(absent)} are not stored yet.', file=out)
+        print(f'The page is not written until these rows are stored: {"; ".join(absent)}.', file=out)
         return 0
     return _write(results_dir, document, out)
 

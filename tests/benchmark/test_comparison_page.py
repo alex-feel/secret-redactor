@@ -252,8 +252,15 @@ def test_every_relation_has_a_change_that_makes_it_false() -> None:
     assert len(BREAKS) == len(comparison_page.CLAIMS)
 
 
+def test_every_relation_names_one_claim_and_no_tool() -> None:
+    relations = [claim.relation for claim in comparison_page.CLAIMS]
+
+    assert len(set(relations)) == len(relations)
+    assert [relation for relation in relations if comparison.TOOL in relation.lower()] == []
+
+
 @pytest.mark.parametrize('number', range(len(BREAKS)))
-def test_a_relation_made_false_makes_render_raise_naming_its_sentence(number: int) -> None:
+def test_a_relation_made_false_makes_render_raise_naming_its_relation(number: int) -> None:
     claim = comparison_page.CLAIMS[number]
     document = data.document()
     assert claim.holds(comparison.Facts(document))
@@ -262,8 +269,8 @@ def test_a_relation_made_false_makes_render_raise_naming_its_sentence(number: in
     assert not claim.holds(comparison.Facts(document))
     with pytest.raises(comparison_render.PageError) as raised:
         comparison_render.render(document)
-    assert claim.sentence in str(raised.value)
     assert claim.relation in str(raised.value)
+    assert comparison.TOOL not in str(raised.value).lower()
 
 
 def test_each_narrower_code_is_held_on_its_own_while_its_class_keeps_lines() -> None:
@@ -292,4 +299,22 @@ def test_a_missing_row_or_a_tool_rule_test_row_without_letters_without_the_path_
     del document['rows'][TOOL_RULE_TESTS]['without_path']
     with pytest.raises(comparison_render.PageError) as raised:
         comparison_render.render(document)
-    assert 'without_path' in str(raised.value)
+    assert str(raised.value) == (
+        "the other tool's row on the rule tests holds no without_path letters: record it with --path-arg"
+    )
+
+
+def test_the_missing_rows_of_the_other_tool_are_named_without_its_name() -> None:
+    document = data.document()
+    for name in (TOOL, UNION, TOOL_LIKE, TOOL_RULE_TESTS, RULES_LIKE):
+        del document['rows'][name]
+
+    with pytest.raises(comparison_render.PageError) as raised:
+        comparison_render.render(document)
+
+    assert str(raised.value) == (
+        "these rows are not stored: the other tool's row on the generated cases; "
+        'the union of the other tool and the model stage; '
+        "the other tool's row on the like-for-like cases; rules@like-for-like; "
+        "the other tool's row on the rule tests"
+    )
