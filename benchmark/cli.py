@@ -21,7 +21,7 @@ only after a row of the tool, whose commit the dump must come from.
 `python -m benchmark external` scores a command that redacts standard input on the same sets and stores
 its row the same way (`benchmark.external`). The `--record` that stores the last row of the comparison
 page also writes the page, `comparison.md`, and `python -m benchmark render-comparison` writes it again
-from `comparison.json` alone, measuring nothing (`benchmark.comparison_page`).
+from `comparison.json` alone, measuring nothing (`benchmark.comparison_render`).
 
 Usage errors exit with status 2, and so does a configuration that cannot be built: an extra it needs
 is not installed, its model directory does not hold the model's files, or the model there is one a
@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import TextIO
 
 from benchmark import comparison
-from benchmark import comparison_page
+from benchmark import comparison_render
 from benchmark import configs
 from benchmark import external
 from benchmark import run
@@ -171,7 +171,7 @@ def _run(arguments: argparse.Namespace, results_dir: Path, out: TextIO) -> int:
             for name, measurement in measurements.items()
         }
         if arguments.record:
-            return comparison_page.publish(results_dir, comparison.save(results_dir, record, stored_rows, out), out)
+            return comparison_render.publish(results_dir, comparison.save(results_dir, record, stored_rows, out), out)
         return comparison.check(results_dir, record, stored_rows, out)
     if arguments.write:
         merged = run.merge(stored, measured)
@@ -214,7 +214,7 @@ def main(
         if arguments.command == 'external':
             return external.main(arguments, results_dir, out or sys.stdout)
         if arguments.command == 'render-comparison':
-            return comparison_page.rerender(results_dir, out or sys.stdout)
+            return comparison_render.rerender(results_dir, out or sys.stdout)
         return _run(arguments, results_dir, out or sys.stdout)
     except (UsageError, run.CasesError, ModelFilesError, ConfigurationError) as error:
         print(f'error: {error}', file=err or sys.stderr)

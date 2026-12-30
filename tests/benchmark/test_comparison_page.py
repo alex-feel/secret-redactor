@@ -12,6 +12,7 @@ import pytest
 
 from benchmark import comparison
 from benchmark import comparison_page
+from benchmark import comparison_render
 from benchmark import generate
 from benchmark import run
 from benchmark.comparison import DEFAULT
@@ -55,7 +56,7 @@ def header_after(page: str, row_line: str) -> list[str]:
 
 
 def test_the_page_names_the_stored_date_versions_and_commits() -> None:
-    page = comparison_page.render(data.document())
+    page = comparison_render.render(data.document())
 
     assert 'made on 2026-12-30' in page
     assert f'Secret Redactor 0.2.0, commit `{"a" * 40}`' in page
@@ -74,7 +75,7 @@ def test_the_page_names_the_stored_date_versions_and_commits() -> None:
 def test_the_union_row_shows_no_second_pass_figure_and_a_row_shows_its_own() -> None:
     document = data.document()
 
-    page = comparison_page.render(document)
+    page = comparison_render.render(document)
 
     union = table_line(page, UNION)
     header = header_after(page, f'| {UNION} |')
@@ -84,12 +85,12 @@ def test_the_union_row_shows_no_second_pass_figure_and_a_row_shows_its_own() -> 
     like_header = header_after(page, f'| {DEFAULT_LIKE} |')
     assert like[like_header.index('Second-pass changes')] == '5'
     document['rows'][DEFAULT_LIKE]['second_pass'] = None
-    again = table_line(comparison_page.render(document), DEFAULT_LIKE)
+    again = table_line(comparison_render.render(document), DEFAULT_LIKE)
     assert again[like_header.index('Second-pass changes')] == ''
 
 
 def test_the_totals_come_from_the_stored_groups() -> None:
-    page = comparison_page.render(data.document())
+    page = comparison_render.render(data.document())
 
     tool = table_line(page, TOOL)
     header = header_after(page, f'| {TOOL} |')
@@ -111,7 +112,7 @@ def test_the_totals_come_from_the_stored_groups() -> None:
 
 
 def test_the_cross_table_counts_each_case_under_the_category_stored_for_it() -> None:
-    page = comparison_page.render(data.document())
+    page = comparison_render.render(data.document())
 
     crosses = table_lines(page, 'named-password')
     assert ['named-password', '2', '1', '0', '1', '0'] in crosses
@@ -123,19 +124,19 @@ def test_the_cross_table_counts_each_case_under_the_category_stored_for_it() -> 
 
 
 def test_the_same_document_gives_the_same_page_whatever_the_generator_holds(monkeypatch: pytest.MonkeyPatch) -> None:
-    first = comparison_page.render(data.document())
-    second = comparison_page.render(data.document())
+    first = comparison_render.render(data.document())
+    second = comparison_render.render(data.document())
 
     monkeypatch.setattr(generate, 'CATEGORIES', tuple(reversed(generate.CATEGORIES)))
     monkeypatch.setattr(generate, 'POSITIVE_CATEGORIES', ('chat',))
     monkeypatch.setattr(run, 'CATEGORY_ORDER', tuple(reversed(run.CATEGORY_ORDER)))
-    third = comparison_page.render(data.document())
+    third = comparison_render.render(data.document())
 
     assert first == second == third
 
 
 def test_the_path_sentence_counts_the_lines_left_or_partly_replaced_without_the_path() -> None:
-    page = comparison_page.render(data.document())
+    page = comparison_render.render(data.document())
 
     assert '3 of those lines come from tests that set a file path' in page
     assert 'leaves or replaces only in part 2 of those lines, measured in the same run' in page
@@ -143,7 +144,7 @@ def test_the_path_sentence_counts_the_lines_left_or_partly_replaced_without_the_
 
 
 def test_the_rule_test_tables_count_the_stored_letters_and_classes() -> None:
-    page = comparison_page.render(data.document())
+    page = comparison_render.render(data.document())
 
     assert table_line(page, 'match') == ['match', '5', '4', '1', '0', '3', '0', '2', '3', '1', '1']
     assert table_line(page, 'no-match') == ['no-match', '17', '1', '16', '3', '14', '15', '2']
@@ -257,8 +258,8 @@ def test_a_relation_made_false_makes_render_raise_naming_its_sentence(number: in
     BREAKS[number](document)
 
     assert not claim.holds(comparison.Facts(document))
-    with pytest.raises(comparison_page.PageError) as raised:
-        comparison_page.render(document)
+    with pytest.raises(comparison_render.PageError) as raised:
+        comparison_render.render(document)
     assert claim.sentence in str(raised.value)
     assert claim.relation in str(raised.value)
 
@@ -271,8 +272,8 @@ def test_each_narrower_code_is_held_on_its_own_while_its_class_keeps_lines() -> 
 
     for document, code in ((run_break, REPETITIVE), (path_break, URL)):
         assert code in document['rows'][DEFAULT_RULE_TESTS]['classes']
-        with pytest.raises(comparison_page.PageError):
-            comparison_page.render(document)
+        with pytest.raises(comparison_render.PageError):
+            comparison_render.render(document)
     assert PATH not in path_break['rows'][DEFAULT_RULE_TESTS]['classes']
 
 
@@ -280,13 +281,13 @@ def test_a_missing_row_or_a_tool_rule_test_row_without_letters_without_the_path_
     document = data.document()
     del document['rows'][RULES]
     del document['rows'][DEFAULT_RULE_TESTS]
-    with pytest.raises(comparison_page.PageError) as raised:
-        comparison_page.render(document)
+    with pytest.raises(comparison_render.PageError) as raised:
+        comparison_render.render(document)
     assert RULES in str(raised.value)
     assert DEFAULT_RULE_TESTS in str(raised.value)
 
     document = data.document()
     del document['rows'][TOOL_RULE_TESTS]['without_path']
-    with pytest.raises(comparison_page.PageError) as raised:
-        comparison_page.render(document)
+    with pytest.raises(comparison_render.PageError) as raised:
+        comparison_render.render(document)
     assert 'without_path' in str(raised.value)

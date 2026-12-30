@@ -1,29 +1,18 @@
-"""The comparison page: `comparison.md`, rendered from `comparison.json` alone.
+"""What the comparison page, `comparison.md`, says: its text, its tables and the relations its sentences rest on.
 
-`render` fills the page text with figures computed from the stored rows and lays out its tables. It
-reads no other file and calls nothing of the library or of the generator: the categories, languages and
-their order, the counts, the date, the versions and the commits all come from the document, so a later
-change to the generator, a rule or `results.json` leaves the page of a stored document as it was.
-
-Each comparative sentence of the page rests on a relation between stored rows, listed in `CLAIMS` with
-the sentence it supports. `render` raises `PageError` when a relation does not hold, when a row the page
-reads is missing, or when the other tool's row on the rule tests holds no outcome letters without the
-path, so data that makes a sentence false never reaches the page under that sentence.
-
-`publish` writes the page after a `--record` once every row of the page is stored, and `rerender`
-writes it from the stored data alone, measuring nothing, for `python -m benchmark render-comparison`.
+`PAGE` is the page text, `fields` computes the figures it names from a document's facts and `tables`
+lays out its tables. Each comparative sentence of the page rests on a relation between stored rows,
+listed in `CLAIMS` with the sentence it supports. `benchmark.comparison_render` checks the relations
+and writes the page.
 """
 
 from __future__ import annotations
 
-import re
 from collections import Counter
 from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Sequence
 from dataclasses import dataclass
-from pathlib import Path
-from typing import TextIO
 
 from benchmark import comparison
 from benchmark import variant
@@ -39,11 +28,7 @@ from benchmark.comparison import TOOL
 from benchmark.comparison import TOOL_LIKE
 from benchmark.comparison import TOOL_RULE_TESTS
 from benchmark.comparison import UNION
-from benchmark.configs import UsageError
 from secret_redactor.stages import NewmeanStage
-
-PAGE_NAME = 'comparison.md'
-"""The page, in the results directory beside `comparison.json`."""
 
 PASSWORD_CATEGORIES = ('named-password', 'unnamed-password', 'login-password', 'human-password')
 """The four password categories the page names."""
@@ -74,22 +59,6 @@ CONTEXT_NAMES = {
     'provider value with no fixed prefix': 'Provider value with no fixed prefix',
 }
 """The page's name of each context class of an uncovered `match` line, in the order the classes are tested."""
-
-
-class PageError(ValueError):
-    """The page cannot be rendered from a document; the message says why."""
-
-
-def missing(document: comparison.Document) -> list[str]:
-    """Name the rows of the page that a document does not hold yet.
-
-    Args:
-        document: The comparison document.
-
-    Returns:
-        The missing rows, in page order.
-    """
-    return [name for name in comparison.PAGE_ROWS if name not in document['rows']]
 
 
 def _only(facts: comparison.Facts) -> list[int]:
@@ -413,7 +382,15 @@ def _class_table(facts: comparison.Facts) -> list[str]:
     return _table(header, rows)
 
 
-def _fields(facts: comparison.Facts) -> dict[str, str]:
+def fields(facts: comparison.Facts) -> dict[str, str]:
+    """Compute the figures and stored values the `{name}` fields of `PAGE` name.
+
+    Args:
+        facts: The facts of a complete document.
+
+    Returns:
+        The text of each field, by its name.
+    """
     document = facts.document
     tool, library, settings = document['tool'], document['library'], document['settings']
     rule_tests = document['sets']['rule-tests']
@@ -454,7 +431,15 @@ def _fields(facts: comparison.Facts) -> dict[str, str]:
     return computed
 
 
-def _tables(facts: comparison.Facts) -> dict[str, list[str]]:
+def tables(facts: comparison.Facts) -> dict[str, list[str]]:
+    """Lay out the tables the `{table:name}` lines of `PAGE` name.
+
+    Args:
+        facts: The facts of a complete document.
+
+    Returns:
+        The Markdown lines of each table, by its name.
+    """
     return {
         'generated_totals': _totals(facts, (TOOL, UNION, RULES, MODEL, DEFAULT), second_pass=False),
         'generated_caught': _caught_table(facts),
@@ -644,86 +629,3 @@ The largest class, {classes.random} lines, holds random-looking values of 12 or 
 | License | MIT | MIT |"""
 """The page text: a `{name}` field is filled from the data, a `{table:name}` line becomes a table, and a line
 that starts with blanks continues the line before it."""
-
-_FIELD = re.compile(r'\{([a-z_]+(?:\.[a-z_]+)*)\}')
-_TABLE = re.compile(r'\{table:([a-z_]+)\}')
-
-
-def render(document: comparison.Document) -> str:
-    """Render the comparison page from a comparison document alone.
-
-    Args:
-        document: The document, as `comparison.json` holds it.
-
-    Returns:
-        The page as Markdown.
-
-    Raises:
-        PageError: When a row the page reads is missing, the other tool's row on the rule tests holds no
-            `without_path` letters, or a relation of `CLAIMS` does not hold.
-    """
-    absent = missing(document)
-    if absent:
-        raise PageError(f'the rows {", ".join(absent)} are not stored')
-    if 'without_path' not in document['rows'][TOOL_RULE_TESTS]:
-        raise PageError(f'the row {TOOL_RULE_TESTS} holds no without_path letters: record it with --path-arg')
-    facts = comparison.Facts(document)
-    failed = [claim for claim in CLAIMS if not claim.holds(facts)]
-    if failed:
-        reasons = [f'the sentence "{c.sentence}" rests on a relation that does not hold: {c.relation}' for c in failed]
-        raise PageError('\n'.join(reasons))
-    values, tables = _fields(facts), _tables(facts)
-    lines: list[str] = []
-    for line in re.sub(r'\n +', ' ', PAGE).split('\n'):
-        table = _TABLE.fullmatch(line)
-        lines.extend(tables[table.group(1)] if table else [_FIELD.sub(lambda field: values[field.group(1)], line)])
-    return '\n'.join(lines) + '\n'
-
-
-def _write(results_dir: Path, document: comparison.Document, out: TextIO) -> int:
-    try:
-        page = render(document)
-    except PageError as error:
-        print(f'The page is not written: {error}', file=out)
-        return 1
-    (results_dir / PAGE_NAME).write_text(page, encoding='utf-8', newline='\n')
-    print(f'wrote {PAGE_NAME} in {results_dir}', file=out)
-    return 0
-
-
-def publish(results_dir: Path, document: comparison.Document, out: TextIO) -> int:
-    """Write the page of a document just stored by `--record`, once it holds every row the page reads.
-
-    Args:
-        results_dir: The directory holding `comparison.json` and the page.
-        document: The stored document.
-        out: Where the command reports what it wrote, or why it wrote no page.
-
-    Returns:
-        0 when the page is written or rows are still missing, 1 when the stored rows are complete and
-        `render` refuses them; the page is then left as it is.
-    """
-    absent = missing(document)
-    if absent:
-        print(f'The page is not written: the rows {", ".join(absent)} are not stored yet.', file=out)
-        return 0
-    return _write(results_dir, document, out)
-
-
-def rerender(results_dir: Path, out: TextIO) -> int:
-    """Write the page from `comparison.json` alone, measuring nothing, for `render-comparison`.
-
-    Args:
-        results_dir: The directory holding `comparison.json` and the page.
-        out: Where the command reports what it wrote, or why it wrote no page.
-
-    Returns:
-        0 when the page is written, 1 when `render` refuses the stored data; the page is then left as it is.
-
-    Raises:
-        UsageError: When there is no `comparison.json`, or it is not a JSON object holding every block.
-    """
-    document = comparison.read(results_dir)
-    if document is None:
-        raise UsageError(f'there is no {comparison.FILE_NAME} in {results_dir} to render the page from')
-    return _write(results_dir, document, out)

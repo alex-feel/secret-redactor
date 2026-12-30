@@ -18,6 +18,7 @@ import pytest
 from benchmark import cli
 from benchmark import comparison
 from benchmark import comparison_page
+from benchmark import comparison_render
 from benchmark import configs
 from benchmark import generate
 from benchmark import run
@@ -57,7 +58,7 @@ def test_the_command_writes_the_page_of_the_stored_data_and_leaves_the_data_as_i
 
     assert (code, err) == (0, '')
     assert out == f'wrote comparison.md in {tmp_path}\n'
-    assert (tmp_path / 'comparison.md').read_text(encoding='utf-8') == comparison_page.render(document)
+    assert (tmp_path / 'comparison.md').read_text(encoding='utf-8') == comparison_render.render(document)
     assert (tmp_path / 'comparison.json').read_bytes() == data
 
 
@@ -147,7 +148,7 @@ def test_the_record_that_completes_the_rows_writes_the_page(tmp_path: Path, monk
     assert code == 0, out
     assert 'wrote comparison.md' in out
     stored = json.loads((tmp_path / 'comparison.json').read_text(encoding='utf-8'))
-    assert (tmp_path / 'comparison.md').read_text(encoding='utf-8') == comparison_page.render(stored)
+    assert (tmp_path / 'comparison.md').read_text(encoding='utf-8') == comparison_render.render(stored)
 
 
 def test_a_record_whose_rows_the_page_refuses_keeps_the_row_and_writes_no_page(tmp_path: Path) -> None:

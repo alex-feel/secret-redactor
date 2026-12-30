@@ -985,7 +985,7 @@ def save(results_dir: Path, recording: Recording, rows: Mapping[str, Row], out: 
         out: Where the command reports what it wrote.
 
     Returns:
-        The stored document, from which `comparison_page.publish` writes the page.
+        The stored document, from which `comparison_render.publish` writes the page.
     """
     stored = read(results_dir)
     refuse(stored, recording)
