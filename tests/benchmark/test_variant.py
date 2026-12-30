@@ -86,14 +86,22 @@ def test_a_host_overlapping_a_secret_raises() -> None:
     text = 'password: db.example.com'
     case = Case('o', 'en', 'named-password', text, [(10, len(text), 'password')])
 
-    with pytest.raises(variant.VariantError, match='o'):
+    with pytest.raises(variant.VariantError, match=r'^case o holds a host that overlaps a secret$'):
+        variant.like_for_like([case])
+
+
+def test_a_secret_ending_in_the_labels_a_rename_keeps_raises() -> None:
+    text = 'host db.example.com'
+    case = Case('k', 'en', 'chat', text, [(5, 7, 'password')])
+
+    with pytest.raises(variant.VariantError, match=r'^case k holds a host that overlaps a secret$'):
         variant.like_for_like([case])
 
 
 def test_a_jwt_shaped_run_outside_a_secret_raises() -> None:
     case = Case('s', 'en', 'chat', f'token {jwt("x")}', [])
 
-    with pytest.raises(variant.VariantError, match='s'):
+    with pytest.raises(variant.VariantError, match=r'^case s holds a JWT-shaped run outside a secret$'):
         variant.like_for_like([case])
 
 
