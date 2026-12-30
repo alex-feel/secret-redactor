@@ -65,7 +65,10 @@ outside the credential positions and every private key block. A mail address of 
 and an account's no-reply address, as a commit trailer writes it, are marked wherever they stand apart
 outside a URL, because the entropy rule leaves them, and in the value of an assignment whose name names
 no secret. A name of the storage bucket form right after a bucket word, as in `the key for the
-bucket ab3cdef7-metrics-backups`, is marked `resource name`, because no rule reports it there.
+bucket ab3cdef7-metrics-backups`, is marked `resource name`, because no rule reports it there. A
+reference to an issue or pull request of another repository in the form GitHub links, as in
+`acme/widgets#7`, is marked `issue reference` as a token of its own or a piece of one, and as the value of
+an assignment whose name names no secret, unless an exclusion cuts it.
 The port of a key-value connection string beside a documented parameter, the host list that opens a
 Redis connection string, the `jdbc:` prefix of a JDBC URL and a host value the entropy rule leaves (a host under a listed
 endpoint ending, a host list or a SQL Server server value) are marked too, because no rule reports
@@ -293,6 +296,21 @@ class Allowlist:
       inside a larger token piece, as in `{pod="..."}`, or the value of an assignment, as after
       `pod=` or `name:`, so a model finding there stays and the redactor then replaces every
       other occurrence of that name as a copy, a marked one included;
+    - `issue reference`: a reference to an issue or pull request of another repository in the form
+      GitHub links (`ISSUE_REFERENCE`), an account name, `/`, a repository name, `#` and a number, as in
+      `acme/widgets#7` and `octo-org/octo-repo#26`, as a token of its own or a piece of one, set apart
+      as a hex id is, so a model finding on it is cut and the bracket and period beside it come back,
+      as in `(acme/widgets#7).`; the label of a Markdown link that is such a reference is marked the
+      same way. The account name is 1 to 39 ASCII letters, digits and hyphens that neither starts nor
+      ends with a hyphen, optionally with `_` and the 3 to 8 letters and digits of a managed account's
+      short code; the repository name is 1 to 100 ASCII letters, digits, `.`, `-` and `_`. A full
+      issue URL keeps `url part`, and a bare `#123`, `GH-26`, a path of three parts, `owner/repo@sha`
+      and a reference glued to a name in one token, as in `ref=acme/widgets#7`, get no mark. Every
+      exclusion still cuts the mark: under a name that names a secret and after a naming word the
+      value gets no mark, and neither does a value a rule reports, as `Entropy` reports a long random
+      value of this form. A login and a password written as one token of the form `name/word#digits`
+      come back as written where only a model step covered them; a password that a field names stays
+      replaced;
     - `stack frame`: a stack frame as the JVM prints it with a source line (`STACK_FRAME`), as in
       `org.example.queue.Sender.runOnce(Sender.java:243)`, as a token of its own or a piece of one, set
       apart as a hex id is; `Entropy` leaves such a frame, so a model finding on it is cut, also on a
@@ -482,7 +500,7 @@ class Allowlist:
     digits, no filler and not itself the value of an assignment (`call_arguments`), so a model
     finding on such a key stands. So is every such argument `KeyValues` reports
     (`KeyValues.argument_spans`), as every value a rule stage reports is. Under a name that names
-    no secret for `KeyValues`, nine values are the exception: a URL value is judged part by part, as a URL
+    no secret for `KeyValues`, ten values are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
     alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,
     40 or 64 digits that the text also shows where the stage marks it, provided the assignment
@@ -513,7 +531,10 @@ class Allowlist:
     file name that joins a uuid to plain parts (`joined uuid`) is the eighth: it is freed as a prefixed
     digest value is, without the punctuation a sentence puts after it. A path that the entropy rule
     leaves because of a content address it holds (`hashed path`) is the ninth: it is freed as a
-    prefixed digest value is, where the name and the value stand in separate tokens. A count or
+    prefixed digest value is, where the name and the value stand in separate tokens. An issue
+    reference (`issue reference`) is the tenth: it is freed as a prefixed digest value is, without the
+    punctuation a sentence puts after it, and every other exclusion still cuts it, so a value a rule
+    reports stays unmarked. A count or
     a token count is freed in the value of every assignment that holds it, under any name: under a name that names
     a secret, less every character `KeyValues` reports in the text, and not at all where a
     placeholder keeps `KeyValues` from reading the assignment, as in

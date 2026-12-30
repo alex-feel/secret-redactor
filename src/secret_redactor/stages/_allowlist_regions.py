@@ -33,6 +33,7 @@ from secret_redactor.stages._harmless import BOT_COMMAND
 from secret_redactor.stages._harmless import DIGEST
 from secret_redactor.stages._harmless import HEADER_NAME
 from secret_redactor.stages._harmless import HEX_ID
+from secret_redactor.stages._harmless import ISSUE_REFERENCE
 from secret_redactor.stages._harmless import PACKAGE_FILE
 from secret_redactor.stages._harmless import STACK_FRAME
 from secret_redactor.stages._harmless import UUID
@@ -81,6 +82,7 @@ STACK_FRAME_KIND = 'stack frame'
 NOREPLY_KIND = 'no reply address'
 MAIL_KIND = 'mail address'
 RESOURCE_NAME_KIND = 'resource name'
+ISSUE_REFERENCE_KIND = 'issue reference'
 
 _LINK_AND_URL_LEFT_OUT = frozenset({JOINED_UUID_KIND, HASHED_PATH_KIND})
 """The whole-value kinds left out inside a relative link target and where a piece starts or ends in a URL."""
@@ -92,6 +94,7 @@ _WHOLE_VALUES = (
     (PACKAGE_FILE, PACKAGE_FILE_KIND),
     (BOT_COMMAND, BOT_COMMAND_KIND),
     (WORKLOAD_NAME, WORKLOAD_NAME_KIND),
+    (ISSUE_REFERENCE, ISSUE_REFERENCE_KIND),
 )
 """The shapes a whole token piece is tested against, with the kind each marks."""
 
@@ -334,8 +337,8 @@ def _relative(text: str, start: int, end: int) -> Iterator[Interval]:
 def whole_values(
     view: TextView, uuid_joins: UuidJoinBounds, endpoints: re.Pattern[str] | None, min_length: int
 ) -> Iterator[tuple[Interval, str]]:
-    """Yield the token pieces that are a whole hex id, digest, uuid, package file name, bot command, workload name or
-    stack frame, or a joined uuid, a host value or a hashed path.
+    """Yield the token pieces that are a whole hex id, digest, uuid, package file name, bot command, workload name,
+    issue reference or stack frame, or a joined uuid, a host value or a hashed path.
 
     A piece is a token split at Markdown link syntax, without the `[` or `(` it opens with; one
     more opening `<` or `{` is set aside. The piece is tested without the punctuation a sentence
