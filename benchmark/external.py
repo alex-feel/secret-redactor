@@ -451,7 +451,7 @@ def command(arguments: argparse.Namespace) -> Command:
     Raises:
         UsageError: When no command, no marker argument and no plain replacement, a marker argument
             without both halves of the marker, an empty plain replacement without marker arguments, a
-            timeout or worker count below 1, or a path argument that does not hold `{path}` once or comes
+            timeout of 0 or less, a worker count below 1, or a path argument that does not hold `{path}` once or comes
             without `--rule-tests` is given.
     """
     if not arguments.program:
