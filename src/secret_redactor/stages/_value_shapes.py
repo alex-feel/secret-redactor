@@ -12,6 +12,8 @@ from collections import Counter
 
 from secret_redactor.stages._code_values import is_code_call
 from secret_redactor.stages._code_values import is_query_clause
+from secret_redactor.stages._command_lines import HTTP_METHODS
+from secret_redactor.stages._command_lines import is_command_line
 from secret_redactor.stages._inert import InertValues
 from secret_redactor.stages._name_values import is_name
 from secret_redactor.stages._paths import is_path
@@ -27,7 +29,7 @@ from secret_redactor.stages._written_forms import is_claim_pair
 
 _FLAG = re.compile(r'--?[A-Za-z](?:[A-Za-z]|-(?=[A-Za-z]))*(?:=|\Z)', re.ASCII)
 """A command-line flag: `-` or `--`, then letters joined by single `-`, then `=` or the end of the value."""
-_METHOD = re.compile(r'(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) ', re.ASCII)
+_METHOD = re.compile(f'(?:{"|".join(HTTP_METHODS)}) ', re.ASCII)
 """An HTTP method word in capitals and the one space after it, as API documentation writes it before a path."""
 
 
@@ -113,7 +115,8 @@ def has_value_shape(
     file whose parts are written as words (`is_relative_file_path`), as `config/keys/server.pem`,
     while a relative path of lowercase parts, with or without an extension, is also a store
     location (below), is a query clause (`is_query_clause`), as `partition = 3 AND NOT enabled`, is a code call
-    (`is_code_call`), as `get_token()` or the piece `uuid_in(md5(random()::text` a value end cuts, is
+    (`is_code_call`), as `get_token()` or the piece `uuid_in(md5(random()::text` a value end cuts, is a
+    shell command line (`is_command_line`), as `du -sh /data /backup` or `cat ~/.bashrc`, is
     an HTTP status code and the reason phrase registered for it or an earlier phrase of the HTTP
     specifications (`is_http_status`), as `401 Unauthorized`, is an SQL column definition
     (`is_column_definition`), as `api_key VARCHAR(255) NOT NULL`, is a URL, is a name (`is_name`): a
@@ -139,8 +142,8 @@ def has_value_shape(
     Every clause but the prompt clause reads only the given range, and the prompt clause reads the
     character before the range and the one at its end as well, the quotes a prompt stands between;
     every clause but the method clause when the rest after the method word starts with `/` and is
-    no path by `is_path`, the relative-path clause, the query clause, the code call, the status
-    line, the column definition, the name clause, the scope and the written forms, which read the
+    no path by `is_path`, the relative-path clause, the query clause, the code call, the command
+    line, the status line, the column definition, the name clause, the scope and the written forms, which read the
     whole range up to their form bound, stops at the first character that settles it.
 
     Args:
@@ -168,6 +171,7 @@ def has_value_shape(
         or _is_method_and_path(text, start, end)
         or is_query_clause(text, start, end)
         or is_code_call(text, start, end)
+        or is_command_line(text, start, end)
         or is_http_status(text, start, end)
         or is_column_definition(text, start, end)
         or starts_url(text, start, end)
