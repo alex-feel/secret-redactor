@@ -110,7 +110,7 @@ A redactor used as a context manager, as in the previous example, closes when it
 - [Placeholders](https://github.com/alex-feel/secret-redactor/blob/main/docs/placeholders.md): the form, kind words, numbering, repeated values, and a second pass over redacted text.
 - [Writing a stage](https://github.com/alex-feel/secret-redactor/blob/main/docs/stages.md): the stage protocol and its contract.
 - [Using the redactor from asyncio](https://github.com/alex-feel/secret-redactor/blob/main/docs/async.md): the worker thread, errors, cancellation and your own timeout.
-- [Benchmark](https://github.com/alex-feel/secret-redactor/blob/main/docs/benchmark.md): the generated cases, the metrics, and how to reproduce [the results table](https://github.com/alex-feel/secret-redactor/blob/main/benchmark/results.md).
+- [Benchmark](https://github.com/alex-feel/secret-redactor/blob/main/docs/benchmark.md): the generated cases, the metrics, and how to reproduce [the results table](https://github.com/alex-feel/secret-redactor/blob/main/benchmark/results.md) and [a comparison with Betterleaks](https://github.com/alex-feel/secret-redactor/blob/main/benchmark/comparison.md).
 
 No detector finds every secret. [SECURITY.md](https://github.com/alex-feel/secret-redactor/blob/main/SECURITY.md) says what the library does not promise and how to report a problem privately. [CONTRIBUTING.md](https://github.com/alex-feel/secret-redactor/blob/main/CONTRIBUTING.md) covers the development setup, the quality gate and the tests.
 
