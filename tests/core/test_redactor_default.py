@@ -21,6 +21,8 @@ from secret_redactor import Stage
 from secret_redactor import Step
 from secret_redactor import _redactor
 from secret_redactor import default_steps
+from secret_redactor.stages import DEFAULT_LINK_PHRASES
+from secret_redactor.stages import DEFAULT_RESOURCE_WORDS
 from secret_redactor.stages import DEFAULT_URL_EXAMPLE_WORDS
 from secret_redactor.stages import DEFAULT_URL_TEMPLATE_PASSWORDS
 from secret_redactor.stages import DEFAULT_URL_TEMPLATE_USERS
@@ -146,12 +148,15 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
         naming_words: NamingWords | None,
         client_ports: Collection[str],
         endpoint_suffixes: Collection[str],
+        link_phrases: Collection[str],
         mark_kind_words: Collection[str],
         min_field_name_letters: int,
         password_option_clients: Collection[str],
         url_example_words: Collection[str],
         url_template_passwords: Collection[str],
         url_template_users: Collection[str],
+        resource_words: Collection[str],
+        keep_prose_findings: bool,
     ) -> list[Step]:
         given.append(naming_words)
         return default_steps(
@@ -160,12 +165,15 @@ def test_naming_words_reach_the_default_steps(monkeypatch: pytest.MonkeyPatch, t
             naming_words=naming_words,
             client_ports=client_ports,
             endpoint_suffixes=endpoint_suffixes,
+            link_phrases=link_phrases,
             mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
             password_option_clients=password_option_clients,
             url_example_words=url_example_words,
             url_template_passwords=url_template_passwords,
             url_template_users=url_template_users,
+            resource_words=resource_words,
+            keep_prose_findings=keep_prose_findings,
         )
 
     monkeypatch.setattr(_redactor, 'default_steps', recording_steps)
@@ -298,6 +306,68 @@ def test_the_default_redactor_reads_the_url_example_lists_it_is_given(tmp_path: 
         url_template_passwords=DEFAULT_URL_TEMPLATE_PASSWORDS | {'letmein'},
     ) as redactor:
         assert [redactor.redact(line) for line in lines] == lines
+
+
+@pytest.mark.parametrize('words', ['bucket', ['s3 bucket']], ids=['single string', 'blank'])
+def test_the_default_redactor_refuses_resource_words_no_token_can_equal_before_it_builds_the_model(
+    vendor: Vendor, tmp_path: Path, words: Collection[str]
+) -> None:
+    with pytest.raises(ConfigurationError, match='resource_words'):
+        Redactor.default(tmp_path, resource_words=words)
+
+    assert vendor.built == []
+
+
+def test_the_default_redactor_reads_the_resource_words_it_is_given(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    name = 'ab3cdef7-metrics-backups'
+    text = f'the key for the bucket {name}'
+    double = Vendor(values=(name,))
+    monkeypatch.setattr(newmean_pii, 'Redactor', double.build)
+
+    with Redactor.default(tmp_path) as redactor:
+        assert redactor.redact(text) == text
+    with Redactor.default(tmp_path, resource_words=[]) as redactor:
+        assert redactor.redact(text) == 'the key for the bucket [redacted secret 1]'
+    with Redactor.default(tmp_path, resource_words=DEFAULT_RESOURCE_WORDS | {'container'}) as redactor:
+        assert redactor.redact(f'the key for the container {name}') == f'the key for the container {name}'
+
+
+@pytest.mark.parametrize('phrases', ['relates to', ['   ']], ids=['single string', 'blanks'])
+def test_the_default_redactor_refuses_link_phrases_that_hold_no_phrase_before_it_builds_the_model(
+    vendor: Vendor, tmp_path: Path, phrases: Collection[str]
+) -> None:
+    with pytest.raises(ConfigurationError, match='link_phrases'):
+        Redactor.default(tmp_path, link_phrases=phrases)
+
+    assert vendor.built == []
+
+
+def test_the_default_redactor_reads_the_link_phrases_it_is_given(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    key = 'cBilling-37'
+    text = f'relates to {key}'
+    double = Vendor(values=(key,))
+    monkeypatch.setattr(newmean_pii, 'Redactor', double.build)
+
+    with Redactor.default(tmp_path) as redactor:
+        assert redactor.redact(text) == text
+    with Redactor.default(tmp_path, link_phrases=[]) as redactor:
+        assert redactor.redact(text) == 'relates to [redacted secret 1]'
+    with Redactor.default(tmp_path, link_phrases=DEFAULT_LINK_PHRASES | {'fixes'}) as redactor:
+        assert redactor.redact(f'fixes {key}') == f'fixes {key}'
+
+
+def test_the_default_redactor_keeps_the_model_s_findings_of_ordinary_words_when_it_is_told(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    words = 'purple tiger eats cold soup'
+    text = f'I set the router to {words} so you can join'
+    double = Vendor(values=(words,))
+    monkeypatch.setattr(newmean_pii, 'Redactor', double.build)
+
+    with Redactor.default(tmp_path) as redactor:
+        assert redactor.redact(text) == text
+    with Redactor.default(tmp_path, keep_prose_findings=True) as redactor:
+        assert redactor.redact(text) == 'I set the router to [redacted secret 1] so you can join'
 
 
 @pytest.mark.usefixtures('vendor')

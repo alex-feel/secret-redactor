@@ -24,6 +24,7 @@ from secret_redactor.stages._entropy_shapes import UuidJoinBounds
 from secret_redactor.stages._entropy_shapes import hashed_path
 from secret_redactor.stages._harmless import DIGEST
 from secret_redactor.stages._harmless import HEX_ID
+from secret_redactor.stages._harmless import ISSUE_REFERENCE
 from secret_redactor.stages._inert import is_filler
 from secret_redactor.stages._marks import strip_trailing_marks
 from secret_redactor.stages._naming_values import NamingValues
@@ -200,7 +201,8 @@ class Exclusions:
         (`_opening_link_end`, over the link syntax `links` holds) is judged as the same link
         standing alone, its label and target marked or left as they are there, while what follows
         the link's `)` is never marked, the intervals of `shown` apart; a value that is a prefixed digest,
-        such as `sha256:...` or `app@sha256:...`, is no secret, nor is a path or a file name that joins
+        such as `sha256:...` or `app@sha256:...`, is no secret, nor is an issue reference such as
+        `owner/repo#123` (`ISSUE_REFERENCE`), nor a path or a file name that joins
         a uuid to plain parts (`joined_uuid_path`), nor a path the entropy rule leaves because of a
         content address it holds (`hashed_path`); any other value, a bare hex id or
         uuid that is no filler included, is never marked, because a secret has that shape too. Each interval in
@@ -214,7 +216,7 @@ class Exclusions:
         (`marked_addresses`), or a setting name a reading hands over (`Allowlist._setting_names`); a value
         whose name names a secret frees none of them. `excluded` merges the counts and token counts
         of the text into `shown` once, so each is freed the same way in every plain-named value that
-        holds it. The digest and the hex id are tested
+        holds it. The digest, the issue reference and the hex id are tested
         without the punctuation a sentence puts after a value, one unbalanced closer and one
         sentence mark in either order before whitespace or the end of the text
         (`strip_trailing_marks`), as in `(set NAME=digest).`. A value that opens with a command
@@ -244,6 +246,7 @@ class Exclusions:
             form_end = strip_trailing_marks(text, start, end)
             if (
                 DIGEST.fullmatch(text, start, form_end) is not None
+                or ISSUE_REFERENCE.fullmatch(text, start, form_end) is not None
                 or joined_uuid_path(text[start:form_end], self._uuid_joins)
                 or hashed_path(text[start:form_end], self._uuid_joins, self._min_length)
             ):

@@ -31,12 +31,16 @@ from secret_redactor.stages._endpoint_suffixes import DEFAULT_ENDPOINT_SUFFIXES
 from secret_redactor.stages._endpoint_suffixes import endpoint_suffixes_setting
 from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LETTERS
 from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
+from secret_redactor.stages._link_phrases import DEFAULT_LINK_PHRASES
+from secret_redactor.stages._link_phrases import link_phrases_setting
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._marks import changes_open_brackets
 from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
 from secret_redactor.stages._password_option_clients import password_option_clients_setting
+from secret_redactor.stages._resource_names import DEFAULT_RESOURCE_WORDS
+from secret_redactor.stages._resource_names import resource_words_setting
 from secret_redactor.stages._url_examples import DEFAULT_URL_EXAMPLE_WORDS
 from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_PASSWORDS
 from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_USERS
@@ -170,7 +174,7 @@ class Redactor:
         whitespace, `/`, `?`, `#` and `@` (and, for the users, `:`), or `min_repeat_length` is below 1.
 
         Args:
-            steps: The pipeline: stages, and steps built with `veto`, `confirm` and `widen`, whose
+            steps: The pipeline: stages, and steps built with `veto`, `confirm`, `widen` and `drop_prose`, whose
                 findings are united.
             placeholder: The form of the placeholders the redactor writes and protects.
             min_repeat_length: The shortest found value whose other free occurrences are replaced too.
@@ -230,15 +234,18 @@ class Redactor:
         *,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
         endpoint_suffixes: Collection[str] = DEFAULT_ENDPOINT_SUFFIXES,
+        link_phrases: Collection[str] = DEFAULT_LINK_PHRASES,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         min_field_name_letters: int = DEFAULT_MIN_FIELD_NAME_LETTERS,
         password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
         url_example_words: Collection[str] = DEFAULT_URL_EXAMPLE_WORDS,
         url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
         url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
+        resource_words: Collection[str] = DEFAULT_RESOURCE_WORDS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
         sensitivity: float = 0.0,
         naming_words: NamingWords | None = None,
+        keep_prose_findings: bool = False,
     ) -> Self:
         """Build the default redactor: the default model stage followed by the built-in rule stages.
 
@@ -253,6 +260,8 @@ class Redactor:
                 the redactor.
             endpoint_suffixes: The endings of the host names of service endpoints that admit no caller
                 by the host alone, given to `default_steps` and to the redactor.
+            link_phrases: The link phrases of issue trackers after which the allowlist marks an issue
+                key, as a collection of phrases such as `'relates to'`, given to `default_steps`.
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a
                 collection of words of ASCII letters and digits, given to `default_steps` and to the
                 redactor.
@@ -268,22 +277,28 @@ class Redactor:
                 `url_template_users` at any host, given to `default_steps` and to the redactor.
             url_template_users: The user names of the template pair, left with a password of
                 `url_template_passwords` at any host, given to `default_steps` and to the redactor.
+            resource_words: The words after which the allowlist marks a token of the storage bucket
+                name form `resource name`, as a collection of words, given to `default_steps`.
             placeholder: The form of the placeholders the redactor writes and protects.
             sensitivity: The model's threshold setting, passed to `NewmeanStage` unchanged.
             naming_words: The naming words, passed to `default_steps` unchanged; the built-in English
                 and Russian words when omitted.
+            keep_prose_findings: Whether the model's findings that are ordinary words of a sentence
+                are kept, passed to `default_steps` unchanged; by default they are dropped.
 
         Returns:
             A redactor that owns its model stage.
         """
         client_ports = client_ports_setting(client_ports)
         endpoint_suffixes = endpoint_suffixes_setting(endpoint_suffixes)
+        link_phrases = link_phrases_setting(link_phrases)
         mark_kind_words = mark_kind_words_setting(mark_kind_words)
         min_field_name_letters = min_field_name_letters_setting(min_field_name_letters)
         password_option_clients = password_option_clients_setting(password_option_clients)
         url_example_words = url_examples_setting('url_example_words', url_example_words)
         url_template_passwords = url_examples_setting('url_template_passwords', url_template_passwords)
         url_template_users = url_examples_setting('url_template_users', url_template_users, user=True)
+        resource_words = resource_words_setting(resource_words)
         model = NewmeanStage(model_dir, sensitivity=sensitivity)
         steps = default_steps(
             model,
@@ -291,12 +306,15 @@ class Redactor:
             naming_words=naming_words,
             client_ports=client_ports,
             endpoint_suffixes=endpoint_suffixes,
+            link_phrases=link_phrases,
             mark_kind_words=mark_kind_words,
             min_field_name_letters=min_field_name_letters,
             password_option_clients=password_option_clients,
             url_example_words=url_example_words,
             url_template_passwords=url_template_passwords,
             url_template_users=url_template_users,
+            resource_words=resource_words,
+            keep_prose_findings=keep_prose_findings,
         )
         redactor = cls(
             steps,

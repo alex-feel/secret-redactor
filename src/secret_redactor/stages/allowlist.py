@@ -64,9 +64,15 @@ of one repeated hexadecimal digit, is marked `filler` under any name, because no
 outside the credential positions and every private key block. A mail address of word and digit parts
 and an account's no-reply address, as a commit trailer writes it, are marked wherever they stand apart
 outside a URL, because the entropy rule leaves them, and in the value of an assignment whose name names
-no secret. The port of a key-value connection
-string beside a documented parameter, the host list that opens a Redis connection string, the
-`jdbc:` prefix of a JDBC URL and a host value the entropy rule leaves (a host under a listed
+no secret. A name of the storage bucket form right after a bucket word, as in `the key for the
+bucket ab3cdef7-metrics-backups`, is marked `resource name`, because no rule reports it there. A
+reference to an issue or pull request of another repository in the form GitHub links, as in
+`acme/widgets#7`, is marked `issue reference` as a token of its own or a piece of one, and as the value of
+an assignment whose name names no secret, unless an exclusion cuts it. An issue key right after a link
+phrase of `link_phrases`, as in `relates to PROJ-12`, is marked `issue key`, because no rule reports it
+there, unless an exclusion cuts it.
+The port of a key-value connection string beside a documented parameter, the host list that opens a
+Redis connection string, the `jdbc:` prefix of a JDBC URL and a host value the entropy rule leaves (a host under a listed
 endpoint ending, a host list or a SQL Server server value) are marked too, because no rule reports
 them, except inside the value
 of an assignment whose name names a secret. The name of the
@@ -103,10 +109,12 @@ from secret_redactor.stages._allowlist_regions import DEFAULT_MIN_HEX_LABEL_LENG
 from secret_redactor.stages._allowlist_regions import FILLER_KIND
 from secret_redactor.stages._allowlist_regions import HEADER_NAME_KIND
 from secret_redactor.stages._allowlist_regions import HEX
+from secret_redactor.stages._allowlist_regions import ISSUE_KEY_KIND
 from secret_redactor.stages._allowlist_regions import LINK_TARGET
 from secret_redactor.stages._allowlist_regions import PLACEHOLDER
 from secret_redactor.stages._allowlist_regions import PROVIDER_PREFIX
 from secret_redactor.stages._allowlist_regions import RECORD
+from secret_redactor.stages._allowlist_regions import RESOURCE_NAME_KIND
 from secret_redactor.stages._allowlist_regions import SCHEME_WORD_KIND
 from secret_redactor.stages._allowlist_regions import SETTING_NAME_KIND
 from secret_redactor.stages._allowlist_regions import TOKEN_COUNT_KIND
@@ -137,6 +145,10 @@ from secret_redactor.stages._escaped_quotes import reads_escaped_quotes
 from secret_redactor.stages._fillers import filler_values
 from secret_redactor.stages._harmless import BOX_DRAWING
 from secret_redactor.stages._html_comments import html_comments
+from secret_redactor.stages._link_phrases import DEFAULT_LINK_PHRASES
+from secret_redactor.stages._link_phrases import link_phrase_pattern
+from secret_redactor.stages._link_phrases import link_phrases_setting
+from secret_redactor.stages._link_phrases import linked_issue_keys
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
 from secret_redactor.stages._name_values import is_word
@@ -151,6 +163,9 @@ from secret_redactor.stages._positions import credential_parameter_kind
 from secret_redactor.stages._positions import credential_positions
 from secret_redactor.stages._positions import is_url_stand_in
 from secret_redactor.stages._records import verification_records
+from secret_redactor.stages._resource_names import DEFAULT_RESOURCE_WORDS
+from secret_redactor.stages._resource_names import resource_names
+from secret_redactor.stages._resource_names import resource_words_setting
 from secret_redactor.stages._setting_names import names_value_alone
 from secret_redactor.stages._text import TextView
 from secret_redactor.stages._typography import SENTENCE_MARKS as TYPOGRAPHIC_SENTENCE_MARKS
@@ -288,6 +303,23 @@ class Allowlist:
       inside a larger token piece, as in `{pod="..."}`, or the value of an assignment, as after
       `pod=` or `name:`, so a model finding there stays and the redactor then replaces every
       other occurrence of that name as a copy, a marked one included;
+    - `issue reference`: a reference to an issue or pull request of another repository in the form
+      GitHub links (`ISSUE_REFERENCE`), an account name, `/`, a repository name, `#` and a number, as in
+      `acme/widgets#7` and `octo-org/octo-repo#26`, as a token of its own or a piece of one, set apart
+      as a hex id is, so a model finding on it is cut and the bracket and period beside it come back,
+      as in `(acme/widgets#7).`; the label of a Markdown link that is such a reference is marked the
+      same way. The account name is 1 to 39 ASCII letters, digits and hyphens that neither starts nor
+      ends with a hyphen, optionally with `_` and the 3 to 8 letters and digits of a managed account's
+      short code; the repository name is 1 to 100 ASCII letters, digits, `.`, `-` and `_`. A full
+      issue URL keeps `url part`, and a bare `#123`, `GH-26`, a path of three parts, `owner/repo@sha`
+      and a reference glued to a name in one token, as in `ref=acme/widgets#7`, get no `issue
+      reference` mark, and a key such as `GH-26` is marked only right after a link phrase (see
+      `issue key`). Every
+      exclusion still cuts the mark: under a name that names a secret and after a naming word the
+      value gets no mark, and neither does a value a rule reports, as `Entropy` reports a long random
+      value of this form. A login and a password written as one token of the form `name/word#digits`
+      come back as written where only a model step covered them; a password that a field names stays
+      replaced;
     - `stack frame`: a stack frame as the JVM prints it with a source line (`STACK_FRAME`), as in
       `org.example.queue.Sender.runOnce(Sender.java:243)`, as a token of its own or a piece of one, set
       apart as a hex id is; `Entropy` leaves such a frame, so a model finding on it is cut, also on a
@@ -442,6 +474,24 @@ class Allowlist:
       assignment whose name names no secret, and every other exclusion still cuts it, so it stays
       unmarked after a naming word, under a name that names a secret, where `Entropy` reports the
       token, inside a value `LonePasswords` reports, and inside a URL;
+    - `resource name`: the token right after a word of `resource_words`, with only blanks between,
+      tested without the punctuation a sentence puts after it, when it has the form of a storage
+      bucket name (`_resource_names.resource_names`): 3 to 63 lowercase ASCII letters, digits, `.`
+      and `-`, a letter or digit at each end, no two adjacent periods, none of the prefixes `xn--`,
+      `sthree-` and `amzn-s3-demo-` at its start, a `.` or `-` in it and one part of three or more
+      letters alone between them, as `metrics` in `ab3cdef7-metrics-backups`; a token in a URL is
+      left to the URL reading, and every exclusion still cuts it;
+    - `issue key`: a token of the issue key form (`ISSUE_KEY`: an ASCII letter, one or more ASCII
+      letters, digits or `_`, a hyphen and one or more digits, as `PROJ-12` and `cBilling-37`), tested
+      without the punctuation a sentence puts after it, that stands right after a phrase of
+      `link_phrases`, by default the names issue trackers give the links between two issues, such as
+      `relates to`, `depends on` and `is blocked by`, in any case, with only blanks or tabs between,
+      where the phrase starts the key's line or follows whitespace, `(` or `[`, as in
+      `State Fixed relates to cBilling-37` (`_link_phrases.linked_issue_keys`); only the token right
+      after the phrase is read, a key in quotes, backticks or brackets, after a colon or another word
+      and a key whose phrase opens right after any other character get none, and every exclusion
+      still cuts it, so a key inside a quoted assigned value stays unmarked, while after a label or
+      an unquoted `=`, as in `command: relates to cBilling-37`, the key after the phrase is marked;
     - `provider prefix`: a prefix a token shape declares, at the start of a token or right after an
       opening bracket `(`, `[`, `{` or `<`, and followed by `...`, the ellipsis character, whitespace, a
       backtick, a quote or the end of the text, as in `ghp_...`, `ghp_…` and `(ghp_...)`;
@@ -470,7 +520,7 @@ class Allowlist:
     digits, no filler and not itself the value of an assignment (`call_arguments`), so a model
     finding on such a key stands. So is every such argument `KeyValues` reports
     (`KeyValues.argument_spans`), as every value a rule stage reports is. Under a name that names
-    no secret for `KeyValues`, nine values are the exception: a URL value is judged part by part, as a URL
+    no secret for `KeyValues`, ten values are the exception: a URL value is judged part by part, as a URL
     elsewhere is, a value that opens with a Markdown link is judged as the same link standing
     alone up to the link's `)`, a prefixed digest value is marked, and so is a bare hex id of 32,
     40 or 64 digits that the text also shows where the stage marks it, provided the assignment
@@ -501,7 +551,10 @@ class Allowlist:
     file name that joins a uuid to plain parts (`joined uuid`) is the eighth: it is freed as a prefixed
     digest value is, without the punctuation a sentence puts after it. A path that the entropy rule
     leaves because of a content address it holds (`hashed path`) is the ninth: it is freed as a
-    prefixed digest value is, where the name and the value stand in separate tokens. A count or
+    prefixed digest value is, where the name and the value stand in separate tokens. An issue
+    reference (`issue reference`) is the tenth: it is freed as a prefixed digest value is, without the
+    punctuation a sentence puts after it, and every other exclusion still cuts it, so a value a rule
+    reports stays unmarked. A count or
     a token count is freed in the value of every assignment that holds it, under any name: under a name that names
     a secret, less every character `KeyValues` reports in the text, and not at all where a
     placeholder keeps `KeyValues` from reading the assignment, as in
@@ -539,6 +592,8 @@ class Allowlist:
             password, as a frozenset of digit strings.
         endpoint_suffixes: The endings of the endpoint host names the allowlist's own entropy reading
             leaves and the allowlist marks `host`, as a frozenset.
+        link_phrases: The link phrases of issue trackers after which an issue key is marked, as a frozenset
+            of lowercase phrases.
         mark_kind_words: The words a kind in another redaction tool's mark may be made of, as a frozenset
             of lowercase words.
         password_option_clients: The clients that take their password as the word after one of their
@@ -548,6 +603,8 @@ class Allowlist:
         url_template_passwords: The passwords of the template pair, as a frozenset of strings.
         url_template_users: The user names of the template pair, as a frozenset of strings.
         placeholder: The placeholder form whose placeholders are hard delimiters.
+        resource_words: The words after which a token of the bucket name form is marked `resource name`,
+            as a frozenset of words folded to lower case.
         naming_words: The naming words whose values and identifier words are never marked, whose
             record endings name the public verification records it marks, whose plain endings
             name the public key tokens, public keys and page cursors it marks and whose digest words say which
@@ -569,12 +626,14 @@ class Allowlist:
         min_hex_label_length: int = DEFAULT_MIN_HEX_LABEL_LENGTH,
         client_ports: Collection[str] = DEFAULT_CLIENT_PORTS,
         endpoint_suffixes: Collection[str] = DEFAULT_ENDPOINT_SUFFIXES,
+        link_phrases: Collection[str] = DEFAULT_LINK_PHRASES,
         mark_kind_words: Collection[str] = DEFAULT_MARK_KIND_WORDS,
         password_option_clients: Collection[str] = DEFAULT_PASSWORD_OPTION_CLIENTS,
         url_example_words: Collection[str] = DEFAULT_URL_EXAMPLE_WORDS,
         url_template_passwords: Collection[str] = DEFAULT_URL_TEMPLATE_PASSWORDS,
         url_template_users: Collection[str] = DEFAULT_URL_TEMPLATE_USERS,
         placeholder: PlaceholderFormat = DEFAULT_PLACEHOLDER,
+        resource_words: Collection[str] = DEFAULT_RESOURCE_WORDS,
     ) -> None:
         """Set the stage up.
 
@@ -598,6 +657,9 @@ class Allowlist:
                 by the host alone, which the allowlist's own entropy reading leaves and the allowlist
                 marks `host`; it must be the
                 redactor's `endpoint_suffixes`, and a redactor refuses other ones.
+            link_phrases: The link phrases of issue trackers, compared without regard to case; an issue key
+                right after one, with blanks between, is marked `issue key`; an empty collection turns that
+                mark off.
             mark_kind_words: The words a kind in another redaction tool's mark may be made of, as in
                 `[REDACTED:password]`, compared without regard to case; it must be the redactor's
                 `mark_kind_words`, and a redactor refuses other ones.
@@ -615,6 +677,9 @@ class Allowlist:
                 `url_template_passwords` at any host, compared as written; it must be the redactor's
                 `url_template_users`, and a redactor refuses other ones.
             placeholder: The placeholder form the redactor uses.
+            resource_words: The words that name a kind of resource; the token right after one, with
+                blanks between, is marked `resource name` when it has the name form; an empty collection
+                turns that mark off.
 
         Raises:
             ConfigurationError: When `max_token_count_length` is below 0, `min_hex_label_length`
@@ -627,7 +692,10 @@ class Allowlist:
                 entry that is not a host ending, or `url_example_words`, `url_template_users`
                 or `url_template_passwords` is a single string or a value that cannot be iterated, or
                 holds an entry that is not a non-empty string free of whitespace, `/`, `?`, `#` and
-                `@`, or, in `url_template_users`, `:`.
+                `@`, or, in `url_template_users`, `:`, or `resource_words` is a single string or a value
+                that cannot be iterated, or holds an entry that is not a non-empty string free of whitespace,
+                backticks and quotes, or `link_phrases` is a single string or a value that cannot be iterated,
+                or holds an entry that is no string or holds no word.
         """
         if max_token_count_length < 0:
             raise ConfigurationError('max_token_count_length must be at least 0')
@@ -636,8 +704,11 @@ class Allowlist:
         self.max_token_count_length = max_token_count_length
         self.min_hex_label_length = min_hex_label_length
         self.placeholder = placeholder
+        self.resource_words = resource_words_setting(resource_words)
         self.mark_kind_words = mark_kind_words_setting(mark_kind_words)
         self.client_ports = client_ports_setting(client_ports)
+        self.link_phrases = link_phrases_setting(link_phrases)
+        self._link_phrases = link_phrase_pattern(self.link_phrases)
         self.endpoint_suffixes = endpoint_suffixes_setting(endpoint_suffixes)
         self.password_option_clients = password_option_clients_setting(password_option_clients)
         self.url_example_words = url_examples_setting('url_example_words', url_example_words)
@@ -843,8 +914,10 @@ class Allowlist:
         yield from ((prefix, URL_PART) for prefix in jdbc_prefixes(view.text, view.urls))
         yield from ((value, HEX) for value in sorted(shown))
         yield from ((name, HEADER_NAME_KIND) for name in header_names(view.text))
+        yield from ((key, ISSUE_KEY_KIND) for key in linked_issue_keys(view, self._link_phrases))
         yield from ((run, BOX_DRAWING_KIND) for run in self._box_drawing_runs(view))
         yield from marked_addresses(view)
+        yield from ((name, RESOURCE_NAME_KIND) for name in resource_names(view, self.resource_words))
         if fillers:
             marked_as_id = {*taken, *shown, *(value for value, kind in wholes if kind in {HEX, UUID_KIND})}
             yield from ((filler, FILLER_KIND) for filler in fillers if filler not in marked_as_id)

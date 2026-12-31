@@ -2,10 +2,10 @@
 
 The shapes are digests, uuids, files named by a uuid, package file names, stack frames, test names with a
 short prefix, .NET member paths with a compiler-generated name, qualified class names, names of Kubernetes
-workloads and machines,
-hex ids, chat commands addressed to a bot, header names, runs of box-drawing characters and two shapes of a
-mail address. Every shape but the run of box-drawing characters is written to match a whole value, so a
-secret that merely contains such a shape is not taken for one; the run is searched for anywhere in a text,
+workloads and machines, hex ids, chat commands addressed to a bot, references to an issue or pull request
+of another repository, issue keys, header names, runs of box-drawing characters and two shapes of a mail address. Every
+shape but the run of box-drawing characters is written to match a whole value, so a secret that merely
+contains such a shape is not taken for one; the run is searched for anywhere in a text,
 and the allowlist decides itself which runs it marks. The mail addresses are searched for in a text too, by
 `mail_addresses`, which yields an address that stands apart where it starts and ends, so the part after the
 `=` of a list's bounce address is yielded on its own.
@@ -41,6 +41,8 @@ __all__ = [
     'DIGEST',
     'HEADER_NAME',
     'HEX_ID',
+    'ISSUE_KEY',
+    'ISSUE_REFERENCE',
     'PACKAGE_FILE',
     'STACK_FRAME',
     'UUID',
@@ -268,6 +270,21 @@ BOT_COMMAND = re.compile(r'/[A-Za-z0-9_]{1,32}@[A-Za-z][A-Za-z0-9_]{1,28}(?i:bot
 A `/`, a command of 1 to 32 Latin letters, digits or underscores, an `@`, and a bot user name of 5 to
 32 such characters that starts with a letter and ends in `bot` in any case.
 """
+
+ISSUE_REFERENCE = re.compile(
+    r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?(?:_[A-Za-z0-9]{3,8})?/[A-Za-z0-9._-]{1,100}#[0-9]+', re.ASCII
+)
+"""A reference to an issue or pull request of another repository in the form GitHub links, as in `octo-org/octo-repo#26`.
+
+An account name of 1 to 39 ASCII letters, digits and hyphens that neither starts nor ends with a hyphen,
+optionally followed by the `_` and the short code of a managed account, 3 to 8 more letters and digits; a
+`/` and a repository name of 1 to 100 ASCII letters, digits, `.`, `-` and `_`; a `#` and the number of the
+issue or pull request, one or more digits.
+"""
+
+ISSUE_KEY = re.compile(r'[A-Za-z][A-Za-z0-9_]+-[0-9]+', re.ASCII)
+"""An issue key, as in `PROJ-1234` or `cBilling-37`: a project key of a letter and one or more ASCII
+letters, digits or underscores, a hyphen and the number of the issue."""
 
 BOX_DRAWING = re.compile('[\u2500-\u257f]+')
 """A run of characters of the Unicode block Box Drawing, U+2500 to U+257F, such as the bars and corners of

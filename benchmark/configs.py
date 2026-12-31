@@ -1,13 +1,13 @@
 """The configurations the benchmark measures: which pipeline each one runs.
 
 `CHECKED` names the five configurations of the results table. `rules` runs the built-in rule stages of
-`default_rules()` alone, and `model` the default model stage alone. `default` is the default pipeline
-of `Redactor.default`: the model, widened to the token components it shares a character with and vetoed
-by the `Allowlist`, followed by the rule stages. `default-onnx` runs the same steps around the ONNX route
-of the default model, and `default-password-shapes` adds the opt-in `PasswordShapes` stage after the
-default steps. The `transformers` configuration runs the default steps around a token-classification
-model in a directory the caller names, with the caller's label mapping; it is not part of the results
-table.
+`default_rules()` alone, and `model` the default model stage alone. `default` is the default pipeline of
+`Redactor.default`: the model, widened to the token components it shares a character with, cleared of the
+ordinary words of a sentence and vetoed by the `Allowlist`, followed by the rule stages. `default-onnx` runs
+the same steps around the ONNX route of the default model, and `default-password-shapes` adds the opt-in
+`PasswordShapes` stage after the default steps. The `transformers` configuration runs the default steps around
+a token-classification model in a directory the caller names, with the caller's label mapping; it is not part
+of the results table.
 """
 
 from collections.abc import Callable

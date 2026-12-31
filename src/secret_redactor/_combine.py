@@ -3,8 +3,8 @@
 A pipeline is a list of steps. A step is a stage, or a combinator over a step: `veto` cuts the
 regions of a stage out of a step's findings, `confirm` keeps the findings of a step that a stage
 agrees with, and `widen` grows the findings of a step to the token components they share a
-character with. Listing
-steps means union.
+character with, and `drop_prose` drops the findings of a step that are ordinary words of a sentence
+with no naming word near them. Listing steps means union.
 
 One run protects the placeholders already in the text, runs each distinct stage once, clips every
 finding against the placeholders, evaluates the steps, clips again, merges overlapping and touching
@@ -34,6 +34,7 @@ from secret_redactor._intervals import union
 from secret_redactor._occurrences import after_option_letter
 from secret_redactor._occurrences import free_occurrences
 from secret_redactor._placeholders import PlaceholderFormat
+from secret_redactor._prose import ProseFindings
 from secret_redactor._quote_levels import quote_level
 from secret_redactor._stage import Stage
 from secret_redactor._types import KIND_GRAMMAR
@@ -50,6 +51,7 @@ from secret_redactor.stages._field_name_letters import DEFAULT_MIN_FIELD_NAME_LE
 from secret_redactor.stages._field_name_letters import min_field_name_letters_setting
 from secret_redactor.stages._mark_kind_words import DEFAULT_MARK_KIND_WORDS
 from secret_redactor.stages._mark_kind_words import mark_kind_words_setting
+from secret_redactor.stages._naming_words import NamingWords
 from secret_redactor.stages._own_names import under_own_name
 from secret_redactor.stages._password_option_clients import DEFAULT_PASSWORD_OPTION_CLIENTS
 from secret_redactor.stages._password_option_clients import password_option_clients_setting
@@ -62,7 +64,7 @@ from secret_redactor.stages._url_examples import DEFAULT_URL_TEMPLATE_USERS
 from secret_redactor.stages._url_examples import url_examples_setting
 
 type Step = Stage | Combined
-"""A pipeline step: a stage, or what `veto`, `confirm` or `widen` returns."""
+"""A pipeline step: a stage, or what `veto`, `confirm`, `widen` or `drop_prose` returns."""
 
 _KIND = re.compile(KIND_GRAMMAR, re.ASCII)
 
@@ -216,7 +218,7 @@ class _Call:
 
 
 class Combined(ABC):
-    """A step built from another step by `veto`, `confirm` or `widen`.
+    """A step built from another step by `veto`, `confirm`, `widen` or `drop_prose`.
 
     Attributes:
         step: The step whose findings this one changes.
@@ -310,6 +312,22 @@ class _Widen(Combined):
         return grown
 
 
+class _DropProse(Combined):
+    __slots__ = ('_prose',)
+
+    def __init__(self, step: Step, naming_words: NamingWords) -> None:
+        super().__init__(step)
+        self._prose = ProseFindings(naming_words)
+
+    def __repr__(self) -> str:
+        return f'drop_prose({self.step!r})'
+
+    def _apply(self, pieces: list[_Piece], call: _Call) -> list[_Piece]:
+        generic = [(piece.start, piece.end) for piece in pieces if piece.kind == Kind.SECRET]
+        dropped = self._prose.dropped(call.text, generic, call.protected) if generic else set()
+        return [piece for piece in pieces if piece.kind != Kind.SECRET or (piece.start, piece.end) not in dropped]
+
+
 def veto(step: Step, *, by: Stage) -> Combined:
     """Cut the regions a stage finds out of the findings of a step.
 
@@ -384,6 +402,29 @@ def widen(step: Step) -> Combined:
         The widened step.
     """
     return _Widen(step)
+
+
+def drop_prose(step: Step, *, naming_words: NamingWords | None = None) -> Combined:
+    """Drop the findings of a step that are ordinary words of a sentence.
+
+    A finding of the generic kind `secret` is dropped when its text is words of lowercase letters of
+    one script joined by blanks and sentence marks, a letter follows it on its line, its line holds
+    no `=`, and neither its line nor the line before it holds a naming word (`ProseFindings`). A
+    naming word is a form of the naming words' kinds, matched as a whole word; a naming word inside
+    the finding keeps it, while a naming word or a `=` inside a placeholder of the run, such as the
+    kind word of `[redacted secret 1]`, keeps nothing. A finding of another kind, one with a capital,
+    a digit, a hyphen, an apostrophe or another mark, and one that ends its line are kept as the step
+    reported it. Wrap the step after `widen`, so the test reads the grown finding, and inside `veto`.
+
+    Args:
+        step: The step whose findings are tested.
+        naming_words: The naming words whose presence keeps a finding; the built-in English and
+            Russian words when omitted.
+
+    Returns:
+        The step without its prose findings.
+    """
+    return _DropProse(step, naming_words if naming_words is not None else NamingWords.builtin())
 
 
 def _evaluate(step: Step, call: _Call) -> list[_Piece]:
