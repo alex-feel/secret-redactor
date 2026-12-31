@@ -2,7 +2,9 @@
 
 The generated set holds one English and one Russian case of eight positive categories and four harmless
 cases, the categories interleaved as the generator interleaves them; the rule-test set holds 24 made-up
-lines of every kind. Each row's groups are summed from its outcome letters, so the counts and the
+lines of every kind. The rule stages flag one harmless case, the other tool two and the default pipeline
+three, and of the two `no-match` lines the other tool replaces something in, the default pipeline
+replaces something in one. Each row's groups are summed from its outcome letters, so the counts and the
 letters agree as they do in a recorded document, and the union's groups hold no second-pass count, as
 `comparison.row` stores them. `letters` and `rule_test_letters` build the letters of
 a row from what differs from a default, so a test changes one outcome by naming it.
@@ -73,9 +75,9 @@ TOOL = letters(
         'authorization-header': 'mm',
         'long-message': 'mm',
     },
-    '---x',
+    '--xx',
 )
-RULES = letters({'unnamed-password': 'mm'}, 'xx--')
+RULES = letters({'unnamed-password': 'mm'}, 'x---')
 DEFAULT = letters({}, 'xxx-')
 UNION = letters({'unnamed-password': 'mm', 'long-message': 'mf'}, 'xxxx')
 MODEL = letters({'unnamed-password': 'pm'}, 'xxxx')
@@ -90,7 +92,7 @@ TOOL_LIKE = letters(
         'authorization-header': 'fm',
         'long-message': 'mm',
     },
-    '---x',
+    '--xx',
 )
 
 LINES = [
@@ -139,7 +141,7 @@ def rule_test_letters(changed: dict[int, str]) -> str:
     return ''.join(changed.get(index, '-') for index in range(len(LINES)))
 
 
-TOOL_RULE_TESTS = rule_test_letters({0: 'f', 1: 'f', 2: 'f', 3: 'f', 4: 'p', 5: 'm', 6: 'x'})
+TOOL_RULE_TESTS = rule_test_letters({0: 'f', 1: 'f', 2: 'f', 3: 'f', 4: 'p', 5: 'm', 6: 'x', 7: 'x'})
 RULES_RULE_TESTS = rule_test_letters({0: 'm', 1: 'm', 2: 'f', 3: 'f', 4: 'f', 5: 'f', 6: 'x', 9: 'x', 10: 'x'})
 DEFAULT_RULE_TESTS = rule_test_letters(
     {0: 'p', 1: 'm', 2: 'f', 3: 'f', 4: 'f', 5: 'f', 6: 'x', **dict.fromkeys(DEFAULT_ONLY_CODES, 'x')}
@@ -217,7 +219,7 @@ def document() -> dict[str, Any]:
     Returns:
         A new document each call, so a test can change it freely.
     """
-    tool_rule_tests = _rule_test_row(TOOL_RULE_TESTS, {6: 'random-looking value'}, {})
+    tool_rule_tests = _rule_test_row(TOOL_RULE_TESTS, {6: 'random-looking value', 7: 'short value'}, {})
     tool_rule_tests['without_path'] = WITHOUT_PATH
     rules_classes = {**CONTEXTS, 6: 'random-looking value', 9: 'random-looking value', 10: 'random-looking value'}
     default_classes = {1: CONTEXTS[1], 6: 'random-looking value', **DEFAULT_ONLY_CODES}

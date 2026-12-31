@@ -102,13 +102,13 @@ def test_the_totals_come_from_the_stored_groups() -> None:
         'Fully masked': '3',
         'Partial': '0',
         'Missed': '12',
-        'Flagged': '1',
+        'Flagged': '2',
         'Leak %': f'{100 * 121 / 160:.2f}',
         'Over-masking %': '1.00',
         'Placeholders reported': '0',
     }
     assert table_line(page, 'rules')[1:3] == ['20', '14']
-    assert "replaces something in 1, the library's rule stages in 2 and its default pipeline in 3" in page
+    assert "replaces something in 2, the library's rule stages in 1 and its default pipeline in 3" in page
     assert 'the union catches 13 cases against 4 for' in page
 
 
@@ -120,6 +120,15 @@ def test_the_prose_figures_come_from_the_row_each_sentence_names() -> None:
     assert "The library's default pipeline catches 16 and replaces 0.50 % of the characters outside secrets" in page
     assert 'outside secrets against 3.00 % for the union:' in page
     assert 'catches 7 of these cases against 4 of the unchanged ones;' in page
+
+
+def test_the_summary_places_the_other_tool_between_the_rule_stages_and_the_default_pipeline_on_harmless_cases() -> None:
+    page = comparison_render.render(data.document())
+
+    assert (
+        "and replaces something in fewer harmless cases of the generated set than the library's default pipeline, "
+        "though in more than the library's rule stages.\n"
+    ) in page
 
 
 def test_the_cross_table_counts_each_case_under_the_category_stored_for_it() -> None:
@@ -158,7 +167,7 @@ def test_the_rule_test_tables_count_the_stored_letters_and_classes() -> None:
     page = comparison_render.render(data.document())
 
     assert table_line(page, 'match') == ['match', '5', '4', '1', '0', '3', '0', '2', '3', '1', '1']
-    assert table_line(page, 'no-match') == ['no-match', '17', '1', '16', '3', '14', '15', '2']
+    assert table_line(page, 'no-match') == ['no-match', '17', '2', '15', '3', '14', '15', '2']
     assert table_line(page, 'Provider value with no fixed prefix') == [
         'Provider value with no fixed prefix',
         '1',
@@ -169,7 +178,8 @@ def test_the_rule_test_tables_count_the_stored_letters_and_classes() -> None:
     random = table_line(page, CLASS_NAMES[0])
     assert random[1:] == ['4', '2', '1']
     assert table_line(page, CLASS_NAMES[3])[1:] == ['2', '0', '1']
-    assert 'replaces something in 15, including every one of those 1.' in page
+    assert 'itself replaces something in 2 of them with all its rules active' in page
+    assert 'replaces something in 15, including 1 of those 2.' in page
     assert 'The table sorts the 14 lines only the library replaces in' in page
     assert 'The largest class, 4 lines, holds random-looking values' in page
     assert 'In 8 lines the replaced value has a shape' in page
@@ -227,13 +237,14 @@ def _rule_test(row: str, base: str, changed: dict[int, str]) -> Callable[[Docume
 
 
 BREAKS = [
-    _letters(RULES, data.letters({category: 'mm' for category in data.POSITIVE}, 'xx--')),
+    _letters(RULES, data.letters({category: 'mm' for category in data.POSITIVE}, 'x---')),
     _letters(DEFAULT, data.letters({'named-password': 'mm'}, 'xxx-')),
-    _letters(RULES, data.letters({'unnamed-password': 'mm', 'named-password': 'mf'}, 'xx--')),
+    _letters(RULES, data.letters({'unnamed-password': 'mm', 'named-password': 'mf'}, 'x---')),
     _letters(TOOL, data.TOOL[:1] + 'f' + data.TOOL[2:]),
     _letters(TOOL, data.TOOL[:7] + 'f' + data.TOOL[8:]),
     _letters(TOOL, data.TOOL[:10] + 'f' + data.TOOL[11:]),
     _letters(TOOL, data.TOOL.replace('-', 'x')),
+    _letters(RULES, data.letters({'unnamed-password': 'mm'}, 'xx--')),
     _over_masked(TOOL, 1),
     _letters(UNION, data.letters({}, 'xxxx')),
     _over_masked(UNION, 1),
@@ -244,7 +255,6 @@ BREAKS = [
     _rule_test(TOOL_RULE_TESTS, data.TOOL_RULE_TESTS, dict.fromkeys(range(4), 'm')),
     _set(('rows', TOOL_RULE_TESTS, 'without_path'), 'ffm-'),
     _rule_test(TOOL_RULE_TESTS, data.TOOL_RULE_TESTS, dict.fromkeys(range(6, 23), 'x')),
-    _rule_test(TOOL_RULE_TESTS, data.TOOL_RULE_TESTS, {7: 'x'}),
     _codes((9, 10), 'code expression'),
     _code(15, REPETITIVE),
     _code(17, 'random-looking value'),

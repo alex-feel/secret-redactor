@@ -98,9 +98,9 @@ def _lost_without_path(facts: comparison.Facts) -> bool:
     return any(tool[index] in comparison.CAUGHT and without[index] not in comparison.CAUGHT for index in facts.path_lines())
 
 
-def _subset(facts: comparison.Facts) -> bool:
+def _both(facts: comparison.Facts) -> int:
     tool, default = facts.letters(TOOL_RULE_TESTS), facts.letters(DEFAULT_RULE_TESTS)
-    return all(default[index] == 'x' for index in facts.lines('no-match') if tool[index] == 'x')
+    return sum(tool[index] == default[index] == 'x' for index in facts.lines('no-match'))
 
 
 def _largest(facts: comparison.Facts) -> bool:
@@ -116,6 +116,10 @@ def _over_masking(facts: comparison.Facts, row: str) -> float:
 _PASSWORD_SENTENCE = (
     'In the four password categories it catches no case written in Russian, and in any language it catches none '
     'of the passwords that have no naming word and none of the passwords at the end of a long message.'
+)
+_FLAGGED_SENTENCE = (
+    "replaces something in fewer harmless cases of the generated set than the library's default pipeline, "
+    "though in more than the library's rule stages"
 )
 _HARMLESS_SENTENCE = 'a dummy run of one character, a placeholder, a reference to a variable, code, a path or an id'
 _UNDECIDED_SENTENCE = "a short value that could be a password, or a value that another rule's test expects as its secret"
@@ -154,9 +158,14 @@ CLAIMS = (
         lambda facts: all(facts.caught(TOOL, category, 'ru') == 0 for category in PASSWORD_CATEGORIES),
     ),
     Claim(
-        'replaces something in fewer harmless cases of the generated set',
-        'the tool flags fewer harmless cases than rules and than default',
-        lambda facts: facts.total(TOOL).flagged < min(facts.total(RULES).flagged, facts.total(DEFAULT).flagged),
+        _FLAGGED_SENTENCE,
+        'the tool flags fewer harmless cases than default',
+        lambda facts: facts.total(TOOL).flagged < facts.total(DEFAULT).flagged,
+    ),
+    Claim(
+        _FLAGGED_SENTENCE,
+        'rules flags fewer harmless cases than the tool',
+        lambda facts: facts.total(RULES).flagged < facts.total(TOOL).flagged,
     ),
     Claim(
         'The library also replaces a smaller share of the characters outside secrets there.',
@@ -211,11 +220,6 @@ CLAIMS = (
         'replaces something in fewer of the lines those tests say a rule must not match',
         'on no-match lines the tool replaces something in fewer lines than default',
         lambda facts: facts.replaced(TOOL_RULE_TESTS, 'no-match') < facts.replaced(DEFAULT_RULE_TESTS, 'no-match'),
-    ),
-    Claim(
-        'including every one of those {tool.no_match_replaced}',
-        'every no-match line the tool replaces something in, default replaces something in too',
-        _subset,
     ),
     Claim(
         'The largest class, {classes.random} lines, holds random-looking values of 12 or more characters',
@@ -419,6 +423,7 @@ def fields(facts: comparison.Facts) -> dict[str, str]:
         'rules.match_left': _number(facts.letters_of(RULES_RULE_TESTS, 'match')['m']),
         'tool.no_match_replaced': _number(facts.replaced(TOOL_RULE_TESTS, 'no-match')),
         'default.no_match_replaced': _number(facts.replaced(DEFAULT_RULE_TESTS, 'no-match')),
+        'both.no_match_replaced': _number(_both(facts)),
         'default_only': _number(len(_only(facts))),
         'classes.random': _number(classes[facts.class_names[RANDOM]]),
         'classes.harmless': _number(sum(classes[facts.class_names[index]] for index in HARMLESS)),
@@ -560,8 +565,8 @@ On the lines a rule must match, Betterleaks replaces the expected secret in more
 
 A line a rule must not match tells only that this one rule must stay silent; it does not say the line holds no secret,
   and Betterleaks itself replaces something in {tool.no_match_replaced} of them with all its rules active. The
-  library's default pipeline replaces something in {default.no_match_replaced}, including every one of those
-  {tool.no_match_replaced}. The table sorts the {default_only} lines only the library replaces in by what it replaces
+  library's default pipeline replaces something in {default.no_match_replaced}, including {both.no_match_replaced} of
+  those {tool.no_match_replaced}. The table sorts the {default_only} lines only the library replaces in by what it replaces
   there. The classes are a reading of the replaced value's shape by stated rules (`benchmark/comparison.py`), one
   class per line; no person judged the lines one by one:
 
@@ -580,7 +585,8 @@ The largest class, {classes.random} lines, holds random-looking values of 12 or 
   long message, or in a Russian case of the password categories. The library also replaces a smaller share of the
   characters outside secrets there.
 - Betterleaks replaces more of the secrets its own rule tests expect, replaces something in fewer of the lines those
-  tests say a rule must not match, and replaces something in fewer harmless cases of the generated set.
+  tests say a rule must not match, and replaces something in fewer harmless cases of the generated set than the
+  library's default pipeline, though in more than the library's rule stages.
 - Betterleaks' rules plus the library's model stage catch more cases than Betterleaks alone and fewer than the
   library's pipeline, and replace a larger share of the characters outside secrets than either.
 
