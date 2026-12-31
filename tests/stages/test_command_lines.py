@@ -105,6 +105,7 @@ def test_each_kind_of_part_makes_a_command_line_on_its_own(value: str) -> None:
         'ls --a=b=c /a',
         'app --user=root:pw /srv',
         'tail -n 50 60 /a',
+        'tail -n /x 5',
         'tail -n -5 /a',
         'sleep -x 0.5',
         'cd ..',
