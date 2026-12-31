@@ -32,14 +32,16 @@ def is_command_line(text: str, start: int, end: int) -> bool:
 
     The value is parts separated by single blanks: the first a command word (`_COMMAND`), as `du`,
     `ls` or `tail`; each later part an option (`_OPTION`), as `-sh`, `-la` or `--max-depth=1`, a path
-    by the path clause (`is_path`), as `/data`, `./build` or `~/.bashrc`, or a number right after an
-    option, as `50` in `tail -n 50 /var/log/app.log`; at least one later part. A value with no
-    option is a command line unless its command word is an HTTP method word in lowercase. So
-    `du -sh /data /backup`, `ls -la /var/log /opt`, `df -h / /tmp`, `cat ~/.bashrc`,
-    `cd ../build` and `get -v /api/v1/widgets` are command lines, while a passphrase of words, as
-    `correct horse battery staple`, the lowercase method and route `get /api/v1/widgets`, a value
-    with an option that holds a digit glued to its letters, as `-pS3cret9`, and a value with any
-    other part are not.
+    by the path clause (`is_path`), as `/data`, `./build` or `~/.bashrc`, a lone `.`, `..` or `~`,
+    as in `ls -la .` or `du -sh . /tmp`, when the value also holds an option or such a path, or a
+    number right after an option, as `50` in `tail -n 50 /var/log/app.log`; at least one later
+    part. A value with no option is a command line unless its command word is an HTTP method word
+    in lowercase. So `du -sh /data /backup`, `ls -la /var/log /opt`, `df -h / /tmp`,
+    `cat ~/.bashrc`, `cd ../build`, `ls -la .` and `get -v /api/v1/widgets` are command lines,
+    while a passphrase of words, as `correct horse battery staple`, the lowercase method and route
+    `get /api/v1/widgets`, a value with an option that holds a digit glued to its letters, as
+    `-pS3cret9`, a value whose later parts are lone parts alone, as `cd ..` or `nautilus .`, and a
+    value with any other part are not.
 
     Args:
         text: The text holding the value.
@@ -52,12 +54,20 @@ def is_command_line(text: str, start: int, end: int) -> bool:
     parts = text[start:end].split(' ')
     if len(parts) < 2 or _COMMAND.fullmatch(parts[0]) is None:
         return False
-    after_option = has_option = False
+    after_option = has_option = has_path = has_lone = False
     for part in parts[1:]:
         if _OPTION.fullmatch(part) is not None:
             after_option = has_option = True
-        elif (part and is_path(part, 0, len(part))) or (after_option and _NUMBER.fullmatch(part) is not None):
+        elif part in ('.', '..', '~'):
+            after_option = False
+            has_lone = True
+        elif part and is_path(part, 0, len(part)):
+            after_option = False
+            has_path = True
+        elif after_option and _NUMBER.fullmatch(part) is not None:
             after_option = False
         else:
             return False
+    if has_lone and not (has_option or has_path):
+        return False
     return has_option or parts[0] not in _LOWERCASE_METHODS

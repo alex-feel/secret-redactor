@@ -107,7 +107,6 @@ def test_each_kind_of_part_makes_a_command_line_on_its_own(value: str) -> None:
         'tail -n 50 60 /a',
         'tail -n -5 /a',
         'sleep -x 0.5',
-        'ls -la .',
         'cd ..',
         'cd ~',
         'ls -la /a b',
@@ -137,6 +136,34 @@ def test_a_value_with_any_other_part_is_no_command_line(value: str) -> None:
     assert not command_line(value)
 
 
+@pytest.mark.parametrize('lone', ['.', '..', '~'])
+def test_a_lone_part_beside_an_option_or_a_path_is_a_path_part(lone: str) -> None:
+    assert command_line(f'ls -la {lone}')
+    assert command_line(f'ls {lone} /tmp')
+
+
+@pytest.mark.parametrize('value', ['du -sh . /tmp', 'cp -r . /backup', 'tail -n . /x', 'tail -n 5 . /x'])
+def test_a_command_line_may_hold_a_lone_part_among_options_paths_and_numbers(value: str) -> None:
+    assert command_line(value)
+
+
+@pytest.mark.parametrize(
+    'value',
+    ['ls .', 'ls ..', 'ls ~', 'cd .', 'nautilus .', 'winter . ..'],
+)
+def test_a_value_whose_later_parts_are_lone_parts_alone_is_no_command_line(value: str) -> None:
+    assert not command_line(value)
+
+
+@pytest.mark.parametrize(
+    'value',
+    ['ls -la . 5', 'find . -name x', 'ls -la ...', 'ls -la .env', 'ls -la ~user'],
+    ids=['number after a lone part', 'plain word', 'three dots', 'dot file name', 'tilde and a user name'],
+)
+def test_a_lone_part_lifts_no_other_bound(value: str) -> None:
+    assert not command_line(value)
+
+
 def test_the_method_words_are_the_http_methods_in_capitals() -> None:
     assert HTTP_METHODS == ('GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS')
     assert _value_shapes._METHOD.pattern == '(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) '
@@ -151,6 +178,7 @@ def test_a_lowercase_method_word_before_paths_alone_is_no_command_line(method: s
     assert not command_line(f'{word} ./a')
     assert not command_line(f'{word} ~/x')
     assert not command_line(f'{word} C:/x')
+    assert not command_line(f'{word} . /x')
 
 
 @pytest.mark.parametrize('method', HTTP_METHODS)
@@ -160,6 +188,7 @@ def test_a_lowercase_method_word_with_an_option_is_a_command_line(method: str) -
     assert command_line(f'{word} -v /x')
     assert command_line(f'{word} /x -v')
     assert command_line(f'{word} -v')
+    assert command_line(f'{word} -v . /x')
 
 
 def test_a_longer_word_that_opens_with_a_method_word_is_a_command_word() -> None:

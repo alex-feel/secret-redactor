@@ -74,6 +74,16 @@ def run(text: str, redactor: Redactor | None = None) -> tuple[str, list[Finding]
         'secret: `getent /etc/hosts`',
         'Run `pwd` and `fetch /api/v1/widgets` now.',
         f'Run `pwd` and `du -sh /data` then `{NEXT_TOKEN}`',
+        'Run `pwd` and `ls -la .` now.',
+        'Run `passwd` and `ls -la ~`.',
+        'Check `pwd` and `du -sh . /tmp`.',
+        'secret: `cp -r . /backup`',
+        'DB_PWD="ls -la .."',
+        'token: `rsync -av . /mnt/backup`',
+        'Сначала `pwd`, потом `ls -la .`.',
+        'Run `pwd` and `ls . /tmp` now.',
+        'Run `pwd` and `tail -n 20 . /var/log` now.',
+        'secret: `get -v . /api/v1/widgets`',
     ],
 )
 def test_a_command_line_after_a_naming_word_or_under_a_secret_name_comes_back_as_written(text: str) -> None:
@@ -116,6 +126,17 @@ def test_a_value_left_as_written_before_stays_as_written(text: str) -> None:
         ('password: `correct horse battery staple`', [('correct horse battery staple', Kind.PASSWORD)]),
         ('passphrase: `Forest -moon /Ridge`', [('Forest -moon /Ridge', Kind.PASSWORD)]),
         (f'token: "{HEX32}"', [(HEX32, Kind.TOKEN)]),
+        ('password: `hello .`', [('hello .', Kind.PASSWORD)]),
+        ('password: "summer ~"', [('summer ~', Kind.PASSWORD)]),
+        ('Run `pwd` and `nautilus .` now.', [('nautilus .', Kind.PASSWORD)]),
+        ('secret: `xdg-open ..`', [('xdg-open ..', Kind.SECRET)]),
+        ('password: "winter . .."', [('winter . ..', Kind.PASSWORD)]),
+        ('passphrase: `blue .. moon`', [('blue .. moon', Kind.PASSWORD)]),
+        ('secret: `ls -la ...`', [('ls -la ...', Kind.SECRET)]),
+        ('secret: `ls -la .env`', [('ls -la .env', Kind.SECRET)]),
+        ('secret: `ls -la ~user`', [('ls -la ~user', Kind.SECRET)]),
+        ('secret: `get . /api/v1/widgets`', [('get . /api/v1/widgets', Kind.SECRET)]),
+        ('secret: `ls -la . 5`', [('ls -la . 5', Kind.SECRET)]),
     ],
 )
 def test_a_value_that_is_no_command_line_keeps_its_finding(text: str, expected: list[Finding]) -> None:
@@ -127,11 +148,9 @@ def test_a_value_that_is_no_command_line_keeps_its_finding(text: str, expected: 
     [
         ('password="du -sh /data /backup"', 'password="[redacted password 1]"'),
         ('PWD="du -sh /data /backup"', 'PWD="[redacted password 1]"'),
-        ('Run `pwd` and `ls -la .` now.', 'Run `pwd` and `[redacted password 1]` now.'),
-        ('Run `passwd` and `ls -la ~`.', 'Run `passwd` and `[redacted password 1]`.'),
         ('secret: `find . -name x`', 'secret: `[redacted secret 1]`'),
     ],
-    ids=['credential position', 'credential position in capitals', 'lone dot', 'lone tilde', 'lone dot after find'],
+    ids=['credential position', 'credential position in capitals', 'lone dot after find'],
 )
 def test_a_credential_position_or_a_command_with_a_part_that_is_no_path_stays_replaced(text: str, expected: str) -> None:
     assert run(text)[0] == expected
@@ -163,8 +182,16 @@ def test_inside_a_freed_command_only_the_value_of_a_credential_option_is_replace
         'password: `blue -moon /rising`',
         'passphrase: `snowfall ~/cabin`',
         f'password: `app --pin={PIN} /srv`',
+        'password: `blue -moon .`',
+        'passphrase: `snowfall ~ /cabin`',
     ],
-    ids=['passphrase with an option and a path', 'passphrase before a path', 'value of an option that names no secret'],
+    ids=[
+        'passphrase with an option and a path',
+        'passphrase before a path',
+        'value of an option that names no secret',
+        'passphrase with an option and a lone dot',
+        'passphrase with a lone tilde and a path',
+    ],
 )
 def test_a_secret_of_the_form_of_a_command_line_comes_back_as_written(text: str) -> None:
     """The documented first cost: the rules read such a secret as a command line and leave it to the model."""
