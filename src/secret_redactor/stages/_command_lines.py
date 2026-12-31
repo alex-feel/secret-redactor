@@ -19,8 +19,9 @@ HTTP_METHODS = ('GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS')
 _COMMAND = re.compile(r'[a-z][a-z0-9_.+-]*', re.ASCII)
 """A command word: an ASCII lowercase letter, then lowercase letters, digits, `_`, `.`, `+` and `-`."""
 _OPTION = re.compile(r'-[A-Za-z]+|--[A-Za-z](?:[A-Za-z0-9]|-(?=[A-Za-z0-9]))*(?:=[A-Za-z0-9_./-]+)?', re.ASCII)
-"""An option: `-` and ASCII letters, or `--` and a name of ASCII letters and digits joined by single `-`,
-with an optional `=` and a value of ASCII letters, digits, `_`, `.`, `/` and `-`."""
+"""An option: `-` and ASCII letters, or `--` and a name that opens with an ASCII letter and goes on with
+ASCII letters and digits joined by single `-`, with an optional `=` and a value of ASCII letters,
+digits, `_`, `.`, `/` and `-`."""
 _NUMBER = re.compile(r'[0-9]+', re.ASCII)
 """A number: ASCII digits alone, as the count after `-n`."""
 _LOWERCASE_METHODS = frozenset(method.lower() for method in HTTP_METHODS)
