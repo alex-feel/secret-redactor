@@ -2,7 +2,8 @@
 
 The comparison documents are the made-up one of `tests.benchmark.comparison_data`, for which every
 relation of the page holds, or a copy of it with one thing changed; the rows a test records are measured
-on the generated cases with the `rules` configuration.
+on the generated cases with the `rules` configuration. One test reads the committed files: the page of
+the repository is the one `render` gives for the committed data.
 """
 
 import io
@@ -174,6 +175,12 @@ def test_a_record_whose_rows_the_page_refuses_keeps_the_row_and_writes_no_page(t
     stored = json.loads((tmp_path / 'comparison.json').read_text(encoding='utf-8'))
     assert RULES in stored['rows']
     assert not (tmp_path / 'comparison.md').exists()
+
+
+def test_the_committed_page_is_rendered_from_the_committed_data() -> None:
+    document = json.loads((run.RESULTS_DIR / 'comparison.json').read_text(encoding='utf-8'))
+
+    assert (run.RESULTS_DIR / 'comparison.md').read_text(encoding='utf-8') == comparison_render.render(document)
 
 
 def test_the_other_tools_name_stays_in_the_comparisons_own_files() -> None:
