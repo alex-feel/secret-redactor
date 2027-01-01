@@ -5,6 +5,7 @@ scored on are made up and written to a dump file under `tmp_path`.
 """
 
 import json
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -50,15 +51,27 @@ def write_dump(tmp_path: Path, tests: list[dict[str, Any]], revision: str = 'c' 
 
 
 def calls(log: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in log.read_text(encoding='utf-8').splitlines()]
+    return [json.loads(record.read_text(encoding='utf-8')) for record in sorted(log.iterdir())]
 
 
 def paths_given(call: dict[str, Any]) -> list[str]:
     return [argument for argument in call['arguments'] if argument.startswith('--path=')]
 
 
+def test_the_stand_in_records_each_call_in_a_file_of_its_own(tmp_path: Path) -> None:
+    log = tmp_path / 'calls'
+    command = stand_in(tmp_path, f'--log={log}')[1:]
+
+    for text in ('one', 'two', 'three'):
+        subprocess.run(command, input=text.encode('utf-8'), capture_output=True, check=True)
+
+    assert len(list(log.iterdir())) == 3
+    assert sorted(c['input'] for c in calls(log)) == ['one', 'three', 'two']
+    assert {tuple(c['arguments']) for c in calls(log)} == {(f'--log={log}',)}
+
+
 def test_a_path_bound_rule_test_gets_its_path_on_every_call_but_the_one_without_it(tmp_path: Path) -> None:
-    log = tmp_path / 'calls.log'
+    log = tmp_path / 'calls'
     command = stand_in(tmp_path, f'--log={log}')
     dump = write_dump(tmp_path, PATH_TESTS)
     argv = ['external', *TOOL, *MARK, *LIBRARY, '--rule-tests', dump, PATH_ARG, '--record', 'stand-in@rule-tests']
@@ -91,7 +104,7 @@ def test_a_path_bound_rule_test_gets_its_path_on_every_call_but_the_one_without_
 
 
 def test_a_path_argument_must_hold_the_path_once_and_needs_the_rule_tests(tmp_path: Path) -> None:
-    log = tmp_path / 'calls.log'
+    log = tmp_path / 'calls'
     command = stand_in(tmp_path, f'--log={log}')
     dump = write_dump(tmp_path, PATH_TESTS)
     plain = ['external', '--tool', 'stand-in', '--tool-version', '1', *MARK]

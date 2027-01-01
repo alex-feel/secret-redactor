@@ -4,7 +4,8 @@ The stand-in, a script written under `tmp_path` at run time, plays the command: 
 private key block and every value after `password: ` with the text of its `--mark=` argument, numbered
 per distinct value, or with `[X]` without that argument; given `--path=FILE` with a name ending in
 `.cfg`, it also replaces every value after `key: `. Given `--exit=N`, it exits with status N after
-writing its output.
+writing its output. Given `--log=DIR`, it records its arguments and its input in a file of its own
+under DIR, which it creates, so calls that run at the same time never write to one file.
 """
 
 import io
@@ -22,8 +23,10 @@ FOUND = re.compile(r'-----BEGIN[^\n]*\n.*?-----END[^\r\n]*|(?<=password: )[^\r\n
 
 STAND_IN = f"""
 import json
+import os
 import re
 import sys
+import tempfile
 import time
 
 FOUND = re.compile({FOUND.pattern!r}, re.DOTALL)
@@ -31,8 +34,10 @@ WITH_KEY = re.compile({FOUND.pattern!r} + '|(?<=key: )[^\\r\\n]+', re.DOTALL)
 options = dict(argument.partition('=')[::2] for argument in sys.argv[1:])
 data = sys.stdin.buffer.read()
 if '--log' in options:
-    with open(options['--log'], 'a', encoding='utf-8') as log:
-        log.write(json.dumps({{'arguments': sys.argv[1:], 'input': data.decode('utf-8', 'replace')}}) + '\\n')
+    os.makedirs(options['--log'], exist_ok=True)
+    handle, _ = tempfile.mkstemp(dir=options['--log'], suffix='.json')
+    with os.fdopen(handle, 'w', encoding='utf-8') as record:
+        json.dump({{'arguments': sys.argv[1:], 'input': data.decode('utf-8', 'replace')}}, record)
 plan = {{}}
 if '--plan' in options:
     with open(options['--plan'], encoding='utf-8') as file:
