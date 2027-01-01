@@ -1,6 +1,6 @@
 """The naming words: the words people write right before a secret, as data.
 
-A naming-word file is TOML with up to eleven tables. `[kinds]` maps each kind word to the exact forms
+A naming-word file is TOML with up to twelve tables. `[kinds]` maps each kind word to the exact forms
 that name it, `[pairs]` lists the words before a user name and its password, `[connectors]` lists
 the words that may stand between a naming word and an unquoted value, and `[identifiers]` maps each
 kind word to the words that make a setting name name a secret of that kind. `[labels]` lists the
@@ -9,7 +9,10 @@ words that name the quoted value right after them as something other than a secr
 a naming word, such as `next page token`. `[keys]` lists the words that make a key no secret right
 before the last component `key` of a setting name or the bare naming word `key`, such as `foreign`,
 and `[types]` the type and literal words a value under a name that names a secret only through
-`key` is left as, such as `string`. `[pairs]`, `[connectors]`, `[labels]`, `[plain]`, `[keys]` and `[types]` each
+`key` is left as, such as `string`. `[commands]` lists the forms of `[kinds]` that are also names of
+shell commands, such as `pwd`, after which a quoted value that holds a blank is read only right
+after the form.
+`[pairs]`, `[connectors]`, `[labels]`, `[plain]`, `[keys]`, `[types]` and `[commands]` each
 hold one array, `words`. `[records]` maps each ending of the name of a public verification record,
 such as `site verification`, to the fewest characters of its value. `[digests]` holds the arrays
 of `DigestWords`, the words that say a hex id assigned under a name is a digest. `[fields]` maps
@@ -40,7 +43,8 @@ _KIND_TABLES = ('kinds', 'identifiers')
 _PLAIN_TABLE = 'plain'
 _KEYS_TABLE = 'keys'
 _TYPES_TABLE = 'types'
-_WORD_TABLES = ('pairs', 'connectors', 'labels', _PLAIN_TABLE, _KEYS_TABLE, _TYPES_TABLE)
+_COMMANDS_TABLE = 'commands'
+_WORD_TABLES = ('pairs', 'connectors', 'labels', _PLAIN_TABLE, _KEYS_TABLE, _TYPES_TABLE, _COMMANDS_TABLE)
 _RECORD_TABLE = 'records'
 _DIGEST_TABLE = 'digests'
 _FIELD_TABLE = 'fields'
@@ -228,12 +232,16 @@ class NamingWords:
             name or the bare naming word `key`, such as `foreign`, lowercased.
         types: The type and literal words a value under a name that names a secret only through
             `key` is left as, such as `string`, lowercased.
+        commands: The naming-word forms that are also names of shell commands, such as `pwd`,
+            lowercased: after such a form a quoted value that holds a blank is read only right
+            after it.
         digests: The words that say a hex id assigned under a name is a digest.
         fields: Each first field of a setting written as two fields, lowercased, with the fields
             that hold its value, such as `key` with `value`.
     """
 
     __slots__ = (
+        'commands',
         'connectors',
         'digests',
         'fields',
@@ -259,6 +267,7 @@ class NamingWords:
         plain: Iterable[str] = (),
         keys: Iterable[str] = (),
         types: Iterable[str] = (),
+        commands: Iterable[str] = (),
         digests: Mapping[str, Iterable[str]] | None = None,
         fields: Mapping[str, Iterable[str]] | None = None,
     ) -> None:
@@ -281,6 +290,7 @@ class NamingWords:
             plain: The endings of setting names that name no secret; none when omitted.
             keys: The words before a last `key` or the bare word `key` that make it name no secret; none when omitted.
             types: The type and literal words left under a key name; none when omitted.
+            commands: The forms that are also names of shell commands; none when omitted.
             digests: Each array of `DigestWords` by its name, with its words; none when omitted.
             fields: Each first field of a pair with the fields that hold its value; none when omitted.
         """
@@ -293,6 +303,7 @@ class NamingWords:
         self.plain = _words(plain, _PLAIN_TABLE)
         self.keys = _words(keys, _KEYS_TABLE)
         self.types = _words(types, _TYPES_TABLE)
+        self.commands = _words(commands, _COMMANDS_TABLE)
         self.digests = _digests(digests or {})
         self.fields = _fields((fields or {}).items())
 
@@ -351,6 +362,7 @@ class NamingWords:
             plain=cls._array(tables[_PLAIN_TABLE].get('words', []), _PLAIN_TABLE),
             keys=cls._array(tables[_KEYS_TABLE].get('words', []), _KEYS_TABLE),
             types=cls._array(tables[_TYPES_TABLE].get('words', []), _TYPES_TABLE),
+            commands=cls._array(tables[_COMMANDS_TABLE].get('words', []), _COMMANDS_TABLE),
             digests={str(name): cls._array(words, _DIGEST_TABLE) for name, words in tables[_DIGEST_TABLE].items()},
             fields=_fields(tables[_FIELD_TABLE].items()),
         )
@@ -369,7 +381,7 @@ class NamingWords:
 
         Returns:
             A set holding every form, pair word, connector, identifier word, record ending, label
-            word, plain ending, key word, type word, digest word and field pair of all the sets, the
+            word, plain ending, key word, type word, command form, digest word and field pair of all the sets, the
             second fields of one first field united; sets that give one form or one identifier word
             two kinds, or one record ending two minimums, raise `ConfigurationError`.
         """
@@ -384,6 +396,7 @@ class NamingWords:
             plain=frozenset().union(*(words.plain for words in everything)),
             keys=frozenset().union(*(words.keys for words in everything)),
             types=frozenset().union(*(words.types for words in everything)),
+            commands=frozenset().union(*(words.commands for words in everything)),
             digests={
                 name: frozenset().union(*(getattr(words.digests, name) for words in everything)) for name in _DIGEST_ARRAYS
             },
@@ -396,12 +409,12 @@ class NamingWords:
         Returns:
             Whether both sets hold the same words with the same kinds, the same record endings with
             the same minimums, the same label words, the same plain endings, the same key words, the
-            same type words and the same digest words.
+            same type words, the same command forms and the same digest words.
         """
         if not isinstance(other, NamingWords):
             return NotImplemented
         mine = (self.kinds, self.pairs, self.connectors, self.identifiers, self.records, self.labels, self.plain)
-        return (*mine, self.keys, self.types, self.digests, self.fields) == (
+        return (*mine, self.keys, self.types, self.commands, self.digests, self.fields) == (
             other.kinds,
             other.pairs,
             other.connectors,
@@ -411,6 +424,7 @@ class NamingWords:
             other.plain,
             other.keys,
             other.types,
+            other.commands,
             other.digests,
             other.fields,
         )
@@ -432,6 +446,7 @@ class NamingWords:
                 self.plain,
                 self.keys,
                 self.types,
+                self.commands,
                 self.digests,
                 frozenset(self.fields.items()),
             )
@@ -442,12 +457,13 @@ class NamingWords:
 
         Returns:
             The number of forms, pair words, connectors, identifier words, record endings, label
-            words, plain endings, key words, type words, first fields and digest words.
+            words, plain endings, key words, type words, command forms, first fields and digest words.
         """
         return (
             f'NamingWords({len(self.kinds)} forms, {len(self.pairs)} pair words, '
             f'{len(self.connectors)} connectors, {len(self.identifiers)} identifier words, '
             f'{len(self.records)} record endings, {len(self.labels)} label words, {len(self.plain)} plain endings, '
-            f'{len(self.keys)} key words, {len(self.types)} type words, {len(self.fields)} first fields, '
+            f'{len(self.keys)} key words, {len(self.types)} type words, {len(self.commands)} command forms, '
+            f'{len(self.fields)} first fields, '
             f'{sum(len(getattr(self.digests, name)) for name in _DIGEST_ARRAYS)} digest words)'
         )

@@ -70,7 +70,13 @@ class Keywords:
     password one character short of `min_length` is found with the mark after it, while an inert
     value of that length with a glued code mark, as `${NAME},`, is still inert and is left. Words may stand between the
     naming word and a value of the first two forms, and such a
-    value shorter than `min_length` is no candidate. After a short own value of letters and digits
+    value shorter than `min_length` is no candidate. After a form of the naming words' `commands`,
+    a naming word that is also the name of a shell command, as `pwd` and `passwd` are, a quoted
+    value that holds a blank or a tab is a candidate only right after the form: between them may
+    stand the form's own closing backtick, blanks, one table cell bar `|`, one connector word or a
+    hash rocket `=>`; the first other such quoted value ends the search with nothing, so the
+    command in ``Run `pwd` and then `git status --short` `` is left, while a one-token quoted value
+    before it is a candidate wherever it stands. After a short own value of letters and digits
     glued to a separator glued to the naming word, where the next named field of a list starts right
     after it (`opens_next_field`), only a later value of hexadecimal digits alone that holds a digit
     is reported (`is_hex`), and the first later value of `min_length` or more of any other form ends
