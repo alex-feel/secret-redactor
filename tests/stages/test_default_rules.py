@@ -21,6 +21,7 @@ from secret_redactor.stages import _candidates
 from secret_redactor.stages import _client_ports
 from secret_redactor.stages import _closed_tokens
 from secret_redactor.stages import _code_values
+from secret_redactor.stages import _command_lines
 from secret_redactor.stages import _command_words
 from secret_redactor.stages import _components
 from secret_redactor.stages import _connection
@@ -98,6 +99,7 @@ STAGE_MODULES = (
     _client_ports,
     _closed_tokens,
     _code_values,
+    _command_lines,
     _command_words,
     _components,
     _connection,
@@ -315,6 +317,9 @@ def test_the_rule_module_patterns_are_seen_by_the_lint() -> None:
     assert technical <= linted_patterns(_technical_values)
     assert _setting_names._COMPONENT.pattern in linted_patterns(_setting_names)
     assert {_counts._PAIR.pattern, _counts._PERCENTAGE.pattern} <= linted_patterns(_counts)
+    command = {_command_lines._COMMAND.pattern, _command_lines._OPTION.pattern, _command_lines._NUMBER.pattern}
+    assert command <= linted_patterns(_command_lines)
+    assert _value_shapes._METHOD.pattern in linted_patterns(_value_shapes)
 
 
 def test_the_naming_word_matchers_pass_the_shape_lint() -> None:
