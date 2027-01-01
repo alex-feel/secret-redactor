@@ -100,7 +100,7 @@ def test_a_stand_in_before_a_run_of_code_marks_comes_back_as_written(text: str) 
         (f'password: {SECRET});', f'password: {PH}', f'{SECRET});'),
         ('password: changeme!', f'password: {PH}', 'changeme!'),
         ('password: Changeme?', f'password: {PH}', 'Changeme?'),
-        ('password: undefined,', f'password: {PH}', 'undefined,'),
+        ('password: undefined.', f'password: {PH}', 'undefined.'),
         ('auth: false,true', 'auth: [redacted secret 1]', 'false,true'),
         ('auth: false>', 'auth: [redacted secret 1]', 'false>'),
         (f'Authorization: Bearer {BEARER},', 'Authorization: Bearer [redacted token 1]', f'{BEARER},'),

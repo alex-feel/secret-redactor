@@ -119,7 +119,7 @@ LEFT_IN = {
     "[parameters('adminPassword')]": frozenset({'json', 'url'}),
     "[variables('dbPassword')]": frozenset({'json', 'url'}),
     '%env(key:database_password:json:file:SECRETS_FILE)%': frozenset({'url'}),
-    '$__vault{kv:secret/grafana/smtp:password}': frozenset({'url'}),
+    '$__vault{kv:secret/grafana/smtp:password}': EVERYWHERE - {'sentence-end'},
 }
 
 CASES = [
@@ -144,7 +144,7 @@ def test_each_form_is_left_in_the_positions_the_rule_names(value: str, left: fro
 
 
 def test_a_naming_word_inside_a_reference_takes_the_rest_of_it_as_before() -> None:
-    vault = 'PASSWORD=$__vault{kv:secret/grafana/smtp:password}'
+    vault = 'PASSWORD=$__vault{kv:secret/grafana/smtp:password1}'
     symfony = 'PASSWORD=%env(key:database_password:json:file:SECRETS_FILE)%'
 
     assert redacted(vault) == 'PASSWORD=$__vault{kv:secret/grafana/smtp:[redacted secret 1]'

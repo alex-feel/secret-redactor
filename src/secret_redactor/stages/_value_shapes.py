@@ -121,7 +121,7 @@ def has_value_shape(
     specifications (`is_http_status`), as `401 Unauthorized`, is an SQL column definition
     (`is_column_definition`), as `api_key VARCHAR(255) NOT NULL`, is a URL, is a name (`is_name`): a
     value made only of letters joined by `-`, `_` or `.`; the same with a run of `,`, `;`, `)`, `]`
-    and `}` glued after it, when the name holds `-`, `_` or `.`, as `settings.SECRET_KEY,`; or a
+    and `}` glued after it, as `settings.SECRET_KEY,` or `sunflowers,`; or a
     value whose parts between dots open or end with `_` or join letters with `__`, with or without
     such a run, as `self._token`, `__API_KEY__` or `self._password;`, or is a quoted prompt
     (`is_prompt`): words of letters joined by single blanks that end in a colon and a blank, between

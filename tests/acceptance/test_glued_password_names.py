@@ -75,14 +75,9 @@ def test_a_harmless_value_under_a_glued_name_stays_as_written(text: str) -> None
     ('text', 'value'),
     [
         ('sets showpassword: ready.', 'ready.'),
-        ('sets showpassword: ready, then restarts', 'ready,'),
         ('sets showpassword: false!', 'false!'),
-        ('sets showpassword: ready; then restarts', 'ready;'),
-        ('(sets showpassword: ready)', 'ready)'),
         ('sets changepassword=required.', 'required.'),
-        ('sets changepassword=required, then logs out', 'required,'),
         ('sets changepassword=required!', 'required!'),
-        ('sets changepassword=required; then logs out', 'required;'),
         ('the password: required.', 'required.'),
     ],
 )
@@ -93,6 +88,38 @@ def test_a_plain_value_with_a_glued_sentence_mark_under_a_glued_name_is_replaced
 
     assert [(text[f.start : f.end], f.kind) for f in redaction.findings] == [(value, Kind.PASSWORD)]
     assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize(
+    ('text', 'value'),
+    [
+        ('sets showpassword: r3ady, then restarts', 'r3ady,'),
+        ('sets changepassword=requ1red; then logs out', 'requ1red;'),
+        ('(sets showpassword: r3ady)', 'r3ady)'),
+    ],
+)
+def test_a_value_with_a_digit_under_a_glued_name_is_replaced_with_its_glued_code_mark(text: str, value: str) -> None:
+    """A comma, a semicolon or the closer of a bracket around a value assigned with `:` goes into the placeholder."""
+    redactor = Redactor(default_rules())
+
+    redaction = redactor.redact_with_findings(text)
+
+    assert [(text[f.start : f.end], f.kind) for f in redaction.findings] == [(value, Kind.PASSWORD)]
+    assert redactor.redact(redaction.text) == redaction.text
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'sets showpassword: ready, then restarts',
+        'sets showpassword: ready; then restarts',
+        '(sets showpassword: ready)',
+        'sets changepassword=required, then logs out',
+        'sets changepassword=required; then logs out',
+    ],
+)
+def test_a_plain_word_before_a_comma_a_semicolon_or_a_closer_under_a_glued_name_stays_as_written(text: str) -> None:
+    assert Redactor(default_rules()).redact(text) == text
 
 
 def test_a_closer_of_a_bracket_around_a_glued_name_is_no_mark() -> None:

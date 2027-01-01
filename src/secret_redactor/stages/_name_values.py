@@ -2,8 +2,8 @@
 
 A name is made only of letters of any alphabet joined by single `-`, `_` or `.`, or by the curly
 apostrophe, so a contraction such as shouldn't written with it is a word, also with the code
-marks a statement glues after it when it holds `-`, `_` or `.`, or with the underscores code puts
-around a private or special member (`is_name`). The shared value-shape test rejects a name, because a name written after a
+marks a statement glues after it, or with the underscores code puts around a private or special
+member (`is_name`). The shared value-shape test rejects a name, because a name written after a
 secret name refers to the secret rather than holding it.
 """
 
@@ -45,12 +45,11 @@ def is_name(text: str, start: int, end: int) -> bool:
     """Tell whether a value is a name: a word, a word before code marks, or an underscored member name.
 
     A value is a name when it is a word (`is_word`). Without the run of `,`, `;`, `)`, `]` and `}`
-    that ends it, of any length, it is a name too when what is left is a word that holds `.`, `_`
-    or `-`, so `settings.SECRET_KEY,`, `process.env.TOKEN;` and `os.environ.TOKEN)` are names,
-    while a plain word before such a mark, as `sunflowers,`, is none. A value that holds `_` is a
-    name, with or without such a run after it, when each of its parts between dots becomes a word
-    once its runs of `_` are cut to one and a leading and a trailing `_` are set aside, as
-    `self._token`, `__API_KEY__` and `self._password;`. A digit anywhere, a mark inside the value,
+    that ends it, of any length, it is a name too when what is left is a word, so
+    `settings.SECRET_KEY,`, `process.env.TOKEN;`, `os.environ.TOKEN)` and `sunflowers,` are names.
+    A value that holds `_` is a name, with or without such a run after it, when each of its parts
+    between dots becomes a word once its runs of `_` are cut to one and a leading and a trailing `_`
+    are set aside, as `self._token`, `__API_KEY__` and `self._password;`. A digit anywhere, a mark inside the value,
     an opening bracket, a period or any other mark at its end, and a part left empty, as in
     `self._` or `a.._b`, keep the value from being a name.
 
@@ -65,7 +64,7 @@ def is_name(text: str, start: int, end: int) -> bool:
     if is_word(text, start, end):
         return True
     core = _code_tail_start(text, start, end)
-    if core < end and is_word(text, start, core) and any(mark in text[start:core] for mark in '._-'):
+    if core < end and is_word(text, start, core):
         return True
     return _is_underscored_name(text, start, core)
 

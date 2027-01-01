@@ -1,8 +1,8 @@
 """Acceptance tests of names written after a secret name, through the public API.
 
 Code assigns and passes names under secret names: a settings reference, an environment variable
-read, a private or special member. Such a name comes back as written, also with a comma, a
-semicolon or a closing bracket glued after it, while a plain word, a value with a digit, a mark
+read, a private or special member. Such a name, and a plain word too, comes back as written, also
+with a comma, a semicolon or a closing bracket glued after it, while a value with a digit, a mark
 inside or a sentence period keeps its reading. Every value that looks like a secret is joined from
 parts at run time, and every case asserts that a second call changes nothing.
 """
@@ -46,6 +46,8 @@ def findings(text: str) -> list[Finding]:
         'const apiToken = process.env.API_TOKEN;',
         'API tokens start with `acme_live_`, so search the logs for that prefix.',
         'api_key: Optional[str] = None,',
+        'password: string;',
+        'password: sunflowers,',
     ],
 )
 def test_a_name_after_a_secret_name_comes_back_as_written(text: str) -> None:
@@ -56,15 +58,13 @@ def test_a_name_after_a_secret_name_comes_back_as_written(text: str) -> None:
 @pytest.mark.parametrize(
     ('text', 'redacted'),
     [
-        ('password: string;', 'password: [redacted password 1]'),
-        ('password: sunflowers,', 'password: [redacted password 1]'),
         ('token: user_token_1,', 'token: [redacted token 1]'),
         ('token: config.auth.token.', 'token: [redacted token 1]'),
         ('password = settings.SECRET_KEY,foo', 'password = [redacted password 1]'),
         ('password = (settings.SECRET_KEY)', 'password = [redacted password 1]'),
     ],
 )
-def test_a_plain_word_or_a_value_that_is_no_name_stays_replaced(text: str, redacted: str) -> None:
+def test_a_value_that_is_no_name_stays_replaced(text: str, redacted: str) -> None:
     assert redact(text) == redacted
 
 

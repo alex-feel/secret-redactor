@@ -75,8 +75,8 @@ def test_a_name_after_a_naming_word_is_no_value_in_any_form(text: str) -> None:
     assert found(text) == []
 
 
-def test_a_plain_word_before_a_code_mark_after_a_naming_word_is_still_reported() -> None:
-    assert [found_value for found_value, _ in found('password: sunflowers,')] == ['sunflowers,']
+def test_a_plain_word_before_a_code_mark_after_a_naming_word_is_no_value() -> None:
+    assert found('password: sunflowers,') == []
 
 
 @pytest.mark.parametrize(
