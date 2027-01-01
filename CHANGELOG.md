@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0](https://github.com/alex-feel/secret-redactor/compare/v0.2.0...v0.3.0) (2027-01-01)
+
+
+### Features
+
+* keep a plain word before a comma, semicolon or closing bracket after a secret name as written ([#211](https://github.com/alex-feel/secret-redactor/issues/211)) ([ac425da](https://github.com/alex-feel/secret-redactor/commit/ac425da42bfe22861728fac535215d9b1900b38a))
+* leave a shell command line after a naming word or a secret name as written ([#209](https://github.com/alex-feel/secret-redactor/issues/209)) ([4a4f8bf](https://github.com/alex-feel/secret-redactor/commit/4a4f8bfb0b462eaf7414d0f9ee73f37d7a1edb47))
+* read a quoted phrase after pwd or passwd only right after the word ([#212](https://github.com/alex-feel/secret-redactor/issues/212)) ([5f6f8ce](https://github.com/alex-feel/secret-redactor/commit/5f6f8ce5e2dacf380f52bd447c2845dd5da34c50))
+
 ## [0.2.0](https://github.com/alex-feel/secret-redactor/compare/v0.1.5...v0.2.0) (2026-12-31)
 
 
