@@ -18,7 +18,7 @@ sentence tail: a period, which is `.` or the ellipsis character `…`, or a clos
 opening `«` stands before the value on its line,
 or one of each; and except, for a value assigned with `=` or `:=`, the closer and the comma of a
 bracket that opened before it on its line (`bracket_closer_end`). The shared value-shape test
-still judges a name that holds `.`, `_` or `-` without a run of `,`, `;`, `)`, `]` and `}` at its
+still judges a name without a run of `,`, `;`, `)`, `]` and `}` at its
 end (`is_name`), while a value it passes keeps that run in its span. A quoted value ends at its quote.
 
 `bracketed_core` reads the inside of a value written in brackets, `(` or `[` with its matching

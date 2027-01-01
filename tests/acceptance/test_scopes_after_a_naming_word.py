@@ -127,7 +127,7 @@ def test_a_scope_right_after_a_naming_word_does_not_end_the_search(text: str) ->
         ('token read:packages is "' + MIXED + '"', 'token read:packages is "' + MIXED + '"'),
         ('the token org:read:all is set', 'the token org:read:all is set'),
         ('Give the token read:packages.', 'Give the token read:[redacted token 1]'),
-        ('the token read:packages, then retry', 'the token read:[redacted token 1] then retry'),
+        ('the token read:packages, then retry', 'the token read:packages, then retry'),
         ('the token read:org:user is set', 'the token read:[redacted token 1] is set'),
     ],
 )

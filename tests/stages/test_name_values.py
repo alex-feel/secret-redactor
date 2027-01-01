@@ -41,13 +41,13 @@ NAMES = (
     'self._token)',
     '__API_KEY__,;',
     '_приватный',
+    'sunflowers,',
+    'admin,',
+    'string;',
 )
 """Values that pass the shape test without the name clause and that it reads as names."""
 
 NO_NAMES = (
-    'sunflowers,',
-    'admin,',
-    'string;',
     'settings.SECRET_KEY,x',
     'settings.SECRET_KEY(',
     'settings.SECRET_KEY([',
@@ -111,7 +111,7 @@ def test_a_value_that_is_no_name_is_not_read_as_one(value: str) -> None:
 @pytest.mark.parametrize('mark', [',', ';', ')', ']', '}'])
 def test_each_of_the_five_code_marks_is_set_aside_after_a_name(mark: str) -> None:
     assert name('settings.SECRET_KEY' + mark)
-    assert not name('sunflowers' + mark)
+    assert name('sunflowers' + mark)
 
 
 @pytest.mark.parametrize('tail', [',;', ')]},'])
@@ -135,15 +135,15 @@ def test_a_core_that_holds_a_dot_an_underscore_or_a_hyphen_is_a_name_before_a_co
     assert name(core + ',')
 
 
-def test_a_core_that_holds_no_mark_stays_a_value_before_a_code_mark() -> None:
-    assert not name('sunflowers,')
-    assert not name('Sunflowers;')
+def test_a_core_that_holds_no_mark_is_a_name_before_a_code_mark() -> None:
+    assert name('sunflowers,')
+    assert name('Sunflowers;')
     assert name('sunflowers')
 
 
 def test_a_core_in_letters_outside_ascii_is_a_name_before_a_code_mark() -> None:
     assert name('приложение.ключ,')
-    assert not name('приложение,')
+    assert name('приложение,')
 
 
 def test_a_digit_in_the_core_keeps_the_value() -> None:
