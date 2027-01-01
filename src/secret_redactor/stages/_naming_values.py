@@ -782,10 +782,10 @@ class NamingValues:
     def _adjacent(self, text: str, position: int, at: int) -> bool:
         """Tell whether a quote at `at` stands right after a naming word that ends at `position`.
 
-        Between them may stand the backtick that closes the word's own code span, blanks, and one
-        table cell bar `|` or one connector word with blanks around it; or a hash rocket `=>` with
-        blanks around it, after the word or after one quote or backtick that closes the word, as in
-        `'passwd' => '...'`.
+        Between them may stand the backtick that closes the word's own code span, blanks and tabs,
+        and one table cell bar `|` or one connector word with any blanks or tabs around it; or a hash
+        rocket `=>` with any blanks or tabs around it, after the word or after one quote or backtick
+        that closes the word, as in `'passwd' => '...'`.
 
         Returns:
             Whether only those stand between the word and the quote.
