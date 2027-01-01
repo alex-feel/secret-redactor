@@ -4,14 +4,19 @@ After a naming word or under a name that names a secret, a word of letters with 
 `)`, `]` and `}` glued after it, bare or with the run inside its quotes, comes back as written from
 the rule stages, as the same word alone does: such a word is a name and is left to the model step.
 A word before a period, `!`, `?` or `:`, a value with a digit or another mark, an opening bracket,
-and the credential positions and headers keep their reading. Every value is made up, and every case
-asserts that a second call changes nothing.
+and the credential positions and headers keep their reading. In the default steps a model finding on
+such a word stands: the allowlist marks nothing there to veto it. Every value is made up, and every
+case asserts that a second call changes nothing.
 """
 
 import pytest
 
+from secret_redactor import Kind
 from secret_redactor import Redactor
+from secret_redactor import default_steps
+from secret_redactor.stages import Allowlist
 from secret_redactor.stages import default_rules
+from tests.helpers import FakeStage
 from tests.helpers import check_redaction
 
 RULES = Redactor(default_rules())
@@ -119,3 +124,32 @@ def test_a_credential_position_or_a_header_keeps_its_reading(text: str, kind: st
 )
 def test_a_plain_word_alone_before_a_blank_or_in_quotes_stays_as_written(text: str) -> None:
     assert redact(text) == (text, [])
+
+
+@pytest.mark.parametrize(
+    ('text', 'value', 'expected'),
+    [
+        ('password: sunshine, then log in', 'sunshine', 'password: [redacted secret 1] then log in'),
+        ('password: string;', 'string', 'password: [redacted secret 1]'),
+        ('secret: sunshine]', 'sunshine', 'secret: [redacted secret 1]'),
+        ('password: "sunshine,"', 'sunshine', 'password: "[redacted secret 1]"'),
+        ('secret=sunshine,', 'sunshine', 'secret=[redacted secret 1]'),
+        (
+            'Secret Masking Upgrade: PayTrack, Billing and Reports',
+            'PayTrack',
+            'Secret Masking Upgrade: [redacted secret 1] Billing and Reports',
+        ),
+    ],
+)
+def test_a_model_finding_on_a_plain_word_before_a_code_mark_stands_in_the_default_steps(
+    text: str, value: str, expected: str
+) -> None:
+    redactor = Redactor(default_steps(FakeStage('model', values={value: Kind.SECRET})))
+
+    redaction = redactor.redact_with_findings(text)
+
+    check_redaction(text, redaction)
+    assert redaction.text == expected
+    assert [f.stages for f in redaction.findings] == [('model',)]
+    assert redactor.redact(redaction.text) == redaction.text
+    assert Allowlist().detect(text) == []
