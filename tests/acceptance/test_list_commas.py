@@ -182,7 +182,7 @@ def test_a_value_before_a_list_comma_reads_as_it_does_before_a_blank(text: str) 
         pytest.param(
             '`password=' + SECRET + ',` region=eu1', '`password=' + PASSWORD + '` region=eu1', id='comma-before-backtick'
         ),
-        pytest.param('show_password: ready,', 'show_password: ' + PASSWORD, id='word-at-the-end'),
+        pytest.param('show_password: r3ady,', 'show_password: ' + PASSWORD, id='word-at-the-end'),
         pytest.param('password=os.getenv[NAME],', 'password=' + PASSWORD, id='lookup-at-the-end'),
     ],
 )

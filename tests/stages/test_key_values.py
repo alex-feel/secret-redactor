@@ -164,6 +164,9 @@ def test_an_unregistered_status_line_or_a_definition_with_a_default_is_still_rep
         'self.password = self.__password,',
         'secret = __API_KEY__',
         'api_key = self.__api_key',
+        'password: string;',
+        'password: admin,',
+        'password: sunflowers,',
     ],
 )
 def test_a_name_before_a_code_mark_under_a_secret_name_is_not_reported(text: str) -> None:
@@ -173,9 +176,6 @@ def test_a_name_before_a_code_mark_under_a_secret_name_is_not_reported(text: str
 @pytest.mark.parametrize(
     ('text', 'value'),
     [
-        ('password: string;', 'string;'),
-        ('password: admin,', 'admin,'),
-        ('password: sunflowers,', 'sunflowers,'),
         ('token: user_token_1,', 'user_token_1,'),
         ('token = self._token_1,', 'self._token_1,'),
         ('SECRET_KEY = settings.SECRET_KEY.', 'settings.SECRET_KEY.'),
@@ -185,7 +185,7 @@ def test_a_name_before_a_code_mark_under_a_secret_name_is_not_reported(text: str
         ('password = a.._b;', 'a.._b;'),
     ],
 )
-def test_a_plain_word_or_a_name_with_a_digit_before_a_code_mark_is_still_reported(text: str, value: str) -> None:
+def test_a_value_that_is_no_name_before_a_code_mark_is_still_reported(text: str, value: str) -> None:
     assert [found_value for found_value, _ in found(text)] == [value]
 
 

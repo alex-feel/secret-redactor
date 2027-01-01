@@ -95,6 +95,9 @@ LEFT = [
     f'tool --from-literal=public_key={LONG}', f'Server=db.example.com;PublicKey={LONG};Port=5432',
     f'tool --public-key={LONG}', f'TOKEN_PUBLIC_KEY={L20}', f'AUTH_PUBLIC_KEY={B44}', f'ACCESS_TOKEN_PUBLIC_KEY={B44}',
     f'export JWT_AUTH_PUBLIC_KEY="{B44}"', f'<add key="PublicKey" value="{LONG}" />',
+    '  apiKey: apiKey,', '  api_key: strings,', '  client_secret: string;', '  password: string;', '  token: string;',
+    'pass_key: string;', 'pwd_key: string;', 'token_key: string;', 'secret_key: string;', 'password: string,',
+    'secret key: boolean,',
 ]  # fmt: skip
 
 REPLACED = [
@@ -111,9 +114,9 @@ REPLACED = [
     ("  key: PageStorageKey('list'),", 'secret'), (f"  key: ValueKey('{R}'),", 'secret'),
     ('  key: SecretKey(index),', 'secret'), ('  password = ctrl+shift+p', 'password'),
     ('  secret_key: ctrl+shift+p,', 'secret'), ('  "api_token": "ctrl+shift+p",', 'token'),
-    ('  apiKey: Map<string>;', 'api key'), ('  api_key: strings,', 'api key'), ('  key: (string);', 'secret'),
-    ('  password: string;', 'password'), ('  password: string[];', 'password'), ('  token: string;', 'token'),
-    ('  client_secret: string;', 'secret'), ('  apiKey: apiKey,', 'api key'), ('  key: 1234567890', 'secret'),
+    ('  apiKey: Map<string>;', 'api key'), ('  api_key: strings[],', 'api key'), ('  key: (string);', 'secret'),
+    ('  password: string[];', 'password'), ('  token: string[];', 'token'),
+    ('  client_secret: string[];', 'secret'), ('  apiKey: apiKey2,', 'api key'), ('  key: 1234567890', 'secret'),
     ('  key: user:123', 'secret'),
     (f'"primaryKey": "{H32}",', 'secret'), (f'PRIMARY_KEY={H32}', 'secret'), (f'Primary key: {H32}', 'secret'),
     (f'"primaryKey": "{B44}",', 'secret'), (f'"primaryKey": "{A52}",', 'secret'), (f'Primary key: {B44}', 'secret'),
@@ -123,11 +126,11 @@ REPLACED = [
     (f"public $key = '{R}';", 'secret'), (f'public- key: {R}', 'secret'), (f'public\nkey: {R}', 'secret'),
     ('"key": "ctrl+shift+f25",', None), ('"key": "ctrl+k ctrl+shift+alt+meta+super+x",', None),
     ('"key": "ctrl+k  ctrl+s",', None),
-    ('apiKey: Set<string>;', None), ('pass_key: string;', None), ('pwd_key: string;', None),
-    ('token_key: string;', None), ('secret_key: string;', None), ('apiKey: string.', None),
+    ('apiKey: Set<string>;', None), ('pass_key: string[];', None), ('pwd_key: string[];', None),
+    ('token_key: string[];', None), ('secret_key: string[];', None), ('apiKey: string.', None),
     ('api_key = {item.id}', None),
     ('api-key: string;', 'api key'), ('x-api-key: boolean,', 'api key'), ('X-API-Key: ctrl+shift+p', 'api key'),
-    ('api_key: string.', None), ('api_key: false!', None), ('password: string,', None), ('secret key: boolean,', None),
+    ('api_key: string.', None), ('api_key: false!', None), ('password: string[],', None), ('secret key: boolean[],', None),
     ('secret key: ctrl+shift+p', None), ('api_key = get("ctrl+shift+p")', None),
     ('key: ValueKey(Index),', None), ('key: LocalKey(index),', None),
     (f'my_public key: {R}', 'secret'), (f'nonpublic key: {R}', 'secret'), (f'public key token: {R}', 'token'),
@@ -342,7 +345,7 @@ def test_a_key_form_that_holds_a_secret_fragment_reads_every_value() -> None:
     words = NamingWords(kinds={'secret': ['secret key']}, types=NamingWords.builtin().types)
     stage = Keywords(naming_words=words)
 
-    assert keyword_values('secret key: boolean,', stage) != []
+    assert keyword_values('secret key: boolean[],', stage) != []
     assert keyword_values('secret key: ctrl+shift+p', stage) != []
 
 
@@ -452,7 +455,7 @@ def test_the_one_final_mark_serves_the_type_words_alone() -> None:
 
 
 def test_each_stage_reads_the_type_words_of_the_set_it_is_given() -> None:
-    text = 'apiKey: decimal;'
+    text = 'apiKey: decimal[];'
     words = NamingWords.builtin().merged(NamingWords(types=['decimal']))
 
     assert KeyValues(naming_words=words).detect(text) == []

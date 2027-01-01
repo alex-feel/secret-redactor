@@ -63,6 +63,12 @@ AS_WRITTEN = (
     'tool (--password=root) run',
     'run(--password=db_password)',
     'x (a=password=sunshine)',
+    'client(\n  auth=creds)',
+    'show_password=sunshine)',
+    'login(auth=creds);',
+    'call(auth: creds)',
+    'f(auth=handler))',
+    'auth=creds,',
 )
 """Lines the default rules leave with no finding."""
 
@@ -70,13 +76,13 @@ REPLACED = (
     ('client(token=' + TOKEN + ')', 'client(token=' + TOKEN_PH + ')'),
     ('run(auth=' + MIXED + ')', 'run(auth=' + SECRET + ')'),
     ('token=' + MIXED, 'token=' + TOKEN_PH),
-    ('client(\n  auth=creds)', 'client(\n  auth=' + SECRET),
-    ('show_password=sunshine)', 'show_password=' + PASSWORD),
-    ('login(auth=creds);', 'login(auth=' + SECRET),
-    ('call(auth: creds)', 'call(auth: ' + SECRET),
-    ('f(auth=handler))', 'f(auth=' + SECRET + ')'),
+    ('client(\n  auth=creds42)', 'client(\n  auth=' + SECRET),
+    ('show_password=sunsh1ne)', 'show_password=' + PASSWORD),
+    ('login(auth=creds42);', 'login(auth=' + SECRET),
+    ('call(auth: creds42)', 'call(auth: ' + SECRET),
+    ('f(auth=handl3r))', 'f(auth=' + SECRET + ')'),
     ('run(auth=' + MIXED + ', x)', 'run(auth=' + SECRET + ', x)'),
-    ('auth=creds,', 'auth=' + SECRET),
+    ('auth=creds42,', 'auth=' + SECRET),
     ('Note={x;pwd=Summer24}', 'Note={x;pwd=' + PASSWORD + '}'),
     ('login(password=sunshine)', 'login(password=' + PASSWORD + ')'),
     ('INFO login ok [password=monkey]', 'INFO login ok [password=' + PASSWORD + ']'),
@@ -98,8 +104,12 @@ REPLACED = (
     ('GET https://api.example.com/v1?password=sunshine)', 'GET https://api.example.com/v1?password=' + PASSWORD),
     ('connect(host=db, password=sunshine)', 'connect(host=db, password=' + PASSWORD + ')'),
     (
-        'x_auth = OAuth1(client_key, resource_token=token)',
+        'x_auth = OAuth1(client_key, resource_token=tok3n)',
         'x_auth = ' + SECRET + ', resource_token=' + TOKEN_PH,
+    ),
+    (
+        'x_auth = OAuth1(client_key, resource_token=token)',
+        'x_auth = ' + SECRET + ', resource_token=token)',
     ),
     ('kubectl create secret (--from-literal=password=sunshine)', 'kubectl create secret ' + SECRET),
     ('--password=sunshine', '--password=' + PASSWORD),
@@ -167,7 +177,7 @@ def test_a_word_under_another_name_glued_to_a_closer_reads_as_its_bare_form(line
 
 def test_a_replacement_that_takes_an_opener_away_gives_the_stable_output_in_one_call() -> None:
     """The first call returns what a second call on its output returns, though the first run took an opener away."""
-    text = 'x_auth = OAuth1(client_key, resource_token=token)'
+    text = 'x_auth = OAuth1(client_key, resource_token=tok3n)'
     output = RULES.redact(text)
 
     assert RULES.redact(output) == output
