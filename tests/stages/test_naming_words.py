@@ -119,7 +119,7 @@ def test_repr_counts_the_words() -> None:
 
     assert repr(words) == (
         'NamingWords(2 forms, 1 pair words, 0 connectors, 0 identifier words, '
-        '0 record endings, 0 label words, 0 plain endings, 0 key words, 0 type words, 0 first fields, '
+        '0 record endings, 0 label words, 0 plain endings, 0 key words, 0 type words, 0 command forms, 0 first fields, '
         '0 digest words)'
     )
 
@@ -259,7 +259,7 @@ def test_equality_and_hash_see_the_record_endings() -> None:
 def test_repr_counts_the_record_endings() -> None:
     assert repr(NamingWords(records={'site verification': 15, 'domain proof': 24})) == (
         'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, '
-        '2 record endings, 0 label words, 0 plain endings, 0 key words, 0 type words, 0 first fields, '
+        '2 record endings, 0 label words, 0 plain endings, 0 key words, 0 type words, 0 command forms, 0 first fields, '
         '0 digest words)'
     )
 
@@ -369,7 +369,7 @@ def test_equality_and_hash_see_the_label_words() -> None:
 def test_repr_counts_the_label_words() -> None:
     assert repr(NamingWords(labels=['login'])) == (
         'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, '
-        '0 record endings, 1 label words, 0 plain endings, 0 key words, 0 type words, 0 first fields, '
+        '0 record endings, 1 label words, 0 plain endings, 0 key words, 0 type words, 0 command forms, 0 first fields, '
         '0 digest words)'
     )
 
@@ -455,6 +455,6 @@ def test_equality_and_hash_see_the_plain_endings() -> None:
 def test_repr_counts_the_plain_endings() -> None:
     assert repr(NamingWords(plain=['next token'])) == (
         'NamingWords(0 forms, 0 pair words, 0 connectors, 0 identifier words, '
-        '0 record endings, 0 label words, 1 plain endings, 0 key words, 0 type words, 0 first fields, '
+        '0 record endings, 0 label words, 1 plain endings, 0 key words, 0 type words, 0 command forms, 0 first fields, '
         '0 digest words)'
     )

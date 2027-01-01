@@ -128,7 +128,7 @@ def test_a_value_left_as_written_before_stays_as_written(text: str) -> None:
         (f'token: "{HEX32}"', [(HEX32, Kind.TOKEN)]),
         ('password: `hello .`', [('hello .', Kind.PASSWORD)]),
         ('password: "summer ~"', [('summer ~', Kind.PASSWORD)]),
-        ('Run `pwd` and `nautilus .` now.', [('nautilus .', Kind.PASSWORD)]),
+        ('secret: `nautilus .`', [('nautilus .', Kind.SECRET)]),
         ('secret: `xdg-open ..`', [('xdg-open ..', Kind.SECRET)]),
         ('password: "winter . .."', [('winter . ..', Kind.PASSWORD)]),
         ('passphrase: `blue .. moon`', [('blue .. moon', Kind.PASSWORD)]),

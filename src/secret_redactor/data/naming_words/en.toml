@@ -28,6 +28,12 @@
 # credential the primary key of an account or a subscription.
 # [types] lists the type and literal words that a value under a name naming a secret only through
 # `key` can be and no key is, as `string` in `apiKey: string;`.
+# [commands] lists the forms of [kinds] that are also names of shell commands: `pwd` prints the
+# working directory and `passwd` changes a password, so a quoted phrase some words after either is
+# usually the next command, as in ``run `pwd` and `git status --short` ``. After such a form a quoted
+# value that holds a blank is read only right after it: after blanks, its own closing backtick, one
+# `|`, one connector word or a hash rocket `=>`. A one-token quoted value, a value after a separator
+# and the token right after the form keep their reading.
 # [plain] lists the endings that make a setting name holding a naming word name no secret: the public
 # key token of a .NET assembly name (`PublicKeyToken`), a public key (`PublicKey`, `public_key`), whose
 # value written as one run of base64 characters `Entropy` leaves and the allowlist marks, and the page
@@ -75,6 +81,9 @@ parameterkey = ['parametervalue']
 
 [keys]
 words = ['foreign', 'partition', 'sort', 'range', 'row', 'object', 'public']
+
+[commands]
+words = ['pwd', 'passwd']
 
 [types]
 words = [

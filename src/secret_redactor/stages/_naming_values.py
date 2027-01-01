@@ -417,7 +417,12 @@ class NamingValues:
     unless the token without it is shorter than `min_length`: then the character stays, so a value
     one character short of `min_length` is read with the mark after it. Words may stand between the
     naming word and a value of the first two forms, and such a value shorter than `min_length` is no
-    candidate. After a short own value of letters and digits glued to a separator glued to the
+    candidate. After a form of the naming words' `commands`, a naming word that is also the name of
+    a shell command, as `pwd` and `passwd` are, a quoted value that holds a blank or a tab is read
+    only right after the form: between them may stand the form's own closing backtick, blanks, one
+    table cell bar `|`, one connector word or a hash rocket `=>`; the first other such quoted value
+    ends the search with nothing, while a one-token quoted value before it is read wherever it
+    stands. After a short own value of letters and digits glued to a separator glued to the
     naming word, where the next named field of a list starts right after it (`opens_next_field`),
     only a later value of hexadecimal digits alone that holds a digit is read (`is_hex`), and the
     first later value of `min_length` or more of any other form ends the search with nothing. A
@@ -497,6 +502,7 @@ class NamingValues:
             part.casefold() for connector in naming_words.connectors for part in _GAP_WORD.findall(connector)
         )
         self._labels = _label_matcher(naming_words.labels)
+        self._command_forms = [form in naming_words.commands for form in _ordered(naming_words.kinds)]
 
     def find(self, view: TextView, *, min_repeat_length: int | None = None, route_queries: bool = True) -> list[NamingValue]:
         """Read the values after the naming words and pair words of a scanned text.
@@ -540,7 +546,8 @@ class NamingValues:
                 if credentials is None:
                     credentials = CredentialValues(view, match.re, min_repeat_length=min_repeat_length)
                 bound = credentials.bound(*match.span())
-            slot = self._value_slot(view, match.span(), bound)
+            adjacent = self._command_forms[(match.lastindex or 1) - 1]
+            slot = self._value_slot(view, match.span(), bound, adjacent=adjacent)
             if slot is not None and _names_its_label(self.forms, self._connector_parts, text, match.span(), slot):
                 continue
             if slot is not None and self._key_forms[(match.lastindex or 1) - 1] and self._left.leaves(text, *slot):
@@ -562,7 +569,7 @@ class NamingValues:
         index = bisect_left(view.placeholders, (position, position))
         return min(end, view.placeholders[index][0]) if index < len(view.placeholders) else end
 
-    def _value_slot(self, view: TextView, word: Interval, bound: int | None) -> Interval | None:
+    def _value_slot(self, view: TextView, word: Interval, bound: int | None, *, adjacent: bool = False) -> Interval | None:
         position = word[1]
         limit = self._window_end(view, position)
         if bound is not None:
@@ -573,7 +580,7 @@ class NamingValues:
             if direct is not None:
                 return direct if direct[0] < direct[1] else None
         inert_end = None if start is None else inert_token_end(view, start, min_length=self.min_length)
-        return self._delimited_value(view, word, limit, position if inert_end is None else inert_end)
+        return self._delimited_value(view, word, limit, position if inert_end is None else inert_end, adjacent=adjacent)
 
     def _token_start(self, view: TextView, position: int, limit: int) -> int | None:
         """Return where the unquoted token right after a naming word or its connector starts.
@@ -625,7 +632,9 @@ class NamingValues:
             return (start, start) if self._checked(view, start, end) is not None else None
         return self._checked(view, start, end)
 
-    def _delimited_value(self, view: TextView, word: Interval, limit: int, scan_from: int) -> Interval | None:
+    def _delimited_value(
+        self, view: TextView, word: Interval, limit: int, scan_from: int, *, adjacent: bool = False
+    ) -> Interval | None:
         """Return the earliest quoted value or value after a separator, when it has the shape of a secret.
 
         A separator or quote inside a URL, a Markdown link target or a stand-in that spans tokens
@@ -671,6 +680,12 @@ class NamingValues:
         separator of `min_length` or more is returned when it has that form and ends the search
         with nothing otherwise.
 
+        When `adjacent` is true, the naming word is a command form of the naming words (`commands`):
+        a quote that opens a value whose text holds a blank or a tab and that does not stand right
+        after the word (`_adjacent`) ends the search with nothing, whatever its length, before the
+        length test. A quoted value of one token is read as after any naming word, and a quote
+        glued to a letter or a digit opens no value and ends no search.
+
         The search starts at `scan_from`: the naming word's end, or the end of an inert token right
         after it (`inert_token_end`), as `[REDACTED:password]` in `password [REDACTED:password]: value`,
         so a colon or an `=` inside such a token is no separator.
@@ -706,6 +721,12 @@ class NamingValues:
                     at = end + 1
                     continue
                 if closed and not (at > 0 and text[at - 1].isalnum()):
+                    if (
+                        adjacent
+                        and any(mark in _BLANKS for mark in text[start:end])
+                        and not self._adjacent(text, position, at)
+                    ):
+                        return None
                     if end - start >= self.min_length:
                         if hex_only and not is_hex(text, start, end):
                             return None
@@ -757,6 +778,24 @@ class NamingValues:
                 continue
             at += 1
         return None
+
+    def _adjacent(self, text: str, position: int, at: int) -> bool:
+        """Tell whether a quote at `at` stands right after a naming word that ends at `position`.
+
+        Between them may stand the backtick that closes the word's own code span, blanks and tabs,
+        and one table cell bar `|` or one connector word with any blanks or tabs around it; or a hash
+        rocket `=>` with any blanks or tabs around it, after the word or after one quote or backtick
+        that closes the word, as in `'passwd' => '...'`.
+
+        Returns:
+            Whether only those stand between the word and the quote.
+        """
+        gap = text[position:at]
+        rocket = gap[1:] if gap[:1] in _QUOTES else gap
+        if rocket.strip(' \t') == '=>':
+            return True
+        gap = gap.removeprefix('`').strip(' \t')
+        return gap in {'', '|'} or (self._connectors is not None and self._connectors.fullmatch(gap) is not None)
 
     def _checked(self, view: TextView, start: int, end: int) -> Interval | None:
         shaped = has_value_shape(view.text, start, end, min_length=self.min_length, forms=self.forms, inert=view.inert)
