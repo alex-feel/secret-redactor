@@ -10,9 +10,11 @@ permissions:
 jobs:
   # A release pull request changes only versions and the changelog, so it skips the two matrices and
   # the coverage run; the quality gate, the installed wheel and the version-dependent tests still run.
+  # A fork can give its branch the release branch's name, so the skip also requires a branch of this
+  # repository.
   core:
     name: Core tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
-    if: ${{ ! startsWith(github.head_ref, 'release-please--branches--') }}
+    if: ${{ ! (startsWith(github.head_ref, 'release-please--branches--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -38,7 +40,7 @@ jobs:
 
   model:
     name: Model tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
-    if: ${{ ! startsWith(github.head_ref, 'release-please--branches--') }}
+    if: ${{ ! (startsWith(github.head_ref, 'release-please--branches--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -78,7 +80,7 @@ jobs:
 
   full:
     name: Whole suite with coverage (ubuntu-latest, Python 3.14)
-    if: ${{ ! startsWith(github.head_ref, 'release-please--branches--') }}
+    if: ${{ ! (startsWith(github.head_ref, 'release-please--branches--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     env:
       SECRET_REDACTOR_TEST_MODEL_DIR: .cache/models/pii-large
@@ -200,7 +202,7 @@ jobs:
             version=${{ needs.version.result }}
             check-code=${{ needs.check-code.result }}
           SKIPPABLE_ON_RELEASE: core model full
-          RELEASE: ${{ startsWith(github.head_ref, 'release-please--branches--') }}
+          RELEASE: ${{ startsWith(github.head_ref, 'release-please--branches--') && github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
           verdict=0
           for entry in $RESULTS; do

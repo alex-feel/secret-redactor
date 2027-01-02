@@ -184,7 +184,22 @@ def test_the_names_test_of_a_condition_finds_a_release_branch_skip() -> None:
 
 
 RELEASE_SKIPPABLE_JOBS = {'core', 'model', 'full'}
-RELEASE_SKIP = f"${{{{ ! startsWith(github.head_ref, '{RELEASE_BRANCH_PREFIX}') }}}}"
+SAME_REPOSITORY = 'github.event.pull_request.head.repo.full_name == github.repository'
+RELEASE_PULL_REQUEST = f"startsWith(github.head_ref, '{RELEASE_BRANCH_PREFIX}') && {SAME_REPOSITORY}"
+RELEASE_SKIP = f'${{{{ ! ({RELEASE_PULL_REQUEST}) }}}}'
+
+
+@pytest.mark.parametrize('name', all_workflow_names())
+def test_a_branch_name_alone_never_skips_a_job(name: str) -> None:
+    """A fork can give its branch the release branch's name, so a skip also requires a branch of this repository."""
+    skips = [
+        condition
+        for job in load_workflow(name)['jobs'].values()
+        for condition in conditions({'steps': [], **job})
+        if names_the_head_branch(condition)
+    ]
+
+    assert [condition for condition in skips if SAME_REPOSITORY not in condition] == []
 
 
 def test_the_test_and_quality_workflow_runs_on_every_pull_request_and_by_hand() -> None:

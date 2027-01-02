@@ -11,8 +11,7 @@ from typing import Any
 import pytest
 
 from tests.test_contribution_workflows import EXPRESSION
-from tests.test_workflows import RELEASE_BRANCH_PREFIX
-from tests.test_workflows import RELEASE_SKIP
+from tests.test_workflows import RELEASE_PULL_REQUEST
 from tests.test_workflows import RELEASE_SKIPPABLE_JOBS
 from tests.test_workflows import ROOT
 from tests.test_workflows import WORKFLOWS
@@ -24,7 +23,7 @@ from tests.test_workflows import selection
 from tests.test_workflows import step_running
 
 SUMMARY = 'ci-passed'
-RELEASE = f"${{{{ startsWith(github.head_ref, '{RELEASE_BRANCH_PREFIX}') }}}}"
+RELEASE = f'${{{{ {RELEASE_PULL_REQUEST} }}}}'
 NEEDED_RESULT = re.compile(r'([\w-]+)=\$\{\{ needs\.([\w-]+)\.result \}\}')
 VERSION_TESTS = [
     'tests/acceptance/test_packaging.py',
@@ -69,7 +68,6 @@ def test_the_verdict_step_reads_the_result_of_every_needed_job_through_the_envir
     assert sorted(job_id for _, job_id in pairs) == sorted(summary()['needs'])
     assert NEEDED_RESULT.sub('', step['env']['RESULTS']).split() == []
     assert step['env']['RELEASE'] == RELEASE
-    assert RELEASE.replace('${{ ', '${{ ! ', 1) == RELEASE_SKIP
     assert set(step['env']['SKIPPABLE_ON_RELEASE'].split()) == RELEASE_SKIPPABLE_JOBS
 
 
