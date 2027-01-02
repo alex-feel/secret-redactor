@@ -29,8 +29,9 @@ jobs:
   results-table:
     name: Results table (ubuntu-latest, Python 3.14)
     # A release pull request changes versions only, and the table takes about a quarter of an hour on
-    # every update of it, so the check skips that branch.
-    if: ${{ ! startsWith(github.head_ref, 'release-please--branches--') }}
+    # every update of it, so the check skips that branch of this repository; a fork's branch of the
+    # same name is checked like any other.
+    if: ${{ ! (startsWith(github.head_ref, 'release-please--branches--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     env:
       SECRET_REDACTOR_TEST_MODEL_DIR: .cache/models/pii-large

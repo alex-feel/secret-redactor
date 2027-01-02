@@ -97,7 +97,7 @@ def excluded_markers(selection: str) -> set[str]:
 
 
 def test_workflow_files_exist() -> None:
-    assert {'test.yml', 'benchmark.yml', 'release-please.yml', 'publish.yml', 'pre-commit.yml'} <= set(all_workflow_names())
+    assert {'test.yml', 'benchmark.yml', 'release-please.yml', 'publish.yml'} <= set(all_workflow_names())
 
 
 def used_actions(path: Path) -> list[str]:
@@ -183,21 +183,52 @@ def test_the_names_test_of_a_condition_finds_a_release_branch_skip() -> None:
     assert not names_the_head_branch("${{ needs.build.result == 'success' }}")
 
 
-@pytest.mark.parametrize('name', ['test.yml', 'pre-commit.yml'])
-def test_test_and_quality_jobs_run_on_every_pull_request_the_release_pull_request_included(name: str) -> None:
-    workflow = load_workflow(name)
+RELEASE_SKIPPABLE_JOBS = {'core', 'model', 'full'}
+SAME_REPOSITORY = 'github.event.pull_request.head.repo.full_name == github.repository'
+RELEASE_PULL_REQUEST = f"startsWith(github.head_ref, '{RELEASE_BRANCH_PREFIX}') && {SAME_REPOSITORY}"
+RELEASE_SKIP = f'${{{{ ! ({RELEASE_PULL_REQUEST}) }}}}'
 
-    assert 'pull_request' in workflow['on']
+
+@pytest.mark.parametrize('name', all_workflow_names())
+def test_a_branch_name_alone_never_skips_a_job(name: str) -> None:
+    """A fork can give its branch the release branch's name, so a skip also requires a branch of this repository."""
+    skips = [
+        condition
+        for job in load_workflow(name)['jobs'].values()
+        for condition in conditions({'steps': [], **job})
+        if names_the_head_branch(condition)
+    ]
+
+    assert [condition for condition in skips if SAME_REPOSITORY not in condition] == []
+
+
+def test_the_test_and_quality_workflow_runs_on_every_pull_request_and_by_hand() -> None:
+    workflow = load_workflow('test.yml')
+
+    assert set(workflow['on']) == {'pull_request', 'workflow_dispatch'}
     assert not workflow['on']['pull_request'], 'a branch or path filter would leave some pull requests unchecked'
-    assert workflow['jobs']
-    for job_id, job in workflow['jobs'].items():
-        assert [condition for condition in conditions(job) if names_the_head_branch(condition)] == [], job_id
+
+
+def test_only_the_matrices_and_the_coverage_run_skip_the_release_pull_request() -> None:
+    """The release pull request changes versions only, so it skips the jobs the version does not reach.
+
+    Every other job of the workflow, the quality gate, the installed wheel and the version-dependent tests
+    among them, carries no condition on the head branch and runs on every pull request.
+    """
+    jobs = load_workflow('test.yml')['jobs']
+
+    assert set(jobs) > RELEASE_SKIPPABLE_JOBS
+    for job_id, job in jobs.items():
+        skips = [condition for condition in conditions(job) if names_the_head_branch(condition)]
+        assert skips == ([RELEASE_SKIP] if job_id in RELEASE_SKIPPABLE_JOBS else []), job_id
+        if job_id in RELEASE_SKIPPABLE_JOBS:
+            assert job['if'] == RELEASE_SKIP, job_id
 
 
 def test_the_benchmark_skips_release_pull_requests() -> None:
     job = load_workflow('benchmark.yml')['jobs']['results-table']
 
-    assert job['if'] == f"${{{{ ! startsWith(github.head_ref, '{RELEASE_BRANCH_PREFIX}') }}}}"
+    assert job['if'] == RELEASE_SKIP
 
 
 def run_commands(name: str) -> list[str]:

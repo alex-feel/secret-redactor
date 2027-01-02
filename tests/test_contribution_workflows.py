@@ -166,7 +166,7 @@ def test_the_title_check_runs_on_every_change_to_a_pull_request_title_or_head() 
 
 def test_the_title_check_installs_the_project_the_way_the_quality_gate_does() -> None:
     title_job = only_job('pr-title.yml')
-    gate_job = load_workflow('pre-commit.yml')['jobs']['check-code']
+    gate_job = load_workflow('test.yml')['jobs']['check-code']
 
     def setup(job: dict[str, Any]) -> dict[str, Any]:
         step: dict[str, Any] = next(step for step in job['steps'] if step.get('uses', '').startswith('astral-sh/setup-uv@'))

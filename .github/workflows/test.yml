@@ -8,8 +8,13 @@ permissions:
   contents: read
 
 jobs:
+  # A release pull request changes only versions and the changelog, so it skips the two matrices and
+  # the coverage run; the quality gate, the installed wheel and the version-dependent tests still run.
+  # A fork can give its branch the release branch's name, so the skip also requires a branch of this
+  # repository.
   core:
     name: Core tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    if: ${{ ! (startsWith(github.head_ref, 'release-please--branches--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -35,6 +40,7 @@ jobs:
 
   model:
     name: Model tests (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    if: ${{ ! (startsWith(github.head_ref, 'release-please--branches--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -74,6 +80,7 @@ jobs:
 
   full:
     name: Whole suite with coverage (ubuntu-latest, Python 3.14)
+    if: ${{ ! (startsWith(github.head_ref, 'release-please--branches--') && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     env:
       SECRET_REDACTOR_TEST_MODEL_DIR: .cache/models/pii-large
@@ -129,3 +136,85 @@ jobs:
 
       - name: Check the installed wheel offline
         run: smoke-venv/bin/python -I tools/check_install.py --model-dir "$MODEL_DIR" --version "$(uv version --short)"
+
+  version:
+    name: Version-dependent tests (ubuntu-latest, Python 3.14)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.14'
+          enable-cache: true
+
+      - name: Install the project and the development tools
+        run: uv sync --locked
+
+      - name: Run the tests that read the project version, the lock file or the build hook
+        run: >-
+          uv run --locked pytest -m "not model and not onnx and not transformers and not network and not benchmark"
+          tests/acceptance/test_packaging.py
+          tests/core/test_package_metadata.py
+          tests/test_hatch_build.py
+          tests/test_workflows.py::test_release_please_bumps_the_project_version_inside_the_lock_file
+
+  check-code:
+    name: Run Pre-Commit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.12'
+          enable-cache: true
+
+      - name: Install the project with every extra and group
+        run: uv sync --locked --all-extras --all-groups
+
+      - name: Run pre-commit hooks
+        run: uv run --frozen pre-commit run --all-files --show-diff-on-failure
+
+  # One check that stands for every other job of this workflow. It runs whatever the jobs it needs did,
+  # because a job skipped after a failed need counts as passed, and it fails unless each of them
+  # succeeded, or is one the release pull request skips and was skipped there.
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [core, model, full, wheel-smoke, version, check-code]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Fail unless every needed job succeeded or was skipped as the release pull request allows
+        env:
+          RESULTS: >-
+            core=${{ needs.core.result }}
+            model=${{ needs.model.result }}
+            full=${{ needs.full.result }}
+            wheel-smoke=${{ needs.wheel-smoke.result }}
+            version=${{ needs.version.result }}
+            check-code=${{ needs.check-code.result }}
+          SKIPPABLE_ON_RELEASE: core model full
+          RELEASE: ${{ startsWith(github.head_ref, 'release-please--branches--') && github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          verdict=0
+          for entry in $RESULTS; do
+            job="${entry%%=*}"
+            result="${entry#*=}"
+            if [ "$result" = success ]; then
+              echo "$job: success"
+            elif [ "$result" = skipped ] && [ "$RELEASE" = true ] && [[ " $SKIPPABLE_ON_RELEASE " == *" $job "* ]]; then
+              echo "$job: skipped on the release pull request"
+            else
+              echo "::error::$job: ${result:-no result}"
+              verdict=1
+            fi
+          done
+          exit "$verdict"
