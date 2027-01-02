@@ -412,7 +412,9 @@ def excluded(
     path of plain parts and content addresses, each with at most one odd lowercase part shorter than
     `min_length` and, where a part is odd, no image reference (`_file_path_like`,
     `_content_address_parts`), either of those paths ending in a file extension with a line
-    reference glued to it (`_path_with_line_reference`), a value glued from plain parts by
+    reference glued to it (`_path_with_line_reference`, which judges the path without its
+    reference, so an image reference whose tag is a line or a range of lines after such a path is
+    left too), a value glued from plain parts by
     structural marks with the bounds given (`glued_from_plain_parts`), a uuid joined to plain
     parts with the bounds given (`uuid_joined`), one host name with an optional port that ends in
     an ending of `endpoints` (`endpoint_host`), a host list, read with the host and `:` that a
