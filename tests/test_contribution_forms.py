@@ -1,22 +1,29 @@
 """Tests of the issue forms, their chooser configuration and the pull request template.
 
-The gates read these files: the issue gate expects the checkbox group every form opens with, and the
-pull request gate reads its boxes from the template. Each test that ties a file to a gate reads the rule
-from the gate's own code, so a form or a template that drifts from the gate fails here.
+The gates of the shared repository `alex-feel/contribution-gate` read these files: the issue gate passes
+an issue whose body holds the checkbox group `Pre-submission Checks` of at least two boxes, all ticked,
+which is what a form writes when every box of that group is required, and the pull request gate reads
+its boxes from the template on the default branch and looks for the line `Fixes #`. The tests hold each
+file to what the shared repository's README requires of a calling repository.
 """
 
+import re
 from pathlib import Path
 from typing import Any
 
 import pytest
 import yaml
 
-from tools import contribution_gate
-
 ROOT = Path(__file__).resolve().parent.parent
 FORMS_DIR = ROOT / '.github' / 'ISSUE_TEMPLATE'
 TEMPLATE = ROOT / '.github' / 'PULL_REQUEST_TEMPLATE.md'
 REPOSITORY = 'https://github.com/alex-feel/secret-redactor'
+FORM_CHECKS_HEADING = 'Pre-submission Checks'
+"""The label of the checkbox group the issue gate looks for in a submitted form."""
+MIN_FORM_BOXES = 2
+"""The fewest boxes that group holds, each of them required."""
+UNTICKED_BOX = re.compile(r'^- \[ \] (.+)$')
+"""A task list item of the template, unticked as a new description starts."""
 
 FORM_LABELS = {
     'bug-report.yml': 'bug',
@@ -64,32 +71,6 @@ def option_labels(name: str) -> list[str]:
     return [option['label'] for option in checks_group(name)['attributes']['options']]
 
 
-def rendered(name: str, *, unticked: int | None = None) -> str:
-    """Write the issue body GitHub makes of a submitted form, with every field answered.
-
-    Args:
-        name: The form file.
-        unticked: The index of one box of the checks group to leave unticked, or None to tick every box.
-
-    Returns:
-        The body: one level-three heading per field, its answer below it.
-    """
-    parts: list[str] = []
-    for element in load_form(name)['body']:
-        if element['type'] == 'markdown':
-            continue
-        attributes = element['attributes']
-        if element['type'] == 'checkboxes':
-            labels = [option['label'] for option in attributes['options']]
-            answer = '\n'.join(f'- [{" " if index == unticked else "x"}] {label}' for index, label in enumerate(labels))
-        elif element['type'] == 'dropdown':
-            answer = attributes['options'][0]
-        else:
-            answer = 'made-up answer'
-        parts.append(f'### {attributes["label"]}\n\n{answer}')
-    return '\n\n'.join(parts)
-
-
 def test_the_forms_directory_holds_the_five_forms_and_the_chooser_configuration() -> None:
     assert sorted(path.name for path in FORMS_DIR.iterdir()) == sorted([*FORM_LABELS, 'config.yml'])
 
@@ -109,8 +90,9 @@ def test_each_form_opens_with_the_checks_group_the_issue_gate_requires(name: str
     options = group['attributes']['options']
 
     assert group['type'] == 'checkboxes'
-    assert group['attributes']['label'] == contribution_gate.FORM_CHECKS_HEADING
-    assert len(options) >= contribution_gate.MIN_FORM_BOXES
+    assert load_form(name)['body'][0]['type'] == 'markdown'
+    assert group['attributes']['label'] == FORM_CHECKS_HEADING
+    assert len(options) >= MIN_FORM_BOXES
     assert all(option['required'] is True for option in options)
     assert NO_DUPLICATES in option_labels(name)
     assert NO_REAL_SECRET in option_labels(name)
@@ -120,12 +102,6 @@ def test_each_form_opens_with_the_checks_group_the_issue_gate_requires(name: str
 @pytest.mark.parametrize('name', ['bug-report.yml', 'detection-report.yml'])
 def test_the_bug_and_detection_forms_ask_for_the_latest_version(name: str) -> None:
     assert option_labels(name)[0] == LATEST_VERSION
-
-
-@pytest.mark.parametrize('name', sorted(FORM_LABELS))
-def test_a_submitted_form_passes_the_issue_gate_and_one_unticked_box_fails_it(name: str) -> None:
-    assert contribution_gate.form_checks_ticked(rendered(name))
-    assert not contribution_gate.form_checks_ticked(rendered(name, unticked=1))
 
 
 @pytest.mark.parametrize('name', sorted(FORM_LABELS))
@@ -235,7 +211,6 @@ def test_the_template_names_the_issue_on_a_line_of_its_own() -> None:
     lines = TEMPLATE.read_text(encoding='utf-8').splitlines()
 
     assert 'Fixes #' in lines
-    assert contribution_gate.closing_references('Fixes #') == []
 
 
 def test_the_template_asks_for_a_summary_in_the_authors_own_words() -> None:
@@ -249,18 +224,9 @@ def test_the_template_asks_for_a_summary_in_the_authors_own_words() -> None:
     assert '## Checklist' in lines
 
 
-def test_the_boxes_the_pull_request_gate_requires_are_the_boxes_of_the_template() -> None:
-    boxes = contribution_gate.template_boxes(TEMPLATE.read_text(encoding='utf-8'))
+def test_the_checklist_of_the_template_is_the_task_list_items_the_pull_request_gate_requires() -> None:
+    lines = TEMPLATE.read_text(encoding='utf-8').splitlines()
+    boxes = [match.group(1) for match in map(UNTICKED_BOX.match, lines) if match]
 
     assert boxes == TEMPLATE_BOXES
-    assert contribution_gate.TEMPLATE.resolve() == TEMPLATE.resolve()
-
-
-def test_a_description_written_from_the_template_with_every_box_ticked_lacks_no_box() -> None:
-    template = TEMPLATE.read_text(encoding='utf-8')
-    boxes = contribution_gate.template_boxes(template)
-    description = template.replace('- [ ]', '- [x]').replace('Fixes #', 'Fixes #12')
-
-    assert contribution_gate.unticked_boxes(description, boxes) == []
-    assert contribution_gate.unticked_boxes(template, boxes) == boxes
-    assert contribution_gate.closing_references(description) == [12]
+    assert [line for line in lines if line.lstrip().startswith(('- [', '* [', '+ [')) and not UNTICKED_BOX.match(line)] == []

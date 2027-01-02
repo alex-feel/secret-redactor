@@ -16,7 +16,7 @@ Report a vulnerability privately, as [SECURITY.md](SECURITY.md) describes, never
 
 Start from an issue. Comment on it with the change you have in mind and wait until the maintainer assigns it to you; the assignment confirms the change fits the project before you spend time on it. A pull request covers one issue.
 
-The description starts from the template. It names the issue on the line `Fixes #N` and has every box of the checklist ticked. The [pull request gate](.github/workflows/pr-gate.yml) checks both. It closes a pull request when the description names no open issue assigned to its author, or when a box is unticked, and its comment says exactly what is missing. Fix the description, or get the issue assigned to you, and the pull request reopens by itself. The maintainer can exempt a pull request from the gate.
+The description starts from the template. It names the issue on the line `Fixes #N` and has every box of the checklist ticked. The [pull request gate](.github/workflows/pr-gate.yml) checks both; its code, like that of the issue gate, lives in the shared repository [alex-feel/contribution-gate](https://github.com/alex-feel/contribution-gate). It closes a pull request when the description names no open issue assigned to its author, or when a box is unticked, and its comment says exactly what is missing. Fix the description, or get the issue assigned to you, and the pull request reopens by itself. The maintainer can exempt a pull request from the gate.
 
 Do not force-push the branch of a pull request while the gate has it closed: GitHub cannot reopen a pull request whose branch was force-pushed or recreated while it was closed. If that happens, the gate says so in its comment, and you open a new pull request for the same issue.
 
