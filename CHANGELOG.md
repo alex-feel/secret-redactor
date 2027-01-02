@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/alex-feel/secret-redactor/compare/v0.3.0...v0.3.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* leave a file path the entropy rule leaves when a line reference is glued to it ([#217](https://github.com/alex-feel/secret-redactor/issues/217)) ([2566436](https://github.com/alex-feel/secret-redactor/commit/2566436ff49451bcd3373c695eea846ecb62aaa6))
+
 ## [0.3.0](https://github.com/alex-feel/secret-redactor/compare/v0.2.0...v0.3.0) (2027-01-01)
 
 
