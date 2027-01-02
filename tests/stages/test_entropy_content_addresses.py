@@ -238,6 +238,12 @@ INPUTS: dict[str, Callable[[], str]] = {
         lambda rng: f'see ~/go/pkg/mod/github.com/q7x{hex_run(rng, 6)}k/widget/internal/{hex_run(rng, 32)}/x.go'
     ),
     'hex parts in one token': lambda: 'x/0a1b2c3d4e5f6a7b8c9d/' * (MEGABYTE // 23),
+    'paths with a glued line reference': lambda: megabyte_of_lines(
+        lambda rng: (
+            f'    at render (static/js/main.{hex_run(rng, 16)}.chunk.js:1:{rng.randrange(10**5)}) and'
+            f' dist/cache/{hex_run(rng, 40)}/bundle.js:{rng.randrange(100)}-{rng.randrange(100, 200)}'
+        )
+    ),
     'image references with a random tag': lambda: megabyte_of_lines(
         lambda rng: f'pull registry.example.com/team/worker-api:{odd_run(rng, 20)} now'
     ),
@@ -276,6 +282,7 @@ ENTROPY = Entropy()
         'pinned references',
         'home paths',
         'hex parts in one token',
+        'paths with a glued line reference',
         'image references with a random tag',
         'image references with a short odd part',
         'one reference with many parts',

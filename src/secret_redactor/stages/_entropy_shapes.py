@@ -222,6 +222,31 @@ def _content_address_parts(value: str, bounds: UuidJoinBounds, min_length: int) 
     return None if image_reference(value, 0, len(value)) is not None else hexes
 
 
+_LINE_REFERENCE = re.compile(r':[0-9]+(?:[:-][0-9]+)?\Z')
+"""A line reference that ends a value: `:` and a line, a line and a column, or a first and a last line joined by `-`."""
+
+
+def _path_with_line_reference(value: str, bounds: UuidJoinBounds, min_length: int) -> bool:
+    """Tell whether a value is a file path that the path shapes leave, with a line reference glued to it.
+
+    A browser, a bundler or a test runner prints the place of an error as the file and a line
+    reference glued to it, as in `static/js/main.<hex>.chunk.js:1:20345`. The value ends in a line
+    reference (`_LINE_REFERENCE`), and the part before it ends in a dot and one to five ASCII letters
+    and is a file path of plain parts with at most one short lowercase part (`_file_path_like`) or a
+    path of plain parts and content addresses (`_content_address_parts`).
+
+    Returns:
+        Whether the value is such a file path and line reference.
+    """
+    reference = _LINE_REFERENCE.search(value)
+    if reference is None:
+        return False
+    path = value[: reference.start()]
+    return _FILE_EXTENSION.search(path) is not None and (
+        _file_path_like(path, min_length) or _content_address_parts(path, bounds, min_length) is not None
+    )
+
+
 def hashed_path(value: str, bounds: UuidJoinBounds, min_length: int) -> bool:
     """Tell whether a value is a path that the entropy rule leaves because of a content address it holds.
 
@@ -386,12 +411,15 @@ def excluded(
     identifier-like, an account's no-reply or a plain mail address, a file path of plain parts or a
     path of plain parts and content addresses, each with at most one odd lowercase part shorter than
     `min_length` and, where a part is odd, no image reference (`_file_path_like`,
-    `_content_address_parts`), a
-    value glued from plain parts by structural marks with the bounds given (`glued_from_plain_parts`),
-    a uuid joined to plain parts with the bounds given (`uuid_joined`), one host name with an optional
-    port that ends in an ending of `endpoints` (`endpoint_host`), a host list, read with the host and
-    `:` that a name-value split took off before it put back (`host_list`, `host_start`), or a SQL
-    Server server value (`sql_server_value`).
+    `_content_address_parts`), either of those paths ending in a file extension with a line
+    reference glued to it (`_path_with_line_reference`, which judges the path without its
+    reference, so an image reference whose tag is a line or a range of lines after such a path is
+    left too), a value glued from plain parts by
+    structural marks with the bounds given (`glued_from_plain_parts`), a uuid joined to plain
+    parts with the bounds given (`uuid_joined`), one host name with an optional port that ends in
+    an ending of `endpoints` (`endpoint_host`), a host list, read with the host and `:` that a
+    name-value split took off before it put back (`host_list`, `host_start`), or a SQL Server
+    server value (`sql_server_value`).
 
     Returns:
         Whether the value is excluded.
@@ -406,6 +434,7 @@ def excluded(
         or plain_address(value)
         or _file_path_like(value, min_length)
         or _content_address_parts(value, uuid_joins, min_length) is not None
+        or _path_with_line_reference(value, uuid_joins, min_length)
         or glued_from_plain_parts(text, start, end, bounds)
         or uuid_joined(value, uuid_joins)
         or endpoint_host(value, endpoints)
