@@ -29,6 +29,7 @@ from tests.stages.test_entropy_content_addresses import R20
 from tests.stages.test_entropy_content_addresses import R31
 from tests.stages.test_entropy_content_addresses import R32
 from tests.stages.test_entropy_content_addresses import UUID
+from tests.stages.test_entropy_line_references import H16
 
 KIND = 'hashed path'
 
@@ -138,6 +139,12 @@ MARKS = [
     (f'restore vault/backups/{R20}/payments-db.sql.gz now', []),
     (f'pull registry.example.com/team/{H12}/app:v1.beta now', []),
     (f'pull c:5000/team/{H12}/app:v1.2.3 now', []),
+    (f'see static/js/main.{H16}.chunk.js now', [f'static/js/main.{H16}.chunk.js']),
+    (f'see static/js/main.{H16}.chunk.js:1:20345 now', []),
+    (f'see ./static/js/main.{H16}.chunk.js:1:20345 now', [f'./static/js/main.{H16}.chunk.js:1:20345']),
+    (f'see dist/cache/{H40}/bundle.js now', [f'dist/cache/{H40}/bundle.js']),
+    (f'see dist/cache/{H40}/bundle.js:58-67 now', []),
+    (f'see vault/backups/{H8}/qZxWvBnMkLpQ.sql.gz:12:5 now', []),
 ]
 
 

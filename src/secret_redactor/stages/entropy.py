@@ -167,7 +167,10 @@ class Entropy:
     part beside a uuid (`_content_address_parts`, as `/var/lib/docker/overlay2/<hex>/merged`,
     `actions/checkout@<hex>` and `config/crd/bases/payments.example.org_v1beta1_paymentrequests`
     are), neither path form reaching a value read as a container image reference where a part is
-    odd, which the image reading judges instead, a value glued from plain parts, that holds a structural
+    odd, which the image reading judges instead, and either path form that ends in a dot and one to
+    five ASCII letters followed by a line reference glued to it, `:` and a line, a line and a column
+    or a first and a last line joined by `-` (`_path_with_line_reference`, as
+    `static/js/main.<hex>.chunk.js:1:20345` is), a value glued from plain parts, that holds a structural
     mark and a letter, every part between marks a name, at least `glued_min_worded_share` of its letters in words
     and parts of at least `glued_min_mean_part_length` characters on average, as glued code, markup
     and lists are (`glued_from_plain_parts`), a uuid joined to plain parts, every part between the
