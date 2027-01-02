@@ -1,9 +1,10 @@
 """Tests of the workflows that hold issues and pull requests to the contribution rules.
 
-`pr-gate.yml` runs on `pull_request_target`, which hands the job a token that can write to the
-repository while the pull request is untrusted input, so the tests pin what keeps that safe: only the
-default branch is checked out, no code of the pull request runs, and no `run` block expands an
-expression, so no text of the event ever becomes part of a command.
+The two gates run in the shared repository `alex-feel/contribution-gate`: its reusable workflows hold the
+gate's code, its steps and their tests. This repository calls them with the two short workflows the
+shared repository's README gives, so the tests pin that each caller is exactly that form, with its
+triggers, permissions and `uses:` line, and that only the pull request gate runs on an event that hands a
+write token to untrusted input. The title check runs here and is tested here in full.
 """
 
 import os
@@ -14,30 +15,67 @@ from typing import Any
 
 import pytest
 
+from tests.test_workflows import CALLED_WORKFLOWS
 from tests.test_workflows import all_workflow_names
+from tests.test_workflows import job_steps
 from tests.test_workflows import load_workflow
+from tests.test_workflows import parse_workflow
 from tests.test_workflows import run_script
 from tests.test_workflows import step_running
-from tools import contribution_gate
 
-GATE_WORKFLOWS = ['issue-gate.yml', 'pr-gate.yml', 'pr-title.yml']
-TOOL = 'python3 -I tools/contribution_gate.py'
+GATE_WORKFLOWS = ['issue-gate.yml', 'pr-gate.yml']
+TITLE_WORKFLOW = 'pr-title.yml'
 EXPRESSION = re.compile(r'\$\{\{')
 UNTRUSTED_TRIGGERS = {'pull_request_target', 'workflow_run'}
+
+CALLER_WORKFLOWS = {
+    'pr-gate.yml': """\
+name: Pull Request Gate
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened]
+  issues:
+    types: [assigned]
+
+permissions:
+  contents: read
+
+jobs:
+  pr-gate:
+    name: Pull request gate
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    uses: alex-feel/contribution-gate/.github/workflows/pr-gate.yml@main
+""",
+    'issue-gate.yml': """\
+name: Issue Gate
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+
+jobs:
+  issue-gate:
+    name: Issue gate
+    permissions:
+      contents: read
+      issues: write
+    uses: alex-feel/contribution-gate/.github/workflows/issue-gate.yml@main
+""",
+}
+"""The two caller workflows as the shared repository's README gives them, each under the name of the workflow it calls."""
 
 
 def only_job(name: str) -> dict[str, Any]:
     jobs: dict[str, dict[str, Any]] = load_workflow(name)['jobs']
     assert len(jobs) == 1, f'{name} should hold one job'
     return next(iter(jobs.values()))
-
-
-def checkout_steps(job: dict[str, Any]) -> list[dict[str, Any]]:
-    return [step for step in job['steps'] if step.get('uses', '').startswith('actions/checkout@')]
-
-
-def gate_commands(job: dict[str, Any]) -> list[str]:
-    return [step['run'] for step in job['steps'] if TOOL in step.get('run', '')]
 
 
 def action_refs(names: list[str]) -> dict[str, set[str]]:
@@ -52,24 +90,26 @@ def action_refs(names: list[str]) -> dict[str, set[str]]:
     refs: dict[str, set[str]] = {}
     for name in names:
         for job in load_workflow(name)['jobs'].values():
-            for step in job['steps']:
+            for step in job_steps(job):
                 if 'uses' in step and not step['uses'].startswith('./'):
                     action, _, ref = step['uses'].partition('@')
                     refs.setdefault(action, set()).add(ref)
     return refs
 
 
-def test_the_gate_workflows_exist() -> None:
-    assert set(GATE_WORKFLOWS) <= set(all_workflow_names())
+def test_the_gate_workflows_and_the_title_check_exist() -> None:
+    assert {*GATE_WORKFLOWS, TITLE_WORKFLOW} <= set(all_workflow_names())
 
 
-def test_each_gate_workflow_pins_its_actions_to_the_tags_the_other_workflows_use() -> None:
-    others = action_refs([name for name in all_workflow_names() if name not in GATE_WORKFLOWS])
-    ours = action_refs(GATE_WORKFLOWS)
+@pytest.mark.parametrize('name', GATE_WORKFLOWS)
+def test_each_gate_workflow_is_the_caller_workflow_the_shared_repository_gives(name: str) -> None:
+    assert load_workflow(name) == parse_workflow(CALLER_WORKFLOWS[name])
 
-    assert ours
-    for action, refs in ours.items():
-        assert refs == others[action], action
+
+def test_the_callers_call_the_two_gates_the_workflow_rules_allow() -> None:
+    calls = {job['uses'] for name in GATE_WORKFLOWS for job in parse_workflow(CALLER_WORKFLOWS[name])['jobs'].values()}
+
+    assert calls == CALLED_WORKFLOWS
 
 
 def test_the_issue_gate_runs_on_opened_issues_with_the_least_permissions() -> None:
@@ -78,7 +118,6 @@ def test_the_issue_gate_runs_on_opened_issues_with_the_least_permissions() -> No
 
     assert workflow['on'] == {'issues': {'types': ['opened']}}
     assert job['permissions'] == {'contents': 'read', 'issues': 'write'}
-    assert gate_commands(job) == [f'{TOOL} issue']
 
 
 def test_the_pull_request_gate_runs_on_pull_request_events_and_assignments_with_the_least_permissions() -> None:
@@ -92,41 +131,17 @@ def test_the_pull_request_gate_runs_on_pull_request_events_and_assignments_with_
     assert job['permissions'] == {'contents': 'read', 'issues': 'write', 'pull-requests': 'write'}
 
 
-def test_the_pull_request_gate_runs_one_subcommand_per_event() -> None:
-    job = only_job('pr-gate.yml')
-    by_condition = {step['if']: step['run'] for step in job['steps'] if TOOL in step.get('run', '')}
+def test_the_title_check_pins_its_actions_to_the_tags_the_other_workflows_use() -> None:
+    others = action_refs([name for name in all_workflow_names() if name != TITLE_WORKFLOW])
+    ours = action_refs([TITLE_WORKFLOW])
 
-    assert by_condition == {
-        "github.event_name == 'pull_request_target'": f'{TOOL} pull-request',
-        "github.event_name == 'issues'": f'{TOOL} assigned',
-    }
-
-
-def test_the_pull_request_gate_runs_once_at_a_time_per_pull_request_or_issue() -> None:
-    concurrency = load_workflow('pr-gate.yml')['concurrency']
-
-    number = '${{ github.event.pull_request.number || github.event.issue.number }}'
-
-    assert concurrency['group'] == '${{ github.workflow }}-' + number
-    assert concurrency['cancel-in-progress'] is False
+    assert ours
+    for action, refs in ours.items():
+        assert refs == others[action], action
 
 
-@pytest.mark.parametrize('name', ['issue-gate.yml', 'pr-gate.yml'])
-def test_the_gates_check_out_the_default_branch_alone_and_hand_gh_the_job_token(name: str) -> None:
-    job = only_job(name)
-    checkouts = checkout_steps(job)
-
-    assert len(checkouts) == 1
-    assert checkouts[0]['with'] == {'persist-credentials': False}
-    assert [step['uses'] for step in job['steps'] if 'uses' in step] == [checkouts[0]['uses']]
-    for step in job['steps']:
-        if 'run' in step:
-            assert step['env'] == {'GH_TOKEN': '${{ github.token }}'}
-
-
-@pytest.mark.parametrize('name', GATE_WORKFLOWS)
-def test_no_run_block_of_a_gate_workflow_expands_an_expression(name: str) -> None:
-    runs = [step['run'] for step in only_job(name)['steps'] if 'run' in step]
+def test_no_run_block_of_the_title_check_expands_an_expression() -> None:
+    runs = [step['run'] for step in only_job(TITLE_WORKFLOW)['steps'] if 'run' in step]
 
     assert runs
     assert [run for run in runs if EXPRESSION.search(run)] == []
@@ -141,17 +156,6 @@ def test_only_the_pull_request_gate_runs_on_an_event_that_carries_a_write_token_
     using = {name: set(load_workflow(name)['on']) & UNTRUSTED_TRIGGERS for name in all_workflow_names()}
 
     assert {name: triggers for name, triggers in using.items() if triggers} == {'pr-gate.yml': {'pull_request_target'}}
-
-
-def test_the_gate_subcommands_are_the_ones_the_tool_accepts() -> None:
-    runs = [command for name in ['issue-gate.yml', 'pr-gate.yml'] for command in gate_commands(only_job(name))]
-    commands = [command.removeprefix(f'{TOOL} ') for command in runs]
-
-    assert sorted(commands) == ['assigned', 'issue', 'pull-request']
-    for command in commands:
-        with pytest.raises(SystemExit) as exit_info:
-            contribution_gate.main([command, '--help'])
-        assert exit_info.value.code == 0
 
 
 def test_the_title_check_runs_on_every_change_to_a_pull_request_title_or_head() -> None:

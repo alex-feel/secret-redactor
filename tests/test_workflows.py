@@ -27,23 +27,32 @@ PINNED_ACTION = re.compile(r'^[\w.-]+/[\w.-]+(/[\w.-]+)*@v\d+\.\d+\.\d+$')
 CLASSIFIER_VERSION = re.compile(r'^Programming Language :: Python :: (3\.\d+)$')
 MANIFEST = 'src/secret_redactor/_manifest.py'
 MODEL_DIR_VARIABLE = 'SECRET_REDACTOR_TEST_MODEL_DIR'
+CALLED_WORKFLOWS = {
+    'alex-feel/contribution-gate/.github/workflows/issue-gate.yml@main',
+    'alex-feel/contribution-gate/.github/workflows/pr-gate.yml@main',
+}
+"""The reusable workflows a job may call: the two gates of the shared repository, on its default branch."""
 
 
-def load_yaml(path: Path) -> dict[str, Any]:
-    """Parse one workflow or action file.
+def parse_workflow(text: str) -> dict[str, Any]:
+    """Parse the text of one workflow or action file.
 
     YAML 1.1 reads the bare key `on` as a boolean, so the trigger table is moved back under its name.
 
     Args:
-        path: The file to parse.
+        text: The text of the file.
 
     Returns:
         The parsed file.
     """
-    document: dict[Any, Any] = yaml.safe_load(path.read_text(encoding='utf-8'))
+    document: dict[Any, Any] = yaml.safe_load(text)
     if True in document:
         document['on'] = document.pop(True)
     return document
+
+
+def load_yaml(path: Path) -> dict[str, Any]:
+    return parse_workflow(path.read_text(encoding='utf-8'))
 
 
 def load_workflow(name: str) -> dict[str, Any]:
@@ -60,6 +69,21 @@ def all_action_files() -> list[Path]:
 
 def all_jobs() -> list[tuple[str, str, dict[str, Any]]]:
     return [(name, job_id, job) for name in all_workflow_names() for job_id, job in load_workflow(name)['jobs'].items()]
+
+
+def job_steps(job: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the steps of a job.
+
+    A job that calls a reusable workflow runs no steps of its own, so it reads as a job of none.
+
+    Args:
+        job: The job to read.
+
+    Returns:
+        Its steps, in order.
+    """
+    steps: list[dict[str, Any]] = job.get('steps', [])
+    return steps
 
 
 def declared_python_versions() -> list[str]:
@@ -103,22 +127,30 @@ def test_workflow_files_exist() -> None:
 def used_actions(path: Path) -> list[str]:
     document = load_yaml(path)
     if 'jobs' in document:
-        steps = [step for job in document['jobs'].values() for step in job.get('steps', [])]
+        steps = [step for job in document['jobs'].values() for step in job_steps(job)]
     else:
         steps = document['runs']['steps']
     return [step['uses'] for step in steps if 'uses' in step]
+
+
+def called_workflows(path: Path) -> list[str]:
+    """Return the reusable workflows the jobs of a workflow call, each as its `uses` line gives it."""
+    return [job['uses'] for job in load_yaml(path).get('jobs', {}).values() if 'uses' in job]
 
 
 @pytest.mark.parametrize(
     'path', [WORKFLOWS / name for name in all_workflow_names()] + all_action_files(), ids=lambda path: path.name
 )
 def test_every_action_is_pinned_to_a_full_release_tag_or_lives_in_the_repository(path: Path) -> None:
+    """A step's action carries an exact release tag; a job that calls a workflow calls one of the two gates."""
     uses = used_actions(path)
+    calls = called_workflows(path)
     local = [ref for ref in uses if ref.startswith('./')]
 
-    assert uses, f'{path.name} uses no action'
+    assert uses or calls, f'{path.name} uses no action and calls no workflow'
     assert [ref for ref in uses if ref not in local and not PINNED_ACTION.match(ref)] == []
     assert [ref for ref in local if not (ROOT / ref / 'action.yml').is_file()] == []
+    assert [ref for ref in calls if ref not in CALLED_WORKFLOWS] == []
 
 
 def test_the_action_files_are_found() -> None:
@@ -170,7 +202,7 @@ def conditions(job: dict[str, Any]) -> list[str]:
         Every condition the job or one of its steps carries.
     """
     found = [str(job['if'])] if 'if' in job else []
-    return found + [str(step['if']) for step in job['steps'] if 'if' in step]
+    return found + [str(step['if']) for step in job_steps(job) if 'if' in step]
 
 
 def names_the_head_branch(condition: str) -> bool:
@@ -195,7 +227,7 @@ def test_a_branch_name_alone_never_skips_a_job(name: str) -> None:
     skips = [
         condition
         for job in load_workflow(name)['jobs'].values()
-        for condition in conditions({'steps': [], **job})
+        for condition in conditions(job)
         if names_the_head_branch(condition)
     ]
 
@@ -232,7 +264,7 @@ def test_the_benchmark_skips_release_pull_requests() -> None:
 
 
 def run_commands(name: str) -> list[str]:
-    return [step['run'] for job in load_workflow(name)['jobs'].values() for step in job['steps'] if 'run' in step]
+    return [step['run'] for job in load_workflow(name)['jobs'].values() for step in job_steps(job) if 'run' in step]
 
 
 @pytest.mark.parametrize('name', all_workflow_names())
@@ -458,7 +490,7 @@ def selection(job: dict[str, Any]) -> str:
 
 
 def runs_pytest(job: dict[str, Any]) -> bool:
-    return any('pytest' in step.get('run', '') for step in job['steps'])
+    return any('pytest' in step.get('run', '') for step in job_steps(job))
 
 
 def pytest_jobs() -> list[tuple[str, str, dict[str, Any]]]:
@@ -646,7 +678,7 @@ def uses_uv(step: dict[str, Any]) -> bool:
 
 def test_every_job_that_runs_uv_or_restores_the_model_installs_uv_first() -> None:
     for name, job_id, job in all_jobs():
-        steps = job['steps']
+        steps = job_steps(job)
         runs = [index for index, step in enumerate(steps) if uses_uv(step)]
         setups = [index for index, step in enumerate(steps) if step.get('uses', '').startswith('astral-sh/setup-uv@')]
         if runs:
