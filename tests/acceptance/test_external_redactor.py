@@ -74,7 +74,7 @@ def test_a_failed_call_is_an_error_of_its_case_and_never_a_miss(tmp_path: Path) 
 
 
 def test_a_marker_argument_needs_both_halves_of_the_marker(tmp_path: Path) -> None:
-    log = tmp_path / 'calls.log'
+    log = tmp_path / 'calls'
     command = stand_in(tmp_path, f'--log={log}')
 
     code, _, err = call(['external', '--tool', 's', '--tool-version', '1', '--marker-arg=--mark=ZQXJ{n}', *command], tmp_path)
@@ -108,7 +108,7 @@ def test_a_character_changed_outside_a_replaced_span_is_an_error(tmp_path: Path)
 
 
 def test_a_case_set_holding_the_marker_text_is_refused_before_any_call(tmp_path: Path) -> None:
-    log = tmp_path / 'calls.log'
+    log = tmp_path / 'calls'
     command = stand_in(tmp_path, f'--log={log}')
     record = {'id': 'one', 'language': 'en', 'category': 'chat', 'text': 'see ZQXJ7JXQZ here', 'secrets': []}
     (tmp_path / 'cases.jsonl').write_text(json.dumps(record) + '\n', encoding='utf-8')
@@ -123,7 +123,7 @@ def test_a_case_set_holding_the_marker_text_is_refused_before_any_call(tmp_path:
 
 
 def test_a_case_set_holding_the_plain_replacement_is_refused_before_any_call(tmp_path: Path) -> None:
-    log = tmp_path / 'calls.log'
+    log = tmp_path / 'calls'
     command = stand_in(tmp_path, f'--log={log}')
     record = {'id': 'one', 'language': 'en', 'category': 'chat', 'text': 'see [X] here', 'secrets': []}
     (tmp_path / 'cases.jsonl').write_text(json.dumps(record) + '\n', encoding='utf-8')
@@ -152,7 +152,7 @@ def test_an_exit_status_given_with_ok_status_is_a_success(tmp_path: Path) -> Non
 
 
 def test_a_timeout_or_worker_count_below_its_bound_is_refused_before_any_call(tmp_path: Path) -> None:
-    log = tmp_path / 'calls.log'
+    log = tmp_path / 'calls'
     command = stand_in(tmp_path, f'--log={log}')
     argv = ['external', '--tool', 's', '--tool-version', '1', *MARK, '--size', '12']
 
