@@ -26,8 +26,7 @@ The title follows Conventional Commits, because it becomes the commit that reach
 
 The tests and the quality gate run on a pull request from a contributor outside the project only after the maintainer approves the run, and each new push needs a new approval. The checks are:
 
-- [`.github/workflows/test.yml`](.github/workflows/test.yml) runs the tests on every supported Python version and operating system, the model tests on further platforms, the coverage floor, and an install of the built wheel without extras.
-- [`.github/workflows/pre-commit.yml`](.github/workflows/pre-commit.yml) runs the quality gate described below.
+- [`.github/workflows/test.yml`](.github/workflows/test.yml) runs the quality gate described below, the tests on every supported Python version and operating system, the model tests on further platforms, the coverage floor, the tests that read the project version, the lock file or the build hook, and an install of the built wheel without extras. Its job `CI passed` is a required check and stands for all of them: it succeeds only when each of them succeeded, or was skipped on the release pull request as [Building the package](#building-the-package) describes.
 - [`.github/workflows/pr-title.yml`](.github/workflows/pr-title.yml) checks the title against Conventional Commits.
 - [`.github/workflows/benchmark.yml`](.github/workflows/benchmark.yml) checks that the benchmark still reproduces its results table when a change touches the code it measures.
 
@@ -87,7 +86,7 @@ Write the test before the code that makes it pass. Coverage is measured with bra
 uv run pytest -n 4 -m "not network and not benchmark" --cov
 ```
 
-CI enforces the floor once, in the job of `.github/workflows/test.yml` that runs this selection. The other test jobs run parts of the suite: the core tests on every supported Python version and operating system, the model and ONNX tests on further platforms, and the installed wheel without extras. The benchmark check runs in `.github/workflows/benchmark.yml`.
+CI enforces the floor once, in the job of `.github/workflows/test.yml` that runs this selection, on every pull request but the release pull request. The other test jobs run parts of the suite: the core tests on every supported Python version and operating system, the model and ONNX tests on further platforms, the tests that read the project version, the lock file or the build hook, and the installed wheel without extras. The benchmark check runs in `.github/workflows/benchmark.yml`.
 
 ### Markers
 
@@ -115,4 +114,4 @@ The repository never contains a real secret or a string shaped like a real provi
 
 `uv build` builds the source distribution and then the wheel from it. README.md links every file of the repository by its address on the default branch, because that is the page GitHub shows; the description inside both distributions names the release tag instead, `v` followed by the version in `pyproject.toml`, so the package index page of a release links the files of that release. `hatch_build.py`, a hatchling metadata hook that `pyproject.toml` switches on, makes that change at build time, and the publish workflow builds a release only from a tag of that form.
 
-The release automation keeps a release pull request open that writes the next version into `pyproject.toml`, into the project's own entry of `uv.lock` and into `CHANGELOG.md`, so the release commit and its tag hold a lock file that matches the project. That pull request runs the same tests and quality gate as any other; only the results-table check in `.github/workflows/benchmark.yml` skips it, because it changes versions only. Merging it tags the release, and the published release starts the publish workflow.
+The release automation keeps a release pull request open that writes the next version into `pyproject.toml`, into the project's own entry of `uv.lock` and into `CHANGELOG.md`, so the release commit and its tag hold a lock file that matches the project. Because it changes versions only, that pull request skips the core tests, the model tests and the whole suite with coverage, and the results-table check in `.github/workflows/benchmark.yml` skips it too. It still runs the quality gate with its lock-file check, the title check, the tests that read the project version, the lock file or the build hook, and the install of the built wheel, so a wrong lock entry or a broken build hook shows before the release is tagged. Merging it tags the release, and the published release starts the publish workflow.
