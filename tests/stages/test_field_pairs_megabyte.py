@@ -10,8 +10,14 @@ from secret_redactor.stages import Entropy
 from secret_redactor.stages import KeyValues
 from secret_redactor.stages import Keywords
 
-SLOWDOWN = 5
-"""How many times longer a stage may take on a megabyte of pairs than on the same text with its field words renamed."""
+SLOWDOWN = 20
+"""How many times longer a stage may take on a megabyte of pairs than on the same text with its field words renamed.
+
+A megabyte of pairs holds an assignment or a naming word on every line where the renamed megabyte
+holds none, so a stage that reads the pairs of a text once still takes a few times longer on it, and
+up to about six times under the line tracing of a coverage run. A look through every pair of the text
+for each name grows with the square of their number and passes the bound.
+"""
 
 MEGABYTE = 1_000_000
 
